@@ -417,6 +417,13 @@ private copy of the source with only that line changed (`flip`, the changed line
 
 ### 7.1 What turning (i) on changes
 
+**[Ninth pass]** The line is now the default of the permission to turn a database's rule on (9.2): with it flipped,
+each process turns the rule on at a protected database's declaration and before its first protected save, once per
+database, for good. Items 6 and 7 below change accordingly: the paired log with the flip equals this branch with
+`TX2_REMOVAL_REPLAY_RULE=1` datom for datom, and the one branch's once the rule's value and the declined import's
+record are left out (`era2/gate.sh` `ERA2_PAIRED_FLIP_I`, a digest that numbers transactions and entities by
+appearance); `=0` withholds the permission and turns no database's rule off.
+
 On every protected database guarded database-wide (per account the rule already runs):
 1. **Which saves are declined changes little since the save line's fourth pass.** With the rule off, that pass's rule
    already declines a save framed before a removal and records its command (section 1, item 6). What differs with the
@@ -479,7 +486,7 @@ Under the database-wide rule:
      database. With this switch on, `main` runs the start check even with every other option off.
    Nothing breaks, and nothing converts the database: sealing an existing unsealed database is not built (its values
    would need re-encryption).
-3. **Every caller that declares unsealed must change.**
+3. **Every caller that declares unsealed must change.** [Ninth pass: done for this branch's SDK and gates, 9.4.]
    - The SDK's `declareProtection(db, attributes, sealed = false)` defaults to unsealed, so a caller using the default
      gets 409. The flip commit should change that default to `true`.
    - Every test harness that declares unsealed databases must set `TX2_PROTECTION_UNSEALED_FOR_TESTS=1`: the era2 and
@@ -552,7 +559,7 @@ on a replay.**
   `x-triplex-removal-stamp`. The SDK keeps the newest stamp per database and sends it as `removalSeen` on every save
   after its first request; an optimistic commit reads the stamp first (`ensureRemovalStamp`).
 
-**(b) is a small change. Sketched here, not built in this pass:**
+**(b) is a small change. Sketched here, not built in the eighth pass** [built in the ninth: 9.3]**:**
 1. **The check:** in `removal-commit/decline-check!` (a late namespace, so no early file gains a name), with
    `replay-rule` on, after `already-stored?`. When `(seq (written-protected db input attrs))` and `removalSeen` is
    not an integer, refuse: `(privacy/failure! 409 "RemovalStampRequired" "A save of a protected value must state the
@@ -746,12 +753,31 @@ database (it created an unsealed one).
 
 - **Before:** `protect!` read every subject's live rows for each attribute being added (`non-string-value`) while
   holding the database's removal lock, so removals and every save that takes the lock waited for the whole scan.
-- **Now:** the scan runs before the lock, at a basis `t0`. Under the lock only the subjects with rows written after
-  `t0` (`d/since`) are read again (`non-string-value-since`). A value is retracted, never changed, so a value live now
-  that was written at or before `t0` was live at `t0`, where the scan saw it. The refusals come in the order they did
-  (seal, the unsealed rule, then the type). An attribute whose policy was unknown at `t0` is still scanned whole under
-  the lock (the policy is first adopted there).
-- **The price at 1,000,000 subjects, by arithmetic:** MEASURE.
+- **Now:** the full scan runs before the lock, at a basis. A second pass, still before the lock, reads the subjects
+  written during the first (`non-string-value-since`: the row datoms of the transactions after the basis, from the
+  log). Under the lock only the subjects written during the second pass are read. A value is retracted, never
+  changed, so a value live now that was written at or before a pass's basis was live there, where that pass saw it.
+  The refusals come in the order they did (seal, the unsealed rule, then the type); a type found before the lock
+  refuses even if the value was retracted meanwhile (a retry is accepted). An attribute whose policy was unknown
+  before the lock is still scanned whole under it (the policy is first adopted there).
+- **Why the log:** a filtered `d/since` view walks every row datom of the database to find the new ones (on the toy, 2.2
+  ms for 20 late subjects of 2,000); the log reads only the transactions after the basis (0.54 to 0.82 ms for the
+  same 20).
+- **The toy run** (`gate.clj` `l1-price`, 2,000 subjects, one protected and one other value each, 20 subjects given a
+  number after the basis; per-account arms; diagnostic Mac times, not a scale claim):
+  - the full scan: 27.6 to 62.2 ms, so **14 to 31 µs per subject**;
+  - the check of the late subjects: **27 to 41 µs per late subject**;
+  - both find the number written after the basis; a whole scan agrees.
+- **The price at 1,000,000 subjects, by arithmetic from those constants** (the constants are the Mac's and the toy
+  has 2 rows a subject, not 160, so the real full scan is longer; only the shape of the result is claimed):
+  - **Before:** the removal lock was held for the whole scan, at least 1,000,000 × 14 to 31 µs = **14 to 31 s per added
+    attribute**, more with 160 rows a subject. Every removal and every save that takes the lock waited that long.
+  - **After:** the lock is held for the subjects written during the second pass. At R subject saves a second and a
+    first pass of T s, the second pass reads R × T subjects and lasts R × T × c, and the lock then covers R² × T × c²
+    (c the cost of one late subject).
+  - At R = 1,000 a second, T = 31 s, c = 41 µs: the second pass reads 31,000 subjects in 1.3 s, and the lock covers
+    1,300 subjects, **about 52 ms**. At R = 100 a second: about 0.5 ms.
+  - The full scan's cost is unchanged; only who waits for it changed.
 
 ### 9.7 G1 and R2b
 
@@ -771,7 +797,51 @@ database (it created an unsealed one).
 
 ### 9.8 Every answer a caller of the one branch sees change with every option off, since `23b7df344`
 
-MEASURE.
+The readiness page (`v01/READINESS.md`) gives each merge's mechanism; this is what a caller sees. "Before" is the one
+branch at `23b7df344`; "now" is this head with every option off (the one branch's `65a851d1b` plus this branch). The
+scope is removal on request, saves of protected values, declined commands, client IDs and the reply codes the readiness
+page lists as in force; the other lines' changes that are behind their own options (questions, the index, reporting,
+Publish, imports) are not repeated here.
+
+**A. From the one branch's own merges since `23b7df344`** (each row's source in the last column):
+
+| Request | Before | Now | Source |
+| --- | --- | --- | --- |
+| A save of a protected value that states no frame (no integer `frameSourceK` or `sourceK`, no `removalSeen`), of a family any removal named | 200, the value stored | **409 `ErasureReplayDeclined`**, nothing stored | the save line's fourth pass (`07ee03fec`), `frame-check!` |
+| A save framed before a removal of a value it writes (its earliest stated position before the removal's, or its `removalSeen` below the removal's sequence) | 200, the value chosen before the removal stored (R2-2) | **409 `ErasureReplayDeclined`** | the save-line fixes (`dc0bd5696`) and fourth pass |
+| A replay that states its first attempt's source (`frameSourceK`) from before a removal, with a fresh own source | 200 (judged by its own source) | **409 `ErasureReplayDeclined`** (judged by the earliest point) | the same |
+| A save under a command that was declined, the declined save having stated its frame | judged on its own points; stored when they are fresh | **409 `ErasureReplayDeclined`** whatever it states (the command recorded at the decline) | the same, `declined-check!` |
+| Another account's save under the declined command's name (the account setting off, the default) | judged on its own points | **409 `ErasureReplayDeclined`** (command IDs are database-wide with the setting off) | the same |
+| A client ID beginning with `acct-id/v1/` on a save, claim, begin, command, operation, fence or removal route | accepted | **400 `InvalidValue`** | the save-line fixes (S5 R2-3; the removal route R3-2) |
+| A save whose outcome is unknown (the transaction handed to Datomic, then a failure no stored function or Datomic decided, the transactor stopping between apply and acknowledgement included) | 400 `TransactionRejected` | **503 `OutcomeUnknown`** with `cause`; the SDK looks the operation up and fences it when absent | the save-line fixes (F1, R1) |
+| A save racing a removal | general writer 409 `ErasureFrontierChanged`, per-subject writers 409 `CasConflict` | **409 `CasConflict` on every writer**; `ErasureFrontierChanged` only when the request named the frontier (`erasureSeq`) | the save-line fixes (F3) |
+| The SDK's command path when another account committed the operation first | settled on that transaction | does not take it as this save's outcome | the save-line fixes |
+| A creation of a family a removal named before the entity existed, framed after the removal | refused | **200**, stored (a removal on a gateway without the creation option counts too) | S4 (F4, F11) |
+| A protection declaration whose key fill the PostgreSQL authority refuses | 400 `GatewayError` carrying the driver's statement | **503 `EnvelopeKeyPoolEmpty`**, a fixed text | N1, N3 (`39d1087c0`) |
+| A sealed save that finds the key pool empty and cannot fill it | 400 `TransactionRejected` | **503 `EnvelopeKeyPoolEmpty`** | the same |
+| A route that throws an `Error` (`AssertionError`, `StackOverflowError`, `OutOfMemoryError`), or a fault in the trace wrapper | Jetty's HTML 500 page with the error's class and message | **JSON 500 `GatewayError`**, a fixed text | the same |
+| Any untyped failure | the exception's message | the same code and status, **a fixed message** | the same |
+| A Datomic refusal through the SDK adapter | "Datomic transaction was rejected" | "Datomic transaction was rejected (CODE, STATUS)" | the Publish line (`ee8ba6b11`) |
+| A marker or event value over the store's 1 MiB | refused by the store, late | **refused before any write**, naming the sizes | ACT6 |
+
+**B. From this branch, with every option off, against the one branch's `65a851d1b`** (read from the diff of every
+gateway and SDK file; only paths that run with every option off; the paired log's workload answers identically):
+
+| Request | One branch | This branch | Where |
+| --- | --- | --- | --- |
+| A request that fails on the PostgreSQL removal authority (an SQL exception in its cause chain) on a database route | 400 `GatewayError` or 503 `OutcomeUnknown` (the route's rule) | **503 `ErasureFrontierUnavailable`**, "send the request again" | `main.clj` `authority-refusal` |
+| The same on another route | as above | **503 `ErasureFrontierUnavailable`**, "the removal authority is unavailable" | the same |
+| A delivery (`erasureSourceDatabase`) naming a source database that does not exist | the connect failure, answered by the route's rule (503 `OutcomeUnknown`) | **409 `ErasureFrontierChanged`**, as a stale ticket (the answer does not tell whether the database exists) | `main.clj` (Z6) |
+| A removal published on the file authority while another writer moved the head on disk (a lost lock) | the head overwritten | **503 `ErasureFrontierUnavailable`**, nothing written | `privacy.clj` (B2 review F3) |
+| A refused save's message for a typed `ErasureReplayDeclined` thrown without a message | the exception's text | a fixed text | `reply.clj` |
+| **The SDK** (whatever the gateway): every save after the SDK has seen a protected database's sequence (any answer's `x-triplex-removal-stamp`, else `x-triplex-erasure-seq`) | no `removalSeen` | **sends `removalSeen`**, the newest it has seen; the save line's rule reads it (`frame-of`) | `DatomicClient.ts`, `DatomicStorageAdapter.ts` |
+| **The SDK:** an optimistic commit | sent `frameSourceK` = its own source on the first attempt | reads the stamp first (one `GET …/erasure-frontier?stampOnly=1` per database per client) and sends `removalSeen`; a replay of it sends `frameSourceK: null` | the same |
+| **The SDK:** `declareProtection` with `sealed` left out | an unsealed database | **a sealed database**; an existing unsealed one is declared unsealed again after 409 `ProtectionPolicyMismatch` | this pass (9.4) |
+
+Nothing else a caller sends or receives changes with every option off: the routes this branch adds are absent
+(`removal-per-account`, `removal-commit-boundary`, `removal-log-*`, `removal-policy-copy-drop` need the per-account
+option; `removal-replay-rule` and `removal-stamp-required` their permissions), `/health` gains a field only once a
+stamp-less save is counted under the rule, and no answer carries `x-triplex-removal-stamp`.
 
 ### 9.9 Gates on this pass
 

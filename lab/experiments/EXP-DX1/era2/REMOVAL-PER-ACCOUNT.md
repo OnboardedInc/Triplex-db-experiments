@@ -2676,10 +2676,14 @@ After restoring the data, the removal authority, or both, from backups:
    Restoring both the data and the authority to the same earlier backup undoes every removal acknowledged after it,
    and nothing inside the restored systems can see that (X10). Step 5 is the only check.
 2. **The record step 5 compares against is kept outside both backups, all the time, not at restore time.** Every
-   gateway runs with `TX2_REMOVAL_ACK_JOURNAL=<file>` on a volume of its own (never in the Datomic storage's or the
-   removal authority's backup set; or a path whose lines are shipped at once to the log store). Every removal is
-   appended there, forced to disk, before its client is answered 200, whichever step published it (`removal-ack`).
-   The same removal also prints one `triplex.removal-acknowledged.v1` line on standard output.
+   gateway runs with `TX2_REMOVAL_ACK_JOURNAL_DIR=<directory>` and its own `TX2_GATEWAY_NAME`: one directory for the
+   whole fleet, on a volume of its own that outlives every gateway (never in the Datomic storage's or the removal
+   authority's backup set). Each gateway appends to its own file there and reads every file there. Every removal is
+   appended, forced to disk, before its client is answered 200, whichever step published it (`removal-ack`). The same
+   removal also prints one `triplex.removal-acknowledged.v1` line on standard output.
+   [Ninth pass, J1 of the eighth review] `TX2_REMOVAL_ACK_JOURNAL=<file>`, one file per gateway, still works, but then
+   each gateway's start check names only the removals that gateway took, and a gateway replaced or scaled down
+   between a removal and the restore takes its record with it. Use the directory.
 3. **Stop every gateway before the restore, and start them after it.** A running gateway's Datomic peer keeps the
    data as it last saw it, not the restored storage (the seventh review's `restore-live`: the rebuild route found a
    removal there that the restored storage did not hold, and a removal sent then could not commit); Datomic's own
@@ -2704,8 +2708,9 @@ After restoring the data, the removal authority, or both, from backups:
      {"attributes": [...]}` (refused for a name a removal removed values of, or one the stored policy holds);
    - until then, only saves that write a `copyOnly` attribute wait (503 `RemovalPolicyBehind`, naming it), and so do
      removals; every other save and every read is served.
-5. **Send every lost removal again.** Each `RemovalAcknowledgedLost` line names the commands; each journal record
-   holds the command's selectors. Send each again with a new command ID (so it cannot collide with anything
+5. **Send every lost removal again.** With the fleet's directory, any one gateway's start check names every lost
+   removal, whichever gateway took it (read one; they agree). Each `RemovalAcknowledgedLost` line names the commands;
+   each journal record holds the command's selectors. Send each again with a new command ID (so it cannot collide with anything
    restored), then restart the gateway or read its next start check: no `RemovalAcknowledgedLost` line is left (a lost
    record counts as resolved once a removal of the same selectors acknowledged at or after it is in the log). Without
    a journal this step falls back to the seventh pass's comparison of the stdout lines (kept in the log store) with
@@ -2715,8 +2720,9 @@ After restoring the data, the removal authority, or both, from backups:
 
 Tested: stack D1 and D6 (a data restore from before an addition, the data level with the log and behind it), D3 and
 D3b (the data and the authority restored to the same backup; records only), 20.4; the journal's record and the start
-check's `RemovalAcknowledgedLost` in process (`gate.clj` `ack-journal`, era6 page section 6). Step 5's resend is the
-operator's.
+check's `RemovalAcknowledgedLost` in process (`gate.clj` `ack-journal`, era6 page section 6); the fleet's directory in
+process (`gate.clj` `ack-journal-fleet`) and on a stack with the read gateway gone from the fleet (`era6/stack9.sh
+journal-fleet`, era6 page 9.5). Step 5's resend is the operator's.
 
 ### 20.6 Is the file authority used outside tests? No
 

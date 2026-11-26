@@ -901,11 +901,17 @@
 
 ;; ---- [DX-ERA2 fifth pass] R2-2 of the save line's second review: a save framed before a removal of its subject ----
 (defn- written-protected
-  "The [entity attribute] pairs of the protected values this save writes (its new rows on a protected attribute)."
+  "The [entity attribute] pairs of the protected values this save writes (its new rows on a protected attribute).
+  [DX-ERA6 ninth pass] Read from the save as the writers read it (storage/tx-data): its compact wire forms (the SDK's
+  save-wire `assertions-first-v1` order, and `freshTexts`) normalized first. Until this pass the request was read as
+  sent, so every save-wire or fresh-texts save to a database running the rule was refused 400 InvalidValue (\"Invalid
+  compact row identities or retirements\"): the version 0.1 profile's SDK saves, per account and with the rule on."
   [db input attrs]
-  (let [fresh (set (get input "newIds"))]
+  (let [lean (storage/lean? db)
+        input (storage/ordered-row-texts (storage/expand-fresh input lean))
+        fresh (set (get input "newIds"))]
     (into #{} (comp (filter #(fresh (:id %))) (filter #(attrs (:attribute %))) (map (juxt :entity_id :attribute)))
-          (storage/input-rows input (storage/lean? db) fresh))))
+          (storage/input-rows input lean fresh))))
 
 (defn- names-value? [entry [e a]]
   (or (some (fn [x] (and (= e (get x "entityId")) (or (nil? (get x "attribute")) (= a (get x "attribute"))))) (get entry "selectors"))

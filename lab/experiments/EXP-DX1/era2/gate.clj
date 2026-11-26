@@ -2746,6 +2746,56 @@
           (check! label (some? since) "the check under the lock finds the number written after the basis" obs)
           (check! label (= (some? whole) (some? since)) "and agrees with a whole scan now" obs))))))
 
+;; ---- [DX-ERA6 ninth pass] the version 0.1 profile's save wire (TRIPLEX_DATOMIC_FAST_PATHS=save-wire) -----------------
+(defn- compact-ordered
+  "The SDK's save-wire form of a frame (DatomicClient's `ordered` body): rowMode texts, rowOrder assertions-first-v1,
+  the new rows' texts as a vector in assertion order, `rows` only the retired ones, no newIds."
+  [input]
+  (let [new-ids (get input "newIds") ids (set new-ids) texts (get input "rowTexts")
+        retired (vec (remove #(ids (:id (storage/decode-row %))) (get input "rows")))]
+    (-> input (dissoc "newIds") (assoc "rowMode" "texts" "rowOrder" "assertions-first-v1" "rowTexts" (mapv texts new-ids) "rows" retired))))
+
+(defn- compact-fresh
+  "The SDK's fresh-texts form of a frame with no retirement (DatomicClient's `fresh` body)."
+  [input]
+  (let [texts (get input "rowTexts")]
+    (-> input (dissoc "newIds" "rows" "rowTexts" "rowOrder") (assoc "rowMode" "texts" "freshTexts" (mapv texts (get input "newIds"))))))
+
+(defn compact-saves
+  "[DX-ERA6 ninth pass] The version 0.1 profile's SDK saves (save-wire's ordered form, and the fresh-texts form) are
+  answered exactly as the same frames in the legacy form, in every removal setting: a save of a removed subject framed
+  before its removal is declined 409 ErasureReplayDeclined, a save framed after it stored, another subject's save
+  stored, a replacement (a retirement in the ordered form) stored. Until this pass, with the replay rule on, every one
+  of them was refused 400 InvalidValue (\"Invalid compact row identities or retirements\"): the rule read the request
+  before the writers' normalization."
+  []
+  (fresh-scope false
+    (fn [name conn]
+      (let [label (str "compact-saves/" mode (if (rc/replay-rule? (d/db conn)) " (rule on)" " (rule off)"))
+            seeds (seed! name [a1 b1])
+            pin (head conn)
+            _ (expect label (remove! name "cs-rm" a1) [200 nil])
+            stamp (frontier-stamp name)
+            forms {"legacy" identity "ordered" compact-ordered "fresh" compact-fresh}
+            run (fn [form cmd owner prior fields]
+                  (let [f (merge (frame (str cmd "-" form) owner (secret owner (str cmd form)) prior nil) fields)]
+                    (offers/outcome (offers/send name ((forms form) f)))))
+            got (into (sorted-map)
+                      (for [form ["legacy" "ordered" "fresh"]]
+                        [form {:late (run form "cs-late" a1 nil {"sourceK" pin})
+                               :after (run form "cs-after" a1 nil {"sourceK" (head conn) "removalSeen" stamp})
+                               :other (run form "cs-other" b1 nil {"sourceK" (head conn) "removalSeen" stamp})}]))
+            ;; a replacement carries a retirement: the ordered form only (the fresh form carries none)
+            replace (run "ordered" "cs-replace" b1 (:id (seeds b1)) {"sourceK" (head conn) "removalSeen" stamp})
+            obs (assoc got :ordered-replacement replace)]
+        (println "ERA6_COMPACT_SAVES" mode (pr-str obs))
+        (check! label (= [409 "ErasureReplayDeclined"] (get-in got ["legacy" :late])) "legacy: a save framed before the removal is declined" obs)
+        (check! label (= [200 nil] (get-in got ["legacy" :after])) "legacy: a save framed after it is stored" obs)
+        (check! label (= [200 nil] (get-in got ["legacy" :other])) "legacy: another subject's save is stored" obs)
+        (doseq [form ["ordered" "fresh"]]
+          (check! label (= (get got "legacy") (get got form)) (str form ": every answer as the legacy form's") obs))
+        (check! label (= [200 nil] replace) "ordered: a replacement (a retirement) is stored" obs)))))
+
 ;; ---- [DX-ERA6 eighth pass] the owner's decisions of 2026-11-25: what each switch reads, against what the arm expects --
 (defn owner-switches
   "Each switch's value in this process against the arm's ERA2_EXPECT_<NAME> (gate.sh's `switches` phase), so a flipped
@@ -2834,6 +2884,7 @@
   (scenario "stamp-required-off" stamp-required-off)
   (scenario "ack-journal-fleet" ack-journal-fleet)
   (scenario "l1-price" l1-price)
+  (scenario "compact-saves" compact-saves)
   (let [failed (remove :ok @results)]
     (println "ERA2_GATE" mode
              (pr-str {:checks (count @results) :failed (count failed)}))
