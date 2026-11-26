@@ -1019,6 +1019,78 @@ differences, the development runs), with `SHA256SUMS`.
 - **Who the caller is:** the layer in front (13.2).
 - **Times:** every time here is diagnostic (Mac, toy sizes).
 
+## 15. After the fifth review: the sixth pass (design and predictions written before the counted runs, 2026-11-26 02:12 EST)
+
+The fifth review ([REVIEW-5](../s5/REVIEW-5.md), `7d146b179`, fuzz totals `871afe05b`) found `1d9fdee6c` fit to merge
+with the setting off and three new breaks with it on (R5-1 to R5-3), and R5-4 to R5-8. This pass changes no reviewer
+file: where a reviewer's test no longer fits, it is copied under this branch's name (15.3).
+
+### 15.1 The changes
+
+| Finding | Change | Where |
+| --- | --- | --- |
+| R5-2 (High, setting on and off) | The account check (R4-2) runs on the rows as the save decoded them, in `storage/tx-data`, which every wire mode reaches (rows, compact map, ordered frame, fresh texts; import and settlement frames). The raw-text filter is gone | `account_claims.clj` `check-row-accounts!`; `storage.clj` `tx-data` |
+| R5-3 (Medium, exactness) | A plain claim committed after the setting whose entities are all this account's (the account's own command saved through an older build) answers `taken` and refuses the account's save of that command (`409 CommandConflict`). Only a plain claim of no one account's entities (the system's) is ignored | `account_claims.clj` `find-claim`, `stored-ids` |
+| R5-1 (High, setting on) | Under the setting, the general writer's hash goes to a second attribute without a predicate (`:triplex.scope/commit-fn-hash-ids1`), recorded with the twin's body: at the transition (the moved body's hash), by every install of this build (`rewrite-install` writes it instead of dropping it), and by every open of this build whose general writer is not the current one (`own-general!`). The four checks that need the database's general writer to be the process's own (one owner, several owners, creation, group application) read it when the setting is on (`general-hash`). The bar stays on the old attribute as the older builds' tripwire | `account_claims.clj`; `subject_save.clj`, `subject_owners.clj`, `subject_create.clj`, `group_prepare.clj` (one comparison each) |
+| R5-7 (Low) | `guard!` puts a retracted bar (or a missing guard) back at the next save, not only at the next open | `account_claims.clj` `guard!` |
+| R5-8 (Info) | No change: no path of this build writes the barred attribute under the setting; the second attribute is the one this build writes | — |
+| R5-4 (Low) | Every POST to a database runs `guard!`'s repair first (`close-window!`): saves, fences, removals on request, protection declarations, the settings route, claim lookups, row reads and queries sent by POST, and a transact whose body fails before `commit!`. A GET does not. The operations rule is still required: an older build with a new writer ident still saves until this build's next POST to that database | `account_claims.clj` `close-window!`; `main.clj` `route-handler` |
+| R5-5 (Low) | A body that is not JSON is refused `400 InvalidValue` (nothing was submitted) | `main.clj` `request-json` |
+| R5-6 (Low) | `TX2_ACCOUNT_IDS_NOPRED_FOR_TESTS=1` is logged at start and reported on `/health` (`accountIdsNopredForTests: true`); it is not refused outside in-memory databases, because the review's and this branch's stack runs with predecessor lookup off use it on PostgreSQL | `main.clj` |
+
+### 15.2 Decisions on raw request text elsewhere in the gateway (the coordinator's instruction)
+
+The mistake R5-2 found is a decision made on a row text before it is decoded: a row text is JSON inside JSON, so
+its body may write any character as an escape and still decode to the same row. The outer request is parsed by the
+JSON reader, so its own fields (operation and command IDs, accounts, entity lists) are already unescaped. A search
+of every substring, prefix and pattern test in the gateway's sources (`includes?`, `.contains`, `.indexOf`,
+`.startsWith`, `re-find`, `re-matches` on request or row text):
+
+| Decision | On what | Finding | Owner |
+| --- | --- | --- | --- |
+| An entity's account (R4-2) | was the raw row text | fixed here (R5-2) | this line |
+| Protected attributes, the protected type check, the removal frame and creation rules (`privacy/validate-write!`, `frame-check!`, `removed-creation?`) | the decoded rows | no finding | — |
+| Sealing (`envelope/protect`) | the decoded rows; the sealed row's text is written again by `privacy/encode` | no finding | — |
+| The reserved ID prefix and the stored-ID checks (`check-ids!`, `stored-ids`) | the outer request's IDs (already unescaped) | no finding | — |
+| The save-size rule (`group/bound-frame!`) | the decoded row count, and the request's wire bytes (an escaped body is larger, so it is refused sooner, never later) | no finding | — |
+| A compact row's identity (`storage/input-rows`) | the row ID in the text's prefix region (not JSON), checked equal to the decoded `:id` | no finding | — |
+| **A compact row's reference region** (the reference after the 32-character position, read raw by `reach.clj` 171-185 for reach, and its length used by `storage.clj` 358 to cut a packed row) | the raw prefix region; by reading, nothing checks that it equals the decoded `value_string` of a reference row | a client that writes its own texts could make reach follow another entity than the row's value, or misalign a packed row; not run | the compact row and reach code (`[DX-T1-8]`, `[DX-R2]`, `[DX-W1]` tags; the reach and row-format lines) |
+| **The HA lab's tenant check** (`ha_shared.clj` 84) | the request's ID lists (`newIds`, `live`, `entities`, the keys of `rowTexts`), not the decoded rows' entity IDs | by reading, a row may name another tenant's entity; lab-only route | the HA lab line (`[DX-HA1]`) |
+| The outcome classification (`storage.clj` 794-816, `outcome.clj`) | exception messages, not request text | no finding | — |
+
+### 15.3 The reviewer's tests that no longer fit, and the copies
+
+- `s5/attack4_gate.clj` `the-admitted-window-after-an-old-build-opens`: still errors at its first transaction (the bar);
+  listed as expected in `s6/expected.sh`, unchanged since the fifth pass.
+- `s5/attack5_gate.clj` `a-database-turned-on-before-the-bar`: still fits (it passes: the second attribute is left in
+  place there); its harder form, with the second attribute removed too (a database turned on before this pass has
+  none), is `s6/sixth_gate.clj` `a-database-turned-on-before-the-bar-keeps-the-per-subject-writer`.
+- `s5/attack5_gate.clj` `what-passes-guard`: still fits (its assertions hold); its form asserting every POST closes
+  the window is `s6/sixth_gate.clj` `every-post-closes-the-window`.
+- `s5/attack2_gate.clj`'s claim test (edited by the fifth pass, ruled right by the review): still fits; its system
+  claim after the setting writes a system entity only.
+- `s5/window.ts` P3 and `s5/window5.ts` P3: no copy needed; the expected result goes back to "committed once".
+
+### 15.4 Predictions (before the counted runs)
+
+- **In process**: `sixth_gate.clj` and `window_gate.clj` pass in every setting; the review's `attack5` passes in all
+  its settings (its R5-2, R5-1 and R5-3 cases included); `attack4` and `attack3` fail exactly as listed.
+- **The fuzzer with escaped texts and the committed-twice check** (`s6/fuzz6.clj`, the fourth review's seeds 731 to
+  733, `accounts-on` and `accounts-on-general-nopred`): 0 differences, 0 commands committed twice, every compact text
+  rewritten in one of three forms (two of them escaped).
+- **Setting absent**: the native log identical datom for datom to the base `23b7df344` and to the one branch
+  `65a851d1b`, apart from the scope key; the stored-function identities equal (58 to the base, 70 to the one branch's
+  tree in the same settings where both exist). The R4-2 refusal and the non-JSON 400 leave that log unchanged.
+- **The window stack of the fifth review** (`s5/window5.ts` on `s5/stack6-run.sh`, real `a6d02225c` and `23b7df344`):
+  P1 the serial build stores 10 of 10 after its open and all of its saves while this build sends nothing (no request
+  of this build: the window stays open, the review's 3,381 in 30 s is the baseline), then **0 of 10** after this
+  build's lookup, read, fence and settings call (the review: 10 of 10), 0 after a body that is not JSON (answered
+  400), 0 after the rest; P2 the profile build's open refused; P3 the command stored in the window and sent again
+  through this build: **committed once** (refused; the review: twice). Predecessor lookup off (test override): the same.
+- **What would show this wrong**: any entity given another account in any wire mode; any command with two committed
+  transactions; a per-subject save taking the general writer after its own build's open under the setting; any
+  difference with the setting absent.
+
 ## 10. The standing gate phase and the other gates
 
 **Every gate ran by image ID on `tx2-dxs6:959634af4f1c`, built from the head by `s6/image.sh`.**
