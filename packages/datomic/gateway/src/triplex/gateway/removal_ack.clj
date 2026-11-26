@@ -14,8 +14,15 @@
     removal authority's backup set), or a path whose lines are shipped at once to the log store. A failed append
     answers the removal 503 RemovalAcknowledgementUnavailable (the client sends it again; the removal is already
     published, so the resend is answered 200 once the append succeeds).
-  The start check (`removal-commit/start-check!`) then compares the file with each database's published log: a
-  removal in the file whose command and sequence the log does not hold is reported, by command, as
+  - [ninth pass, J1 of the eighth review] with TX2_REMOVAL_ACK_JOURNAL_DIR=<directory> instead, the fleet's journal:
+    each gateway appends only to its own file there (`<TX2_GATEWAY_NAME, else the host name>.jsonl`, the same SYNC
+    rule), and reads EVERY file there. The directory is shared by every gateway of the fleet and outlives each of
+    them (a volume of its own, never in either backup set), so a gateway replaced or scaled down between a removal and
+    a restore leaves its file behind, and every gateway's start check names every lost removal, whichever gateway
+    took it. Two processes at once under one name share one file: safe on one host (appends of a line), not across
+    hosts; give each gateway its own name.
+  The start check (`removal-commit/start-check!`) then compares the journal with each database's published log: a
+  removal in it whose command and sequence the log does not hold is reported, by command, as
   RemovalAcknowledgedLost (step 5 of the procedure, without reading any log line).
   Rejected: printing the line only in the removal's own publication (4 of 10 ways printed none, the seventh review's
   R5); keeping the record in the removal authority or in Datomic (restored with them).
@@ -25,9 +32,25 @@
   (:import [java.nio.file Files Paths OpenOption StandardOpenOption LinkOption]
            [java.nio.charset StandardCharsets]))
 
+(def journal-dir
+  "[DX-ERA6 ninth pass, J1] TX2_REMOVAL_ACK_JOURNAL_DIR: the fleet's journal directory (unset: none). Takes the place
+  of TX2_REMOVAL_ACK_JOURNAL when both are set."
+  (some-> (System/getenv "TX2_REMOVAL_ACK_JOURNAL_DIR") str/trim not-empty))
+
+(def gateway-name
+  "This gateway's file in the fleet's journal directory: TX2_GATEWAY_NAME, else the host name, with every character
+  outside [A-Za-z0-9._-] written as _."
+  (str/replace (or (some-> (System/getenv "TX2_GATEWAY_NAME") str/trim not-empty)
+                   (try (.getHostName (java.net.InetAddress/getLocalHost)) (catch Exception _ nil))
+                   "gateway")
+               #"[^A-Za-z0-9._-]" "_"))
+
 (def journal
-  "TX2_REMOVAL_ACK_JOURNAL: the file every acknowledged removal is appended to (unset: none)."
-  (some-> (System/getenv "TX2_REMOVAL_ACK_JOURNAL") str/trim not-empty))
+  "The file every acknowledged removal is appended to: this gateway's file in the fleet's directory
+  (TX2_REMOVAL_ACK_JOURNAL_DIR), else TX2_REMOVAL_ACK_JOURNAL (unset: none)."
+  (if journal-dir
+    (str journal-dir "/" gateway-name ".jsonl")
+    (some-> (System/getenv "TX2_REMOVAL_ACK_JOURNAL") str/trim not-empty)))
 
 (def on
   "The record is kept with the per-account option (as the seventh pass's line was) or whenever a journal is set (then
@@ -36,16 +59,27 @@
 
 (defn- path [] (Paths/get ^String journal (make-array String 0)))
 
-(defn records
-  "Every record in the journal, in the order written (a line that does not parse is skipped and counted)."
+(defn- files
+  "The journal files read: every `*.jsonl` file of the fleet's directory (name order), else the one file."
   []
-  (if-not (and journal (Files/exists (path) (make-array LinkOption 0)))
-    []
-    (vec (keep (fn [line]
-                 (when-not (str/blank? line)
-                   (try (json/read-str line)
-                        (catch Exception e ((requiring-resolve 'triplex.gateway.failures/note!) "ack-journal-line" nil e) nil))))
-               (Files/readAllLines (path) StandardCharsets/UTF_8)))))
+  (if journal-dir
+    (let [d (java.io.File. ^String journal-dir)]
+      (vec (sort (map #(.toPath ^java.io.File %)
+                      (filter #(and (.isFile ^java.io.File %) (str/ends-with? (.getName ^java.io.File %) ".jsonl"))
+                              (or (seq (.listFiles d)) []))))))
+    (if (and journal (Files/exists (path) (make-array LinkOption 0))) [(path)] [])))
+
+(defn records
+  "Every record in the journal (every gateway's file of the fleet's directory), in the order written per file (a line
+  that does not parse is skipped and counted)."
+  []
+  (vec (mapcat (fn [p]
+                 (keep (fn [line]
+                         (when-not (str/blank? line)
+                           (try (json/read-str line)
+                                (catch Exception e ((requiring-resolve 'triplex.gateway.failures/note!) "ack-journal-line" nil e) nil))))
+                       (Files/readAllLines p StandardCharsets/UTF_8)))
+               (files))))
 
 (defn- key-of [r] [(get r "database") (get r "seq") (get r "commandId")])
 (def ^:private lock (Object.))
@@ -93,7 +127,9 @@
   holds then, so it covers every earlier removal of the same selection)."
   [name cut]
   (let [have (into #{} (map (fn [e] [(get e "seq") (get e "commandId")])) (vals (:commands cut)))
-        mine (filter #(= name (get % "database")) (records))
+        ;; [DX-ERA6 ninth pass, J1] one record per removal, whichever gateways' files hold it
+        mine (second (reduce (fn [[seen out] r] (if (seen (key-of r)) [seen out] [(conj seen (key-of r)) (conj out r)]))
+                             [#{} []] (filter #(= name (get % "database")) (records))))
         in-log? (fn [r] (contains? have [(get r "seq") (get r "commandId")]))
         kept (filter in-log? mine)
         resolved? (fn [r] (some (fn [r2] (and (= (selection r) (selection r2))

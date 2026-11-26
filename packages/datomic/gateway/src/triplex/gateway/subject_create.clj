@@ -95,7 +95,8 @@
                  (let [source (get input "sourceK") removed (family-removed-at state [(:entity_id row) (:attribute row)])]
                    ;; [DX-ERA6 eighth pass, M1-c] with the replay rule on, the merged rule's frame (the earliest of
                    ;; frameSourceK, sourceK and removalSeen), as for every other save; with it off, the source alone
-                   (if @(requiring-resolve 'triplex.gateway.removal-commit/replay-rule)
+                   ;; [DX-ERA6 ninth pass] the rule the request runs, from its database (removal-commit/replay-rule?)
+                   (if ((requiring-resolve 'triplex.gateway.removal-commit/replay-rule?) privacy/*data*)
                      (some? ((requiring-resolve 'triplex.gateway.removal-commit/creation-removal)
                              state [(:entity_id row) (:attribute row)] input))
                      (and (some? removed) (not (and (integer? source) (>= source removed))))))))))

@@ -58,7 +58,15 @@
         ;; [DX-ERA2 fifth pass] the R2-2 record of a declined command (schema and one entity per command) is the one
         ;; thing the fix adds on every mode, the option off included: a second digest leaves exactly those datoms out
         r22 (set (keep #(d/entid db %) [:triplex.removal/declined-command :triplex.removal/declined-by]))
-        install (d/entid db :db.install/attribute) md2 (java.security.MessageDigest/getInstance "SHA-256") n22 (volatile! 0)]
+        install (d/entid db :db.install/attribute) md2 (java.security.MessageDigest/getInstance "SHA-256") n22 (volatile! 0)
+        ;; [DX-ERA6 ninth pass] the replay rule and the stamp requirement as values in the database (their schema and
+        ;; their one datom each): a third digest leaves them and the R2-2 records out and numbers every transaction and
+        ;; entity by its first appearance among the datoms kept, so the transactions left out shift nothing
+        rule (set (keep #(d/entid db %) [:triplex.scope/replay-rule :triplex.scope/stamp-required]))
+        md3 (java.security.MessageDigest/getInstance "SHA-256") n-rule (volatile! 0)
+        ts (volatile! {}) es (volatile! {})
+        number! (fn [m k] (or (get @m k) (let [n (count @m)] (vswap! m assoc k n) n)))
+        ref? (memoize (fn [a] (= :db.type/ref (:value-type (d/attribute db a)))))]
     (with-open [w (if (.exists (java.io.File. "/out")) (clojure.java.io/writer (str "/out/log-" (System/nanoTime) ".txt"))
                     (java.io.StringWriter.))]
       (doseq [{:keys [t data]} (d/tx-range (d/log conn) nil nil) datom data :when (not (skip (:a datom)))]
@@ -71,9 +79,19 @@
           (.update md (.getBytes line "UTF-8"))
           (if (or (r22 (:e datom)) (r22 (:a datom)) (and (= install (:a datom)) (r22 (:v datom))))
             (vswap! n22 inc)
-            (.update md2 (.getBytes line "UTF-8"))))))
+            (.update md2 (.getBytes line "UTF-8")))
+          (if (or (r22 (:e datom)) (r22 (:a datom)) (and (= install (:a datom)) (r22 (:v datom)))
+                  (rule (:e datom)) (rule (:a datom)) (and (= install (:a datom)) (rule (:v datom))))
+            (when-not (or (r22 (:e datom)) (r22 (:a datom)) (and (= install (:a datom)) (r22 (:v datom)))) (vswap! n-rule inc))
+            (let [line3 (pr-str [(number! ts t) (number! es (:e datom)) (ident (:a datom))
+                                 (cond (= key-attr (:a datom)) "SCOPE" (and body (= body (:a datom))) "BODY"
+                                       (ref? (:a datom)) (number! es (:v datom))
+                                       :else (normalize name (:v datom)))
+                                 (:added datom)])]
+              (.update md3 (.getBytes line3 "UTF-8")))))))
     {:datoms @n :sha256 (format "%064x" (java.math.BigInteger. 1 (.digest md)))
-     :r22-datoms @n22 :sha256-without-r22 (format "%064x" (java.math.BigInteger. 1 (.digest md2)))}))
+     :r22-datoms @n22 :sha256-without-r22 (format "%064x" (java.math.BigInteger. 1 (.digest md2)))
+     :rule-datoms @n-rule :sha256-renumbered-without-rule (format "%064x" (java.math.BigInteger. 1 (.digest md3)))}))
 
 (defn run [sealed?]
   (offers/in-scope

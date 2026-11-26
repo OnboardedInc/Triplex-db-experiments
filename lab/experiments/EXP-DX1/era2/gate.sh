@@ -49,6 +49,9 @@ run() { # NAME SOURCE OPTION CLOJURE-FORM
   # cases test; `plain` is every option off running only the case that proves the rule is off
   [[ $option == offrule ]] && env+=(-e TX2_REMOVAL_REPLAY_RULE=1)
   [[ $option == plain ]] && env+=(-e "ERA2_ONLY=replay-rule-off merged-rule")
+  # [DX-ERA6 ninth pass, switch (iii) made ready] every arm declares unsealed databases, so every arm carries the test
+  # override (no effect while the sealed-only switch is off); an arm that tests the switch without it says so in RUN_ENV
+  [[ " ${RUN_ENV:-} " == *" TX2_PROTECTION_UNSEALED_FOR_TESTS="* ]] || env+=(-e TX2_PROTECTION_UNSEALED_FOR_TESTS=1)
   for kv in ${RUN_ENV:-}; do env+=(-e "$kv"); done
   [[ $option == subject || $option == commit ]] && env+=(-e TX2_REMOVAL_SUBJECT_CHECK=1 -e TX2_REMOVAL_TRIES_LOG=1 -e "ERA2_RACES=${ERA2_RACES:-1000}")
   # [DX-ERA2 fourth pass] the commit as the boundary (section 16 of the page)
@@ -133,35 +136,43 @@ if [[ $phases == *gate* ]]; then
   # [DX-ERA6 eighth pass, R5] the acknowledgement journal: every option off with a journal, per account, commit boundary
   for arm in off on commit; do
     ERA2_ONLY=ack-journal RUN_ENV="TX2_REMOVAL_ACK_JOURNAL=/tmp/era2-acks/acks.jsonl" run "gate-journal-$arm" this "$arm" "$gate"
+    # [DX-ERA6 ninth pass, J1] the fleet's journal directory: one file per gateway, every file read at start
+    ERA2_ONLY="ack-journal ack-journal-fleet" RUN_ENV="TX2_REMOVAL_ACK_JOURNAL_DIR=/tmp/era2-acks-dir TX2_GATEWAY_NAME=gate" run "gate-journal-dir-$arm" this "$arm" "$gate"
   done
 fi
 # [DX-ERA6 eighth pass] the owner's switches, each with its default flipped in a private copy (`flip`), every other
 # option as the arm says; owner-switches checks the switch read what the arm expects
 if [[ $phases == *switches* ]]; then
-  sw="owner-switches replay-rule-off merged-rule"
-  # (i) the replay rule on by default: unset is on, =0 is off; this branch as it is: unset is off
+  # [DX-ERA6 ninth pass] the rule is the database's; the switch is the permission to turn it on (rc/replay-rule)
+  sw="owner-switches replay-rule-off merged-rule declined-seam replay-rule-value stamp-required-off"
+  # (i) the permission on by default: unset is on, =0 is off; this branch as it is: unset is off
   if flip flip-i removal_commit.clj "(def replay-rule-default false)" "(def replay-rule-default true)"; then
     ERA2_ONLY="$sw" RUN_ENV="ERA2_EXPECT_REPLAY_RULE=true" run switch-i-on flip-i off "$gate"
     ERA2_ONLY="$sw" RUN_ENV="TX2_REMOVAL_REPLAY_RULE=0 ERA2_EXPECT_REPLAY_RULE=false" run switch-i-optout flip-i off "$gate"
     ERA2_ONLY="$sw" RUN_ENV="ERA2_EXPECT_REPLAY_RULE=false" run switch-i-default this off "$gate"
-    ERA2_ONLY="$sw" RUN_ENV="TX2_REMOVAL_REPLAY_RULE=0 ERA2_EXPECT_REPLAY_RULE=true" run switch-i-per-account flip-i on "$gate"
+    # per account the database runs the rule whatever the permission (=0 here)
+    ERA2_ONLY="$sw" RUN_ENV="TX2_REMOVAL_REPLAY_RULE=0 ERA2_EXPECT_REPLAY_RULE=false" run switch-i-per-account flip-i on "$gate"
     [[ -f $out/paired-base.log ]] || run paired-base one off "$paired"
     run paired-flip-i flip-i off "$paired"
-    # the paired log with the default flipped: the one branch's, plus the recorded decline of the workload's import
-    # replay with no frame source (11 datoms per run), as per account
+    run paired-offrule this offrule "$paired"
+    # the paired log with the default flipped: the same as this branch with TX2_REMOVAL_REPLAY_RULE=1, datom for datom;
+    # and the one branch's once the rule's value (turned on at the declaration) and the recorded decline of the
+    # workload's import replay (11 datoms per run) are left out, transactions and entities numbered by appearance
     python3 - "$out" <<'PYI' || status=1
 import sys, re
 out = sys.argv[1]
 def rows(arm): return [l.split(" ", 1)[1] for l in open(f"{out}/paired-{arm}.log").read().splitlines() if l.startswith("ERA2_PAIRED ")]
-def key(r):
-    d = dict(re.findall(r':([a-z0-9-]+) ("[^"]*"|[0-9]+|true|false)', r))
-    return (d.get("sealed"), d.get("sha256-without-r22"), d.get("reads"), int(d.get("datoms", 0)) - int(d.get("r22-datoms", 0)))
-def r22(r): return int(dict(re.findall(r':([a-z0-9-]+) ("[^"]*"|[0-9]+|true|false)', r)).get("r22-datoms", "-1"))
-b, f = rows("base"), rows("flip-i")
-same = len(b) == 2 and [key(r) for r in f] == [key(r) for r in b]
-counts = [r22(r) for r in f]
-print("ERA2_PAIRED_FLIP_I every datom but the decline record:", "identical" if same else "DIFFERENT", "| decline datoms", counts)
-sys.exit(0 if (same and counts == [11, 11]) else 1)
+def field(r, k): return dict(re.findall(r':([a-z0-9-]+) ("[^"]*"|[0-9]+|true|false)', r)).get(k)
+b, f, o = rows("base"), rows("flip-i"), rows("offrule")
+strict = len(f) == 2 and f == o
+renumbered = len(b) == 2 and [(field(r, "sealed"), field(r, "sha256-renumbered-without-rule"), field(r, "reads")) for r in f] == \
+             [(field(r, "sealed"), field(r, "sha256-renumbered-without-rule"), field(r, "reads")) for r in b]
+counts = [int(field(r, "r22-datoms") or -1) for r in f]
+rule = [int(field(r, "rule-datoms") or -1) for r in f]
+print("ERA2_PAIRED_FLIP_I the flip equals TX2_REMOVAL_REPLAY_RULE=1 every datom:", "identical" if strict else "DIFFERENT",
+      "| against the one branch without the rule's value and the decline record:", "identical" if renumbered else "DIFFERENT",
+      "| decline datoms", counts, "| rule datoms", rule)
+sys.exit(0 if (strict and renumbered and counts == [11, 11] and all(n > 0 for n in rule)) else 1)
 PYI
   fi
   # (ii) the completion worker under the database-wide rule: the default flipped, 30 s; =0 off; this branch unset off,
@@ -182,12 +193,15 @@ PYI
   # copy with the override (every harness declares unsealed databases): as today
   if flip flip-iii removal_commit.clj "(def protection-sealed-only-default false)" "(def protection-sealed-only-default true)"; then
     so="owner-switches sealed-only"
-    ERA2_ONLY="$so" RUN_ENV="ERA2_EXPECT_SEALED_ONLY=true ERA2_EXPECT_UNSEALED_FOR_TESTS=false" run switch-iii-on flip-iii off "$gate"
-    ERA2_ONLY="$so" RUN_ENV="ERA2_EXPECT_SEALED_ONLY=true ERA2_EXPECT_UNSEALED_FOR_TESTS=false" run switch-iii-on-pa flip-iii on "$gate"
-    ERA2_ONLY="$so" RUN_ENV="TX2_PROTECTION_SEALED_ONLY=0 ERA2_EXPECT_SEALED_ONLY=false" run switch-iii-optout flip-iii off "$gate"
+    ERA2_ONLY="$so" RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=0 ERA2_EXPECT_SEALED_ONLY=true ERA2_EXPECT_UNSEALED_FOR_TESTS=false" run switch-iii-on flip-iii off "$gate"
+    ERA2_ONLY="$so" RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=0 ERA2_EXPECT_SEALED_ONLY=true ERA2_EXPECT_UNSEALED_FOR_TESTS=false" run switch-iii-on-pa flip-iii on "$gate"
+    ERA2_ONLY="$so" RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=0 TX2_PROTECTION_SEALED_ONLY=0 ERA2_EXPECT_SEALED_ONLY=false" run switch-iii-optout flip-iii off "$gate"
     ERA2_ONLY="$so" RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=1 ERA2_EXPECT_SEALED_ONLY=true ERA2_EXPECT_UNSEALED_FOR_TESTS=true" run switch-iii-override flip-iii off "$gate"
-    ERA2_ONLY="$so" RUN_ENV="ERA2_EXPECT_SEALED_ONLY=false" run switch-iii-default this off "$gate"
+    ERA2_ONLY="$so" RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=0 ERA2_EXPECT_SEALED_ONLY=false" run switch-iii-default this off "$gate"
     RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=1 ERA2_EXPECT_SEALED_ONLY=true" run switch-iii-override-gate flip-iii on "$gate"
+    # [DX-ERA6 ninth pass, (iii) made ready] and database-wide, with every other option off and with the replay rule on
+    RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=1 ERA2_EXPECT_SEALED_ONLY=true" run switch-iii-override-gate-off flip-iii off "$gate"
+    RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=1 ERA2_EXPECT_SEALED_ONLY=true" run switch-iii-override-gate-offrule flip-iii offrule "$gate"
   fi
   grep -h "ERA2_SWITCH\|ERA2_GATE" "$out"/switch-*.log | sort | uniq -c
 fi
@@ -274,14 +288,13 @@ same2 = len(keys.get("base", [])) == 2 and all(keys.get(a) == keys["base"] for a
 counts = {arm: [r22(r) for r in v] for arm, v in by.items()}
 # [DX-ERA2 sixth pass, V4] a declined save that says nothing about when it was framed writes nothing: 0 on every arm
 expect = all(counts.get(a) == [0, 0] for a in ["base", "base2", "off", "on", "commit"])
-# [DX-ERA6] the merged rule records a declined command whatever the save stated (era6/REMOVAL-ON-SAVE-LINE.md section 1,
-# item 4): with the per-account option on, the workload's import replay with no frame source is declined and its
-# command recorded, 11 datoms per run (the record's two attributes and the record); every option off, nothing
-expect = (all(counts.get(a) == [0, 0] for a in ["base", "base2", "off"])
-          and all(counts.get(a) == [11, 11] for a in ["on", "commit"]))
+# [DX-ERA6 ninth pass] the replay rule is the database's (removal_commit.clj replay-rule?): the per-account option is not
+# the permission to turn it on, so on a database it never moved it changes nothing. Every arm writes no decline record
+# (until the eighth pass the per-account arms recorded the workload's import replay, 11 datoms per run) and every
+# datom is identical (`same`, required again)
+expect = all(counts.get(a) == [0, 0] for a in ["base", "base2", "off", "on", "commit"])
 print("ERA2_PAIRED_LOGS_WITHOUT_R22", "identical" if same2 else "DIFFERENT", "r22 datoms", counts, "as expected" if expect else "UNEXPECTED")
-# [DX-ERA6] every datom identical holds only with those datoms left out (`same2`); `same` is printed, not required
-sys.exit(0 if (same2 and expect) else 1)
+sys.exit(0 if (same and same2 and expect) else 1)
 PY
 for arm in base base2 off on commit; do grep -h "^ERA2_PAIRED_REPLIES" "$out/paired-$arm.log" | md5 | sed "s/^/replies $arm /"; done
 # [DX-ERA2 seventh pass, (a)] with a save that says nothing about its frame of a removed subject's protected value:

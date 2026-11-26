@@ -42,7 +42,7 @@ printf '(load-file "/lab/regression.clj") (load-file "/lab/%s") %s\n' "$file" "$
 date -u +%Y-%m-%dT%H:%M:%SZ > "$out/started"
 docker run --rm --pull never "${label[@]}" --name "$tag-run" --network "$net" --memory 3g --cpus 2 \
   -v "$out/src:/opt/gateway/src:ro" -v "$out/codec-spec.json:/opt/spec/codec-spec.json:ro" \
-  -v "$out/lab:/lab:ro" -v "$out/run.clj:/opt/run.clj:ro" "${env[@]}" --entrypoint /bin/bash "$image" -c \
+  -v "$out/lab:/lab:ro" -v "$out/run.clj:/opt/run.clj:ro" -e TX2_PROTECTION_UNSEALED_FOR_TESTS=1 "${env[@]}" --entrypoint /bin/bash "$image" -c \
   'cd /opt/datomic && java -Xmx2g -Ddatomic.objectCacheMax=256m -Ddatomic.memoryIndexMax=256m -Dtriplex.codec.spec=/opt/spec/codec-spec.json -cp "$(DATOMIC_EXT_CLASSPATH=/opt/gateway/src bin/classpath)" clojure.main /opt/run.clj' \
   > "$out/run.log" 2>&1
 status=$?

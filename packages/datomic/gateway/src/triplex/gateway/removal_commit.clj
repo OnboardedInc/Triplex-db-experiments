@@ -949,6 +949,16 @@
                 (integer? seen) (conj (fn [x] (> (long (get-in x [:entry "seq"] 0)) (long seen)))))]
     (if (seq tests) (fn [x] (boolean (some #(% x) tests))) (constantly true))))
 
+(defn- protected-writes
+  "The [entity attribute] pairs of the protected values a save writes, under the database's own policy.
+  [DX-ERA2 sixth pass] the database's own policy (an attribute added later counts from its addition); [seventh pass,
+  E4 of DX-ERA4] read from the database when it holds one: the rule reads only the data's removal records, so it needs
+  no read of the log (this read, unlike the request's own, was not retried)."
+  [name db input]
+  (let [stored (stored-policy db)
+        attrs (if stored (set (get stored "attributes")) (or (:attrs (with-policy (privacy/cut name db true) db)) #{}))]
+    (when (seq attrs) (written-protected db input attrs))))
+
 (defn removal-after-source
   "The newest removal committed in the data AFTER this save was framed that names a protected value the save writes
   (by its selectors, so a subject with no value yet counts), or nil. From the data's own records, so it is the same on
@@ -958,14 +968,9 @@
   `removalSeen` is a new save after the removal (case 3) and is not declined; under the same command it is (its
   command was recorded when it was declined)."
   [name db input]
-  (let [later? (frame-tests input)
-        ;; [DX-ERA2 sixth pass] the database's own policy (an attribute added later counts from its addition)
-        ;; [DX-ERA2 seventh pass, E4 of DX-ERA4] read from the database when it holds one: the rule reads only the data's
-        ;; removal records, so it needs no read of the log (this read, unlike the request's own, was not retried)
-        stored (stored-policy db)
-        attrs (if stored (set (get stored "attributes")) (or (:attrs (with-policy (privacy/cut name db true) db)) #{}))]
-    (when (seq attrs)
-      (let [w (written-protected db input attrs)]
+  (let [later? (frame-tests input)]
+    (do
+      (let [w (protected-writes name db input)]
         (when (seq w)
           ;; [DX-ERA2 seventh pass, X9] only the removals that name an entity the save writes (an index per database,
           ;; extended from the newest record), newest first, instead of every removal ever made
@@ -981,19 +986,40 @@
     :db/unique :db.unique/identity}
    {:db/ident :triplex.removal/declined-by :db/valueType :db.type/string :db/cardinality :db.cardinality/one}])
 
-(defn- commands-of
-  "[DX-ERA6] The save's command IDs as a declined command is recorded: in the account's scoped form when the request
-  names its account (the save line's account claims: one account's command ID is not another's), else as sent."
-  [input]
+(defn declined-keys
+  "[DX-ERA6 ninth pass, S1 of the eighth review] The one key function of declined commands. Both rules record a
+  declined command in this form and look it up through `declined-lookup-keys`: this namespace's merged rule, and
+  storage.clj's save-line rule, which calls both through requiring-resolve. The form is the one a save of the command
+  is stored in (`account-claims/stored-command`): the account's scoped form once the database's account setting is on
+  and the request names its account, else as sent.
+  Until this pass the merged rule recorded the scoped form whenever the request named its account, the setting on or
+  off, and the save line the stored form, so each rule missed the other's record across the replay rule's seam and
+  judged the resend by its fresh points (the review's S1: 4 of 4 named-account cases stored)."
+  [db input]
+  (let [form (requiring-resolve 'triplex.gateway.account-claims/stored-command)]
+    (vec (distinct (for [c (keep #(get % "commandId") (get input "claims")) :when (string? c)]
+                     (form db (get input "account") c))))))
+
+(defn declined-lookup-keys
+  "[DX-ERA6 ninth pass, S1] Every form a save's commands are looked up in as declined, by both rules: the recorded form
+  (`declined-keys`) and, when the request names its account, both the account's scoped form and the form as sent, as
+  `account-claims/find-claim` looks up a claim. A command declined before the account setting turned on was recorded
+  as sent, and one the eighth pass's merged rule declined was recorded scoped with the setting off; both are found.
+  A command recorded as sent refuses every account's save of it: a declined save was never committed, so nothing
+  tells whose it was (a plain claim of no one account refuses every account's save the same way)."
+  [db input]
   (let [account (get input "account")
-        encode (when (string? account) (requiring-resolve 'triplex.gateway.account-claims/encode))]
-    (vec (distinct (for [c (keep #(get % "commandId") (get input "claims"))] (if encode (encode account c) c))))))
+        encode (requiring-resolve 'triplex.gateway.account-claims/encode)]
+    (vec (distinct (concat (declined-keys db input)
+                           (when (string? account)
+                             (mapcat (fn [c] [(encode account c) c])
+                                     (filter string? (keep #(get % "commandId") (get input "claims"))))))))))
 
 (defn- declined-by [db input]
   (when (d/entid db :triplex.removal/declined-command)
     (some (fn [c] (when-let [e (d/entid db [:triplex.removal/declined-command c])]
                     (:v (first (d/datoms db :eavt e :triplex.removal/declined-by)))))
-          (commands-of input))))
+          (declined-lookup-keys db input))))
 
 (defn current-stamp
   "[DX-ERA2 sixth pass, V3] The removal stamp and erasure sequence a served answer of this database would carry now, as
@@ -1011,20 +1037,90 @@
   (let [v (some-> (System/getenv env) clojure.string/trim)]
     (cond (= "1" v) true (= "0" v) false :else default)))
 
-;; [The owner's decision (i) of 2026-11-25: the replay rule on by default] What the database-wide rule does when
-;; TX2_REMOVAL_REPLAY_RULE is unset: false in this pass, true once reviewed (approved; turning it on is this one line,
-;; which era2/gate.sh's `flip-i` arms test by changing it in a private copy). TX2_REMOVAL_REPLAY_RULE=1 turns the rule
-;; on and =0 off whatever this says; the per-account rule always runs it. What turning it on changes:
-;; era6/REMOVAL-ON-SAVE-LINE.md section 7.
+;; [The owner's decision (i) of 2026-11-25: the replay rule on by default] Since the ninth pass the rule is a value in
+;; the database (`replay-rule?`), never a process setting (the eighth review's S1 and question 5: a rule held per
+;; process disagreed with the data). This line is the default of the PERMISSION to turn a database's rule on: false
+;; in this pass, true once reviewed (one line, which era2/gate.sh's `flip-i` arms test by changing it in a private
+;; copy). TX2_REMOVAL_REPLAY_RULE=1 gives the permission and =0 withholds it whatever this says. What turning it on
+;; changes: era6/REMOVAL-ON-SAVE-LINE.md section 7.
 (def replay-rule-default false)
 
 (def replay-rule
-  "[DX-ERA2 seventh pass, the sixth review's fact 1] The rule for a save framed before a removal of its subject (R2-2,
-  Z7) and the removal stamp it hands out: on with TX2_REMOVAL_PER_ACCOUNT=1 or TX2_REMOVAL_REPLAY_RULE=1, off with
-  TX2_REMOVAL_REPLAY_RULE=0 or unset (`replay-rule-default`). With it off this gateway's replies and native log equal
-  the merged line's: a save that says nothing about its frame and writes a removed subject's protected value is
-  stored, as there."
-  (or removal-scope/enabled (switch "TX2_REMOVAL_REPLAY_RULE" replay-rule-default)))
+  "[DX-ERA6 ninth pass] Whether this process may turn a protected database's replay rule on, and does
+  (`ensure-replay-rule!`): TX2_REMOVAL_REPLAY_RULE=1 yes, =0 no, unset `replay-rule-default`. It decides no request:
+  every request runs the rule its database holds (`replay-rule?`). A process allowed to turns it on, for good, at the
+  database's declaration of protection, before its first protected save, and through the operator's route
+  (POST /v2/db/{db}/removal-replay-rule). The per-account option is not this permission: a database it moves per
+  account runs the rule anyway (and keeps it if moved back), and one it does not move keeps its own value, so the
+  option alone changes nothing on such a database (era2/gate.sh's paired log).
+  [DX-ERA2 seventh pass, the sixth review's fact 1] With the rule off this gateway's replies and native log equal the
+  one branch's."
+  (switch "TX2_REMOVAL_REPLAY_RULE" replay-rule-default))
+
+(def replay-rule-seam
+  "Test seam only, nil in every gateway: true or false runs every request of this process with the rule on or off
+  whatever its database holds, so one process can be a fleet that disagrees, or a build older than this one
+  (era2/gate.clj `declined-seam`). nil: the database decides."
+  nil)
+
+(def ^:dynamic *replay-rule*
+  "The rule of the request being served, read once from its database by main/route-handler, so every check of one
+  request runs the same rule whatever another gateway turns on meanwhile (storage.clj's checks and the creation rule
+  read it through `replay-rule?`). nil outside a request."
+  nil)
+
+(def replay-rule-attr :triplex.scope/replay-rule)
+
+(defn replay-rule-stored?
+  "Whether this database value holds the replay rule on (1 on its scope entity)."
+  [db]
+  (boolean (when (and db (d/entid db replay-rule-attr))
+             (when-let [e (scope/entity db)] (= 1 (scope/value db e replay-rule-attr))))))
+
+(defn replay-rule?
+  "[DX-ERA6 ninth pass] Whether the replay rule runs for a request on `db`: the test seam when set, else the request's
+  own rule (`*replay-rule*`, read once per request), else the database's: on when it is guarded per account or holds
+  the rule on (`replay-rule-stored?`). Every gateway reading one database value reads the same rule, as with the
+  commit boundary; turning it on is one-way. No fence at Datomic's serial point is needed: the rule changes how a save
+  is judged, not what the data holds, a save judged by either rule is judged against every removal committed before
+  its check, and both rules key declined commands alike (`declined-keys`)."
+  [db]
+  (cond (some? replay-rule-seam) replay-rule-seam
+        (some? *replay-rule*) *replay-rule*
+        :else (boolean (and db (or (removal-scope/per-account? db) (replay-rule-stored? db))))))
+
+(defn turn-on-replay-rule!
+  "Turns the database's replay rule on, for good: its attribute installed once, then 1 on the scope entity, one
+  `triplex.removal-replay-rule.v1` line. Idempotent; two gateways at once both succeed. Returns the database value
+  after it."
+  [name conn]
+  (let [db (d/db conn)]
+    (if (replay-rule-stored? db)
+      db
+      (do (when-not (d/entid db replay-rule-attr)
+            @(d/transact conn [{:db/ident replay-rule-attr :db/valueType :db.type/long :db/cardinality :db.cardinality/one}]))
+          (let [db (d/db conn)]
+            (when-not (replay-rule-stored? db)
+              @(d/transact conn [[:db/add (scope/entity db) replay-rule-attr 1]])
+              (println (json/write-str {"schema" "triplex.removal-replay-rule.v1" "database" name "rule" "on"})))
+            (erase/sync! conn))))))
+
+(defn ensure-replay-rule!
+  "On a process allowed to (`replay-rule`): the protected database's rule turned on before a request is judged on it.
+  Returns the database value to judge it on (`db` itself when nothing changed)."
+  [name conn db]
+  (if (and replay-rule (not (replay-rule-stored? db))) (turn-on-replay-rule! name conn) db))
+
+(defn replay-rule-route!
+  "[DX-ERA6 ninth pass] POST /v2/db/{db}/removal-replay-rule, on a process allowed to (the route exists only there): the
+  database's rule turned on for good, before any save needs it. Takes nothing from the request."
+  [name conn input]
+  (when-not (and (map? input) (empty? input)) (privacy/failure! 400 "InvalidValue" "Expected {}"))
+  (let [db (erase/sync! conn)
+        before (replay-rule-stored? db)]
+    (when-not (privacy/managed? name db) (privacy/failure! 400 "EraseNotProtected" "Declare a protected scope first"))
+    (turn-on-replay-rule! name conn)
+    {:database name :replayRule true :changed (not before)}))
 
 (defn- framed? [input] (or (integer? (get input "sourceK")) (integer? (get input "removalSeen")) (contains? input "frameSourceK")))
 
@@ -1041,9 +1137,10 @@
   ;; [DX-ERA6] the merged rule, point 3: a declined command is recorded whatever the save stated, so every later save
   ;; under it is declined (the save line's R3-3: a resend of the declined command as a new save). Bounded as before:
   ;; one record per command, never rewritten.
+  ;; [DX-ERA6 ninth pass, S1] in the one form both rules record and look up (`declined-keys`)
   (let [fresh (vec (remove (fn [c] (and (d/entid db :triplex.removal/declined-command)
                                         (d/entid db [:triplex.removal/declined-command c])))
-                           (commands-of input)))]
+                           (declined-keys db input)))]
     (when (seq fresh)
       (when-not (d/entid db :triplex.removal/declined-command) @(d/transact conn declined-schema))
       @(d/transact conn (vec (for [c fresh] {:triplex.removal/declined-command c :triplex.removal/declined-by (get entry "txId")}))))
@@ -1056,7 +1153,7 @@
           prior (get before name)]
       (when (or (nil? prior) (>= (- now (:at prior)) 60000))
         (println (json/write-str {"schema" "triplex.removal-declined-save.v1" "database" name "operationId" (get input "operationId")
-                                  "commands" (commands-of input) "recorded" (count fresh) "removal" (get entry "seq")
+                                  "commands" (declined-keys db input) "recorded" (count fresh) "removal" (get entry "seq")
                                   "source" (get input "sourceK") "frameSource" (get input "frameSourceK") "removalSeen" (get input "removalSeen")
                                   "suppressedSinceLastLine" (:suppressed prior 0)}))))
     (throw (ex-info (if (framed? input)
@@ -1081,14 +1178,94 @@
           (some (fn [c] (when (string? c) (first (find-claim conn db c (when (string? account) account)))))
                 (keep #(get % "commandId") (get input "claims")))))))
 
+;; ---- [DX-ERA6 ninth pass, F4 of the eighth review] saves of a protected value that state no removal stamp ---------
+;; Only `removalSeen` tells a frame-stating SDK from an older one: this branch's SDK states it on every save once the
+;; rule is on (every answer carries the stamp, and an optimistic commit reads it first); an SDK older than the save
+;; line, replaying across a removal with a fresh `sourceK`, states none and is stored by either rule (F4). Two halves:
+;; with the rule on, every such save is counted and logged and none is refused; the refusal is a one-way value in the
+;; database, turned on by an operator once the count has stayed 0 (`stamp-required!`), never a process setting.
+(def stamp-required-attr :triplex.scope/stamp-required)
+
+(defn stamp-required?
+  "Whether this database value refuses a protected save that states no removal stamp (1 on its scope entity)."
+  [db]
+  (boolean (when (and db (d/entid db stamp-required-attr))
+             (when-let [e (scope/entity db)] (= 1 (scope/value db e stamp-required-attr))))))
+
+(def stamp-required-permitted
+  "TX2_REMOVAL_STAMP_REQUIRED=1: this process may turn a database's stamp requirement on (its route exists only then).
+  Default off."
+  (switch "TX2_REMOVAL_STAMP_REQUIRED" false))
+
+(defn- fenced?
+  "A write the gateway fences with a ticket it checks against the current frontier, so the ticket is its frame: a
+  settlement or derived-copy frame (`erasureSeq`, privacy/ensure-seq!, removal-scope/ensure-ticket!) or a delivery
+  (`erasureSourceDatabase`, check-source!). An import is not: `writeClass` and `erasureReplay` are the caller's own
+  labels."
+  [input]
+  (or (contains? input "erasureSeq") (contains? input "erasureSourceDatabase")))
+
+(def ^:private stamp-lines (atom {}))
+
+(defn stamp-check!
+  "With the replay rule on, before the merged rule: a save that writes a protected value, states no `removalSeen` and
+  is not fenced (`fenced?`) is counted (`removalStampMissing`, on /health) and logged, one
+  `triplex.removal-stamp-missing.v1` line a minute per database carrying the count. With the database's
+  `stamp-required?` on it is then refused 409 RemovalStampRequired, carrying the current removal stamp (a client that
+  frames its save again after this answer states it)."
+  [name db input]
+  (when (and (not (integer? (get input "removalSeen"))) (not (fenced? input)))
+    (when (seq (protected-writes name db input))
+      ((requiring-resolve 'triplex.gateway.stats/bump!) [:removalStampMissing] 1)
+      (let [now (System/currentTimeMillis)
+            [before _] (swap-vals! stamp-lines (fn [m] (let [{:keys [at]} (get m name)]
+                                                         (if (or (nil? at) (>= (- now at) 60000))
+                                                           (-> m (assoc-in [name :at] now) (assoc-in [name :suppressed] 0) (update-in [name :count] (fnil inc 0)))
+                                                           (-> m (update-in [name :suppressed] inc) (update-in [name :count] (fnil inc 0)))))))
+            prior (get before name)]
+        (when (or (nil? (:at prior)) (>= (- now (:at prior)) 60000))
+          (println (json/write-str {"schema" "triplex.removal-stamp-missing.v1" "database" name "operationId" (get input "operationId")
+                                    "count" (inc (long (:count prior 0))) "suppressedSinceLastLine" (:suppressed prior 0)
+                                    "refused" (stamp-required? db)}))))
+      (when (stamp-required? db)
+        (throw (ex-info (str "This database requires the removal stamp on every save of a protected value: send "
+                             "removalSeen with the x-triplex-removal-stamp of the answer this save was framed on")
+                        {:status 409 :code "RemovalStampRequired" :headers (current-stamp name db)}))))))
+
+(defn stamp-required!
+  "[DX-ERA6 ninth pass, F4's second half] POST /v2/db/{db}/removal-stamp-required on a process allowed to
+  (`stamp-required-permitted`; the route exists only there): the database refuses, for good, every protected save
+  that states no removal stamp and is not fenced. Refused 409 ReplayRuleOff while the database's replay rule is off
+  (no answer carries the stamp then). The operator turns it on once `removalStampMissing` has stayed 0 on every
+  gateway for a window; the route does not read the counts (they are per process)."
+  [name conn input]
+  (when-not (and (map? input) (empty? input)) (privacy/failure! 400 "InvalidValue" "Expected {}"))
+  (let [db (erase/sync! conn)
+        before (stamp-required? db)]
+    (when-not (privacy/managed? name db) (privacy/failure! 400 "EraseNotProtected" "Declare a protected scope first"))
+    (when-not (replay-rule? db)
+      (privacy/failure! 409 "ReplayRuleOff" "Turn the database's replay rule on first (removal-replay-rule)"))
+    (when-not before
+      (when-not (d/entid db stamp-required-attr)
+        @(d/transact conn [{:db/ident stamp-required-attr :db/valueType :db.type/long :db/cardinality :db.cardinality/one}]))
+      (let [db (d/db conn)]
+        (when-not (stamp-required? db)
+          @(d/transact conn [[:db/add (scope/entity db) stamp-required-attr 1]])
+          (println (json/write-str {"schema" "triplex.removal-stamp-required.v1" "database" name "required" true})))))
+    (erase/sync! conn)
+    {:database name :stampRequired true :changed (not before)}))
+
 (defn decline-check!
   "Before a save (both writers, every mode): refused 409 ErasureReplayDeclined when its command was declined by a
   removal, or when a removal of a subject it writes committed after its own frame source (case 1: the late frame),
   its commands then recorded as declined (case 2). Every refusal carries the current removal stamp.
-  [DX-ERA6 eighth pass, R6] A save the database already stored is never declined (`already-stored?`)."
+  [DX-ERA6 eighth pass, R6] A save the database already stored is never declined (`already-stored?`).
+  [DX-ERA6 ninth pass] Runs where the database's rule is on (`replay-rule?`); F4's count and refusal first
+  (`stamp-check!`)."
   [name conn db input]
-  (when replay-rule
+  (when (replay-rule? db)
   (when-not (already-stored? conn db input)
+  (stamp-check! name db input)
   (when-let [by (declined-by db input)]
     (throw (ex-info (str "This save's command was declined by a removal (" by "); a new command is a new save")
                     {:status 409 :code "ErasureReplayDeclined" :headers (current-stamp name db)})))
@@ -1130,7 +1307,7 @@
                     "code"))]
     ;; [DX-ERA6] and a refusal the save line's writers already answered ErasureReplayDeclined (a creation racing a
     ;; removal): its commands are recorded too when the merged rule finds the removal
-    (if (and replay-rule (#{"CasConflict" "ErasureFrontierChanged" "ErasureReplayDeclined"} code))
+    (if (and (#{"CasConflict" "ErasureFrontierChanged" "ErasureReplayDeclined"} code) (replay-rule? (d/db conn)))
       (let [db (erase/sync! conn)]
         ;; [DX-ERA6 eighth pass, R6] a save already stored keeps its own answer, and its command is not recorded
         (if-let [entry (when-not (already-stored? conn db input) (removal-after-source name db input))]
@@ -1450,6 +1627,24 @@
                   (lean/live-texts db eid nil)))
           eids)))
 
+(defn non-string-value-since
+  "[DX-ERA6 ninth pass, L1 of the eighth review] `non-string-value` over only the subjects whose rows were written after
+  basis `t0` (`d/since`), on `db`. With a full scan at `t0` it covers every live value at `db`: a value is retracted,
+  never changed, so one live now that was written at or before `t0` was live at `t0` and the scan there saw it."
+  [db t0 attr]
+  (let [owner-of (if (owner-root/installed? db) #(owner-root/owner-of db %) identity)
+        eids (distinct (map (comp owner-of :e) (d/datoms (d/since db t0) :aevt :triplex.entity/row)))]
+    (some (fn [eid]
+            (some (fn [x] (when-let [row (lean/decode-live attr (:v x))]
+                            (when-not (= "string" (:value_type row)) (:value_type row))))
+                  (lean/live-texts db eid nil)))
+          eids)))
+
+(defn- refuse-type! [a t]
+  (privacy/failure! 409 "ProtectedTypeUnsupported"
+                    (str a " already holds " t " values; only an attribute whose values are strings can be protected. "
+                         "Nothing was added")))
+
 ;; [The owner's decision (iii) of 2026-11-25: protected attributes on an unsealed database are refused outside tests]
 ;; false in this pass, true once reviewed (approved; this one line, tested by era2/gate.sh's `flip-iii` arms).
 ;; TX2_PROTECTION_SEALED_ONLY=1 turns it on and =0 off whatever this says. What turning it on changes:
@@ -1542,7 +1737,17 @@
                    (every? valid-attribute? attrs)
                    (contains? #{nil true false} (get input "sealed")))
       (privacy/failure! 400 "InvalidProtectedAttributes" "Expected distinct declared protected attributes"))
-    (let [result
+    (let [;; [DX-ERA6 ninth pass, L1] R2's scan of every subject's live rows runs BEFORE the removal lock, at a basis
+          ;; (`t0`): attribute -> the other type it holds there, or nil. Under the lock only the subjects written
+          ;; after t0 are read again (`non-string-value-since`), and the refusals come in the order they did (seal,
+          ;; then the unsealed rule, then the type). A type found at t0 refuses even if that value was retracted
+          ;; since: a retry is then accepted
+          db0 (erase/sync! conn)
+          p0 (stored-policy db0)
+          t0 (d/basis-t db0)
+          scanned (when p0
+                    (into {} (for [a (remove (set (get p0 "attributes")) attrs)] [a (non-string-value db0 a)])))
+          result
           (privacy/guard name
             (fn []
               (rebuild-locked! name conn false)
@@ -1562,11 +1767,13 @@
                       warning (unsealed-protection! name {:attrs have :sealed (true? (get p "sealed"))} attrs sealed?)
                       ;; [DX-ERA6 eighth pass, R2] an attribute that already holds a value the policy cannot protect
                       ;; (not a string) is refused here, to the one caller that asked, before anything is added
+                      ;; [DX-ERA6 ninth pass, L1] under the lock: the rows written since the scan at t0 only (an
+                      ;; attribute that scan did not cover, the policy then unknown, is scanned whole here)
                       _ (doseq [a extra]
-                          (when-let [t (non-string-value db a)]
-                            (privacy/failure! 409 "ProtectedTypeUnsupported"
-                                              (str a " already holds " t " values; only an attribute whose values are strings "
-                                                   "can be protected. Nothing was added"))))
+                          (when-let [t (if (contains? scanned a)
+                                         (or (get scanned a) (non-string-value-since db t0 a))
+                                         (non-string-value db a))]
+                            (refuse-type! a t)))
                       db (if (seq extra) (add-attributes! name conn db p extra) db)
                       p (stored-policy db)]
                   (cond-> {:database name :attributes (vec (get p "attributes")) :sealed (true? (get p "sealed"))

@@ -354,6 +354,9 @@
       (and (= :get request-method) (= "/health" uri))
       (do (trace/span "d/db" "peer-call" (d/db (connection (db-uri "tx2-health"))))
           (response 200 (cond-> {:datomicVersion "1.0.7745" :gatewaySourceHash (System/getenv "GATEWAY_SOURCE_SHA256")}
+            ;; [DX-ERA6 ninth pass, F4] protected saves that stated no removal stamp under the replay rule, since start
+            ;; (present only once there is one, so every option off answers as on the one branch)
+            (some? (:removalStampMissing @stats/counts)) (assoc :removalStampMissing (:removalStampMissing @stats/counts))
             (= "1" (System/getenv "TX2_LOAD2_TIMING"))
             (assoc :loadClock {:bootId (get-in trace/identity-fields [:clock :bootId])
                                :run (:run trace/identity-fields) :monoMs (/ (double (System/nanoTime)) 1000000.0)}))))
@@ -567,9 +570,13 @@
             ;; [DX-XQ4] A declared attribute is keyed by value; protecting it would make the index a lookup by protected value.
             (cross-find/refuse-protecting-declared! db input)
             ;; [DX-ERA2 sixth pass, V1] guarded per account: compared with the policy stored in the database, never the log
-            (response 200 (if per-account
-                            ((requiring-resolve 'triplex.gateway.removal-commit/protect!) name conn input)
-                            (erase/declare! name conn db input))))
+            (let [declared (if per-account
+                             ((requiring-resolve 'triplex.gateway.removal-commit/protect!) name conn input)
+                             (erase/declare! name conn db input))]
+              ;; [DX-ERA6 ninth pass] a process allowed to turns the database's replay rule on once it is protected
+              (when @(requiring-resolve 'triplex.gateway.removal-commit/replay-rule)
+                ((requiring-resolve 'triplex.gateway.removal-commit/turn-on-replay-rule!) name conn))
+              (response 200 declared)))
           (and (= :post request-method) (= action "erase"))
           ;; [DX-ERA6, the save line's third review R3-2, route 2] a removal's command ID is stored as a claim: it may not
           ;; begin with the reserved account prefix (400 InvalidValue, as on every other route), so a removal can never
@@ -590,7 +597,9 @@
           (let [input (request-json body)
                 ;; [DX-ERA2 sixth pass] back to the database-wide rule: the log's policy copy made the database's first
                 _ (when (and per-account (map? input) (true? (get input "back")))
-                    ((requiring-resolve 'triplex.gateway.removal-commit/before-move-back!) name conn))
+                    ((requiring-resolve 'triplex.gateway.removal-commit/before-move-back!) name conn)
+                    ;; [DX-ERA6 ninth pass] the replay rule is one-way: a database that ran it per account keeps it
+                    ((requiring-resolve 'triplex.gateway.removal-commit/turn-on-replay-rule!) name conn))
                 moved (removal-scope/per-account! name conn input)
                 ;; [DX-ERA2 fifth pass, Z2] a database guarded per account holds its own protection policy
                 _ (when (:perAccount moved) ((requiring-resolve 'triplex.gateway.removal-commit/adopt-policy!) name conn (d/db conn)))]
@@ -607,6 +616,13 @@
           ;; [DX-ERA2 fourth pass] the removal log rebuilt from the data (behind, a pending copy, or missing)
           (and removal-scope/enabled (= :post request-method) (= action "removal-log-rebuild"))
           (response 200 ((requiring-resolve 'triplex.gateway.removal-commit/rebuild-log!) name conn (request-json body)))
+          ;; [DX-ERA6 ninth pass] the database's replay rule turned on for good (a process allowed to; the route exists
+          ;; only there)
+          (and @(requiring-resolve 'triplex.gateway.removal-commit/replay-rule) (= :post request-method) (= action "removal-replay-rule"))
+          (response 200 ((requiring-resolve 'triplex.gateway.removal-commit/replay-rule-route!) name conn (request-json body)))
+          ;; [DX-ERA6 ninth pass, F4] the database's stamp requirement turned on for good (its own permission)
+          (and @(requiring-resolve 'triplex.gateway.removal-commit/stamp-required-permitted) (= :post request-method) (= action "removal-stamp-required"))
+          (response 200 ((requiring-resolve 'triplex.gateway.removal-commit/stamp-required!) name conn (request-json body)))
           ;; [DX-ERA6 eighth pass, R3] the way out of RemovalPolicyBehind that protects nothing new
           (and removal-scope/enabled (= :post request-method) (= action "removal-policy-copy-drop"))
           (response 200 ((requiring-resolve 'triplex.gateway.removal-commit/drop-copy-attributes!) name conn (request-json body)))
@@ -614,6 +630,10 @@
           (let [[protected-wire input] (when (and (= :post request-method) (= action "transact"))
                                         (write-wire/open name (request-json body)))
                 managed-write? (and input (trace/span "privacy/write-policy" "gateway" (privacy/managed? name db)))
+                ;; [DX-ERA6 ninth pass] the replay rule is the database's: a process allowed to turns it on before the
+                ;; first protected save is judged, and the request runs the rule read here, once (`*replay-rule*`)
+                db (if managed-write? ((requiring-resolve 'triplex.gateway.removal-commit/ensure-replay-rule!) name conn db) db)
+                rule ((requiring-resolve 'triplex.gateway.removal-commit/replay-rule?) db)
                 source (get input "erasureSourceDatabase")
                 _ (when (and source (not (and (string? source) (re-matches #"s2-[A-Za-z0-9_-]+" source))))
                     (codec/invalid "Invalid source scope for protected delivery"))
@@ -634,7 +654,7 @@
                 ;; the save line's own check (first source only, a null first source counting as before every removal)
                 ;; does not decline a replay the merged rule lets through (its R3-6). With the rule off nothing changes.
                 request (cond-> request input (assoc :privacy-input (if (and (map? input) (contains? input "frameSourceK")
-                                                                              @(requiring-resolve 'triplex.gateway.removal-commit/replay-rule))
+                                                                              rule)
                                                                        (dissoc input "frameSourceK")
                                                                        input)))
                 run (fn [cut]
@@ -652,7 +672,7 @@
                                                        ;; [DX-ERA2 fifth pass, B5] what a cache keys on; [seventh pass, (a)] only
                                                        ;; where the replay rule runs (every
                                                        ;; option off: the frontier as on the merged line)
-                                                       (or (:per-account cut) @(requiring-resolve 'triplex.gateway.removal-commit/replay-rule))
+                                                       (or (:per-account cut) rule)
                                                        (assoc :removalStamp (or (:stamp cut) (:seq cut) 0))
                                                        (:per-account cut)
                                                        (merge (removal-scope/frontier-fields cut query-string))
@@ -668,8 +688,10 @@
                           (cond-> answer
                             cut (assoc-in [:headers "x-triplex-erasure-seq"] (str (:seq cut)))
                             ;; [DX-ERA2 fifth pass, B5] the value that changes at the commit with the commit boundary
-                            (and cut (or (:per-account cut) @(requiring-resolve 'triplex.gateway.removal-commit/replay-rule)))
+                            (and cut (or (:per-account cut) rule))
                             (assoc-in [:headers "x-triplex-removal-stamp"] (str (or (:stamp cut) (:seq cut))))))))]
+            ;; [DX-ERA6 ninth pass] every check of this request runs the one rule read above
+            (with-bindings {(requiring-resolve 'triplex.gateway.removal-commit/*replay-rule*) rule}
             (cond
               independent
               ;; [DX-ERA2] Per account the cut was checked by request-cut; the fence decides at the serial point.
@@ -748,7 +770,7 @@
                                  ((requiring-resolve 'triplex.gateway.removal-commit/publish-for-read!) name conn)
                                  read-cut)]
                 (when (contains? input "erasureSeq") (removal-scope/ensure-ticket! read-cut input))
-                (run read-cut)))))))
+                (run read-cut))))))))
       (catch Exception e0
         (let [;; [DX-ERA2 fifth pass] the PostgreSQL authority's session lost mid-way (the removal route, or anything
               ;; else that reached the authority here): a typed 503 with the completion tag, never a 400

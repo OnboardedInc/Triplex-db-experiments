@@ -46,7 +46,8 @@ status=0
 for mode in $modes; do
   env=(-e TRIPLEX_ERASURE_DIRECTORY=/tmp/era2-authority -e DATOMIC_URI_TEMPLATE='datomic:mem://{db}'
        -e DF01_RECORDED_PAGE=/tmp/recorded-page.json -e "TRIPLEX_ERASURE_SHRED_GRACE_MS=${ERA2_B2_GRACE_MS:-2000}"
-       -e "ERA2_B2_SOURCE=$(cut -c1-9 "$out/source") $mode" -e "ERA2_B2_HOLD_MS=${ERA2_B2_HOLD_MS:-3000}")
+       -e "ERA2_B2_SOURCE=$(cut -c1-9 "$out/source") $mode" -e "ERA2_B2_HOLD_MS=${ERA2_B2_HOLD_MS:-3000}"
+       -e TX2_PROTECTION_UNSEALED_FOR_TESTS=1)  # [DX-ERA6 ninth pass] switch (iii) made ready: no effect while it is off
   [[ $mode != off && $mode != *-worker ]] && env+=(-e TX2_SUBJECT_SAVE=1 -e TX2_SUBJECT_NUMERIC_OWNER=1 -e TX2_SUBJECT_ORDERED_IDS=1 -e TX2_REMOVAL_PER_ACCOUNT=1)
   [[ $mode == subject || $mode == commit ]] && env+=(-e TX2_REMOVAL_SUBJECT_CHECK=1)
   [[ $mode == commit ]] && env+=(-e TX2_REMOVAL_COMMIT_BOUNDARY=1)

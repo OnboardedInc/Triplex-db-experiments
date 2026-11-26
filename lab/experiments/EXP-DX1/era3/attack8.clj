@@ -79,7 +79,8 @@
         _ (remove-if 3)
         ;; the clock: the removal slot k lands at time k; the frame's points at 0.5, the replay's at 1.5, the send at 2.5
         removal-time (when (and removal-at (= [200 nil] @removal)) removal-at)
-        rule? rc/replay-rule
+        ;; [DX-ERA6 ninth pass] the rule the database runs (removal_commit.clj replay-rule?), no longer a process var
+        rule? (rc/replay-rule? (d/db conn))
         want-declined (if rule?
                         (boolean (expected-declined? order points bare? removal-time 2.5))
                         (boolean (and removal-time (< removal-time 2.5) (contains? fields "frameSourceK")
@@ -137,7 +138,7 @@
            (Long/parseLong (or (System/getenv "ERA3_BLOCK") "100")) (Long/parseLong (or (System/getenv "ERA3_SEED") "1"))))
   (let [failed (remove :ok @g/results)]
     (println "ERA3_TALLY8" mode (pr-str (into (sorted-map) (map (fn [[k v]] [(pr-str k) v])) @tally)))
-    (println "ERA3_SUMMARY" mode (pr-str {:oracles @a/oracles :violations (count @a/violations) :rule rc/replay-rule
+    (println "ERA3_SUMMARY" mode (pr-str {:oracles @a/oracles :violations (count @a/violations) :rule-permitted rc/replay-rule
                                           :builder-checks (count @g/results) :builder-checks-failed (count failed)}))
     (doseq [x failed] (println "ERA3_BUILDER_CHECK_FAILED" (pr-str x)))
     (shutdown-agents)

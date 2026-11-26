@@ -1830,17 +1830,19 @@
   []
   (fresh-scope false
     (fn [name conn]
-      (let [label (str "replay-rule-off/" mode (if rc/replay-rule " (rule on)" " (rule off)"))
+      (let [;; [DX-ERA6 ninth pass] the rule is the database's (rc/replay-rule?), read after the seeds turned it on
             _ (seed! name [a1 b1])
+            rule (rc/replay-rule? (d/db conn))
+            label (str "replay-rule-off/" mode (if rule " (rule on)" " (rule off)"))
             _ (expect label (remove! name "ro-rm" a1) [200 nil])
             v (secret a1 "again")
             r (raw-route name "v1" "transact" (frame "ro-save" a1 v nil nil))
             read (raw-route name "v1" "read" {"entityIds" [a1]})
             frontier (:body (raw-route name "v2" "erasure-frontier" nil))]
-        (println "ERA2_REPLAY_RULE" mode (pr-str {:rule rc/replay-rule :save [(:status r) (get-in r [:body "code"])]
+        (println "ERA2_REPLAY_RULE" mode (pr-str {:rule rule :permitted rc/replay-rule :save [(:status r) (get-in r [:body "code"])]
                                                   :answered (str/includes? (text (:body read)) v) :stamp-header (stamp-header r)
                                                   :frontier-has-stamp (contains? frontier "removalStamp")}))
-        (if rc/replay-rule
+        (if rule
           (check! label (= 409 (:status r)) "with the rule on, the save is declined" (:body r))
           ;; [DX-ERA6 eighth pass] with every option off the save line's fourth pass (on the one branch since 65a851d1b)
           ;; declines a save that states no frame, against any removal of the family; until 1be3efbab it was stored
@@ -1863,8 +1865,10 @@
   []
   (fresh-scope false
     (fn [name conn]
-      (let [label (str "merged-rule/" mode (if rc/replay-rule " (rule on)" " (rule off)"))
-            _ (seed! name [a1 b1 a2])
+      (let [_ (seed! name [a1 b1 a2])
+            ;; [DX-ERA6 ninth pass] the database's rule, read after the seeds (a process allowed to turned it on)
+            rule (rc/replay-rule? (d/db conn))
+            label (str "merged-rule/" mode (if rule " (rule on)" " (rule off)"))
             before (head conn)
             seen-before (some-> (frontier-stamp name) long)
             _ (expect label (remove! name "mr-rm" a1) [200 nil])
@@ -1891,13 +1895,17 @@
             got {:replay (out replay) :resend (out resend) :optimistic (out optimistic) :optimistic-bare (out optimistic-bare)
                  :earliest (out earliest) :renewed (out renewed) :other (out other) :other-account (out other-account)
                  :stamps [seen-before seen-after]}]
-        (println "ERA6_MERGED_RULE" mode (pr-str (assoc got :rule rc/replay-rule)))
+        (println "ERA6_MERGED_RULE" mode (pr-str (assoc got :rule rule)))
         (check! label (= [409 "ErasureReplayDeclined"] (:replay got)) "1. a replay framed (first source) before the removal is declined" got)
         (check! label (= [200 nil] (:other got)) "6. another subject's replay is stored" got)
         (check! label (= [200 nil] (:renewed got)) "5. a new command framed after the removal is stored" got)
-        (if rc/replay-rule
+        (if rule
           (do (check! label (= [409 "ErasureReplayDeclined"] (:resend got)) "2. the declined command sent again as a new save is declined (recorded)" got)
-              (check! label (= [200 nil] (:other-account got)) "7. another account's save under a command of the same name is stored (records are per account)" got)
+              ;; [DX-ERA6 ninth pass, S1] both rules key a declined command alike (rc/declined-keys): with the account
+              ;; setting off command IDs are database-wide, so the record of the command declined above (sent naming no
+              ;; account) refuses another account's save under its name, as the rule off does (until this pass the
+              ;; merged rule stored it: its key was the account's scoped form)
+              (check! label (= [409 "ErasureReplayDeclined"] (:other-account got)) "7. another account's save under the declined command's name is declined (one key for both rules; command IDs are database-wide with the account setting off)" got)
               (check! label (= [200 nil] (:optimistic got)) "3. an optimistic first attempt with a stamp after the removal is stored (the save line's R3-6)" got)
               (check! label (= [409 "ErasureReplayDeclined"] (:optimistic-bare got)) "3b. without a stamp it counts as framed before the removal" got)
               (check! label (= [409 "ErasureReplayDeclined"] (:earliest got)) "4. a stamp before the removal declines it although its own source is after" got))
@@ -1936,7 +1944,8 @@
   "[DX-ERA2 seventh pass, X9] The replay rule's per-entity index answers exactly what a scan of every removal answers:
   60 removals over 20 subjects, then source-less saves of each subject (and of subjects never removed)."
   []
-  (when rc/replay-rule
+  ;; [DX-ERA6 ninth pass] where a database runs the rule: per account, or a process allowed to turn it on
+  (when (or per-account? rc/replay-rule)
     (fresh-scope false
       (fn [name conn]
         (let [label (str "rule-index/" mode)
@@ -2395,6 +2404,335 @@
                 (check! label (= (if rc/protection-sealed-only 1 0) (count lines))
                         "the start check: one line with the override (marked), none with the switch off" obs))))))))
 
+;; ---- [DX-ERA6 ninth pass] S1 of the eighth review: one command across the replay rule's seam, as a property --------
+(defn- with-seam
+  "Runs `f` on a gateway whose rule is :on, :off or :db (the database decides): rc/replay-rule-seam."
+  [rule f]
+  (with-redefs [rc/replay-rule-seam (case rule :on true :off false :db nil)] (f)))
+
+(defn- restart-caches!
+  "What a restart leaves: no cut, no parsed removal records, no rule index (every in-process cache of the rules)."
+  []
+  (reset! privacy/cache {})
+  (reset! @#'rc/natives {})
+  (reset! @#'rc/entity-indexes {})
+  (reset! @#'storage/removal-index-cache nil))
+
+(defn- account-setting-on? [conn]
+  (= 1 ((requiring-resolve 'triplex.gateway.account-claims/setting) (d/db conn))))
+
+(defn- eighth-pass-keys
+  "The planted fault (the eighth pass's keys, S1): the merged rule's form whenever the rule runs (the account's scoped
+  form when the request names one, the setting on or off), the stored form when it does not."
+  [db input]
+  (let [acct (get input "account") cs (filter string? (keep #(get % "commandId") (get input "claims")))
+        encode (requiring-resolve 'triplex.gateway.account-claims/encode)
+        stored (requiring-resolve 'triplex.gateway.account-claims/stored-command)]
+    (vec (distinct (for [c cs] (if (rc/replay-rule? db) (if (string? acct) (encode acct c) c) (stored db acct c)))))))
+
+(defn- seam-schedule
+  "One random schedule of one database (see `declined-seam`). Returns {:violations [...] :tally {...}}."
+  [run seed steps rules]
+  (let [rnd (java.util.Random. (+ seed (* 7919 run)))
+        pick (fn [xs] (nth xs (.nextInt rnd (count xs))))
+        out (atom {:violations [] :tally {}})
+        bump (fn [k] (swap! out update-in [:tally k] (fnil inc 0)))]
+    (fresh-scope false
+      (fn [name conn]
+        (let [_ (seed! name [a1 b1])
+              pin (head conn)
+              seen0 (with-seam :on #(frontier-stamp name))
+              declined (atom [])]
+          (dotimes [k steps]
+            (let [action (pick [:save :save :save :save :save :save :remove :remove :setting :restart])
+                  rule (pick rules)]
+              (case action
+                :remove (let [r (with-seam rule #(remove! name (str "sm-rm-" run "-" k) a1))] (bump [:remove (:status r)]))
+                :setting (when-not (account-setting-on? conn)
+                           (with-redefs-fn {(requiring-resolve 'triplex.gateway.account-claims/permitted?) true}
+                             #((requiring-resolve 'triplex.gateway.account-claims/turn-on!) conn))
+                           (bump :setting-on))
+                :restart (do (restart-caches!) (bump :restart))
+                :save
+                (let [owner (pick [a1 a1 a1 b1])
+                      acct (pick [nil (if (= owner a1) "a" "b")])
+                      cmd (str "sm-" run "-c" (.nextInt rnd 3))
+                      kind (pick [:none :old :fresh :seen :seen-old :frame-old :frame-null])
+                      now (head conn)
+                      stamp (with-seam :on #(frontier-stamp name))
+                      fields (case kind
+                               :none {}
+                               :old {"sourceK" pin}
+                               :fresh {"sourceK" now}
+                               :seen {"sourceK" now "removalSeen" stamp}
+                               :seen-old {"sourceK" now "removalSeen" seen0}
+                               :frame-old {"sourceK" now "frameSourceK" pin}
+                               :frame-null {"sourceK" now "frameSourceK" nil})
+                      input (cond-> (merge (frame cmd owner (secret owner (str "sm" run "-" k)) nil nil) fields)
+                              acct (assoc "account" acct))
+                      in-force (case rule :on true :off false :db (rc/replay-rule? (d/db conn)))
+                      setting (account-setting-on? conn)
+                      r (with-seam rule #(raw-route name "v1" "transact" input))
+                      got [(:status r) (get-in r [:body "code"])]
+                      stated (or (integer? (get fields "sourceK")) (integer? (get fields "frameSourceK"))
+                                 (integer? (get fields "removalSeen")))]
+                  (bump [:save rule kind got])
+                  ;; the oracle: a store after a decline of the same command, for this account (any account when the
+                  ;; decline named none, or when the account setting was off at the decline: command IDs database-wide)
+                  (when (= 200 (:status r))
+                    (when-let [d (first (filter (fn [d] (and (= cmd (:cmd d))
+                                                             (or (= acct (:account d)) (nil? (:account d)) (not (:setting d)))))
+                                                @declined))]
+                      (if (:w1 d)
+                        (bump :w1-stored-after-decline)
+                        (swap! out update :violations conj {:run run :step k :cmd cmd :account acct :rule rule :in-force in-force
+                                                            :kind kind :setting setting :declined d}))))
+                  (when (= got [409 "ErasureReplayDeclined"])
+                    (swap! declined conj {:cmd cmd :account acct :setting setting :rule rule :in-force in-force :kind kind
+                                          :step k :w1 (and (not in-force) (not stated))}))))))
+          @out)))))
+
+(defn declined-seam
+  "[DX-ERA6 ninth pass, S1 of the eighth review] The property: a command declined by any gateway is never stored by
+  any other. Random schedules (ERA2_SEAM_RUNS of ERA2_SEAM_STEPS steps, seed ERA2_SEAM_SEED), each one database: saves
+  of a removed subject's protected value (and of another subject) under three command IDs, naming their account or
+  not, stating nothing, an old or fresh source, a fresh or old removal stamp, or a replay's first source (old or
+  null); removals; the account setting turned on part-way; restarts (every in-process cache of the rules cleared).
+  Each request runs on a gateway whose rule is on, off, or the database's (`rc/replay-rule-seam`): a fleet that
+  disagrees, a build older than this one, and a restart into the other default, in one process. Per account only on
+  and the database's (every build runs the rule there). After a save of command c naming account x (or none) is
+  declined, no later save of c is stored for x, nor for any account when the decline named none or the account
+  setting was off at it. The one exclusion is W1, counted and listed: a decline by a gateway with the rule off of a
+  save that stated no frame records nothing (the save line's design; it closes once every gateway runs the rule).
+  Sensitivity: the same schedules with the eighth pass's keys planted (`eighth-pass-keys`) must break the property."
+  []
+  (let [runs (Long/parseLong (or (System/getenv "ERA2_SEAM_RUNS") "40"))
+        steps (Long/parseLong (or (System/getenv "ERA2_SEAM_STEPS") "24"))
+        seed (Long/parseLong (or (System/getenv "ERA2_SEAM_SEED") "29"))
+        rules (if per-account? [:on :db] [:on :off :db])
+        label (str "declined-seam/" mode)
+        results (vec (for [run (range runs)] (seam-schedule run seed steps rules)))
+        violations (vec (mapcat :violations results))
+        tally (apply merge-with + (map :tally results))
+        planted (with-redefs [rc/declined-keys eighth-pass-keys rc/declined-lookup-keys eighth-pass-keys]
+                  (vec (for [run (range runs)] (seam-schedule run seed steps rules))))
+        planted-violations (vec (mapcat :violations planted))
+        declines (reduce + (keep (fn [[k v]] (when (and (vector? k) (= :save (first k)) (= [409 "ErasureReplayDeclined"] (peek k))) v)) tally))]
+    (println "ERA6_DECLINED_SEAM" mode (pr-str {:runs runs :steps steps :seed seed :rules rules :violations (count violations)
+                                               :first-violations (vec (take 3 violations)) :declines declines
+                                               :w1-stored-after-decline (get tally :w1-stored-after-decline 0)
+                                               :setting-on (get tally :setting-on 0) :restarts (get tally :restart 0)
+                                               :planted-violations (count planted-violations)
+                                               :planted-first (first planted-violations)}))
+    (check! label (pos? declines) "control: the schedules decline saves (else the property tests nothing)" {:declines declines})
+    (check! label (empty? violations) "no command declined by one gateway is stored by another (any rule, account, setting, restart)" (vec (take 5 violations)))
+    (when-not per-account?
+      (check! label (seq planted-violations) "sensitivity: with the eighth pass's keys planted the property breaks (S1)" (count planted-violations)))))
+
+;; ---- [DX-ERA6 ninth pass] switch (i) as a value in the database; F4's two halves -------------------------------------
+(defn- health-count []
+  (get @@(requiring-resolve 'triplex.gateway.stats/counts) :removalStampMissing 0))
+
+(defn replay-rule-value
+  "[DX-ERA6 ninth pass] The replay rule is the database's: a process allowed to (rc/replay-rule) turns it on, for good,
+  at the declaration, before the first protected save and through its route (which exists only on such a process);
+  every gateway then runs it whatever its own permission (=0 included), so a decline on one is a decline on all; a
+  database moved per account and back keeps it. F4: with the rule on a protected save that states no removal stamp
+  is counted (`removalStampMissing`) and stored; a stamped save and a ticketed write are not counted; the refusal is
+  the database's own value, turned on by its route (own permission, rule on first): then a save without the stamp
+  answers 409 RemovalStampRequired carrying the stamp, an import without a ticket too, a ticketed write and a stamped
+  save are stored."
+  []
+  (fresh-scope false
+    (fn [name conn]
+      (let [label (str "replay-rule-value/" mode)
+            seeds (seed! name [a1 b1 a2])
+            db0 (d/db conn)
+            stored0 (rc/replay-rule-stored? db0)
+            ;; a process without the permission: the route is absent
+            absent (with-redefs [rc/replay-rule false] (raw-route name "v2" "removal-replay-rule" {}))
+            on-1 (with-redefs [rc/replay-rule true] (raw-route name "v2" "removal-replay-rule" {}))
+            on-2 (with-redefs [rc/replay-rule true] (raw-route name "v2" "removal-replay-rule" {}))
+            stored1 (rc/replay-rule-stored? (d/db conn))
+            pin (head conn)
+            _ (expect label (remove! name "rv-rm" a1) [200 nil])
+            ;; a decline on a permitted gateway, the same command sent again on one with =0: the database decides
+            first-save (with-redefs [rc/replay-rule true] (raw-route name "v1" "transact" (assoc (frame "rv-late" a1 (secret a1 "late") nil pin) "account" "a")))
+            again (with-redefs [rc/replay-rule false]
+                    (raw-route name "v1" "transact" (assoc (frame "rv-late" a1 (secret a1 "again") nil (head conn)) "account" "a"
+                                                           "removalSeen" (stamp-header first-save))))
+            rule-on-optout (with-redefs [rc/replay-rule false] (rc/replay-rule? (d/db conn)))
+            ;; F4, the counting half
+            c0 (health-count)
+            bare (raw-route name "v1" "transact" (assoc (frame "rv-bare" b1 (secret b1 "bare") nil nil) "sourceK" (head conn)))
+            c1 (health-count)
+            stamped (raw-route name "v1" "transact" (assoc (frame "rv-stamped" b1 (secret b1 "stamped") nil nil) "sourceK" (head conn)
+                                                           "removalSeen" (stamp-header bare)))
+            c2 (health-count)
+            ;; a settlement-shaped write of the protected attribute under a current ticket (fenced: exempt)
+            ticketed (offers/send name (assoc (frame "rv-ticket" b1 (secret b1 "ticket") nil nil) "erasureSeq" (seq-now name conn)))
+            c3 (health-count)
+            health (try (main/route-handler {:request-method :get :uri "/health"}) (catch Exception e {:status 0 :body (str e)}))
+            health-body (try (json/read-str (let [b (:body health)] (if (string? b) b (String. ^bytes b "UTF-8")))) (catch Exception _ nil))
+            ;; F4, the refusing half: its own permission; the database's rule must be on (it is here)
+            req-absent (raw-route name "v2" "removal-stamp-required" {})
+            req (with-redefs [rc/stamp-required-permitted true] (raw-route name "v2" "removal-stamp-required" {}))
+            refused (raw-route name "v1" "transact" (assoc (frame "rv-req-bare" b1 (secret b1 "req-bare") nil nil) "sourceK" (head conn)))
+            refused-stamp (stamp-header refused)
+            ok-stamped (raw-route name "v1" "transact" (assoc (frame "rv-req-stamped" b1 (secret b1 "req-stamped") nil nil) "sourceK" (head conn)
+                                                              "removalSeen" refused-stamp))
+            ;; an import frame by its label only (no ticket): not exempt
+            import-bare (raw-route name "v1" "transact" (assoc (frame "rv-req-import" b1 (secret b1 "req-import") nil nil)
+                                                               "sourceK" (head conn) "erasureReplay" true))
+            ok-ticketed (offers/send name (assoc (frame "rv-req-ticket" b1 (secret b1 "ticket-2") nil nil) "erasureSeq" (seq-now name conn)))
+            unprotected (raw-route name "v1" "transact" (assoc (save-frame "rv-req-q" b1 ":q" "plain" nil nil) "sourceK" (head conn)))
+            ;; a database moved per account and back keeps the rule (per-account modes)
+            back (when per-account? (offers/route name "v2" "removal-per-account" {"back" true}))
+            kept (rc/replay-rule-stored? (d/db conn))
+            obs {:stored-at-start stored0 :permitted rc/replay-rule :absent (:status absent) :on-1 [(:status on-1) (get-in on-1 [:body "changed"])]
+                 :on-2 [(:status on-2) (get-in on-2 [:body "changed"])] :stored stored1
+                 :first (offers/outcome first-save) :again (offers/outcome again) :rule-with-optout rule-on-optout
+                 :counts [c0 c1 c2 c3] :bare (offers/outcome bare) :stamped (offers/outcome stamped) :ticketed (offers/outcome ticketed)
+                 :health [(:status health) (get health-body "removalStampMissing")]
+                 :req-absent (:status req-absent) :req (offers/outcome req) :refused (offers/outcome refused) :refused-stamp refused-stamp
+                 :ok-stamped (offers/outcome ok-stamped) :import-bare (offers/outcome import-bare) :ok-ticketed (offers/outcome ok-ticketed)
+                 :unprotected (offers/outcome unprotected) :back (some-> back offers/outcome) :kept kept}]
+        (println "ERA6_REPLAY_RULE_VALUE" mode (pr-str obs))
+        (check! label (= (boolean (or per-account? rc/replay-rule)) (rc/replay-rule? db0)) "after the declaration and the seeds the rule is on exactly where per account or a process allowed to turned it on" obs)
+        (check! label (not= 200 (:status absent)) "the route is absent on a process without the permission" obs)
+        (check! label (= [200 (not stored0)] (:on-1 obs)) "the route turns the rule on (changed unless it was on)" obs)
+        (check! label (= [200 false] (:on-2 obs)) "again: nothing changes" obs)
+        (check! label stored1 "the database holds the rule on" obs)
+        (check! label (= [409 "ErasureReplayDeclined"] (:first obs)) "a save framed before the removal is declined" obs)
+        (check! label (= [409 "ErasureReplayDeclined"] (:again obs)) "its command sent again on a gateway with =0 is declined too (the database decides)" obs)
+        (check! label (true? rule-on-optout) "a process with =0 runs the database's rule" obs)
+        (expect (str label ": a save stating no stamp") bare [200 nil])
+        (check! label (= (inc c0) c1) "F4: a protected save stating no removal stamp is counted" obs)
+        (expect (str label ": a stamped save") stamped [200 nil])
+        (check! label (= c1 c2) "F4: a stamped save is not counted" obs)
+        (expect (str label ": a ticketed write") ticketed [200 nil])
+        (check! label (= c2 c3) "F4: a ticketed write is not counted" obs)
+        (when (= 200 (:status health)) (check! label (= c3 (get health-body "removalStampMissing")) "F4: /health reports the count" obs))
+        (check! label (not= 200 (:status req-absent)) "the refusal's route is absent without its permission" obs)
+        (expect (str label ": the refusal turned on") req [200 nil])
+        (expect (str label ": a save stating no stamp, refusal on") refused [409 "RemovalStampRequired"])
+        (check! label (integer? refused-stamp) "the refusal carries the removal stamp" obs)
+        (expect (str label ": the same save framed again with that stamp") ok-stamped [200 nil])
+        (expect (str label ": an import stating no stamp, no ticket") import-bare [409 "RemovalStampRequired"])
+        (expect (str label ": a ticketed write") ok-ticketed [200 nil])
+        (expect (str label ": a save of no protected value") unprotected [200 nil])
+        (when per-account?
+          (expect (str label ": moved back") back [200 nil])
+          (check! label kept "moved back, the database keeps the rule" obs))))))
+
+(defn stamp-required-off
+  "[DX-ERA6 ninth pass, F4] The refusal needs the database's rule on: on a database whose rule is off its route answers
+  409 ReplayRuleOff and changes nothing (database-wide, no permission to turn the rule on)."
+  []
+  (when-not (or per-account? rc/replay-rule)
+    (fresh-scope false
+      (fn [name conn]
+        (let [label (str "stamp-required-off/" mode)
+              _ (seed! name [a1 b1])
+              r (with-redefs [rc/stamp-required-permitted true] (raw-route name "v2" "removal-stamp-required" {}))
+              save (raw-route name "v1" "transact" (assoc (frame "sro-save" b1 (secret b1 "x") nil nil) "sourceK" (head conn)))]
+          (println "ERA6_STAMP_REQUIRED_OFF" mode (pr-str {:route (offers/outcome r) :save (offers/outcome save)
+                                                          :required (rc/stamp-required? (d/db conn))}))
+          (expect label r [409 "ReplayRuleOff"])
+          (check! label (not (rc/stamp-required? (d/db conn))) "nothing changed" nil)
+          (expect (str label ": a save") save [200 nil]))))))
+
+;; ---- [DX-ERA6 ninth pass, J1 of the eighth review] the fleet's journal directory ------------------------------------
+(defn ack-journal-fleet
+  "With TX2_REMOVAL_ACK_JOURNAL_DIR set (gate.sh's journal-dir arms): two gateways in one process (each its own file in
+  the directory, `removal-ack/journal` switched between them), each acknowledging one removal; the second gateway then
+  replaced (its process gone, its file left in the shared directory); the log put back from before both. The start
+  check of the first gateway, and of a gateway that never served the database, each name BOTH removals as lost."
+  []
+  (when @(requiring-resolve 'triplex.gateway.removal-ack/journal-dir)
+    (fresh-scope false
+      (fn [name conn]
+        (let [label (str "ack-journal-fleet/" mode)
+              dir @(requiring-resolve 'triplex.gateway.removal-ack/journal-dir)
+              as-gateway (fn [gw f]
+                           (reset! @(requiring-resolve 'triplex.gateway.removal-ack/in-journal) nil)
+                           (reset! @(requiring-resolve 'triplex.gateway.removal-ack/printed) #{})
+                           (with-redefs-fn {(requiring-resolve 'triplex.gateway.removal-ack/journal) (str dir "/" gw ".jsonl")} f))
+              _ (seed! name [a1 b1])
+              log (.getParent (privacy/path name "head.json"))
+              backup (java.nio.file.Paths/get "/tmp" (into-array String [(str "era6-ajf-" (UUID/randomUUID))]))
+              _ (copy-dir! log backup)
+              ra (as-gateway "gw-write" #(remove! name "ajf-a" a1))
+              rb (as-gateway "gw-read" #(remove! name "ajf-b" b1))
+              files (vec (sort (map #(.getName ^java.io.File %) (.listFiles (java.io.File. ^String dir)))))
+              _ (copy-dir! backup log) _ (reset! privacy/cache {})
+              start-of (fn [gw] (as-gateway gw #(with-out-str (rc/start-check! [name] (fn [_] conn)))))
+              lost-of (fn [text] (set (mapcat (fn [l] (map (fn [x] (get x "commandId")) (get (json/read-str l) "lost")))
+                                              (filter #(str/includes? % "RemovalAcknowledgedLost") (str/split-lines text)))))
+              write-lost (lost-of (start-of "gw-write"))
+              fresh-lost (lost-of (start-of "gw-new"))
+              obs {:a (offers/outcome ra) :b (offers/outcome rb) :files files :write-gateway write-lost :new-gateway fresh-lost}]
+          (println "ERA6_ACK_JOURNAL_FLEET" mode (pr-str obs))
+          (expect label ra [200 nil])
+          (expect label rb [200 nil])
+          (check! label (every? (set files) ["gw-write.jsonl" "gw-read.jsonl"]) "each gateway wrote its own file in the shared directory" obs)
+          (check! label (= #{"ajf-a" "ajf-b"} write-lost) "the write gateway's start check names both lost removals" obs)
+          (check! label (= #{"ajf-a" "ajf-b"} fresh-lost) "a gateway that never served the database names both too (the replaced gateway's file stayed)" obs))))))
+
+;; ---- [DX-ERA6 ninth pass, L1 of the eighth review] R2's scan outside the removal lock: a toy price --------------------
+(defn- number-frame
+  "A save of one number of `attr` on `owner` (save-frame writes strings only; the same shape as era3/review7.clj's
+  typed-frame)."
+  [command owner attr value]
+  (let [tx (str "_tx/" command)
+        base (fn [id e a tx & [type]] {:id id :entity_id e :entity_type type :attribute a :valid_from 0.0 :recorded_at 1000.0
+                                       :recorded_position 1 :schema_version 1 :tx_id tx})
+        fact (merge (base command owner attr tx) {:value_type "number" :value_number value})
+        j (fn [suffix a] (base (str command "/" suffix) tx a tx "_Transaction"))
+        change (json/write-str {"op" "assert" "tripleId" command "entityId" owner "attribute" attr
+                                "value" {"type" "number" "value" value} "validFrom" 0.0 "recordedAt" 1000.0 "assertionTxId" tx})
+        journal [(assoc (j "p" ":_tx/position") :value_type "number" :value_number 1.0)
+                 (assoc (j "t" ":_tx/instant") :value_type "datetime" :value_datetime 1000.0)
+                 (assoc (j "owner" ":_tx/changed-entity") :value_type "string" :value_string owner)
+                 (assoc (j "cmd" ":_tx/command-id") :value_type "string" :value_string command)
+                 (assoc (j "assert" ":_tx/change") :value_type "json" :value_json change)]
+        fresh (conj journal fact)]
+    (selftest/row-input
+      {"span" 1 "position" 1 "scopeWide" false "entities" [owner] "operationId" command
+       "rows" (mapv storage/wire-row fresh) "newIds" (mapv :id fresh) "live" []
+       "claims" [{"commandId" command "txId" tx "timestamp" 1000.0}]})))
+
+(defn l1-price
+  "[DX-ERA6 ninth pass, L1] A toy run (ERA2_L1_SUBJECTS subjects, one protected and one numeric attribute each): the
+  time of the full scan (`non-string-value`, now before the lock) and of the check under the lock
+  (`non-string-value-since`, the subjects written after the scan's basis: here ERA2_L1_LATE of them). On the Mac this
+  is a correctness run with a diagnostic time, never a scale claim; the page prices 1,000,000 subjects by arithmetic.
+  It checks the two scans agree: both find the numeric attribute, and the late check finds a numeric value written
+  after the basis that the full scan at the basis could not have seen."
+  []
+  (when per-account?
+    (fresh-scope false
+      (fn [name conn]
+        (let [label (str "l1-price/" mode)
+              n (Long/parseLong (or (System/getenv "ERA2_L1_SUBJECTS") "2000"))
+              late (Long/parseLong (or (System/getenv "ERA2_L1_LATE") "20"))
+              owner (fn [k] (str "acct/l" (mod k 10) "/s" k))
+              num-frame (fn [cmd o attr] (number-frame cmd o attr 7.0))
+              _ (dotimes [k n] (offers/send name (save-frame (str "l1-s-" k) (owner k) ":v" (secret (owner k) "s") nil nil)))
+              db0 (d/db conn) t0 (d/basis-t db0)
+              [full-ns full] (let [s (System/nanoTime) r (rc/non-string-value db0 ":w")] [(- (System/nanoTime) s) r])
+              _ (dotimes [k late] (offers/send name (num-frame (str "l1-n-" k) (owner k) ":w")))
+              db1 (d/db conn)
+              [since-ns since] (let [s (System/nanoTime) r (rc/non-string-value-since db1 t0 ":w")] [(- (System/nanoTime) s) r])
+              [whole-ns whole] (let [s (System/nanoTime) r (rc/non-string-value db1 ":w")] [(- (System/nanoTime) s) r])
+              obs {:subjects n :late late :full-scan-at-basis-ms (/ full-ns 1e6) :found-at-basis full
+                   :late-check-ms (/ since-ns 1e6) :found-late since :whole-scan-now-ms (/ whole-ns 1e6) :found-whole whole
+                   :us-per-subject (/ (/ whole-ns 1e3) (double n))}]
+          (println "ERA6_L1_PRICE" mode (pr-str obs))
+          (check! label (nil? full) "at the basis no subject holds a number in the attribute" obs)
+          (check! label (some? since) "the check under the lock finds the number written after the basis" obs)
+          (check! label (= (some? whole) (some? since)) "and agrees with a whole scan now" obs))))))
+
 ;; ---- [DX-ERA6 eighth pass] the owner's decisions of 2026-11-25: what each switch reads, against what the arm expects --
 (defn owner-switches
   "Each switch's value in this process against the arm's ERA2_EXPECT_<NAME> (gate.sh's `switches` phase), so a flipped
@@ -2477,6 +2815,12 @@
   ;; [DX-ERA6 eighth pass] the owner's switches
   (scenario "owner-switches" owner-switches)
   (scenario "sealed-only" sealed-only)
+  ;; [DX-ERA6 ninth pass] S1, switch (i) in the database, F4, J1, L1
+  (scenario "declined-seam" declined-seam)
+  (scenario "replay-rule-value" replay-rule-value)
+  (scenario "stamp-required-off" stamp-required-off)
+  (scenario "ack-journal-fleet" ack-journal-fleet)
+  (scenario "l1-price" l1-price)
   (let [failed (remove :ok @results)]
     (println "ERA2_GATE" mode
              (pr-str {:checks (count @results) :failed (count failed)}))

@@ -42,7 +42,9 @@ setting() {
     accounts-on-import) echo "$base TX2_ACCOUNT_CLAIMS=1 TX2_IMPORT_PIPELINE=1" ;;
     group-accounts) echo "$base TX2_ACCOUNT_CLAIMS=1 TX2_GROUP_COMMIT=1" ;;
     era-server) echo "TX2_SUBJECT_SAVE=1 TX2_SUBJECT_NUMERIC_OWNER=1 TX2_SUBJECT_ORDERED_IDS=1 TX2_SUBJECT_WIDE=1 TX2_REMOVAL_REPLAY_RULE=1" ;;
-    era-per-account) echo "TX2_SUBJECT_SAVE=1 TX2_SUBJECT_NUMERIC_OWNER=1 TX2_SUBJECT_ORDERED_IDS=1 TX2_SUBJECT_WIDE=1 TX2_REMOVAL_PER_ACCOUNT=1" ;;
+    # [DX-ERA6 ninth pass] the per-account option is no longer the replay rule's permission (the rule is the
+    # database's, and this test never moves its database), so the rule-on setting names the permission too
+    era-per-account) echo "TX2_SUBJECT_SAVE=1 TX2_SUBJECT_NUMERIC_OWNER=1 TX2_SUBJECT_ORDERED_IDS=1 TX2_SUBJECT_WIDE=1 TX2_REMOVAL_PER_ACCOUNT=1 TX2_REMOVAL_REPLAY_RULE=1" ;;
     # [DX-ERA6 eighth pass] the fourth save line review's settings for this branch (s5/clj-run3.sh, REVIEW-4 R4-3): its
     # replay rule off (the default) and on
     era6-rule-off) echo "$base TX2_PROTECTION_UNSEALED_FOR_TESTS=1" ;;
@@ -57,7 +59,7 @@ run() { # MODE SETTING EXTRA-ENV FILES EXPR
   for kv in $line $extra; do envs+=(-e "$kv"); done
   docker run --rm --name "tx2-dxera2-sl-$$-$mode-$s" --label tx2.holder=DX-ERA2 --pull never --memory 3g --cpus 2 \
     -e TX2_GROUP_COMMIT=0 -e TX2_LIVE_PRIORITY=0 -e TX2_PREDECESSOR_LOOKUP=1 -e TX2_LEAN_NATIVE_QUERY=1 -e TX2_LEAN_NATIVE_LOG=1 \
-    -e TRIPLEX_TRACE_LEVEL=off -e TRIPLEX_ERASURE_DIRECTORY=/tmp/erasure -e PREP1_ATTEMPT=dx-era6 "${envs[@]}" \
+    -e TRIPLEX_TRACE_LEVEL=off -e TRIPLEX_ERASURE_DIRECTORY=/tmp/erasure -e PREP1_ATTEMPT=dx-era6 -e TX2_PROTECTION_UNSEALED_FOR_TESTS=1 "${envs[@]}" \
     -v "$out/tree/packages/datomic/gateway/src:/opt/gateway/src:ro" -v "$out/tree/packages/datomic/src/codec-spec.json:/opt/gateway/codec-spec.json:ro" \
     -v "$out/tests/lab/experiments/EXP-DX1:/exp:ro" --entrypoint /bin/bash "$image" -c "
       mkdir -p /tmp/erasure && cd /opt/datomic && java -Xmx2g -XX:+UseSerialGC -Dtriplex.codec.spec=/opt/gateway/codec-spec.json \
