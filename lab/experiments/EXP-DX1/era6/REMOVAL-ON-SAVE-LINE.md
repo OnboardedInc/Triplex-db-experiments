@@ -843,6 +843,29 @@ Nothing else a caller sends or receives changes with every option off: the route
 option; `removal-replay-rule` and `removal-stamp-required` their permissions), `/health` gains a field only once a
 stamp-less save is counted under the rule, and no answer carries `x-triplex-removal-stamp`.
 
+### 9.8.1 The version 0.1 profile's SDK saves (found by the merge agent, fixed in `2df989216`)
+
+- **The fault:** with `TRIPLEX_DATOMIC_FAST_PATHS=save-wire` (the version 0.1 profile, `v01/profile.ts`), every SDK save
+  to a database running the replay rule was refused 400 `InvalidValue` ("Invalid compact row identities or
+  retirements"). That is every database per account, and, database-wide, one whose rule is on. The merge agent's SDK
+  end to end failed every save on both boundaries; without save-wire 13 of 13 and 16 of 16.
+- **The cause:** `removal_commit.clj` `written-protected` (since `17e50baf3`) read the request's rows as sent, through
+  `storage/input-rows`. The writers first normalize the compact wire forms (`storage/ordered-row-texts`,
+  `expand-fresh`; `tx-data`). save-wire's ordered form (`rowOrder` `assertions-first-v1`, `rowTexts` a vector, no
+  `newIds`) and the fresh-texts form fail `input-rows`' own checks unnormalized. Its callers: `decline-check!`
+  (`stamp-check!`, `removal-after-source`), `after-refusal`, `check-writes!`.
+- **Not on the one branch:** at `65a851d1b` only `tx-data` and the import path read a save's rows, both normalized.
+  With every option off on this branch the rule is off, `decline-check!` returns first, and nothing changes.
+- **A gap, not a rule:** a compact row carries everything the rule reads (entity, attribute, value type, identity). The
+  fault refused valid saves; it stored nothing and let nothing through.
+- **The fix:** `written-protected` reads `(storage/ordered-row-texts (storage/expand-fresh input lean))`, so the rule
+  sees the rows the writers write. For a legacy frame both functions return their input unchanged, so nothing the rule
+  decided before changes (no fuzzer sends a compact form: `git grep rowMode` in era2 and era3 finds none).
+- **Tests:** `gate.clj` `compact-saves`, in every gate arm including every option off: the legacy, ordered and
+  fresh-texts forms of the same frames answered alike. A frame from before the removal is declined, one after it is
+  stored, another subject's is stored, and a replacement (a retirement in the ordered form) is stored. Also the SDK end
+  to end on the stack with `TRIPLEX_DATOMIC_FAST_PATHS=save-wire`, both boundaries. Results: 9.9.
+
 ### 9.9 Gates on this pass
 
 MEASURE.

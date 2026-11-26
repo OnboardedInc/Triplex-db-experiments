@@ -2787,7 +2787,7 @@
                                :other (run form "cs-other" b1 nil {"sourceK" (head conn) "removalSeen" stamp})}]))
             ;; a replacement carries a retirement: the ordered form only (the fresh form carries none)
             replace (run "ordered" "cs-replace" b1 (:id (seeds b1)) {"sourceK" (head conn) "removalSeen" stamp})
-            obs (assoc got :ordered-replacement replace)]
+            obs {:forms got :ordered-replacement replace}]
         (println "ERA6_COMPACT_SAVES" mode (pr-str obs))
         (check! label (= [409 "ErasureReplayDeclined"] (get-in got ["legacy" :late])) "legacy: a save framed before the removal is declined" obs)
         (check! label (= [200 nil] (get-in got ["legacy" :after])) "legacy: a save framed after it is stored" obs)
