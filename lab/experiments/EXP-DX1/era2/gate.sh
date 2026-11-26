@@ -48,7 +48,9 @@ run() { # NAME SOURCE OPTION CLOJURE-FORM
   # `offrule` is the database-wide rule with that rule on (its own option), which the earlier reviews' database-wide
   # cases test; `plain` is every option off running only the case that proves the rule is off
   [[ $option == offrule ]] && env+=(-e TX2_REMOVAL_REPLAY_RULE=1)
-  [[ $option == plain ]] && env+=(-e "ERA2_ONLY=replay-rule-off merged-rule")
+  # [DX-ERA6 ninth pass] and the cases that need a database whose rule is off: the seam's property (the database's
+  # side off) and the stamp requirement's refusal while the rule is off
+  [[ $option == plain ]] && env+=(-e "ERA2_ONLY=replay-rule-off merged-rule declined-seam stamp-required-off")
   # [DX-ERA6 ninth pass, switch (iii) made ready] every arm declares unsealed databases, so every arm carries the test
   # override (no effect while the sealed-only switch is off); an arm that tests the switch without it says so in RUN_ENV
   [[ " ${RUN_ENV:-} " == *" TX2_PROTECTION_UNSEALED_FOR_TESTS="* ]] || env+=(-e TX2_PROTECTION_UNSEALED_FOR_TESTS=1)

@@ -1629,11 +1629,16 @@
 
 (defn non-string-value-since
   "[DX-ERA6 ninth pass, L1 of the eighth review] `non-string-value` over only the subjects whose rows were written after
-  basis `t0` (`d/since`), on `db`. With a full scan at `t0` it covers every live value at `db`: a value is retracted,
-  never changed, so one live now that was written at or before `t0` was live at `t0` and the scan there saw it."
-  [db t0 attr]
+  basis `t0`, on `db`: the row datoms of the transactions after `t0` in the log (its cost is those transactions', not
+  the database's; a filtered `d/since` view walks every row datom). With a full scan at `t0` it covers every live
+  value at `db`: a value is retracted, never changed, so one live now that was written at or before `t0` was live at
+  `t0` and the scan there saw it."
+  [conn db t0 attr]
   (let [owner-of (if (owner-root/installed? db) #(owner-root/owner-of db %) identity)
-        eids (distinct (map (comp owner-of :e) (d/datoms (d/since db t0) :aevt :triplex.entity/row)))]
+        row (d/entid db :triplex.entity/row)
+        eids (distinct (for [{:keys [data]} (d/tx-range (d/log conn) (inc (long t0)) (inc (long (d/basis-t db))))
+                             x data :when (and (:added x) (= row (:a x)))]
+                         (owner-of (:e x))))]
     (some (fn [eid]
             (some (fn [x] (when-let [row (lean/decode-live attr (:v x))]
                             (when-not (= "string" (:value_type row)) (:value_type row))))
@@ -1737,16 +1742,21 @@
                    (every? valid-attribute? attrs)
                    (contains? #{nil true false} (get input "sealed")))
       (privacy/failure! 400 "InvalidProtectedAttributes" "Expected distinct declared protected attributes"))
-    (let [;; [DX-ERA6 ninth pass, L1] R2's scan of every subject's live rows runs BEFORE the removal lock, at a basis
-          ;; (`t0`): attribute -> the other type it holds there, or nil. Under the lock only the subjects written
-          ;; after t0 are read again (`non-string-value-since`), and the refusals come in the order they did (seal,
-          ;; then the unsealed rule, then the type). A type found at t0 refuses even if that value was retracted
-          ;; since: a retry is then accepted
+    (let [;; [DX-ERA6 ninth pass, L1] R2's scan of every subject's live rows runs BEFORE the removal lock, at a basis:
+          ;; attribute -> the other type it holds there, or nil; then the rows written during it, up to `t0`. Under the
+          ;; lock only the subjects written after t0 are read again (`non-string-value-since`), and the refusals come
+          ;; in the order they did (seal, then the unsealed rule, then the type). A type found before the lock refuses
+          ;; even if that value was retracted since: a retry is then accepted
           db0 (erase/sync! conn)
           p0 (stored-policy db0)
-          t0 (d/basis-t db0)
           scanned (when p0
                     (into {} (for [a (remove (set (get p0 "attributes")) attrs)] [a (non-string-value db0 a)])))
+          ;; a second pass, still before the lock, over what was written during the first, so the lock is held only
+          ;; for what is written during this short one
+          db1 (if (seq scanned) (erase/sync! conn) db0)
+          t0 (d/basis-t db1)
+          scanned (when scanned
+                    (into {} (for [[a t] scanned] [a (or t (non-string-value-since conn db1 (d/basis-t db0) a))])))
           result
           (privacy/guard name
             (fn []
@@ -1771,7 +1781,7 @@
                       ;; attribute that scan did not cover, the policy then unknown, is scanned whole here)
                       _ (doseq [a extra]
                           (when-let [t (if (contains? scanned a)
-                                         (or (get scanned a) (non-string-value-since db t0 a))
+                                         (or (get scanned a) (non-string-value-since conn db t0 a))
                                          (non-string-value db a))]
                             (refuse-type! a t)))
                       db (if (seq extra) (add-attributes! name conn db p extra) db)

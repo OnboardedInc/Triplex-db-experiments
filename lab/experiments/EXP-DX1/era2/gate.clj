@@ -2479,9 +2479,15 @@
                   (bump [:save rule kind got])
                   ;; the oracle: a store after a decline of the same command, for this account (any account when the
                   ;; decline named none, or when the account setting was off at the decline: command IDs database-wide)
+                  ;; the same command as a declined one: the same stored form (`account-claims/stored-command`: the
+                  ;; scoped form only with the setting on and an account named), or a declined plain form and this save
+                  ;; scoped for the account whose subject the declined save wrote (that plain claim would be this
+                  ;; account's own, `find-claim`)
                   (when (= 200 (:status r))
                     (when-let [d (first (filter (fn [d] (and (= cmd (:cmd d))
-                                                             (or (= acct (:account d)) (nil? (:account d)) (not (:setting d)))))
+                                                             (let [kd (if (and (:account d) (:setting d)) [:scoped (:account d)] [:plain])
+                                                                   ks (if (and acct setting) [:scoped acct] [:plain])]
+                                                               (or (= kd ks) (and (= kd [:plain]) (= ks [:scoped (:owner-account d)]))))))
                                                 @declined))]
                       (if (:w1 d)
                         (bump :w1-stored-after-decline)
@@ -2489,6 +2495,7 @@
                                                             :kind kind :setting setting :declined d}))))
                   (when (= got [409 "ErasureReplayDeclined"])
                     (swap! declined conj {:cmd cmd :account acct :setting setting :rule rule :in-force in-force :kind kind
+                                          :owner-account (if (= owner a1) "a" "b")
                                           :step k :w1 (and (not in-force) (not stated))}))))))
           @out)))))
 
@@ -2500,10 +2507,11 @@
   null); removals; the account setting turned on part-way; restarts (every in-process cache of the rules cleared).
   Each request runs on a gateway whose rule is on, off, or the database's (`rc/replay-rule-seam`): a fleet that
   disagrees, a build older than this one, and a restart into the other default, in one process. Per account only on
-  and the database's (every build runs the rule there). After a save of command c naming account x (or none) is
-  declined, no later save of c is stored for x, nor for any account when the decline named none or the account
-  setting was off at it. The one exclusion is W1, counted and listed: a decline by a gateway with the rule off of a
-  save that stated no frame records nothing (the save line's design; it closes once every gateway runs the rule).
+  and the database's (every build runs the rule there). After a save of command c is declined, no later save of the
+  same command is stored: the same stored form (`stored-command`), or the declined save's plain form and the later
+  save scoped for the account whose subject the declined save wrote. The one exclusion is W1, counted and listed: a
+  decline by a gateway with the rule off of a save that stated no frame records nothing (the save line's design; it
+  closes once every gateway runs the rule).
   Sensitivity: the same schedules with the eighth pass's keys planted (`eighth-pass-keys`) must break the property."
   []
   (let [runs (Long/parseLong (or (System/getenv "ERA2_SEAM_RUNS") "40"))
@@ -2572,6 +2580,7 @@
             ;; a settlement-shaped write of the protected attribute under a current ticket (fenced: exempt)
             ticketed (offers/send name (assoc (frame "rv-ticket" b1 (secret b1 "ticket") nil nil) "erasureSeq" (seq-now name conn)))
             c3 (health-count)
+            _ (try (d/create-database ((requiring-resolve 'triplex.gateway.main/db-uri) "tx2-health")) (catch Exception _ nil))
             health (try (main/route-handler {:request-method :get :uri "/health"}) (catch Exception e {:status 0 :body (str e)}))
             health-body (try (json/read-str (let [b (:body health)] (if (string? b) b (String. ^bytes b "UTF-8")))) (catch Exception _ nil))
             ;; F4, the refusing half: its own permission; the database's rule must be on (it is here)
@@ -2612,7 +2621,7 @@
         (check! label (= c1 c2) "F4: a stamped save is not counted" obs)
         (expect (str label ": a ticketed write") ticketed [200 nil])
         (check! label (= c2 c3) "F4: a ticketed write is not counted" obs)
-        (when (= 200 (:status health)) (check! label (= c3 (get health-body "removalStampMissing")) "F4: /health reports the count" obs))
+        (check! label (= [200 c3] (:health obs)) "F4: /health reports the count" obs)
         (check! label (not= 200 (:status req-absent)) "the refusal's route is absent without its permission" obs)
         (expect (str label ": the refusal turned on") req [200 nil])
         (expect (str label ": a save stating no stamp, refusal on") refused [409 "RemovalStampRequired"])
@@ -2621,9 +2630,11 @@
         (expect (str label ": an import stating no stamp, no ticket") import-bare [409 "RemovalStampRequired"])
         (expect (str label ": a ticketed write") ok-ticketed [200 nil])
         (expect (str label ": a save of no protected value") unprotected [200 nil])
+        ;; the value is written before the move back is tried, so it holds even where the move back is refused (the
+        ;; commit boundary is one-way): the database ran the rule per account and keeps it either way
         (when per-account?
-          (expect (str label ": moved back") back [200 nil])
-          (check! label kept "moved back, the database keeps the rule" obs))))))
+          (expect (str label ": moved back") back (if commit? [409 "RemovalBoundaryOneWay"] [200 nil]))
+          (check! label kept "moved back (or refused at the commit boundary), the database keeps the rule" obs))))))
 
 (defn stamp-required-off
   "[DX-ERA6 ninth pass, F4] The refusal needs the database's rule on: on a database whose rule is off its route answers
@@ -2723,11 +2734,13 @@
               [full-ns full] (let [s (System/nanoTime) r (rc/non-string-value db0 ":w")] [(- (System/nanoTime) s) r])
               _ (dotimes [k late] (offers/send name (num-frame (str "l1-n-" k) (owner k) ":w")))
               db1 (d/db conn)
-              [since-ns since] (let [s (System/nanoTime) r (rc/non-string-value-since db1 t0 ":w")] [(- (System/nanoTime) s) r])
+              [since-ns since] (let [s (System/nanoTime) r (rc/non-string-value-since conn db1 t0 ":w")] [(- (System/nanoTime) s) r])
               [whole-ns whole] (let [s (System/nanoTime) r (rc/non-string-value db1 ":w")] [(- (System/nanoTime) s) r])
+              ;; the price per subject from the scan at the basis, which finds nothing and so reads every subject (the
+              ;; scan now stops at the first number it finds)
               obs {:subjects n :late late :full-scan-at-basis-ms (/ full-ns 1e6) :found-at-basis full
                    :late-check-ms (/ since-ns 1e6) :found-late since :whole-scan-now-ms (/ whole-ns 1e6) :found-whole whole
-                   :us-per-subject (/ (/ whole-ns 1e3) (double n))}]
+                   :us-per-subject-full-scan (/ (/ full-ns 1e3) (double n)) :us-per-late-subject (/ (/ since-ns 1e3) (double late))}]
           (println "ERA6_L1_PRICE" mode (pr-str obs))
           (check! label (nil? full) "at the basis no subject holds a number in the attribute" obs)
           (check! label (some? since) "the check under the lock finds the number written after the basis" obs)

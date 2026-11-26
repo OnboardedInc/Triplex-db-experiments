@@ -5,7 +5,7 @@
     "test": "",
     "rule": "never",
     "settings": [],
-    "reference": "Since the merge of the save line's fourth pass (1be3efbab, the one branch's 65a851d1b), R3-1, R3-2 route 1, R3-3, R3-4 and R3-6 are fixed (s5/REVIEW-4.md, 'The third review's tests on this head: 116 of 116 assertions in 4 settings, 118 of 118 with imports; the 2 general settings 106 of 116 (the harness arm)'), so they are no longer listed: their tests must pass."
+    "reference": "Since the merge of the save line's fourth pass (1be3efbab, the one branch's 65a851d1b), R3-1, R3-2 route 1, R3-3, R3-4 and R3-6 are fixed (s5/REVIEW-4.md, 'The third review's tests on this head: 116 of 116 assertions in 4 settings, 118 of 118 with imports; the 2 general settings 106 of 116 (the harness arm)'), so they are no longer listed: their tests must pass. [DX-ERA6 ninth pass, G1 of the eighth review] Every entry lists its failing assertions (file:line, and how many times each fails per setting; `*` for every setting it names) and the text its log must hold; a different failure of the same test fails the gate."
   },
   {
     "id": "race-general-writer",
@@ -15,6 +15,16 @@
     "settings": [
       "attack3-accounts-on-general",
       "attack3-accounts-on-general-nopred"
+    ],
+    "assertions": {
+      "*": {
+        "attack3_gate.clj:387": 5,
+        "attack3_gate.clj:388": 5
+      }
+    },
+    "must_contain": [
+      "\"removal\":503,\"race\":[200,null],\"replay\":[409,\"OperationDuplicate\"],\"storedAfter\":\"chosen before\"",
+      "expected: (= 200 (:removal r))\n  actual: (not (= 200 503))"
     ],
     "reference": "era3/REVIEW-7.md at 7da3ca3b3: \"`r2-2-race-on-each-writer` on the general writer, why it fails. With `TX2_SUBJECT_SAVE=0` ... the gate's `at-submit` hook calls the removal on the save's own thread, inside the save's `privacy/guard` ... the removal fails with `OverlappingFileLockException` ... A removal from any other thread waits on the monitor and then removes the value.\"; s5/REVIEW-4.md at 9c0d7ea26, as the one branch's s6/expected.sh quotes it: \"it is a harness limit, not a finding\""
   },
@@ -27,6 +37,11 @@
       "era-era-server",
       "era-era-per-account"
     ],
+    "assertions": {
+      "*": {
+        "attack3_era.clj:89": 2
+      }
+    },
     "must_contain": [
       "\"sdkReplay\":[200,null],\"storedAfter\":\"value chosen before\""
     ],
@@ -41,6 +56,11 @@
       "era-era-server",
       "era-era-per-account"
     ],
+    "assertions": {
+      "*": {
+        "attack3_era.clj:125": 1
+      }
+    },
     "must_contain": [
       "\"noSourceNoStamp\":[409,\"ErasureReplayDeclined\"],\"withTheStamp\":[409,\"CasConflict\"]"
     ],
@@ -53,6 +73,14 @@
     "rule": "*",
     "settings": [
       "r22-era6-rule-on"
+    ],
+    "assertions": {
+      "*": {
+        "attack3_gate.clj:359": 1
+      }
+    },
+    "must_contain": [
+      "\"replayWithNullFrameSource\":[409,\"ErasureReplayDeclined\"]"
     ],
     "reference": "s5/REVIEW-4.md at 9c0d7ea26 (exp/DX-S5-save-line-review), findings: \"R4-9 | Low | On the removal branch's own build (its rule off or on) and on both trial merges with the rule on, an optimistic replay of a new value long after a removal, stating neither `frameSourceK` nor `removalSeen`, is declined `409 ErasureReplayDeclined`; this head stores it. The branch's SDK states `removalSeen` on every attempt, so only a caller that states no frame meets it, and the decline is on the exact side\""
   },
@@ -69,6 +97,14 @@
       "attack3-accounts-on-general-nopred",
       "attack3-group-accounts",
       "attack3-accounts-on-import"
+    ],
+    "assertions": {
+      "*": {
+        "attack3_gate.clj:359": 1
+      }
+    },
+    "must_contain": [
+      "\"replayWithNullFrameSource\":[409,\"ErasureReplayDeclined\"]"
     ],
     "reference": "s5/REVIEW-4.md at 9c0d7ea26 (exp/DX-S5-save-line-review), findings: \"R4-9 | Low | On the removal branch's own build (its rule off or on) and on both trial merges with the rule on, an optimistic replay of a new value long after a removal, stating neither `frameSourceK` nor `removalSeen`, is declined `409 ErasureReplayDeclined`; this head stores it. The branch's SDK states `removalSeen` on every attempt, so only a caller that states no frame meets it, and the decline is on the exact side\""
   }

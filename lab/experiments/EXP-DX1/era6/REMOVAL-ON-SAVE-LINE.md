@@ -567,3 +567,212 @@ on a replay.**
    every exempt writer unchanged.
 
 About 15 lines and one switch. The cost is the rollout order, not the code.
+
+## 9. The ninth pass: the eighth review's findings (era3/REVIEW-8.md at 0734e8f65)
+
+The review ruled `99359fa93` fit to merge with every option off. This pass works on top of it. Every option still
+defaults off; no default line changed. Section 9.9 lists the gates.
+
+### 9.1 S1: one key for a declined command, both rules
+
+**The fault.** When a request named its account, the two rules keyed a declined command differently:
+- the merged rule recorded and looked up the account's scoped form (`acct-id/v1/<n>/<account>/<command>`) whatever
+  the database's account setting;
+- the save line's rule used the form a save of the command is stored in (`account-claims/stored-command`): scoped
+  only once the setting is on.
+
+Each rule missed the other's record, judged the resend by its fresh points and stored the value chosen before the
+removal (4 of 4 named-account cases).
+
+**The fix: one key function in `removal_commit.clj`, used by both rules.**
+- **`declined-keys`:** the form every declined command is recorded in, by both rules: the stored form
+  (`stored-command`).
+- **`declined-lookup-keys`:** the forms every save's commands are looked up in, by both rules: the recorded form and,
+  when the request names its account, both the scoped form and the form as sent, as `account-claims/find-claim` looks
+  up a claim. So a command declined before the setting turned on (recorded as sent) and one the eighth pass's merged
+  rule recorded scoped with the setting off are both found.
+- **A command recorded as sent refuses every account's save of it.** A declined save was never committed, so nothing
+  tells whose it was. A plain claim of no one account refuses every account's save the same way.
+- **`storage.clj`** (an early file) calls both through `requiring-resolve`; its own `declined-keys` stays defined and
+  unused, so it adds and removes no generated name.
+
+**What changes for a caller.**
+- With every option off: nothing. The setting is off, so nothing is ever recorded scoped, and the lookup's extra forms
+  find nothing.
+- With the rule on: another account's save under the name of a command declined with the setting off is now refused
+  409 `ErasureReplayDeclined`, as with the rule off (merged-rule case 7; until this pass it was stored).
+- With the account setting on: a save naming account `a` under a command declined for a request naming no account is
+  refused (it was judged by its points).
+
+**The property, as a test: `era2/gate.clj` `declined-seam`.** A command declined by any gateway is never stored by any
+other.
+- **The schedules:** random, one database each:
+  - saves of a removed subject's protected value (and of another subject) under three command IDs;
+  - each save naming its account or not, stating nothing, an old or fresh source, a fresh or old removal stamp, or a
+    replay's first source (old or null);
+  - removals; the account setting turned on part-way; restarts (every in-process cache of both rules cleared).
+- **The seam:** each request runs on a gateway whose rule is on, off, or the database's
+  (`rc/replay-rule-seam`). That is a fleet that disagrees, a build older than this one, and a restart into the other
+  default, in one process.
+- **The oracle:** after a save of command c naming account x (or none) is declined, no later save of c is stored for x,
+  nor for any account when the decline named none or the setting was off at the decline.
+- **Sensitivity:** the same schedules with the eighth pass's keys planted must break the property.
+- **Results:** section 9.9.
+
+**W1 (Low): listed, not closed.** With the rule off, a declined save that stated no frame is not recorded, so its
+command sent again with fresh points is stored; with the rule on it is declined. The review: "Accept, and list it with
+S1 as a difference between the rules; it closes when the rule is on everywhere." Closing it with the rule off would
+change the one branch's answers and native log with every option off (the save line's design records only a save that
+stated its frame). `declined-seam` counts these cases separately (`w1-stored-after-decline`) and excludes only them.
+With the rule a value in the database (9.2), "on everywhere" is one transaction per database.
+
+### 9.2 Switch (i): the replay rule is a value in the database
+
+**The rule a request runs is the database's** (`replay-rule?`):
+- on when the database is guarded per account, or holds `:triplex.scope/replay-rule` = 1 on its scope entity;
+- read once per request from the request's database value (`*replay-rule*`, bound by `main`), so every check of one
+  request (the merged rule's, the save line's three, the creation rule, the stamp header, the frontier's
+  `removalStamp`) runs the same rule, whatever another gateway turns on meanwhile.
+
+**The process setting is only the permission to turn it on** (`replay-rule`, `TX2_REMOVAL_REPLAY_RULE`, default
+`replay-rule-default`, still `false`):
+- a permitted process turns it on, for good, at the database's declaration of protection, before its first protected
+  save, and through `POST /v2/db/{db}/removal-replay-rule` (the route exists only on a permitted process);
+- one line, `triplex.removal-replay-rule.v1`;
+- `TX2_REMOVAL_REPLAY_RULE=0` withholds the permission; it cannot turn a database's rule off. Nothing turns it off.
+- **The per-account option is no longer the permission.** A database moved per account runs the rule anyway and
+  keeps the value if moved back (the move back writes it). A database it never moved keeps its own value, so the
+  option alone changes nothing there. The paired log's per-account arms are now identical to the one branch every
+  datom (until this pass they recorded the workload's declined import, 11 datoms per run).
+
+**Why no fence at Datomic's serial point.** The rule changes how a save is judged, not what the data holds. A save
+judged by either rule is judged against every removal committed before its check, and both rules key declined
+commands alike (9.1). A save checked just before another gateway turned the rule on is judged as one checked a moment
+earlier.
+
+**What a fleet can still disagree on.** A build older than this one ignores the value and keeps its process setting.
+With S1 fixed, the one branch's build with every option off finds this build's records (its lookup is the stored form).
+The eighth pass's build with the rule on does not (its lookup is the scoped form), so a fleet must not mix that build,
+rule on, with this one. W1 remains for a decline made by a rule-off gateway before the rule turned on.
+
+**(ii) and (iii) need no value in the database.**
+- **(ii), the completion worker:** completing a stale removal is its client's resend. Whichever gateway's worker
+  completes it, the outcome is the same, and a gateway without the switch only waits. No answer depends on which
+  gateway has it; the review: "one is enough".
+- **(iii), sealed only:** it decides at a declaration, and its outcome (the database's seal) is already a value in the
+  database that every gateway reads. A process without the switch can still create an unsealed database or add an
+  attribute to one; a database value cannot refuse the declaration that creates the database. So (iii) is a rollout
+  setting: deploy it on before any unsealed declaration can reach an older build.
+
+### 9.3 F4: the gateway check in two halves
+
+**The gap (the review's question 5):** a replay that states a fresh `sourceK` and nothing about its first attempt is
+stored by either rule. Only `removalSeen` tells this branch's SDK from an older one.
+
+**The counting half (on with the rule; refuses nothing):** `removal-commit/stamp-check!`, called by `decline-check!`
+before the merged rule.
+- **Counted:** a save that writes a protected value, states no `removalSeen`, is not already stored, and is not fenced
+  by a ticket.
+- **Where:** `removalStampMissing` on `/health` (present only once one is counted, so every option off answers as the
+  one branch) and one `triplex.removal-stamp-missing.v1` line a minute per database, carrying the database's count.
+- **Fenced, so exempt:** a settlement or derived-copy frame (`erasureSeq`, checked by `ensure-ticket!`), a delivery
+  (`erasureSourceDatabase`, checked by `check-source!`). A stale ticket is refused before the check.
+- **Not exempt:** an import by its label (`erasureReplay`, `writeClass`): it must state the stamp, or carry a ticket.
+- **Not affected:** a save of no protected value.
+
+**The refusing half (built, default off):** `:triplex.scope/stamp-required` on the database's scope entity, one-way.
+- **Turned on by** `POST /v2/db/{db}/removal-stamp-required`, on a process with its own permission
+  (`TX2_REMOVAL_STAMP_REQUIRED=1`; the route exists only there). Refused 409 `ReplayRuleOff` while the database's rule
+  is off (no answer carries the stamp then).
+- **Then:** every save counted above is refused 409 `RemovalStampRequired`, carrying `x-triplex-removal-stamp`; the
+  same save framed again with that stamp is stored. Every gateway reads the value.
+- **When to turn it on:** once `removalStampMissing` has stayed 0 on every gateway for a window. The route does not
+  read the counts (they are per process).
+- This is section 8.1's (b), built.
+
+### 9.4 Switch (iii) made ready
+
+- **The SDK:** `declareProtection(db, attributes, sealed?)` declares sealed unless `sealed` is `false`. A declaration
+  that leaves `sealed` out, on a database already protected unsealed, is sent once more unsealed after 409
+  `ProtectionPolicyMismatch`, so an existing unsealed database keeps working for a caller using the default (with
+  the switch on the gateway answers it with the `UnsealedProtection` warning). An explicit seal is never changed.
+  `packages/datomic/test/declare-protection.test.ts`, 4 tests.
+- **Every caller that relied on the old default passes `false`:** `erase1/regression.ts` (5 calls), `erase1/run.ts`
+  (1), `s6/sdk-stack.ts` (1), `examples/demo-mcp/src/proof.ts` (1).
+- **The test override on every gate arm of this branch:** `era2/gate.sh` (every `run`, unless the arm names the
+  override itself), `era2/b2.sh`, `era2/inproc-pg.sh`, `era6/save-line-gates.sh`, and this pass's `era6/stack9.sh`
+  through the stack's gateway variables. It has no effect while the switch is off.
+- **On the flipped copy:** the whole per-account gate with the override (as in the eighth pass), and now the
+  database-wide gate with every other option off and with the rule on.
+- **Harnesses of other lines** (outside this branch's gates) that start a gateway and declare an unsealed database
+  still need the override, or `false` changed to `true`, in the commit that flips (iii). They are the files that
+  match `git grep -l TRIPLEX_ERASURE_DIRECTORY -- lab/experiments/EXP-DX1` outside `era2`, `era3` and `era6`; none
+  was changed here.
+
+**Every answer a caller sees change when (iii) is turned on:**
+| Caller | Today | With (iii) on |
+| --- | --- | --- |
+| A new database declared with `"sealed": false`, or none, over HTTP | 200, unsealed | 409 `ProtectionNeedsSeal`, nothing written |
+| A new database declared through this SDK with the default | 200, sealed (this pass's SDK) | 200, sealed |
+| A new database declared through the one branch's SDK with the default | 200, unsealed | 409 `ProtectionNeedsSeal` |
+| An existing unsealed database, the same declaration again | 200 | 200 with `warning` `UnsealedProtection`, one line |
+| An existing unsealed database, an attribute added | 200 per account (database-wide 409 `ProtectionPolicyMismatch`, the policy immutable) | 409 `ProtectionNeedsSeal` |
+| An existing unsealed database's saves, reads, removals | unchanged | unchanged |
+| Gateway start with such a database | nothing | one `triplex.protection-unsealed.v1` line (`atStart`) |
+| A test harness with `TX2_PROTECTION_UNSEALED_FOR_TESTS=1` | as today | as today, one line per declaration marked `"override": true` |
+
+And this pass's SDK change, whatever the switch: a caller of this SDK that leaves `sealed` out now creates a sealed
+database (it created an unsealed one).
+
+### 9.5 J1: the fleet's journal
+
+- **`TX2_REMOVAL_ACK_JOURNAL_DIR=<directory>`:** each gateway appends only to its own file there
+  (`<TX2_GATEWAY_NAME, else the host name>.jsonl`, the same SYNC rule as the file journal), and every start check reads
+  every file there. A removal in any file is not appended again by another gateway (per process, from its first read).
+- **The directory is shared by the fleet and outlives each gateway** (a volume of its own, never in either backup set).
+  A gateway replaced or scaled down between a removal and a restore leaves its file behind, so every gateway's start
+  check names every lost removal, whichever gateway took it.
+- **`TX2_REMOVAL_ACK_JOURNAL` (one file) still works as before.** Each gateway then names only its own removals; that is
+  J1's case, now a configuration this page tells against.
+- **Shown in process:** `gate.clj` `ack-journal-fleet` (two gateways' files in one directory; the write gateway and a
+  gateway that never served the database each name both lost removals).
+- **Shown on the stack:** `era6/stack9.sh journal-fleet`, a copy of the review's `restore-journal` with one directory
+  for both gateways (the stack's trace folder, which `stack/up.sh` mounts at `/trace` in both, on the host). The read
+  gateway leaves the fleet after its removal; the write gateway, started alone after the restore, must name both.
+- **Step 5 of the restore procedure** (era2/REMOVAL-PER-ACCOUNT.md 20.5): read the start lines of any one gateway; each
+  names every lost removal.
+
+### 9.6 L1: R2's scan outside the removal lock
+
+- **Before:** `protect!` read every subject's live rows for each attribute being added (`non-string-value`) while
+  holding the database's removal lock, so removals and every save that takes the lock waited for the whole scan.
+- **Now:** the scan runs before the lock, at a basis `t0`. Under the lock only the subjects with rows written after
+  `t0` (`d/since`) are read again (`non-string-value-since`). A value is retracted, never changed, so a value live now
+  that was written at or before `t0` was live at `t0`, where the scan saw it. The refusals come in the order they did
+  (seal, the unsealed rule, then the type). An attribute whose policy was unknown at `t0` is still scanned whole under
+  the lock (the policy is first adopted there).
+- **The price at 1,000,000 subjects, by arithmetic:** MEASURE.
+
+### 9.7 G1 and R2b
+
+- **G1:** `era6/expected-save-line.json` now gives every listed failure its assertions (`file:line` and how many times
+  each fails, per setting) and the text its log must hold; `expected_save_line.py` compares the failing assertions, not
+  the test names. The three entries without a detail now have one:
+  - `race-general-writer`: `"removal":503,...,"storedAfter":"chosen before"` and the failure's lines; 387 and 388, 5
+    times each;
+  - both R4-9 entries: `"replayWithNullFrameSource":[409,"ErasureReplayDeclined"]`; line 359 once.
+  - **Sensitivity:** the review's faulty-merge shape (the removal answered 200 and the value chosen before stored)
+    planted into the eighth pass's general-setting log fails the check twice (`WRONG-DETAIL`, `WRONG-ASSERTIONS`).
+- **R2b, the deployment rule:** the protection route (`POST /v2/db/{db}/protection`) is called only by the service that
+  owns the database's policy and by an operator, enforced in front of the gateway. An attribute with no values yet can
+  still be added, and its later numeric saves are refused 400 for every account; the owning service adds only
+  attributes it writes as strings. Recording the attribute's type at the addition was not built: the type of a value is
+  per save, so a recorded type would refuse the same saves.
+
+### 9.8 Every answer a caller of the one branch sees change with every option off, since `23b7df344`
+
+MEASURE.
+
+### 9.9 Gates on this pass
+
+MEASURE.

@@ -51,11 +51,25 @@ def applies(e):
             and (e["authority"] == "*" or (e["authority"] == "postgresql") == pg))
 
 expected = {}
+planted = []
 for e in entries:
     if applies(e):
-        expected[(e["case"].replace("{label}", label), e["message"])] = e
+        if e.get("planted"):
+            planted.append(e)
+        else:
+            expected[(e["case"].replace("{label}", label), e["message"])] = e
 
 ok = True
+# [DX-ERA6 ninth pass] a planted fault (the review's 7plant): the run must fail, on that oracle's message only, at least
+# `min` times (any schedule's case); those violations are then the listed ones
+for e in planted:
+    hits = [v for v in viol if v[1] == e["message"]]
+    if len(hits) < e.get("min", 1):
+        ok = False
+        print(f"EXPECTED_FAILURES PLANT-NOT-SEEN [{e['id']}]: {len(hits)} violations of '{e['message']}' (want at least {e.get('min', 1)})")
+    else:
+        print(f"EXPECTED_FAILURES LISTED [{e['id']}] ({e['kind']}): {len(hits)} violations of '{e['message']}'")
+    viol = [v for v in viol if v[1] != e["message"]]
 seen = Counter((c, m) for c, m, _ in viol)
 for key, n in seen.items():
     if key not in expected:

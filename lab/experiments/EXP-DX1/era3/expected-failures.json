@@ -102,5 +102,21 @@
       ]
     ],
     "reference": "as E9-unsealed, sealed"
+  },
+  {
+    "id": "7plant-P3",
+    "kind": "planted fault (the eighth review's sensitivity check of the relaxed P3): the run must fail on P3",
+    "main": "7plant",
+    "phase": "fuzz7",
+    "modes": [
+      "*"
+    ],
+    "authority": "*",
+    "planted": true,
+    "min": 1,
+    "case": "*",
+    "message": "P3 while the policy is behind, a save of the missing attribute and the removal wait (typed 503)",
+    "detail": [],
+    "reference": "era3/REVIEW-8.md at 0734e8f65, question 4: \"The relaxed check still fails on a real fault. The fault planted: `check-writes!` without its policy-behind hold ... With the fault: 226 P3 violations in 2,000 schedules (seed 7801, log boundary, sealed).\""
   }
 ]
