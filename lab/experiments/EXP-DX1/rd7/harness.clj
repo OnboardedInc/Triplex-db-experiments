@@ -295,7 +295,7 @@
 
 (defn protection-main
   "The review's observation that a scope with a protected attribute declared formed no group (rd6/REVIEW-2.md). Per
-  scope kind (none, unsealed protection declared on :p/secret): five barrier groups of four saves on distinct subjects
+  scope kind (none, unsealed protection declared on :p/secret, and sealed when a wrapping key is set): five barrier groups of four saves on distinct subjects
   (wfix1's ready-batch, as the review's grouped fleet), none of them writing the protected attribute; then the lock
   probe: one thread holds the scope's protected-write guard (privacy/guard) for 800 ms, and a plain save is timed. Run
   in the grouped setting (per-subject writer off) and the group setting (per-subject writer on)."
@@ -304,11 +304,11 @@
         save! (rd6 'save!) grouped-batch! (rd6 'grouped-batch!)
         guard @(requiring-resolve 'triplex.gateway.privacy/guard)
         out (atom [])]
-    (doseq [kind [:none :unsealed]]
+    (doseq [kind (cond-> [:none :unsealed] (System/getenv "TRIPLEX_ERASURE_WRAPPING_KEY") (conj :sealed))]
       (reference/in-scope
         (fn [name conn]
-          (when (= kind :unsealed)
-            (let [r (reference/route name "v1" "protection" {"attributes" [":p/secret"] "sealed" false})]
+          (when (not= kind :none)
+            (let [r (reference/route name "v1" "protection" {"attributes" [":p/secret"] "sealed" (= kind :sealed)})]
               (when-not (= 200 (:status r)) (throw (ex-info "protection" {:r r})))))
           (let [os (vec (for [i (range 8)] (str "acct/rd7/subject/p" i)))]
             (doseq [o os] (save! name conn {:set [[o ":fz/f0" (str o "-a")]]}))
@@ -318,7 +318,8 @@
                                       (catch Throwable e {:error (.getMessage e)}))))
                   db (d/db conn) gp (d/entid db :triplex.group/position)
                   positions (if gp (count (seq (d/datoms db :aevt gp))) 0)
-                  holder (future (guard name (fn [] (Thread/sleep 800) :held)))
+                  ;; the guard's lock file exists only once protection is declared; an unprotected scope never takes it
+                  holder (future (if (= kind :none) (Thread/sleep 800) (guard name (fn [] (Thread/sleep 800) :held))))
                   _ (Thread/sleep 100)
                   t0 (System/nanoTime)
                   _ (save! name conn {:set [[(first os) ":fz/f2" "probe"]]})
