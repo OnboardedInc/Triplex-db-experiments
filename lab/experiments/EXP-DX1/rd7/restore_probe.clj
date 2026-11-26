@@ -7,7 +7,7 @@
   back; phase c reads every lost pin before any new save, then saves again over the lost positions, and reads them
   again. Each answer is classed against the answer the pin gave before the restore and the backup head's answer."
   (:require [clojure.data.json :as json] [datomic.api :as d] [triplex.gateway.main :as main]
-            [triplex.gateway.storage :as storage] [rd6-attacks :as a] [rd7-audit :as audit]))
+            [triplex.gateway.storage :as storage] [rd6-attacks :as a] [rd7-audit :as audit] [wfix1-regression :as reference]))
 
 (defn emit [m] (println "DX-RD7_RESTORE" (json/write-str m)) (flush))
 (def scope (json/write-str ["triplex-scope-v1" "test" "rd7-restore" "one" 0]))
@@ -32,6 +32,15 @@
                             (= x (get backup route)) "the backup head's answer"
                             :else "other data (saves written after the restore)"))])))
 
+(defn- page-after
+  "The journal page (/v2/.../transactions) after position p: the positions it returns."
+  [name p]
+  (let [r (reference/route name "v2" "transactions" {"after" p "limit" 1000 "waitMs" 0})]
+    (if (= 200 (:status r))
+      (vec (sort (distinct (keep #(let [x (get % "position")] (if (map? x) (Long/parseLong (str (get x "v"))) x))
+                                 (get-in r [:body "transactions"])))))
+      [:refused (:status r) (get-in r [:body "code"])])))
+
 (defn phase [p]
   (with-redefs [main/uri-template (System/getenv "WFIX1_URI")]
     (reset! a/counter (case p "a" 8000000 "b" 8500000 9000000))
@@ -51,6 +60,9 @@
                   before-reuse (frequencies (for [{p :p r :r was :reads} lost [k v] (classify (reads name p r) was backup)] [k v]))
                   _ (saves! name conn "c" 30)
                   top (a/head conn)
+                  ;; a feed consumer whose cursor stood in the middle of the lost range when the restore came
+                  cursor (:p (nth lost (quot (count lost) 2)))
+                  page (page-after name cursor)
                   after-reuse (frequencies (for [{p :p r :r was :reads} lost [k v] (classify (reads name p r) was backup)] [k v]))
                   clocks-after (vec (for [p (range (inc h) (inc (min top (+ h 3))))] (clock-of (d/db conn) p)))
                   aud (audit/audit conn)]
@@ -58,6 +70,9 @@
                      :lostClockRange [(:r (first lost)) (:r (last lost))] :firstNewClocks clocks-after
                      :beforeReuse (into (sorted-map) (map (fn [[[k v] n]] [(str (name k) ": " v) n]) before-reuse))
                      :afterReuse (into (sorted-map) (map (fn [[[k v] n]] [(str (name k) ": " v) n]) after-reuse))
+                     :feed {:cursorInTheLostRange cursor :pageAfterIt (if (vector? page) (take 5 page) page)
+                            :newSavesAtOrBelowTheCursor (count (filter #(<= % cursor) (range (inc h) (inc top))))
+                            :ofThemReturned (if (and (vector? page) (number? (first page))) (count (filter #(<= % cursor) page)) 0)}
                      :auditRules (audit/failures aud)})))
       (shutdown-agents)
       (System/exit 0))))
