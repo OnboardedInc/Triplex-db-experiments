@@ -30,10 +30,12 @@
         a (audit/audit conn)
         f (audit/failures a)]
     (swap! totals audit/add-total where a)
-    (swap! per-label update where (fn [x] (-> (merge-with + (or x {}) (select-keys a [:transactions :violations :indexOnlyRetractions
+    (swap! per-label update where (fn [x] (-> (merge-with + (or x {}) (assoc (select-keys a [:transactions :violations :indexOnlyRetractions
                                                                                      :groupPositionRetractions :groupPositionDuplicates
                                                                                      :groupPositionAssertions :removalTransactions
-                                                                                     :removalSubjectRetractions]))
+                                                                                     :removalSubjectRetractions :revisionRegressions])
+                                                                            :revisionless (audit/revisionless a)
+                                                                            :folds (reduce + 0 (vals (:revisionlessFolds a)))))
                                               (update :scopes (fnil inc 0)) (update :failingScopes (fnil + 0) (if (seq f) 1 0)))))
     (when (or planted (seq f))
       (emit "DX-RD7_AUDIT_SCOPE" (assoc (audit/brief a) :where where :planted planted :rules f)))
@@ -217,3 +219,115 @@
       (emit "DX-RD7_GUARD_RESULT" {:pass ok :settings (settings)})
       (shutdown-agents)
       (System/exit (if ok 0 1)))))
+
+;; ---------------------------------------------------------------- [second pass] the fold against the parse cache
+
+(defn fold-main
+  "The test rd6/REVIEW-2.md says rule (d)'s fold exception rests on: a reach parse cached before a fold, read after it,
+  against the same read cold. Owner-head setting (TX2_SUBJECT_OWNER_HEAD=1). Subjects get covering roots through the
+  product's saves; each subject's world is read at the head through the reach route (the parsed-entity cache filled at
+  the subject's revision), then owner-layout/fold! (the product's own fold) folds it, which leaves the revision as it
+  is; the same reads then run warm (the cache as it stands) and cold (reach/forget! first), on /v2 reach-many, and the
+  /v1 read at the head and at every position. Passes when every warm answer equals its cold one and the answer before
+  the fold, every fold happened (the root gone, the revision unchanged), and the audit passes with the folds counted
+  under (d)'s exception."
+  []
+  (let [rd6 (fn [x] @(ns-resolve (the-ns 'rd6-attacks) x))
+        save! (rd6 'save!)
+        fold! @(requiring-resolve 'triplex.gateway.owner-layout/fold!)
+        forget! @(requiring-resolve 'triplex.gateway.reach/forget!)
+        head-enabled @(requiring-resolve 'triplex.gateway.owner-layout/enabled)
+        result (atom nil)]
+    (when-not head-enabled (throw (ex-info "fold-main needs TX2_SUBJECT_OWNER_HEAD=1" {})))
+    (reference/in-scope
+      (fn [name conn]
+        (let [os (vec (for [i (range 6)] (str "acct/rd7/subject/h" i)))
+              world (fn [o basis] (let [r (reference/route name "v2" "reach-many" {"roots" [o] "basis" basis "full" true})]
+                                    [(:status r) (if (map? (:body r)) (dissoc (:body r) "t" "basisT") (:body r))]))
+              lean (fn [o basis] (let [r (reference/route name "v1" "read" {"entityIds" [o] "basis" basis})]
+                                   [(:status r) (sort-by #(get-in % ["id" "v"]) (get-in r [:body "rows"]))]))
+              root-a #(d/entid (d/db conn) :triplex.owner/root)]
+          (doseq [o os] (save! name conn {:set [[o ":fz/f0" "a"] [o ":fz/f1" "b"] [o ":fz/f2" "c"]]}))
+          (doseq [[i o] (map-indexed vector os)]
+            (save! name conn {:set [[o ":fz/f0" (str "a" i)]]})
+            (save! name conn {:set [[o ":fz/f1" (str "b" i)]]})
+            (when (even? i) (save! name conn {:retire [[o ":fz/f2"]]})))
+          (let [top (storage/head-position (d/db conn))
+                at-head {"validAt" 5.0}
+                positions (range 1 (inc top))
+                eid (fn [o] (d/entid (d/db conn) [:triplex.entity/id o]))
+                rev (fn [db o] (:v (first (d/datoms db :eavt (eid o) :triplex.entity/rev))))
+                rooted (vec (filter #(and (root-a) (first (d/datoms (d/db conn) :eavt (eid %) (root-a)))) os))
+                _ (forget! name)
+                ;; fill the cache: every subject's world at the head, and every pinned read
+                before (into {} (for [o os] [o {:world (world o at-head) :lean (lean o at-head)
+                                                :pinned (mapv #(lean o {"validAt" 5.0 "recordedPosition" %}) positions)}]))
+                revs (into {} (for [o os] [o (rev (d/db conn) o)]))
+                folds (doall (for [o rooted] (do (fold! conn (d/db conn) (eid o)) o)))
+                after-db (d/db conn)
+                warm (into {} (for [o os] [o {:world (world o at-head) :lean (lean o at-head)
+                                              :pinned (mapv #(lean o {"validAt" 5.0 "recordedPosition" %}) positions)}]))
+                _ (forget! name)
+                cold (into {} (for [o os] [o {:world (world o at-head) :lean (lean o at-head)
+                                              :pinned (mapv #(lean o {"validAt" 5.0 "recordedPosition" %}) positions)}]))
+                cmp (fn [x y] (reduce + (for [o os k [:world :lean]] (if (= (get-in x [o k]) (get-in y [o k])) 0 1))
+                                      ))
+                cmp-pinned (fn [x y] (reduce + (for [o os [p q] (map vector (get-in x [o :pinned]) (get-in y [o :pinned]))] (if (= p q) 0 1))))
+                folded (count (filter #(nil? (first (d/datoms after-db :eavt (eid %) (root-a)))) rooted))
+                rev-same (every? #(= (revs %) (rev after-db %)) os)
+                a (audit/audit conn)
+                ok (and (seq rooted) (= folded (count rooted)) rev-same
+                        (zero? (cmp warm cold)) (zero? (cmp warm before)) (zero? (cmp-pinned warm cold)) (zero? (cmp-pinned warm before))
+                        (every? #(= 200 (first (get-in warm [% :world]))) os)
+                        (empty? (audit/failures a)) (pos? (reduce + 0 (vals (:revisionlessFolds a)))))]
+            (reset! result ok)
+            (emit "DX-RD7_FOLD" {:subjects (count os) :withRoots (count rooted) :folded folded :revisionsUnchanged rev-same
+                                 :headReads (* 2 (count os)) :pinnedReads (* (count os) (count positions))
+                                 :warmVsCold {:head (cmp warm cold) :pinned (cmp-pinned warm cold)}
+                                 :warmVsBeforeFold {:head (cmp warm before) :pinned (cmp-pinned warm before)}
+                                 :audit (select-keys a [:transactions :violations :revisionlessChanges :revisionlessFolds :revisionRegressions])
+                                 :rules (audit/failures a) :pass ok})))))
+    (println (audit/summary-line "memory-fold" @totals))
+    (shutdown-agents)
+    (System/exit (if @result 0 1))))
+
+;; ---------------------------------------------------------------- [second pass] protection and group commit
+
+(defn protection-main
+  "The review's observation that a scope with a protected attribute declared formed no group (rd6/REVIEW-2.md). Per
+  scope kind (none, unsealed protection declared on :p/secret): five barrier groups of four saves on distinct subjects
+  (wfix1's ready-batch, as the review's grouped fleet), none of them writing the protected attribute; then the lock
+  probe: one thread holds the scope's protected-write guard (privacy/guard) for 800 ms, and a plain save is timed. Run
+  in the grouped setting (per-subject writer off) and the group setting (per-subject writer on)."
+  []
+  (let [rd6 (fn [x] @(ns-resolve (the-ns 'rd6-attacks) x))
+        save! (rd6 'save!) grouped-batch! (rd6 'grouped-batch!)
+        guard @(requiring-resolve 'triplex.gateway.privacy/guard)
+        out (atom [])]
+    (doseq [kind [:none :unsealed]]
+      (reference/in-scope
+        (fn [name conn]
+          (when (= kind :unsealed)
+            (let [r (reference/route name "v1" "protection" {"attributes" [":p/secret"] "sealed" false})]
+              (when-not (= 200 (:status r)) (throw (ex-info "protection" {:r r})))))
+          (let [os (vec (for [i (range 8)] (str "acct/rd7/subject/p" i)))]
+            (doseq [o os] (save! name conn {:set [[o ":fz/f0" (str o "-a")]]}))
+            (let [batches (vec (for [k (range 5)]
+                                 (try (let [r (grouped-batch! name conn (for [o (take 4 (drop (mod k 2) os))] {:set [[o ":fz/f1" (str "g" k)]]}))]
+                                        {:ok (every? #(= 200 (first %)) r)})
+                                      (catch Throwable e {:error (.getMessage e)}))))
+                  db (d/db conn) gp (d/entid db :triplex.group/position)
+                  positions (if gp (count (seq (d/datoms db :aevt gp))) 0)
+                  holder (future (guard name (fn [] (Thread/sleep 800) :held)))
+                  _ (Thread/sleep 100)
+                  t0 (System/nanoTime)
+                  _ (save! name conn {:set [[(first os) ":fz/f2" "probe"]]})
+                  waited-ms (/ (- (System/nanoTime) t0) 1e6)
+                  _ @holder]
+              (swap! out conj {:kind kind :groupsAttempted 5 :groupsCommitted (count (filter :ok batches))
+                               :groupErrors (frequencies (keep :error batches)) :groupedPositions positions
+                               :plainSaveMsWhileGuardHeld (Math/round waited-ms)
+                               :saveWaitedForTheGuard (> waited-ms 500)}))))))
+    (emit "DX-RD7_PROTECTION" {:settings (settings) :scopes @out})
+    (shutdown-agents)
+    (System/exit 0)))

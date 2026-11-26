@@ -6,9 +6,13 @@
 # The gateway sources are the image's own (built from the head under test). DX_RD7_TREE=<a tree of another head> runs
 # that tree's gateway sources and its S5 harness on the lab runtime image instead (a read-only audit of a branch as it
 # stands); the rd6 and rd7 files always come from this checkout. RD7_ENV adds settings to every JVM (for example
-# "TX2_PINNED_CUT_LOOKUP=1"); RD7_PLANT=row|position plants the review's break into every audited scope (proof only).
+# "TX2_PINNED_CUT_LOOKUP=0"); RD7_PLANT=row|position|revisionless|revision-back plants one of the reviews' breaks into
+# every audited scope (proof only).
 # MODE: fuzz (the save line's fuzzer, every scope audited), attack (the review's targeted tests, every scope audited),
-# rd6-fuzz (the review's fuzz hook unchanged), guard (the hardened cut lookup against the past view, and its cost).
+# rd6-fuzz (the review's fuzz hook unchanged), guard (the hardened cut lookup against the past view, and its cost),
+# fold (a reach parse cached before a fold against the same read cold after it; the ownerhead setting).
+# Since the default flip both pinned-read options are on when unset: a run without the guard sets
+# RD7_ENV="TX2_PINNED_CUT_LOOKUP=0".
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
 out=${1:?new absolute output directory}
@@ -57,6 +61,8 @@ case $mode in
   attack) files="$harness -i /rd6/attacks.clj"; expr="(rd7-harness/attack-main)" ;;
   rd6-fuzz) files="$harness -i /rd6/attacks.clj"; expr="(rd6-attacks/fuzz-main)" ;;
   guard) files="$harness -i /rd6/attacks.clj"; expr="(rd7-harness/guard-and-cost-main)" ;;
+  fold) files="$harness -i /rd6/attacks.clj"; expr="(rd7-harness/fold-main)" ;;
+  protection) files="$harness -i /rd6/attacks.clj"; expr="(rd7-harness/protection-main)" ;;
   *) echo "mode $mode?" >&2; exit 2 ;;
 esac
 status=0
@@ -77,7 +83,7 @@ for entry in $wanted; do
       mkdir -p /tmp/erasure && cd /opt/datomic && java -Xmx2g -XX:+UseSerialGC -Dtriplex.codec.spec=/opt/gateway/codec-spec.json \
         -cp \"/opt/gateway/src:\$(bin/classpath)\" clojure.main $files -e '$expr'" > "$out/$mode-$entry.log" 2>&1 || status=1
   echo "$(date '+%F %T %Z') end $name status $status" >> "$out/runs.log"
-  echo "$entry: $(grep -E '^(DX-RD7_(FUZZ|AUDIT|GUARD_RESULT)|DX-RD6_(RESULT|FUZZ)) ' "$out/$mode-$entry.log" | cut -c1-600 | tr '\n' ' ' || echo 'no summary')"
+  echo "$entry: $(grep -E '^(DX-RD7_(FUZZ|AUDIT|GUARD_RESULT|FOLD|PROTECTION)|DX-RD6_(RESULT|FUZZ)) ' "$out/$mode-$entry.log" | cut -c1-600 | tr '\n' ' ' || echo 'no summary')"
 done
 echo "DX-RD7_CLJ_EXIT $status"
 exit "$status"

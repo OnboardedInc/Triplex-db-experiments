@@ -12,7 +12,16 @@
        (TX2_PINNED_SHORTCUT) cannot see, and the one the reach route's parsed-entity cache relies on with every option off;
    (b) any retraction or repeat of a grouped-save position (:triplex.group/position): the case the cut lookup
        (TX2_PINNED_CUT_LOOKUP) relies on;
-   (c) any removal-on-request transaction that retracts a datom of a subject (the second exception below depends on it).
+   (c) any removal-on-request transaction that retracts a datom of a subject (the second exception below depends on it);
+   (d) [second pass, rd6/REVIEW-2.md] any transaction that changes an existing subject's rows, retirement markers or
+       owner root (:triplex.entity/row, :triplex.entity/retired, :triplex.owner/root, asserted or retracted) without
+       asserting its revision (:triplex.entity/rev): the reach route's parsed-entity cache keys a parse by entity and
+       revision, with every option off. Two exceptions, and only these: an entity born in the transaction (its
+       :triplex.entity/id is asserted in it: no parse of it can exist from before), and a fold (the transaction carries
+       :triplex.owner/folded: it moves texts between an owner and its version entities without changing a logical row,
+       which rd7/harness.clj fold-main tests against the cache);
+   (e) [second pass, R6-6] any transaction that asserts a subject's revision at or below the value it replaces (the
+       cardinality-one retraction in the same transaction names the old value): two states sharing one revision.
 
   Allowed exceptions, in the review's sentences (rd6/REVIEW-1.md, What held):
    1. \"The only retraction with no other datom on a subject is the index backfill's reconciliation of an index entry,
@@ -23,7 +32,9 @@
 
 (def exceptions
   ["the index backfill's reconciliation of an index entry, which no row answer contains (indexOnlyRetractions)"
-   "removal on request retracts nothing of the subject (removalSubjectRetractions must be 0)"])
+   "removal on request retracts nothing of the subject (removalSubjectRetractions must be 0)"
+   "rule d: an entity born in the transaction (left out)"
+   "rule d: a fold, which changes no logical row (revisionlessFolds, never a failure)"])
 
 (defn audit
   "The review's audit (rd6/attacks.clj `audit`, the same rule and the same counts), plus removal transactions: every
@@ -61,6 +72,16 @@
                                            (fnil inc 0))
                                 acc))
                             acc (group-by #(.e ^datomic.Datom %) data))
+                      ;; rule (e): per entity, the revision asserted and the one it replaces in this transaction
+                      acc (if-not rev-a acc
+                            (reduce (fn [acc [e ds]]
+                                      (let [new (some #(when (.added ^datomic.Datom %) (.v ^datomic.Datom %)) ds)
+                                            old (some #(when-not (.added ^datomic.Datom %) (.v ^datomic.Datom %)) ds)]
+                                        (if (and new old (<= (long new) (long old)) (subject? e))
+                                          (-> acc (update :revisionRegressions inc)
+                                              (update :firstRegressions #(if (< (count %) 5) (conj % {:t t :e e :from old :to new}) %)))
+                                          acc)))
+                                    acc (group-by #(.e ^datomic.Datom %) (filter #(= rev-a (.a ^datomic.Datom %)) data))))
                       acc (reduce
                             (fn [acc [e ds]]
                               (let [rets (remove #(.added ^datomic.Datom %) ds)
@@ -88,10 +109,13 @@
                     acc)))
               {:transactions 0 :violations 0 :indexOnlyRetractions 0 :firstViolations [] :subjectRetracting {} :otherRetracting {}
                :groupPositionRetractions 0 :groupPositionAssertions 0 :removalTransactions 0 :removalSubjectRetractions 0
-               :firstRemovalRetractions [] :revisionlessChanges {} :revisionlessFolds {}}
+               :firstRemovalRetractions [] :revisionlessChanges {} :revisionlessFolds {}
+               :revisionRegressions 0 :firstRegressions []}
               (d/tx-range (d/log conn) nil nil))
         values (when gp-a (map :v (filter :added (d/datoms h :aevt gp-a))))]
     (assoc out :groupPositionDuplicates (if values (- (count values) (count (distinct values))) 0))))
+
+(defn revisionless "Rule (d)'s count outside its two exceptions." [a] (reduce + 0 (vals (:revisionlessChanges a))))
 
 (defn failures
   "The gate's verdict on one audit: the list of rules broken (empty when it passes)."
@@ -100,7 +124,9 @@
     (pos? (:violations a)) (conj "a: a subject's datom retracted with no other assertion on it")
     (pos? (:groupPositionRetractions a)) (conj "b: a grouped-save position retracted")
     (pos? (:groupPositionDuplicates a)) (conj "b: a grouped-save position asserted again")
-    (pos? (:removalSubjectRetractions a)) (conj "c: a removal on request retracted a subject's datom")))
+    (pos? (:removalSubjectRetractions a)) (conj "c: a removal on request retracted a subject's datom")
+    (pos? (revisionless a)) (conj "d: a subject's rows changed without its revision moving")
+    (pos? (:revisionRegressions a)) (conj "e: a subject's revision asserted at or below the one it replaces")))
 
 (defn brief [a] (dissoc a :subjectRetracting :otherRetracting))
 
@@ -108,17 +134,21 @@
 
 (def zero {:databases 0 :transactions 0 :violations 0 :indexOnlyRetractions 0 :groupPositionRetractions 0
            :groupPositionDuplicates 0 :groupPositionAssertions 0 :removalTransactions 0 :removalSubjectRetractions 0
-           :failing 0 :firstFailures [] :subjectShapes {} :revisionlessChanges {} :revisionlessFolds {}})
+           :failing 0 :firstFailures [] :subjectShapes {} :revisionlessChanges {} :revisionlessFolds {}
+           :revisionless 0 :folds 0 :revisionRegressions 0})
 
 (defn add-total [t label a]
   (let [f (failures a)]
     (-> (merge-with + t (assoc (select-keys a [:transactions :violations :indexOnlyRetractions :groupPositionRetractions
                                                :groupPositionDuplicates :groupPositionAssertions :removalTransactions
-                                               :removalSubjectRetractions])
-                               :databases 1 :failing (if (seq f) 1 0)))
+                                               :removalSubjectRetractions :revisionRegressions])
+                               :databases 1 :failing (if (seq f) 1 0)
+                               :revisionless (revisionless a) :folds (reduce + 0 (vals (:revisionlessFolds a)))))
         (assoc :firstFailures (vec (take 6 (concat (:firstFailures t)
                                                    (when (seq f) [{:database label :rules f :first (:firstViolations a)
-                                                                   :firstRemoval (:firstRemovalRetractions a)}])))))
+                                                                   :firstRemoval (:firstRemovalRetractions a)
+                                                                   :revisionless (:revisionlessChanges a)
+                                                                   :firstRegressions (:firstRegressions a)}])))))
         (assoc :subjectShapes (merge-with + (:subjectShapes t) (:subjectRetracting a)))
         (assoc :revisionlessChanges (merge-with + (:revisionlessChanges t) (:revisionlessChanges a)))
         (assoc :revisionlessFolds (merge-with + (:revisionlessFolds t) (:revisionlessFolds a))))))
@@ -136,7 +166,9 @@
   "Plant one of the review's raw-transaction breaks into `conn`, as a hypothetical writer would (never in a gate run
   without RD7_PLANT). :row (R6-1): retract one row of the subject with the most rows and assert nothing on it. :position
   (R6-3): retract a grouped-save position (an interior member's when the database holds one; otherwise one asserted
-  first on a new entity), then assert the same number on another entity. Returns what it did."
+  first on a new entity), then assert the same number on another entity. [second pass] :revisionless (R6-7, rule d):
+  assert a new row on the subject with most rows, its revision unchanged. :revision-back (R6-6, rule e): retract one row
+  of a subject whose revision is 2 or more and assert its revision one lower. Returns what it did."
   [conn kind]
   (let [db (d/db conn)]
     (case kind
@@ -150,6 +182,22 @@
              (assert row "no subject row to retract")
              @(d/transact conn [[:db/retract e row-a (:v row)]])
              {:plant "row" :entity e :rowsBefore n})
+      :revisionless (let [row-a (d/entid db :triplex.entity/row) id-a (d/entid db :triplex.entity/id)
+                          _ (assert (and row-a id-a) "no subject row to copy")
+                          [e n] (->> (d/datoms db :aevt row-a) (map :e) frequencies
+                                     (filter (fn [[e _]] (first (d/datoms db :eavt e id-a)))) (sort-by (comp - second)) first)
+                          row (first (d/datoms db :eavt e row-a))]
+                      (assert row "no subject row to copy")
+                      @(d/transact conn [[:db/add e row-a (str (:v row) " ")]])
+                      {:plant "revisionless" :entity e :rowsBefore n})
+      :revision-back (let [row-a (d/entid db :triplex.entity/row) rev-a (d/entid db :triplex.entity/rev)
+                           _ (assert (and row-a rev-a) "no subject revision")
+                           x (first (for [x (d/datoms db :aevt rev-a) :when (>= (long (:v x)) 2)
+                                          :when (first (d/datoms db :eavt (:e x) row-a))] x))
+                           _ (assert x "no subject with a revision of 2 or more and a row")
+                           row (first (d/datoms db :eavt (:e x) row-a))]
+                       @(d/transact conn [[:db/retract (:e x) row-a (:v row)] [:db/add (:e x) rev-a (dec (long (:v x)))]])
+                       {:plant "revision-back" :entity (:e x) :from (:v x) :to (dec (long (:v x)))})
       :position (let [_ (when-not (d/entid db :triplex.group/position)
                           @(d/transact conn [{:db/ident :triplex.group/position :db/valueType :db.type/long
                                               :db/cardinality :db.cardinality/one :db/unique :db.unique/value}]))

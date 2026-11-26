@@ -10,8 +10,8 @@
 #           With PRODUCTION_OUT (a production gate's output directory or log from this head, for example the merge's own
 #           production step), its DX-RD7_AUDIT line is read; otherwise the gate is run here (DX_CHK1_HOLDER, default
 #           DX-THIN1).
-# The rule and its two named exceptions are in rd7/audit.clj. RD7_PLANT=row|position plants the review's break into
-# every audited database (proof that the gate fails; never in a gate run).
+# The rules (a) to (e) and their named exceptions are in rd7/audit.clj. RD7_PLANT=row|position|revisionless|revision-back
+# plants one of the reviews' breaks into every audited database (proof that the gate fails; never in a gate run).
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
 out=${1:?new absolute output directory}; production=${2:-}
@@ -32,6 +32,11 @@ for s in $settings; do
   env ${extra[@]+"${extra[@]}"} node lab/bin/heavy.mjs --label "DX-RD7-audit-$s" -- bash "$here/clj-run.sh" "$out/memory-$s" fuzz "$s" \
     > "$out/memory-$s.out" 2>&1 || status=1
 done
+# [second pass] Rule (d)'s fold exception rests on this test: a reach parse cached before a fold against the same read
+# cold after it (rd7/harness.clj fold-main, the owner-head setting). Not planted.
+if [[ -z ${RD7_PLANT:-} ]]; then
+  node lab/bin/heavy.mjs --label DX-RD7-audit-fold -- bash "$here/clj-run.sh" "$out/memory-fold" fold ownerhead > "$out/memory-fold.out" 2>&1 || status=1
+fi
 if [[ -z $production ]]; then
   env ${RD7_PLANT:+DX_RD7_PLANT=$RD7_PLANT} DX_CHK1_HOLDER=${DX_CHK1_HOLDER:-DX-THIN1} python3 -B lab/experiments/EXP-DX1/prep1/manage.py "$out/production" production 10 1 1 0 1 \
     > "$out/production.out" 2>&1 || status=1
@@ -50,7 +55,8 @@ def audit_lines(paths):
                     found.append((verdict, json.loads(body)))
     return found
 keys = ["databases", "transactions", "violations", "indexOnlyRetractions", "groupPositionRetractions",
-        "groupPositionDuplicates", "groupPositionAssertions", "removalTransactions", "removalSubjectRetractions", "failing"]
+        "groupPositionDuplicates", "groupPositionAssertions", "removalTransactions", "removalSubjectRetractions",
+        "revisionless", "folds", "revisionRegressions", "failing"]
 memory, ok = {}, True
 for s in settings:
     found = audit_lines(glob.glob(os.path.join(out, f"memory-{s}", "fuzz-*.log")))
@@ -66,6 +72,14 @@ for s in settings:
     memory[s] = dict({k: body.get(k) for k in keys}, pass_=passed, s5Differing=fuzz.get("s5Differing"),
                      saves=(fuzz.get("serial") or 0) + (fuzz.get("concurrent") or 0))
     ok = ok and passed
+fold = None
+for f in glob.glob(os.path.join(out, "memory-fold", "fold-*.log")):
+    for l in open(f, errors="replace"):
+        if l.startswith("DX-RD7_FOLD "): fold = json.loads(l.split(" ", 1)[1])
+if not os.environ.get("RD7_PLANT"):
+    memory["fold"] = {"pass_": bool(fold and fold.get("pass")), "folded": fold and fold.get("folded"),
+                      "warmVsCold": fold and fold.get("warmVsCold"), "warmVsBeforeFold": fold and fold.get("warmVsBeforeFold")}
+    ok = ok and memory["fold"]["pass_"]
 paths = glob.glob(os.path.join(production, "selftest-*.log")) if os.path.isdir(production) else [production]
 found = audit_lines(paths)
 if len(found) == 1:
@@ -75,7 +89,7 @@ if len(found) == 1:
 else:
     stack = {"pass_": False, "why": f"{len(found)} audit lines in {production}"}; ok = False
 ok = ok and status == 0
-total = {k: sum((m.get(k) or 0) for m in list(memory.values()) + [stack]) for k in keys}
+total = {k: sum((m.get(k) or 0) for m in list(memory.values()) + [stack] if isinstance(m.get(k, 0), (int, type(None)))) for k in keys}
 line = {"pass": ok, "total": total, "memory": memory, "stack": stack, "plant": os.environ.get("RD7_PLANT") or None,
         "source": open(os.path.join(out, "source")).read().strip()}
 text = "DX-RD7_AUDIT_GATE " + ("pass " if ok else "fail ") + json.dumps(line, separators=(",", ":")).replace("pass_", "pass")

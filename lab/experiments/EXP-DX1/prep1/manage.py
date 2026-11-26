@@ -191,8 +191,8 @@ def main(out, mode="ortho", seconds="10", subject="1", numeric_owner="0", prefet
         shutil.copyfile(EXPERIMENT.parent / "rd7/audit.clj", config / "rd7-audit.clj")
         rd7_plant = os.environ.get("DX_RD7_PLANT")
         if rd7_plant is not None:
-            if rd7_plant not in ("row", "position"):
-                raise SystemExit("DX_RD7_PLANT is row or position (proof only)")
+            if rd7_plant not in ("row", "position", "revisionless", "revision-back"):
+                raise SystemExit("DX_RD7_PLANT is row, position, revisionless or revision-back (proof only)")
             (config / "rd7-plant").write_text(rd7_plant + "\n")
     if mode == "live":
         if not 1 <= int(seconds) <= 60:

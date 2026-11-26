@@ -53,11 +53,13 @@ transactor() {
 }
 restart_transactor() { kill "$tx_pid"; wait "$tx_pid" 2>/dev/null || true; transactor; }
 # The server writer: per-subject ordered writer for one-to-three-fact replacements, the general writer for the rest.
+# [DX-RD7] Both pinned-read options follow XQ4_PINNED, set explicitly: the gateway's default is on since the flip, and
+# this gate left the cut lookup out when it meant off.
 gate() {  # $1 = TX2_CROSS_INDEX (0/1), $2 = TX2_GROUP_COMMIT (0/1), $3.. = clojure forms
   local index=$1 grouping=$2; shift 2
   TX2_CROSS_INDEX=$index TX2_GROUP_COMMIT=$grouping TX2_SUBJECT_SAVE=1 \
     TX2_LIVE_PRIORITY=0 TX2_PREDECESSOR_LOOKUP=1 TX2_SUBJECT_NUMERIC_OWNER=1 TX2_SUBJECT_ORDERED_IDS=1 TX2_SUBJECT_PREFETCH=0 \
-    TX2_SUBJECT_APPEND_RETIREMENT=${XQ4_MARKERS:-0} TX2_PINNED_SHORTCUT=${XQ4_PINNED:-0} \
+    TX2_SUBJECT_APPEND_RETIREMENT=${XQ4_MARKERS:-0} TX2_PINNED_SHORTCUT=${XQ4_PINNED:-0} TX2_PINNED_CUT_LOOKUP=${XQ4_PINNED:-0} \
     TX2_SWEEP=${XQ4_SWEEP:-0} TX2_GENERAL_PREFETCH=${XQ4_HINTS:-0} TX2_SUBJECT_HINTS=${XQ4_HINTS:-0} \
     TX2_SWEEP_SHAPES=${XQ4_SWEEP_SHAPES:-} TX2_ID_LIST_QUEUE_MS=${XQ4_LIST_QUEUE_MS:-} TX2_INDEX_HINTS=${XQ4_INDEX_HINTS:-} \
     TX2_GROUP_REUSE_PREPARED=1 TX2_GROUP_FAST_REPLY=1 TX2_GROUP_STAGE_CLOCK=1 TX2_SUBJECT_PROFILE=1 TX2_LEAN_NATIVE_QUERY=1 \
