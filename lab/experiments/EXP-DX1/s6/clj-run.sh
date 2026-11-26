@@ -65,6 +65,10 @@ case $mode in
   # [DX-S6c fifth pass] the fourth review's findings, and the reviewer's attack4 itself
   window) files="$s5 -i /exp/s5/attack3_gate.clj -i /exp/s5/attack4_gate.clj -i /exp/s6/window_gate.clj"; expr="(s6-window/main)" ;;
   attack4) files="$s5 -i /exp/s5/attack3_gate.clj -i /exp/s5/attack4_gate.clj"; expr="(s5-attack4/main)" ;;
+  # [DX-S6d sixth pass] the fifth review's attack5 as it stands, this pass's gate, and the fuzzer with this pass's additions
+  attack5) files="$s5 -i /exp/s5/attack3_gate.clj -i /exp/s5/attack4_gate.clj -i /exp/s5/attack5_gate.clj"; expr="(s5-attack5/main)" ;;
+  sixth) files="$s5 -i /exp/s5/attack3_gate.clj -i /exp/s5/attack4_gate.clj -i /exp/s5/attack5_gate.clj -i /exp/s6/sixth_gate.clj"; expr="(s6-sixth/main)" ;;
+  fuzz6) files="$s5 -i /exp/s6/fuzz6.clj"; expr="(s6-fuzz6/main)" ;;
   ids) files="$s5 -i /exp/s6/stored_ids_gate.clj"; expr="(s6-ids/main)" ;;
   owners) files="-i /exp/s3/owners_gate.clj -i /exp/s6/gates_main.clj"; expr="(s6-gates/run (quote owners-gate))" ;;
   create) files="-i /exp/s3/owners_gate.clj -i /exp/s4/create_gate.clj -i /exp/s6/gates_main.clj"; expr="(s6-gates/run (quote create-gate))" ;;
@@ -88,7 +92,7 @@ for entry in $wanted; do
       mkdir -p /tmp/erasure && cd /opt/datomic && java -Xmx2g -XX:+UseSerialGC -Dtriplex.codec.spec=/opt/gateway/codec-spec.json \
         -cp \"/opt/gateway/src:\$(bin/classpath)\" clojure.main -i /exp/wfix1/regression.clj -i /exp/w2/wide_gate.clj $files \
         -e '$expr'" > "$out/$mode-$entry.log" 2>&1 || status=1
-  echo "$entry: $(grep -E '^DX-S[56](R[34])?_RESULT ' "$out/$mode-$entry.log" || echo 'no summary')"
+  echo "$entry: $(grep -E '^DX-S[56](R[345])?_RESULT ' "$out/$mode-$entry.log" || echo 'no summary')"
 done
 echo "DX-S6_CLJ_EXIT $status"
 exit "$status"

@@ -270,6 +270,9 @@
    (let [lean (lean? db)
          input (ordered-row-texts (expand-fresh input lean))
          new-ids (set (get input "newIds")) rows (timed-input-rows input lean new-ids)
+         ;; [DX-S6d] S5 R5-2: a request naming an account may not give an entity another account; judged on the rows
+         ;; as decoded here (every wire mode), never on the request's raw text.
+         _ (when (get input "account") ((requiring-resolve 'triplex.gateway.account-claims/check-row-accounts!) input rows new-ids))
          _ (trace/span "privacy/validate-rows" "gateway" (privacy/validate-write! privacy/*cut* (framed-input input) rows))
          _ (frame-check! privacy/*cut* input rows new-ids)
          protected (trace/span "privacy/prepare-envelopes" "gateway"

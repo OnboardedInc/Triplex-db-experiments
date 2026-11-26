@@ -143,7 +143,9 @@
         (let [a (str "wp" (swap! counter inc)) _ (seed! name conn a)
               _ (turn-on! conn)
               cmd (str "joined:" a "-" (swap! counter inc))
-              input (save conn {:command cmd :operation (op) :facts [{:owner (str "acct/" a "/subject/c") :field ":a/f0" :type :string :value "plain" :pred nil}]})
+              ;; [DX-S6d] R5-3: the system's request writes no one account's entities (a system entity); the window's
+              ;; save writes the account's own.
+              input (save conn {:command cmd :operation (op) :facts [{:owner (if (= how :system) (str "_sys/c" (swap! counter inc)) (str "acct/" a "/subject/c")) :field ":a/f0" :type :string :value "plain" :pred nil}]})
               plain (case how
                       :system (reference/outcome (reference/send name input))
                       :window (do @(d/transact conn [{:db/ident :triplex/commit :db/fn (fn-of commit/code)}])
@@ -154,14 +156,20 @@
               lookup-after (:body (reference/route name "v1" "claim" {"commandId" cmd "account" a "receipt" true}))
               db (d/db conn)
               r {:case "a plain claim committed after the setting" :how how :plainSave plain :plainClaim (some? plain-tx)
-                 :accountsLookupBefore (select-keys lookup-before ["status" "txId"]) :accountsOwnSave mine
+                 :accountsLookupBefore (select-keys lookup-before ["status" "txId" "taken"]) :accountsOwnSave mine
                  :scopedStored (some? (d/entid db [:triplex.claim/command-id (ac/encode a cmd)]))
                  :accountsLookupAfterIsItsOwn (and (some? (get lookup-after "txId")) (not= plain-tx (get lookup-after "txId")))}]
           (line r)
           (is (= [200 nil] (:plainSave r)) [how "the case: a plain claim is committed"])
           (is (not= plain-tx (get lookup-before "txId")) [how "the account's lookup does not return it"])
-          (is (= [200 nil] (:accountsOwnSave r)) [how "the account's own save of the command is stored"])
-          (is (:scopedStored r)) (is (:accountsLookupAfterIsItsOwn r)))))))
+          ;; [DX-S6d] S5 R5-3: a plain claim of no one account's entities (the system's) is ignored and the account's
+          ;; save is stored; the account's own command saved through an older build answers taken and refuses its save
+          ;; (a command is committed once).
+          (if (= how :system)
+            (do (is (= [200 nil] (:accountsOwnSave r)) [how "the account's own save of the command is stored"])
+                (is (:scopedStored r)) (is (:accountsLookupAfterIsItsOwn r)))
+            (do (is (= [409 "CommandConflict"] (:accountsOwnSave r)) [how "the account's own command saved in a window is committed once"])
+                (is (not (:scopedStored r))) (is (true? (get lookup-before "taken")) [how "the lookup answers taken"]))))))))
 
 ;; ---------------------------------------------------------------- R4-8: a database turned on without the guard
 
