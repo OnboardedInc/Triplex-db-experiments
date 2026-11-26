@@ -48,16 +48,22 @@
                :when a
                :let [plain (d/entid db [:triplex.claim/command-id c])]
                :when (and plain (= a (ac/owner conn db plain)))]
-           (:v x)))))
+           (let [t-of (fn [e] (d/tx->t (:tx (first (d/datoms db :eavt e :triplex.claim/command-id)))))]
+             {:scoped (:v x) :scopedT (t-of (:e x)) :plainT (t-of plain) :settingT (ac/setting-t db)
+              :plainOp (:v (first (d/datoms db :eavt (:v (first (d/datoms db :eavt plain :triplex.claim/tx))) :triplex.tx/operation-id)))
+              :scopedOp (:v (first (d/datoms db :eavt (:v (first (d/datoms db :eavt (:e x) :triplex.claim/tx))) :triplex.tx/operation-id)))})))))
 
 (defonce ^:private hooks
   (do
     (alter-var-root #'fz/frame (fn [orig] (fn [& args] (escape-input (apply orig args)))))
     (alter-var-root #'fz/deep-compare
       (fn [orig] (fn [c-name c-conn k-name k-conn & more]
-                   (or (apply orig c-name c-conn k-name k-conn more)
+                   (or (when-let [diff (apply orig c-name c-conn k-name k-conn more)]
+                         (println "DX-S6_FUZZ6_DIFF" (subs (pr-str diff) 0 (min 3000 (count (pr-str diff)))))
+                         diff)
                        (let [found (into (committed-twice c-conn) (committed-twice k-conn))]
                          (when (seq found)
+                           (println "DX-S6_FUZZ6_TWICE" (pr-str (vec (take 3 found))))
                            (swap! twice into found)
                            {:committedTwice (vec (take 5 found))}))))))
     true))

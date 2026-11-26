@@ -100,17 +100,29 @@
               S (str "sys6-" (swap! counter inc))
               sys (reference/send name (save conn {:command S :operation (op) :facts [{:owner "_sys/s6" :field ":n/t" :type :string :value "s" :pred nil}]}))
               mine (reference/send name (with-account (save conn {:command S :operation (op) :facts [{:owner (str "acct/" a "/subject/d") :field ":a/f0" :type :string :value "mine" :pred nil}]}) a))
+              ;; The other order (found by s6/fuzz6.clj): the account's command committed scoped, then a request naming
+              ;; no account that writes the account's entities (and a system entity) under the same ID: refused.
+              D (str "cmd6d-" (swap! counter inc))
+              scoped-first (reference/send name (with-account (save conn {:command D :operation (op) :facts [{:owner (str "acct/" a "/subject/e") :field ":a/f0" :type :string :value "scoped" :pred nil}]}) a))
+              unnamed (reference/send name (save conn {:command D :operation (op) :facts [{:owner (str "acct/" a "/subject/e") :field ":a/f1" :type :string :value "unnamed" :pred nil}
+                                                                                        {:owner "_sys/e6" :field ":n/t" :type :string :value "s" :pred nil}]}))
+              system-only (reference/send name (save conn {:command D :operation (op) :facts [{:owner "_sys/e7" :field ":n/t" :type :string :value "s" :pred nil}]}))
               r {:case "a command committed once" :olderBuild (reference/outcome old) :thisBuild (reference/outcome again)
                  :lookup (select-keys lookup ["txId" "taken"])
                  :claims (count (filter some? [(d/entid db [:triplex.claim/command-id C]) (d/entid db [:triplex.claim/command-id (ac/encode a C)])]))
-                 :systemClaim (reference/outcome sys) :accountsSaveOfTheSystemsId (reference/outcome mine)}]
+                 :systemClaim (reference/outcome sys) :accountsSaveOfTheSystemsId (reference/outcome mine)
+                 :scopedFirst (reference/outcome scoped-first) :thenUnnamedOfItsEntities (reference/outcome unnamed)
+                 :thenSystemOnly (reference/outcome system-only)}]
           (line r)
           (is (= [200 nil] (:olderBuild r)) "the setup: the window's save is stored")
           (is (= [409 "CommandConflict"] (:thisBuild r)))
           (is (= 1 (:claims r)) "one claim")
           (is (true? (get-in r [:lookup "taken"])))
           (is (= [200 nil] (:systemClaim r)))
-          (is (= [200 nil] (:accountsSaveOfTheSystemsId r))))))))
+          (is (= [200 nil] (:accountsSaveOfTheSystemsId r)))
+          (is (= [200 nil] (:scopedFirst r)))
+          (is (= [409 "CommandConflict"] (:thenUnnamedOfItsEntities r)) "the other order: not committed again in the plain form")
+          (is (= [200 nil] (:thenSystemOnly r)) "a request of no one account's entities is another ID space"))))))
 
 ;; ---------------------------------------------------------------- R5-1: the per-subject writers under the setting
 

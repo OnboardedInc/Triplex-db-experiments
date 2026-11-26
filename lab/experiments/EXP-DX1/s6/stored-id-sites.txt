@@ -1,6 +1,7 @@
 account_claims.clj (cond (d/entid db [:triplex.claim/command-id (encode account pred)]) (encode account pred)
 account_claims.clj (if (and account (on? db)) (encode account c) c))
 account_claims.clj (if-let [e (d/entid db [:triplex.claim/command-id (encode account id)])]
+account_claims.clj (when (d/entid db [:triplex.claim/command-id (encode a c)])
 account_claims.clj (when-let [e (d/entid db [:triplex.claim/command-id c])]
 account_claims.clj (when-let [e (d/entid db [:triplex.claim/command-id id])]
 account_claims.clj (when-let [e (d/entid db [:triplex.claim/command-id id])] [e :plain])

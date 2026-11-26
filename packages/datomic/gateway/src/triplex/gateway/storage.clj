@@ -674,8 +674,11 @@
           _ (try (group/bound-frame! frame-size) (catch Exception e (reject-ordered! conn input e)))
           ;; [DX-S6] A request that names its account: its stored command IDs are chosen once (account_claims.clj
           ;; stored-ids) and kept on the request for the replan retry. A request naming none is stored as sent.
-          ids (when (get input "account")
+          ids (if (get input "account")
                 (try ((requiring-resolve 'triplex.gateway.account-claims/stored-ids) conn db (second (first data)) input)
+                     (catch Exception e (reject-ordered! conn input e)))
+                ;; [DX-S6d] R5-3, the other order: a request naming no account may not commit again an account's command.
+                (try ((requiring-resolve 'triplex.gateway.account-claims/unnamed-check!) conn db (second (first data))) nil
                      (catch Exception e (reject-ordered! conn input e))))
           input (if ids (vary-meta input assoc :triplex/stored-ids ids) input)
           data (if ids ((requiring-resolve 'triplex.gateway.account-claims/apply-ids) data ids) data)

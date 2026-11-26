@@ -567,6 +567,18 @@
                               (when-let [e (d/entid db [:triplex.claim/command-id pred])] (and (not (after-setting? db e)) (owned? conn db e account))) pred
                               :else (encode account pred)))}))))
 
+(defn unnamed-check!
+  "[DX-S6d] S5 R5-3, the other order: under the setting, a request naming no account whose business entities are all
+  one account's, under a command ID that account has already committed in the scoped form, is refused (409
+  CommandConflict): the same command is not committed again in the plain form. (The account's own client always
+  names its account; such a request is the system's or an older build's planner.)"
+  [conn db p]
+  (when (on? db)
+    (when-let [a (account-of db p)]
+      (doseq [c (:command-ids p)]
+        (when (d/entid db [:triplex.claim/command-id (encode a c)])
+          (refuse! 409 "CommandConflict" "This command ID is already committed by the account of the entities it writes"))))))
+
 (defn stored-command
   "The stored form of command `c` of a request naming `account` (nil: none) on `db`: the form `stored-ids` gives a
   save, for a lookup that keys on it (declined commands, storage.clj)."
