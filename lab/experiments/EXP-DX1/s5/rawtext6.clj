@@ -156,6 +156,18 @@
             (is (or (not= 200 (first (:save r))) (= 200 (:status (:readOfTheRow r))))
                 [mode label "a stored row must stay readable"])))))))
 
+(deftest bodies-that-are-json-but-not-a-map
+  ;; [R6-4] The same bodies on every tree: JSON values that are not a map, on the write routes.
+  (when (run? "bodies")
+    (reference/in-scope
+      (fn [name _conn]
+        (doseq [action ["transact" "fence" "settings"] [label body] [["a number" "42"] ["a string" "\"text\""] ["not JSON" "this is not json"]]]
+          (let [{:keys [status body]} (main/route-handler {:request-method :post :uri (str "/v1/db/" name "/" action)
+                                                           :body (ByteArrayInputStream. (.getBytes ^String body StandardCharsets/UTF_8))})
+                text (if (string? body) body (String. ^bytes body StandardCharsets/UTF_8))]
+            (line {:case "a body that is JSON but not a map, or not JSON" :route action :body label :status status
+                   :code (second (re-find #"\"code\":\"([A-Za-z]+)\"" text))})))))))
+
 (defn main []
   (let [res (clojure.test/run-tests 's5-rawtext6)]
     (println "DX-S5R6_RESULT" (json/write-str {:test (:test res) :pass (:pass res) :fail (:fail res) :error (:error res)
