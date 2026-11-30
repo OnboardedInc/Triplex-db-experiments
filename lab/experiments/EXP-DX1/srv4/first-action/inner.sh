@@ -39,10 +39,10 @@ chmod 600 /root/srv2.settings
 fail=0
 ok() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fail=1; fi; }
 step() { echo "=== $1"; ( cd /tmp && bash $session "$1" --settings /root/srv2.settings ) > /out/step-$1.log 2>&1; echo "    exit $?"; }
-has() { grep -F -- "$1" $A | grep -qF -- "$2"; }
+has() { grep -F -- "$1" $A | grep -F -- "$2" >/dev/null; }   # no -q: under pipefail an early close fails the pipe
 # stage: folders before df, then the build, then the fetch bring-up; it stops at the seal metadata's digest (no bucket).
 sed "s|^BUILD=.*|BUILD=/b2|" /root/srv2.settings > /root/stage.settings; chmod 600 /root/stage.settings
-echo "=== stage"; ( cd /tmp && bash $session stage --settings /root/stage.settings ) > /out/step-stage.log 2>&1; echo "    exit $? (expected: stops at the seal metadata's digest; no bucket here)"
+echo "=== stage"; ( cd /tmp && PATH=$B/tools/bin:$PATH bash $session stage --settings /root/stage.settings ) > /out/step-stage.log 2>&1; echo "    exit $? (expected: stops at the seal metadata's digest; no bucket here)"
 ok "stage: DEMO_ROOT made before df (SRV3 machine A's first stop)" 'grep -q "free GB under DEMO_ROOT" /out/step-stage.log && [[ -d /var/tmp/triplex-demo ]]'
 ok "stage: WAL folders card-wal and study-wal made" '[[ -d /mnt/wal/srv2/card-wal && -d /mnt/wal/srv2/study-wal ]]'
 ok "stage: build.ts at COMMIT, then server-up --fetch, then the metadata copy" 'has "node --no-warnings" "v01/build.ts $COMMIT /b2" && has demo/server-up.sh "--fetch" && has "rclone copy" "fresh-a"'

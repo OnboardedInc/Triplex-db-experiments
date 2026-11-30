@@ -264,7 +264,9 @@ held() {  # the rest of the environment comes from the caller; $TEMPLATE and $DX
     "$COMMIT" "$SCALE1_IMAGE" "$SCALE1_IMAGE_SHA256" "$SCALE1_TRANSFER_SHA256" \
     "$TEMPLATE" "$PREPARED_PGDATA" "$PREPARED_WAL" "$DX_LAZY_OUT" & local runner=$! setup=
   while kill -0 "$runner" 2>/dev/null && [[ -z $setup ]]; do
-    setup=$(find "$DX_LAZY_OUT" -name held-setup.json -print -quit 2>/dev/null); sleep 2
+    # [DX-SRV4] `|| true`: until the runner makes DX_LAZY_OUT, find fails, and under the step's `set -e` that ended the step
+    # (found by srv4/first-action; no held run had reached this line on a server).
+    setup=$(find "$DX_LAZY_OUT" -name held-setup.json -print -quit 2>/dev/null || true); sleep 2
   done
   if [[ -n $setup ]] && ! "$BUILD/tools/bin/node" --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/srv2/stamp.ts check "$setup"; then
     kill -TERM -- "-$runner" 2>/dev/null; wait "$runner"; return 4
@@ -341,7 +343,7 @@ stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and th
       # and the card'"'"'s and the study'"'"'s WAL folders, which their preflights require.
       mkdir -p -m 700 '"$DEMO_ROOT"'
       mkdir -p '"$SCRATCH"' '"$WAL_ROOT"'/card-wal '"$WAL_ROOT"'/study-wal '"$OUT_ROOT"'
-      [[ -e '"$BUILD"' ]] || node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/v01/build.ts '"$COMMIT"' '"$BUILD"'
+      [[ -e '"$BUILD"' ]] || node --no-warnings --experimental-transform-types '"$repo"'/lab/experiments/EXP-DX1/v01/build.ts '"$COMMIT"' '"$BUILD"'   # [DX-SRV4] by path, from any folder
       free=$(df -P --block-size=1G '"$DEMO_ROOT"' | awk "NR==2{print \$4}"); echo "[srv2] free GB under DEMO_ROOT: $free (520 needed while the archive is kept)"
       [[ $(stat -c %d '"$SCRATCH"') != $(stat -c %d '"$WAL_ROOT"') ]] || { echo "SCRATCH and WAL_ROOT must be on different drives" >&2; exit 2; }
       cd '"$BUILD"'/repository
@@ -368,7 +370,7 @@ stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and th
   fi;;
 carddry)  # the card's dry run to its first offer, on its own copy, in a new folder each time (machine A's carddry.sh)
   if ((dry)); then run_step -- plan_dry lab/bin/scorecard.mjs
-  else server_env; tag=$(date -u +%Y%m%dT%H%M%SZ)
+  else server_env; tag=$(date -u +%Y%m%dT%H%M%SZ); mkdir -p "$OUT_ROOT/carddry"
     EXTRA="$product_opts $(read_opts)" DX_DRY_RUN_FIRST_OFFER=1 card_parts "$OUT_ROOT/carddry/card-dry-$tag" "1" 1B production-S-noburst server-32 300 tuned \
       | tee "$OUT_ROOT/carddry/card-dry-$tag.log"
     grep -q "DX-DRY-RUN first offer reached" "$OUT_ROOT/carddry/card-dry-$tag.log"; fi;;
