@@ -4,7 +4,7 @@
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label X -- \
 #     bash lab/experiments/EXP-DX1/rt1/run.sh OUT TREE WHAT ["alloff server group"]
 # WHAT: neighbours (rt1/neighbours.clj with the audit), fuzz (rt1/sdk-fuzz.ts bodies through rt1/fuzz.clj: RT1_FUZZ_ROWS
-# rows per wire form, default 20000, plain and with TRIPLEX_DATOMIC_FAST_PATHS=row,fresh-texts), cost (rt1/cost.clj).
+# rows per wire form, default 20000, plain and with TRIPLEX_DATOMIC_FAST_PATHS=row,fresh-texts,body), cost (rt1/cost.clj).
 # Settings: alloff (no TX2_ variable), server (the card), group (TX2_GROUP_COMMIT=1). TREE: a checkout under /Users.
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
@@ -29,7 +29,7 @@ case $what in
       --format=esm --log-level=warning "--banner:js=import {createRequire} from 'node:module'; const require=createRequire(import.meta.url);" \
       --outfile="$out/sdk-fuzz.mjs") || exit 2
     rows=${RT1_FUZZ_ROWS:-20000}
-    cmd="for paths in '' 'row,fresh-texts'; do TRIPLEX_DATOMIC_FAST_PATHS=\$paths node /out/sdk-fuzz.mjs $rows \$((\${#paths} + 11)) | $java clojure.main -i /exp/rt1/fuzz.clj -e '(rt1-fuzz/-main)' || exit 1; done" ;;
+    cmd="s=0; for paths in '' 'row,fresh-texts,body'; do TRIPLEX_DATOMIC_FAST_PATHS=\$paths node /out/sdk-fuzz.mjs $rows \$((\${#paths} + 11)) | $java clojure.main -i /exp/rt1/fuzz.clj -e '(rt1-fuzz/-main)' || s=1; done; exit \$s" ;;
   *) echo "run.sh: $what?" >&2; exit 2 ;;
 esac
 status=0

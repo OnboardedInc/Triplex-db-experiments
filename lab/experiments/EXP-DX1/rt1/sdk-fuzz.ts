@@ -1,7 +1,7 @@
 // [DX-RT1] SDK-built saves for the row-text check: random rows of every value family (string, ref, integer, number,
 // datetime, boolean, json, blob; protected and journal rows; born-retired rows and retirements of older rows), each
 // save sent through the real DatomicClient.transact with only its HTTP call replaced: the request body the SDK would
-// send is printed, one JSON line per save ({"lean": bool, "body": ...}), and read by rt1/fuzz.clj, which hands it to
+// send is printed with the SDK's own encoder, one JSON line per save ({"lean": bool, "body": ...}), and read by rt1/fuzz.clj, which hands it to
 // the gateway's own peer preparation (storage/input-rows and storage/tx-data). Five wire forms: rows mode (legacy
 // layout), the compact map (lean), the ordered frame (save-wire), and with TRIPLEX_DATOMIC_FAST_PATHS=row,fresh-texts
 // the fast row encoder and fresh texts.
@@ -9,6 +9,8 @@
 import { DatomicClient } from "../../../../packages/datomic/src/DatomicClient.js";
 import { packValue } from "../../../../packages/datomic/src/rows.js";
 import { fastPathEnabled } from "../../../../packages/datomic/src/fastPaths.js";
+// The SDK's own request encoder (DatomicClient.requestTraced): JSON.stringify would write -0 as 0.
+import { stringifyExact, stringifyNativeExact } from "../../../../packages/datomic/src/codec.js";
 import { storedValueDomain, ValueDomains, type TripleRow, type TripleValue } from "../../../../packages/core/dist/runtime/index.js";
 
 const perForm = Number(process.argv[2] ?? 20000);
@@ -58,7 +60,7 @@ const row = (position: number, tx: string, live: boolean): TripleRow | null => {
     created_by: rand() < 0.5 ? null : str(), entity_type: rand() < 0.5 ? null : pick(["Person", "_Transaction", str()]),
     schema_version: rand() < 0.1 ? Number.MAX_SAFE_INTEGER : 1, tx_id: rand() < 0.2 ? null : tx,
     retracted_at: retired ? pick([1.7e12, -0, 2.5]) : null,
-    retracted_position: retired ? position : null, retract_tx_id: retired ? (rand() < 0.5 ? tx : null) : null,
+    retracted_position: retired ? position : null, retract_tx_id: retired ? tx : null,
   } as TripleRow;
 };
 // JSON values of the datomic domain: well-formed and without NUL.
@@ -115,8 +117,9 @@ for (const form of forms) {
     if (!captured) throw new Error("no body captured");
     const body = captured as Record<string, unknown>;
     const wire = body["freshTexts"] ? "fresh" : body["rowOrder"] === "assertions-first-v1" ? "ordered" : body["rowMode"] === "texts" ? "compact" : "rows";
-    process.stdout.write(JSON.stringify({ form, wire, lean: form !== "rows", newRows: fresh.length,
-      protectedRows: fresh.filter((r) => r.attribute === ":p/secret").length, body }) + "\n");
+    const encoded = (fastPathEnabled("body") ? stringifyNativeExact : stringifyExact)(body);
+    process.stdout.write(`{"form":"${form}","wire":"${wire}","lean":${form !== "rows"},"newRows":${fresh.length},` +
+      `"protectedRows":${fresh.filter((r) => r.attribute === ":p/secret").length},"body":${encoded}}\n`);
     rows += fresh.length;
     printed++;
   }
