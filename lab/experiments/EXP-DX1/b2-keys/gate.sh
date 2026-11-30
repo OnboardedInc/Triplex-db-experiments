@@ -10,6 +10,8 @@
 #   paired  b2-keys/paired.clj on the base and on this worktree, with removals and with every removal left out, unsealed
 #           and sealed: one SHA-256 of the native log per run, every reply, and the key store after one shred pass.
 #           Fails unless the native logs and replies are identical; the key stores are printed and compared.
+#           [DX-LR2C, review F2] Each run starts the gateway through serve! first (lr1/review1/serve-first.clj), so the
+#           worktree's start-up hook has run before the workload's first request; and the key stores must match too.
 #   suites  the gateway's Clojure suites, on the base and on this worktree.
 #   scenarios  [review] b2r/scenarios.clj (S1, S2a, S2b, S3) on the file and the PostgreSQL authority: S3 forces a
 #           failure at every new failure line and fails if a line prints key bytes (a hex run of 64 or more, or \x),
@@ -36,6 +38,16 @@
 #           And the stored-function identities taken after the answer-path namespaces load (lr1/idents-hook.clj), base
 #           against this worktree, in every writer setting of era3/idents7.sh, and account-claims loaded first against
 #           loaded in the hook's order.
+#           [DX-LR2C] The review's standing gate (lr1/REVIEW-1.md, lr1/ENTRY-POINTS.md), as steps (LR1_STEPS, default
+#           all): static (lr1/lr2c/inventory.py: every web server start in the repository classified, every lazily
+#           resolved symbol in the review's list); race (the cases above); inventory (review1/inventory.clj: after the
+#           hook only layout-replay/run!, the named exception, unbound); served (review1/served.clj, LR1_SERVED_TRIALS
+#           fresh JVMs, default 2: requests during serve!'s start, none unbound at Jetty's first accept, every answer
+#           as expected); entries (lr1/lr2c/entry-points.clj: every entry point that starts Jetty, none unbound at its
+#           start); hook2 (review1/hook2.clj: two threads in the hook load no file twice); throws (review1/
+#           reply-throws.clj: no answer carries an exception's class or message); idents (review1/idents-served.clj
+#           after a served start in the eleven settings plus import, compared by review1/compare.py, in place of
+#           idents-hook.clj's eleven; idents-hook.clj kept for the account-claims order check).
 # The paired native logs are compared after paired.clj's normalisation, not as raw bytes: :db/txInstant datoms are
 # left out; every clock value (a number from 1e12 to 1e14, a 13-digit number, a float clock, a hex double clock)
 # becomes CLOCK or HEXCLOCK; the database name becomes DB; the random removal transaction IDs, every UUID and every
@@ -56,6 +68,8 @@ git -C "$repo" archive "$base" packages/datomic/gateway/src packages/datomic/src
 mv "$out/base/packages/datomic/gateway/src" "$out/base/src"; cp "$out/base/packages/datomic/src/codec-spec.json" "$out/base/codec-spec.json"
 rm -rf "$out/base/packages"; echo "$base" > "$out/base/commit"
 cp "$x/wfix1/regression.clj" "$x/b2-keys/paired.clj" "$x/b2-keys/lines.clj" "$x/lr1/race.clj" "$x/lr1/idents-hook.clj" "$out/lab/"
+# [DX-LR2C] the dedicated reader's body as lab/bin/engine.mjs writes it, for the lr1 phase's entries step
+touch "$out/this/reader.clj"
 image=${DX_B2_IMAGE_ID:-sha256:21a67288007d1647ad12136acef23ff23c733a911b54695835a36440bc7a08be}
 [[ $(docker image inspect --format '{{.Id}}' "$image") == "$image" ]] || { echo "gate.sh: image $image not present" >&2; exit 2; }
 echo "$image" > "$out/image"
@@ -64,9 +78,15 @@ run() { # NAME SOURCE FORM [ENV...]
   local name=$1 source=$2 form=$3; shift 3
   printf '%s\n' "$form" > "$out/$name.clj"
   mkdir -p "$out/$name.out"
-  docker run --rm --pull never --name "tx2-dxb2-gate-$$-$name" --memory 3g --cpus 2 -v "$out/$name.out:/out" \
+  # [DX-LR2C] B2_GATE_PREFIX and B2_GATE_HOLDER name and label the containers for a builder whose rules fix them
+  # (default as before); the review's tests and lr2c's are mounted read-only at /review and /lr2c, the entry points
+  # lr2c/entry-points.clj starts at /entries.
+  docker run --rm --pull never --name "${B2_GATE_PREFIX:-tx2-dxb2-gate}-$$-$name" \
+    ${B2_GATE_HOLDER:+--label "tx2.lab-holder=$B2_GATE_HOLDER"} --memory 3g --cpus 2 -v "$out/$name.out:/out" \
     -v "$out/$source/src:/opt/gateway/src:ro" -v "$out/$source/codec-spec.json:/opt/spec/codec-spec.json:ro" \
-    -v "$out/lab:/lab:ro" -v "$out/$name.clj:/opt/run.clj:ro" \
+    -v "$out/lab:/lab:ro" -v "$out/$name.clj:/opt/run.clj:ro" -v "$x/lr1/review1:/review:ro" -v "$x/lr1/lr2c:/lr2c:ro" \
+    -v "$out/this/reader.clj:/entries/reader.clj:ro" -v "$x/erase1/erase1.clj:/entries/erase1.clj:ro" \
+    -v "$x/w1/group/seed-smoke.clj:/entries/seed-smoke.clj:ro" \
     -e TRIPLEX_ERASURE_DIRECTORY=/tmp/b2-authority -e DATOMIC_URI_TEMPLATE='datomic:mem://{db}' \
     -e DF01_RECORDED_PAGE=/tmp/recorded-page.json "$@" --entrypoint /bin/bash "$image" -c \
     'cd /opt/datomic && java -Xmx2g -Ddatomic.objectCacheMax=256m -Ddatomic.memoryIndexMax=256m -Dtriplex.codec.spec=/opt/spec/codec-spec.json -cp "$(DATOMIC_EXT_CLASSPATH=/opt/gateway/src bin/classpath)" clojure.main /opt/run.clj' \
@@ -82,7 +102,7 @@ if [[ $phases == *b2* ]]; then
   done
 fi
 if [[ $phases == *paired* ]]; then
-  paired='(load-file "/lab/regression.clj") (load-file "/lab/paired.clj") (b2-paired/main)'
+  paired='(load-file "/review/serve-first.clj") (load-file "/lab/regression.clj") (load-file "/lab/paired.clj") (b2-paired/main)'
   for source in base this; do
     run "paired-$source-removals" "$source" "$paired" -e TRIPLEX_ERASURE_SHRED_GRACE_MS=0
     run "paired-$source-none" "$source" "$paired" -e TRIPLEX_ERASURE_SHRED_GRACE_MS=0 -e PAIRED_NO_REMOVALS=1
@@ -106,9 +126,10 @@ for variant in ["removals", "none"]:
           "| key store after a shred pass", "identical" if keys else "different")
     for side, r in [("base", b), ("this", t)]:
         for x in r[0]: print("  ", side, x)
-    ok = ok and native and b[1] == t[1]
+    ok = ok and native and b[1] == t[1] and keys
 sys.exit(0 if ok else 1)
 PY
+  grep -h "^LR1R_SERVED_FIRST" "$out"/paired-*.log | cut -c1-300
 fi
 if [[ $phases == *suites* ]]; then
   suites=$(cd "$repo/packages/datomic/gateway/src" && ls triplex/gateway/*_test.clj | sed 's#/#.#g; s#_#-#g; s#\.clj$##' | tr '\n' ' ')
@@ -206,57 +227,106 @@ sys.exit(0 if ok else 1)
 PY2
 fi
 if [[ $phases == *lr1* ]]; then
-  race='(load-file "/lab/race.clj") (lr1-race/main)'
-  for c in inventory lost-once lost-always hooked; do
-    run "lr1-base-$c" base "$race" -e "LR1_CASE=$c" -e LR1_EXPECT=broken
-    run "lr1-this-$c" this "$race" -e "LR1_CASE=$c" -e LR1_EXPECT=fixed
-  done
-  run lr1-base-loop base "$race" -e LR1_CASE=loop -e LR1_EXPECT=broken -e "LR1_ROUNDS=${LR1_ROUNDS:-200}"
-  run lr1-this-loop this "$race" -e LR1_CASE=loop -e LR1_EXPECT=fixed -e LR1_HOOK=1 -e "LR1_ROUNDS=${LR1_ROUNDS:-200}"
-  grep -h "^LR1" "$out"/lr1-*.log | cut -c1-400
-  for c in inventory lost-once lost-always hooked loop; do
-    for source in base this; do grep -q '^LR1_SUMMARY.*:ok true' "$out/lr1-$source-$c.log" || { echo "LR1 $source $c did not hold"; status=1; }; done
-  done
-  server="TX2_SUBJECT_SAVE=1 TX2_SUBJECT_NUMERIC_OWNER=1 TX2_SUBJECT_ORDERED_IDS=1"
-  settings=("base:TX2_SUBJECT_SAVE=0" "server:$server" "server-wide:$server TX2_SUBJECT_WIDE=1"
-    "server-wide-hints:$server TX2_SUBJECT_WIDE=1 TX2_SUBJECT_HINTS=1 TX2_GENERAL_PREFETCH=1"
-    "serial-retire:$server TX2_SUBJECT_NARROW_REVISION=1 TX2_SUBJECT_REUSE_PREDECESSOR=1 TX2_SUBJECT_APPEND_RETIREMENT=1"
-    "owner-head:$server TX2_SUBJECT_OWNER_HEAD=1" "several:$server TX2_SUBJECT_WIDE=1 TX2_SUBJECT_SEVERAL_OWNERS=1"
-    "create:$server TX2_SUBJECT_WIDE=1 TX2_SUBJECT_SEVERAL_OWNERS=1 TX2_SUBJECT_CREATE=1"
-    "questions:$server TX2_ID_LISTS=1 TX2_SWEEP=1" "index:$server TX2_CROSS_INDEX=1"
-    "accounts:$server TX2_SUBJECT_WIDE=1 TX2_ACCOUNT_CLAIMS=1")
-  idents='(load-file "/lab/idents-hook.clj")'
-  for entry in "${settings[@]}"; do
-    sname=${entry%%:*} envs=()
-    for kv in ${entry#*:}; do envs+=(-e "$kv"); done
-    run "lr1-idents-base-$sname" base "$idents" "${envs[@]}" > /dev/null
-    run "lr1-idents-this-$sname" this "$idents" "${envs[@]}" > /dev/null
-  done
-  run lr1-idents-base-claims-first base "$idents" -e LR1_ORDER=claims-first -e TX2_SUBJECT_SAVE=1 -e TX2_SUBJECT_NUMERIC_OWNER=1 -e TX2_SUBJECT_ORDERED_IDS=1 > /dev/null
-  python3 - "$out" <<'PYL' || status=1
-import sys, json, glob, os
+  steps=" ${LR1_STEPS:-static race inventory served entries hook2 throws idents} "
+  lr1_check() { # NAME DESCRIPTION: fail unless NAME's log has a summary line with :ok true
+    grep -q ':ok true' <(grep -h "$2" "$out/$1.log") || { echo "LR1 $1 did not hold"; status=1; }
+  }
+  lr1_fields() { # NAME LINE-PREFIX FIELD...: fail unless the line starting with LINE-PREFIX holds every FIELD text
+    local name=$1 prefix=$2 line; shift 2
+    line=$(grep -h "^$prefix" "$out/$name.log" | head -1)
+    for f in "$@"; do [[ $line == *"$f"* ]] || { echo "LR1 $name: no '$f' in its line"; status=1; }; done
+  }
+  if [[ $steps == *" static "* ]]; then
+    python3 -I "$x/lr1/lr2c/inventory.py" "$repo" "$out/this" || status=1
+  fi
+  if [[ $steps == *" race "* ]]; then
+    race='(load-file "/lab/race.clj") (lr1-race/main)'
+    for c in inventory lost-once lost-always hooked; do
+      run "lr1-base-$c" base "$race" -e "LR1_CASE=$c" -e LR1_EXPECT=broken
+      run "lr1-this-$c" this "$race" -e "LR1_CASE=$c" -e LR1_EXPECT=fixed
+    done
+    run lr1-base-loop base "$race" -e LR1_CASE=loop -e LR1_EXPECT=broken -e "LR1_ROUNDS=${LR1_ROUNDS:-200}"
+    run lr1-this-loop this "$race" -e LR1_CASE=loop -e LR1_EXPECT=fixed -e LR1_HOOK=1 -e "LR1_ROUNDS=${LR1_ROUNDS:-200}"
+    grep -h "^LR1" "$out"/lr1-*.log | cut -c1-400
+    for c in inventory lost-once lost-always hooked loop; do
+      for source in base this; do grep -q '^LR1_SUMMARY.*:ok true' "$out/lr1-$source-$c.log" || { echo "LR1 $source $c did not hold"; status=1; }; done
+    done
+  fi
+  if [[ $steps == *" inventory "* ]]; then
+    # every lazily resolved symbol bound after the hook; the only exception is the named one
+    run lr1-this-review-inventory this '(load-file "/review/inventory.clj")' > /dev/null
+    grep -h '^LR1R_NOT_BOUND_AFTER_HOOK\|^LR1R_HOOK_LOADED\|^LR1R_THREADS_BY_HOOK' "$out/lr1-this-review-inventory.log" | cut -c1-300
+    grep -qxF 'LR1R_NOT_BOUND_AFTER_HOOK {"triplex.gateway.layout-replay/run!" :not-loaded}' "$out/lr1-this-review-inventory.log" \
+      || { echo "LR1 review inventory: a symbol other than the named exception is unbound after the hook"; status=1; }
+  fi
+  if [[ $steps == *" served "* ]]; then
+    for i in $(seq 1 "${LR1_SERVED_TRIALS:-2}"); do
+      run "lr1-this-served-$i" this '(load-file "/review/served.clj")' > /dev/null
+      grep -h '^LR1R_SERVED_SUMMARY' "$out/lr1-this-served-$i.log" | cut -c1-400
+      lr1_check "lr1-this-served-$i" '^LR1R_SERVED_SUMMARY'
+    done
+  fi
+  if [[ $steps == *" entries "* ]]; then
+    [[ -s $out/this/reader.clj ]] || python3 -I "$x/lr1/lr2c/inventory.py" "$repo" "$out/this" > /dev/null
+    for e in main observer fleet shared reader erase1 seed-smoke; do
+      envs=(-e "LR2C_ENTRY=$e")
+      [[ $e == fleet ]] && envs+=(-e HA1_FLEET_HTTP=1)
+      [[ $e == shared ]] && envs+=(-e 'HA1_SHARED_SCOPE=["triplex-scope-v1","test","lr2c","shared",0]' -e HA1_ADMIN_TOKEN=lr2c-test-token)
+      run "lr1-this-entry-$e" this '(load-file "/lr2c/entry-points.clj")' "${envs[@]}" > /dev/null
+      grep -h '^LR2C_ENTRY' "$out/lr1-this-entry-$e.log" | cut -c1-400
+      lr1_check "lr1-this-entry-$e" '^LR2C_ENTRY'
+    done
+  fi
+  if [[ $steps == *" hook2 "* ]]; then
+    # two threads in the hook at once: no file loaded twice, account_claims.clj never twice, no lookup beside it lost
+    run lr1-this-hook2 this '(load-file "/review/hook2.clj")' > /dev/null
+    grep -h '^LR1R_HOOK2' "$out/lr1-this-hook2.log" | cut -c1-400
+    lr1_fields lr1-this-hook2 'LR1R_HOOK2 {:arm "hook"' ':double 0,' ':claims-double 0,' ':c-lost 0,'
+  fi
+  if [[ $steps == *" throws "* ]]; then
+    # R0 to R3: every answer JSON, none carries a marker, an exception's class or message (Jetty's page)
+    run lr1-this-throws this '(load-file "/review/reply-throws.clj")' > /dev/null
+    grep -h '^LR1R_THROWS' "$out/lr1-this-throws.log" | cut -c1-300
+    lr1_fields lr1-this-throws 'LR1R_THROWS_SUMMARY' ':json-answers 4,' ':html-or-exception-text []'
+  fi
+  if [[ $steps == *" idents "* ]]; then
+    server="TX2_SUBJECT_SAVE=1 TX2_SUBJECT_NUMERIC_OWNER=1 TX2_SUBJECT_ORDERED_IDS=1"
+    settings=("base:TX2_SUBJECT_SAVE=0" "server:$server" "server-wide:$server TX2_SUBJECT_WIDE=1"
+      "server-wide-hints:$server TX2_SUBJECT_WIDE=1 TX2_SUBJECT_HINTS=1 TX2_GENERAL_PREFETCH=1"
+      "serial-retire:$server TX2_SUBJECT_NARROW_REVISION=1 TX2_SUBJECT_REUSE_PREDECESSOR=1 TX2_SUBJECT_APPEND_RETIREMENT=1"
+      "owner-head:$server TX2_SUBJECT_OWNER_HEAD=1" "several:$server TX2_SUBJECT_WIDE=1 TX2_SUBJECT_SEVERAL_OWNERS=1"
+      "create:$server TX2_SUBJECT_WIDE=1 TX2_SUBJECT_SEVERAL_OWNERS=1 TX2_SUBJECT_CREATE=1"
+      "questions:$server TX2_ID_LISTS=1 TX2_SWEEP=1" "index:$server TX2_CROSS_INDEX=1"
+      "accounts:$server TX2_SUBJECT_WIDE=1 TX2_ACCOUNT_CLAIMS=1"
+      "import:$server TX2_IMPORT_WHOLE_SUBJECT=1 TX2_READ_SET_BOUND=1")
+    mkdir -p "$out/lr1-idents-compare"
+    for entry in "${settings[@]}"; do
+      sname=${entry%%:*} envs=()
+      for kv in ${entry#*:}; do envs+=(-e "$kv"); done
+      run "lr1-idents-base-$sname" base '(load-file "/review/idents-served.clj")' "${envs[@]}" > /dev/null
+      run "lr1-idents-this-$sname" this '(load-file "/review/idents-served.clj")' "${envs[@]}" > /dev/null
+      ln -s "../lr1-idents-base-$sname.log" "$out/lr1-idents-compare/idents-base-$sname.log"
+      ln -s "../lr1-idents-this-$sname.log" "$out/lr1-idents-compare/idents-pin-$sname.log"
+    done
+    # review1/compare.py calls the second side "pin": here it is this worktree
+    python3 -I "$x/lr1/review1/compare.py" "$out/lr1-idents-compare" || status=1
+    idents='(load-file "/lab/idents-hook.clj")'
+    run lr1-hook-base-claims-first base "$idents" -e LR1_ORDER=claims-first -e TX2_SUBJECT_SAVE=1 -e TX2_SUBJECT_NUMERIC_OWNER=1 -e TX2_SUBJECT_ORDERED_IDS=1 > /dev/null
+    run lr1-hook-this-server this "$idents" -e TX2_SUBJECT_SAVE=1 -e TX2_SUBJECT_NUMERIC_OWNER=1 -e TX2_SUBJECT_ORDERED_IDS=1 > /dev/null
+    python3 - "$out" <<'PYL' || status=1
+import sys, json
 out = sys.argv[1]
 def dump(name):
     for l in open(f"{out}/{name}.log", errors="replace"):
         if l.startswith("DX-S3_IDENTS "): return json.loads(l.split(" ", 1)[1])
     return None
-ok = True
-for f in sorted(glob.glob(f"{out}/lr1-idents-base-*.log")):
-    s = os.path.basename(f)[len("lr1-idents-base-"):-4]
-    if s == "claims-first": continue
-    b, t = dump(f"lr1-idents-base-{s}"), dump(f"lr1-idents-this-{s}")
-    if b is None or t is None: ok = False; print("LR1_IDENTS", s, "missing dump"); continue
-    differ = [k for k in b if k in t and b[k] != t[k]]; missing = [k for k in b if k not in t]; new = [k for k in t if k not in b]
-    print("LR1_IDENTS", s, f"{len(b)} before, {len(t)} after; equal {len(b) - len(differ) - len(missing)}; differ {len(differ)}; missing {len(missing)}; new keys {len(new)}", differ[:3], missing[:3])
-    ok = ok and not differ and not missing
-cf, hs = dump("lr1-idents-base-claims-first"), dump("lr1-idents-this-server")
-claims = sorted(k for k in cf if k.startswith("triplex.gateway.account-claims/"))
+cf, hs = dump("lr1-hook-base-claims-first"), dump("lr1-hook-this-server")
+claims = sorted(k for k in (cf or {}) if k.startswith("triplex.gateway.account-claims/"))
 same = cf is not None and hs is not None and all(cf.get(k) == hs.get(k) for k in claims)
 print("LR1_IDENTS account-claims loaded first (base) against loaded by the hook (this):", "equal" if same else "DIFFERENT", f"({len(claims)} keys)")
-ok = ok and same and len(claims) > 0
-print("LR1_IDENTS", "OK" if ok else "MISMATCH")
-sys.exit(0 if ok else 1)
+sys.exit(0 if same and len(claims) > 0 else 1)
 PYL
+  fi
 fi
 rm -rf "$out/this/src" "$out/base/src"
 exit "$status"
