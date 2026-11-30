@@ -250,9 +250,27 @@
                 _ (assert inline (str "setup: S has no covering root with inline texts: " (pr-str (keys cover))))
                 marker (str (subs inline 0 (+ 5 (Integer/parseInt ^String inline 1 5 16))) "0000000000000099" "0000000000000000" "x")
                 live-before (mapv :v (live db s nil))
+                rev-a (d/entid db :triplex.entity/rev)
+                marker-of (fn [^String text] (str (subs text 0 (+ 5 (Integer/parseInt text 1 5 16))) "0000000000000099" "0000000000000000" "x"))
                 planted (case kind
                           "fold-mark-inline" @(d/transact conn [[:db/add "datomic.tx" :triplex.owner/folded s] [:db/add s :triplex.entity/retired marker]])
                           "mark-inline" @(d/transact conn [[:db/add s :triplex.entity/retired marker]])
+                          ;; [fifth review] fold-swap-markers: a marker on the second inline text is put in place by a
+                          ;; transaction that moves the revision; then one fold-tagged transaction retires the first inline
+                          ;; text and un-retires the second (S's parse changes: the gate must fail it)
+                          "fold-swap-markers" (let [t2 (second (:texts cover))
+                                                    _ (assert t2 "setup: S's root holds fewer than two inline texts")
+                                                    rev (:v (first (d/datoms db :eavt s rev-a)))]
+                                                @(d/transact conn [[:db/add s :triplex.entity/retired (marker-of t2)] [:db/add s rev-a (inc (long rev))]])
+                                                @(d/transact conn [[:db/add "datomic.tx" :triplex.owner/folded s]
+                                                                   [:db/add s :triplex.entity/retired marker]
+                                                                   [:db/retract s :triplex.entity/retired (marker-of t2)]]))
+                          ;; fold-root-mask: one fold-tagged transaction rewrites S's root with the same texts and the first
+                          ;; inline text's ID added to the mask (S's parse drops that text: the gate must fail it)
+                          "fold-root-mask" (let [encode @(requiring-resolve 'triplex.gateway.owner-root/encode)
+                                                 row-id @(requiring-resolve 'triplex.gateway.owner-root/row-id)
+                                                 raw (encode (:position cover) (:clock cover) (vec (sort (conj (set (:mask cover)) (row-id inline)))) (:texts cover))]
+                                             @(d/transact conn [[:db/add "datomic.tx" :triplex.owner/folded s] [:db/add s :triplex.owner/root raw]]))
                           "clean" nil)
                 live-after (mapv :v (live (d/db conn) s nil))
                 _ (a/save! name conn {:set [[T ":fz/f9" "after"]]})
