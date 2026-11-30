@@ -610,8 +610,10 @@
 (defn- route-handler-guarded [request]
   (try (route-handler request)
        (catch Throwable t (response 500 {:code "GatewayError" :message ((requiring-resolve 'triplex.gateway.reply/message) t nil)}))))
-;; [DX-LR2] Why: the reply builder or its logger can fail too. Rejected: using the reply builder for the last
-;; response (a second failure would leave Jetty to answer with the exception).
+;; [DX-N1R F1] the last answer is around the trace wrapper too: an exception it raises answers the same fixed JSON
+;; [DX-LR2, review F4] Why: the last guard must not call what may have failed: reply/message (or failures/note! under
+;; it) throwing here left the handler and Jetty answered its HTML page with the exception's class and message. So it
+;; answers a literal fixed text and logs inside its own try. Rejected: reply/message here (the function that failed).
 (defn handler [request]
   (try (trace/handler route-handler-guarded request)
        (catch Throwable t
@@ -639,10 +641,11 @@
     triplex.gateway.key-pool triplex.gateway.import-bound])
 
 (defn load-answer-path!
-  "Loads `answer-path-namespaces` before serving requests; safe to call more than once."
+  "[DX-LR1] Loads `answer-path-namespaces`; idempotent. serve! calls it first, and so does every entry point that
+  starts Jetty without serve! (ha-observer's fleet mode, ha-shared, the engine's dedicated reader: lr1/ENTRY-POINTS.md)."
   []
-  ;; [DX-LR2] Why: share the lock with requiring-resolve and concurrent starts.
-  ;; Rejected: plain require (both starts can load the same file).
+  ;; [DX-LR2, review F3] Why: the lock requiring-resolve's serialized-require takes, so two callers at once (or a
+  ;; lookup beside it) load each file once. Rejected: plain require (two threads in the hook both load every file).
   (locking clojure.lang.RT/REQUIRE_LOCK
     (doseq [n answer-path-namespaces] (require n))))
 

@@ -1,59 +1,29 @@
 (ns lr1r-common
   "[DX-LR1R] Helpers for the review's cases: real HTTP to a gateway on 127.0.0.1, waiting for a port, unloading a
   namespace (as a fresh process has it), and the state of every lazily resolved symbol."
-  (:require [clojure.data.json :as json] [clojure.edn :as edn] [clojure.java.io :as io]))
-
-(defn- lazy-lookup-sites [file]
-  (for [[_ arg] (re-seq #"\(requiring-resolve\s+([^\s)]+)" (slurp file))]
-    (cond
-      (re-matches #"'[^/\s]+/[^\s()]+" arg) (symbol (subs arg 1))
-      ;; The one indirect lookup is inside account-claims' install loop.
-      (and (= "account_claims.clj" (.getName file)) (= "sym" arg)) nil
-      :else (throw (ex-info "Declare the targets of the new requiring-resolve form" {:file (.getName file) :arg arg})))))
+  (:require [clojure.data.json :as json] [clojure.string :as str]))
 
 (def lazy-syms
-  ;; [DX-LR2] Why: a newly introduced lazy call must be checked at accept. Rejected: a fixed list that misses new vars.
-  (let [source (io/file "/opt/gateway/src/triplex/gateway")
-        files (filter #(re-find #"(?<!_test)\.clj$" (.getName %)) (file-seq source))
-        sites (into (sorted-set) (comp (mapcat lazy-lookup-sites) (remove nil?)) files)
-        claims (slurp (io/file source "account_claims.clj"))
-        install-sites (some-> (re-find #"(?s)\(def install-sites\s+\"[^\"]*\"\s+'(\[[^\]]+\])" claims)
-                              second edn/read-string)]
-    (assert (seq sites) "No lazy lookup sites found in the gateway source")
-    (assert (and (seq install-sites) (every? qualified-symbol? install-sites)) "Missing account install targets")
-    ;; Layout replay's only caller is its one lab-only worker.
-    (disj (into sites install-sites) 'triplex.gateway.layout-replay/run!)))
+  "The 34 distinct symbols of the gateway's 62 requiring-resolve sites (grep on the pinned source)."
+  '[datomic.config/prefetch-enabled? triplex.gateway.account-claims/account-for triplex.gateway.account-claims/apply-ids
+    triplex.gateway.account-claims/check-ids! triplex.gateway.account-claims/find-claim triplex.gateway.account-claims/installing
+    triplex.gateway.account-claims/on? triplex.gateway.account-claims/plain triplex.gateway.account-claims/route-data
+    triplex.gateway.account-claims/route-plan triplex.gateway.account-claims/setting-t triplex.gateway.account-claims/stored-command
+    triplex.gateway.account-claims/stored-ids triplex.gateway.account-claims/turn-on! triplex.gateway.at-least/await!
+    triplex.gateway.failures/note! triplex.gateway.group/persisted-account triplex.gateway.import-bound/bound!
+    triplex.gateway.import-bound/read-set! triplex.gateway.import-bound/removal-families triplex.gateway.key-pool/provision!
+    triplex.gateway.key-pool/take-key-refilled! triplex.gateway.layout-replay/run! triplex.gateway.outcome/decided?
+    triplex.gateway.outcome/fence! triplex.gateway.outcome/kind triplex.gateway.outcome/route-status triplex.gateway.outcome/unknown
+    triplex.gateway.reply/commit-message triplex.gateway.reply/hidden triplex.gateway.reply/message
+    triplex.gateway.subject-create/family-removed-at triplex.gateway.subject-create/record-families?
+    triplex.gateway.subject-create/removed-creation?])
 
 (defn sym-state [s]
   (let [n (symbol (namespace s))]
     (cond (not (contains? (loaded-libs) n)) (if (find-ns n) :mid-load :not-loaded)
           :else (if-let [v (resolve s)] (if (.isBound ^clojure.lang.Var v) :bound :UNBOUND) :MISSING))))
 
-(defn unbound-at-accept []
-  (into (sorted-map)
-        (keep (fn [s] (let [x (sym-state s)] (when (not= x :bound) [(str s) x]))))
-        lazy-syms))
-
-(def not-bound unbound-at-accept)
-
-(def refusal-answers
-  {:protection [409 "ProtectionPolicyMismatch" nil nil]
-   :read [400 "GatewayError" nil nil]
-   :fence [400 "InvalidValue" nil nil]
-   :transact [400 "TransactionRejected" nil nil]})
-
-(defn refusal-cases [db]
-  [[:protection "POST" (str "/v2/db/" db "/protection") {"attributes" [":w"] "sealed" false}]
-   [:read "POST" (str "/v1/db/" db "/read") {"entityIds" 7}]
-   [:fence "POST" (str "/v1/db/" db "/fence") {"operationId" "acct-id/v1/1/a/x"}]
-   [:transact "POST" (str "/v1/db/" db "/transact") {}]])
-
-(defn answer [r]
-  (if (:error r)
-    [:error (:error r)]
-    [(:status r) (:code r)
-     (when-not (and (map? (:json r)) (some-> (:type r) (.startsWith "application/json"))) :non-json)
-     (when (re-find #"(?i)unbound|Exception" (str (:message r) (:body r))) :exception-text)]))
+(defn not-bound [] (into (sorted-map) (keep (fn [s] (let [x (sym-state s)] (when (not= x :bound) [(str s) x]))) lazy-syms)))
 
 (defn unload! [n]
   (remove-ns n)

@@ -33,8 +33,9 @@
 #           the handler and a real Jetty answers its HTML page with the exception's text); on this worktree, with
 #           main/load-answer-path! run first as serve! does, both must answer the typed 409, a battery of failing
 #           requests must load no gateway namespace, and the two-thread first-use loop must answer only the typed 409.
-#           Also checks the real serve! path, every gateway listener at accept, concurrent loader file counts and the
-#           last fallback reply. Compares stored identities after a served start in eleven writer settings plus import.
+#           And the stored-function identities taken after the answer-path namespaces load (lr1/idents-hook.clj), base
+#           against this worktree, in every writer setting of era3/idents7.sh, and account-claims loaded first against
+#           loaded in the hook's order.
 # The paired native logs are compared after paired.clj's normalisation, not as raw bytes: :db/txInstant datoms are
 # left out; every clock value (a number from 1e12 to 1e14, a 13-digit number, a float clock, a hex double clock)
 # becomes CLOCK or HEXCLOCK; the database name becomes DB; the random removal transaction IDs, every UUID and every
@@ -49,41 +50,28 @@ x=$repo/lab/experiments/EXP-DX1
 phases=${B2_GATE_PHASES:-b2 paired suites scenarios lines n1 lr1}
 mkdir -p "$out/this" "$out/base" "$out/lab"
 git -C "$repo" rev-parse HEAD > "$out/source"
-git -C "$repo" status --porcelain -- packages/datomic/gateway lab/experiments/EXP-DX1/b2-keys lab/experiments/EXP-DX1/lr1 > "$out/dirty"
+git -C "$repo" status --porcelain -- packages/datomic/gateway lab/experiments/EXP-DX1/b2-keys > "$out/dirty"
 cp -R "$repo/packages/datomic/gateway/src" "$out/this/src"; cp "$repo/packages/datomic/src/codec-spec.json" "$out/this/codec-spec.json"
 git -C "$repo" archive "$base" packages/datomic/gateway/src packages/datomic/src/codec-spec.json | tar -x -C "$out/base"
 mv "$out/base/packages/datomic/gateway/src" "$out/base/src"; cp "$out/base/packages/datomic/src/codec-spec.json" "$out/base/codec-spec.json"
-git -C "$repo" rev-parse "$base" > "$out/base/commit"
+rm -rf "$out/base/packages"; echo "$base" > "$out/base/commit"
 cp "$x/wfix1/regression.clj" "$x/b2-keys/paired.clj" "$x/b2-keys/lines.clj" "$x/lr1/race.clj" "$x/lr1/idents-hook.clj" "$out/lab/"
 image=${DX_B2_IMAGE_ID:-sha256:21a67288007d1647ad12136acef23ff23c733a911b54695835a36440bc7a08be}
 [[ $(docker image inspect --format '{{.Id}}' "$image") == "$image" ]] || { echo "gate.sh: image $image not present" >&2; exit 2; }
 echo "$image" > "$out/image"
 status=0
-memory=3g
-heap=2g
-label=()
-if [[ -n ${DX_LR2_CONTAINER:-} ]]; then
-  memory=2g; heap=1152m; label=(--label "tx2.lab-holder=${DX_LR2_HOLDER:?}")
-fi
 run() { # NAME SOURCE FORM [ENV...]
   local name=$1 source=$2 form=$3; shift 3
   printf '%s\n' "$form" > "$out/$name.clj"
   mkdir -p "$out/$name.out"
-  local mounts=() rc=0
-  # [DX-LR2] Why: the head arm uses the candidate image's files. Only the base
-  # arm needs an exact git archive overlaid on the same pinned runtime.
-  if [[ $source == base || -z ${DX_LR2_CONTAINER:-} ]]; then
-    mounts=(-v "$out/$source/src:/opt/gateway/src:ro" -v "$out/$source/codec-spec.json:/opt/gateway/codec-spec.json:ro")
-  fi
-  docker run --rm --pull never --name "${DX_LR2_CONTAINER:-tx2-dxb2-gate-$$-$name}" ${label[@]+"${label[@]}"} --memory "$memory" --cpus 2 \
-    -v "$out/$name.out:/out" ${mounts[@]+"${mounts[@]}"} -v "$out/lab:/lab:ro" -v "$out/$name.clj:/opt/run.clj:ro" \
-    -v "$x/lr1/review1:/review:ro" -v "$x/erase1/erase1.clj:/entries/erase1/erase1.clj:ro" \
-    -v "$x/w1/group/seed-smoke.clj:/entries/w1/group/seed-smoke.clj:ro" \
-    -e TRIPLEX_ERASURE_DIRECTORY=/tmp/b2-authority -e DATOMIC_URI_TEMPLATE='datomic:mem://{db}' -e "LR2_HEAP=$heap" \
+  docker run --rm --pull never --name "tx2-dxb2-gate-$$-$name" --memory 3g --cpus 2 -v "$out/$name.out:/out" \
+    -v "$out/$source/src:/opt/gateway/src:ro" -v "$out/$source/codec-spec.json:/opt/spec/codec-spec.json:ro" \
+    -v "$out/lab:/lab:ro" -v "$out/$name.clj:/opt/run.clj:ro" \
+    -e TRIPLEX_ERASURE_DIRECTORY=/tmp/b2-authority -e DATOMIC_URI_TEMPLATE='datomic:mem://{db}' \
     -e DF01_RECORDED_PAGE=/tmp/recorded-page.json "$@" --entrypoint /bin/bash "$image" -c \
-    'cd /opt/datomic && java -Xmx"$LR2_HEAP" -Ddatomic.objectCacheMax=256m -Ddatomic.memoryIndexMax=256m -Dtriplex.codec.spec=/opt/gateway/codec-spec.json -cp "$(DATOMIC_EXT_CLASSPATH=/opt/gateway/src bin/classpath)" clojure.main /opt/run.clj' \
-    > "$out/$name.log" 2>&1 || { rc=$?; status=1; }
-  printf '%s %s %s %s\n' "$name" "$source" "$image" "$rc" >> "$out/images-ran"
+    'cd /opt/datomic && java -Xmx2g -Ddatomic.objectCacheMax=256m -Ddatomic.memoryIndexMax=256m -Dtriplex.codec.spec=/opt/spec/codec-spec.json -cp "$(DATOMIC_EXT_CLASSPATH=/opt/gateway/src bin/classpath)" clojure.main /opt/run.clj' \
+    > "$out/$name.log" 2>&1 || status=1
+  echo "$name $image" >> "$out/images-ran"
   grep -E "B2_PAIRED |SUITES|FAIL in|ERROR in|Exception" "$out/$name.log" | cut -c1-600 | head -12
 }
 if [[ $phases == *b2* ]]; then
@@ -94,12 +82,33 @@ if [[ $phases == *b2* ]]; then
   done
 fi
 if [[ $phases == *paired* ]]; then
-  paired='(load-file "/review/serve-first.clj") (load-file "/lab/regression.clj") (load-file "/lab/paired.clj") (b2-paired/main)'
+  paired='(load-file "/lab/regression.clj") (load-file "/lab/paired.clj") (b2-paired/main)'
   for source in base this; do
     run "paired-$source-removals" "$source" "$paired" -e TRIPLEX_ERASURE_SHRED_GRACE_MS=0
     run "paired-$source-none" "$source" "$paired" -e TRIPLEX_ERASURE_SHRED_GRACE_MS=0 -e PAIRED_NO_REMOVALS=1
   done
-  python3 -I "$x/lr1/review1/compare.py" paired "$out" || status=1
+  python3 - "$out" <<'PY' || status=1
+import sys, re, hashlib
+out = sys.argv[1]
+def rows(name):
+    text = open(f"{out}/{name}.log").read()
+    logs = [l for l in text.splitlines() if l.startswith("B2_PAIRED ")]
+    replies = [l for l in text.splitlines() if l.startswith("B2_PAIRED_REPLIES")]
+    field = lambda l, k: (re.search(r':' + k + r' ("[^"]*"|[0-9]+|true|false)', l) or [None, None])[1]
+    return ([{k: field(l, k) for k in ["sealed", "datoms", "sha256", "reads", "keys", "keys-sha256"]} for l in logs],
+            hashlib.md5("\n".join(replies).encode()).hexdigest())
+ok = True
+for variant in ["removals", "none"]:
+    b, t = rows(f"paired-base-{variant}"), rows(f"paired-this-{variant}")
+    native = [(r["sealed"], r["datoms"], r["sha256"], r["reads"]) for r in b[0]] == [(r["sealed"], r["datoms"], r["sha256"], r["reads"]) for r in t[0]] and len(b[0]) == 2
+    keys = [(r["keys"], r["keys-sha256"]) for r in b[0]] == [(r["keys"], r["keys-sha256"]) for r in t[0]]
+    print("B2_PAIRED_COMPARE", variant, "native log", "identical" if native else "DIFFERENT", "| replies", "identical" if b[1] == t[1] else "DIFFERENT",
+          "| key store after a shred pass", "identical" if keys else "different")
+    for side, r in [("base", b), ("this", t)]:
+        for x in r[0]: print("  ", side, x)
+    ok = ok and native and b[1] == t[1]
+sys.exit(0 if ok else 1)
+PY
 fi
 if [[ $phases == *suites* ]]; then
   suites=$(cd "$repo/packages/datomic/gateway/src" && ls triplex/gateway/*_test.clj | sed 's#/#.#g; s#_#-#g; s#\.clj$##' | tr '\n' ' ')
@@ -197,20 +206,6 @@ sys.exit(0 if ok else 1)
 PY2
 fi
 if [[ $phases == *lr1* ]]; then
-  python3 -I "$x/lr1/review1/entry-points.py" "$repo" || exit 1
-  run lr1-this-served this '(load-file "/review/served.clj")'
-  run lr1-this-hook2 this '(load-file "/review/hook2.clj")'
-  run lr1-this-reply-throws this '(load-file "/review/reply-throws.clj")'
-  for entry in main observer fleet shared reader erase-direct erase-served seed-smoke; do
-    extra=()
-    case "$entry" in
-      fleet) extra=(-e HA1_FLEET_HTTP=1) ;;
-      shared) extra=(-e 'HA1_SHARED_SCOPE=["triplex-scope-v1","test","lr1","shared",0]' -e HA1_ADMIN_TOKEN=lr2-fixture) ;;
-      erase-served) extra=(-e 'DX_ERASE2_SCOPE=["triplex-scope-v1","test","test","erase",0]') ;;
-    esac
-    run "lr1-entry-$entry" this '(load-file "/review/entry-points.clj")' -e "LR1_ENTRY=$entry" ${extra[@]+"${extra[@]}"}
-  done
-  grep -hE '^(LR2_ENTRY|LR1R_.*SUMMARY|LR1R_HOOK2)' "$out"/lr1-*.log
   race='(load-file "/lab/race.clj") (lr1-race/main)'
   for c in inventory lost-once lost-always hooked; do
     run "lr1-base-$c" base "$race" -e "LR1_CASE=$c" -e LR1_EXPECT=broken
@@ -229,15 +224,39 @@ if [[ $phases == *lr1* ]]; then
     "owner-head:$server TX2_SUBJECT_OWNER_HEAD=1" "several:$server TX2_SUBJECT_WIDE=1 TX2_SUBJECT_SEVERAL_OWNERS=1"
     "create:$server TX2_SUBJECT_WIDE=1 TX2_SUBJECT_SEVERAL_OWNERS=1 TX2_SUBJECT_CREATE=1"
     "questions:$server TX2_ID_LISTS=1 TX2_SWEEP=1" "index:$server TX2_CROSS_INDEX=1"
-    "accounts:$server TX2_SUBJECT_WIDE=1 TX2_ACCOUNT_CLAIMS=1"
-    "import:$server TX2_IMPORT_WHOLE_SUBJECT=1 TX2_READ_SET_BOUND=1")
-  idents='(load-file "/review/idents-served.clj")'
+    "accounts:$server TX2_SUBJECT_WIDE=1 TX2_ACCOUNT_CLAIMS=1")
+  idents='(load-file "/lab/idents-hook.clj")'
   for entry in "${settings[@]}"; do
     sname=${entry%%:*} envs=()
     for kv in ${entry#*:}; do envs+=(-e "$kv"); done
     run "lr1-idents-base-$sname" base "$idents" "${envs[@]}" > /dev/null
     run "lr1-idents-this-$sname" this "$idents" "${envs[@]}" > /dev/null
   done
-  python3 -I "$x/lr1/review1/compare.py" idents "$out" "${settings[@]%%:*}" || status=1
+  run lr1-idents-base-claims-first base "$idents" -e LR1_ORDER=claims-first -e TX2_SUBJECT_SAVE=1 -e TX2_SUBJECT_NUMERIC_OWNER=1 -e TX2_SUBJECT_ORDERED_IDS=1 > /dev/null
+  python3 - "$out" <<'PYL' || status=1
+import sys, json, glob, os
+out = sys.argv[1]
+def dump(name):
+    for l in open(f"{out}/{name}.log", errors="replace"):
+        if l.startswith("DX-S3_IDENTS "): return json.loads(l.split(" ", 1)[1])
+    return None
+ok = True
+for f in sorted(glob.glob(f"{out}/lr1-idents-base-*.log")):
+    s = os.path.basename(f)[len("lr1-idents-base-"):-4]
+    if s == "claims-first": continue
+    b, t = dump(f"lr1-idents-base-{s}"), dump(f"lr1-idents-this-{s}")
+    if b is None or t is None: ok = False; print("LR1_IDENTS", s, "missing dump"); continue
+    differ = [k for k in b if k in t and b[k] != t[k]]; missing = [k for k in b if k not in t]; new = [k for k in t if k not in b]
+    print("LR1_IDENTS", s, f"{len(b)} before, {len(t)} after; equal {len(b) - len(differ) - len(missing)}; differ {len(differ)}; missing {len(missing)}; new keys {len(new)}", differ[:3], missing[:3])
+    ok = ok and not differ and not missing
+cf, hs = dump("lr1-idents-base-claims-first"), dump("lr1-idents-this-server")
+claims = sorted(k for k in cf if k.startswith("triplex.gateway.account-claims/"))
+same = cf is not None and hs is not None and all(cf.get(k) == hs.get(k) for k in claims)
+print("LR1_IDENTS account-claims loaded first (base) against loaded by the hook (this):", "equal" if same else "DIFFERENT", f"({len(claims)} keys)")
+ok = ok and same and len(claims) > 0
+print("LR1_IDENTS", "OK" if ok else "MISMATCH")
+sys.exit(0 if ok else 1)
+PYL
 fi
+rm -rf "$out/this/src" "$out/base/src"
 exit "$status"

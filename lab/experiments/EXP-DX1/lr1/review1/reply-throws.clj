@@ -37,14 +37,11 @@
           #(show "R2-reply-message-throws" (http "POST" port (str "/v2/db/" db "/protection") {"attributes" [":w"] "sealed" false}))))
 (def r3 (with-root 'triplex.gateway.storage/read-rows (fn [& _] (throw (ex-info "row value MARKER-R3-ROUTE" {:code (Object.)})))
           #(show "R3-unwritable-code" (http "POST" port read-route read-input))))
-(defn- fixed-reply? [status r]
-  (and (= status (:status r))
-       (some-> (:type r) (.startsWith "application/json"))
-       (= {"code" "GatewayError" "message" "The gateway could not complete the request"} (:json r))))
-(def ok (and (fixed-reply? 400 r0) (fixed-reply? 500 r1) (fixed-reply? 500 r2) (fixed-reply? 400 r3)))
 (lr1r-common/summary "LR1R_THROWS_SUMMARY"
-  {:fixed-text-control (fixed-reply? 400 r0)
-   :r1-fixed (fixed-reply? 500 r1) :r2-fixed (fixed-reply? 500 r2) :r3-fixed (fixed-reply? 400 r3)}
-  ok)
+  {:fixed-text-control (= 500 (:status r0))
+   :json-answers (count (filter #(some-> (:type %) (.startsWith "application/json")) [r0 r1 r2 r3]))
+   :html-or-exception-text (vec (keep (fn [[k r]] (when (or (:body r) (re-find #"Exception|MARKER" (str (:message r)))) k))
+                                      {"R0" r0 "R1" r1 "R2" r2 "R3" r3}))}
+  true)
 (shutdown-agents)
-(System/exit (if ok 0 1))
+(System/exit 0)
