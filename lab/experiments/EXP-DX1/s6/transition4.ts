@@ -33,10 +33,16 @@ async function transact(store: ProductStore, ops: any[], commandId: string) {
   return exit._tag === "Success" ? "stored" : classify(exit.cause);
 }
 const fact = (entityId: string, attribute: string, value: string) => ({ op: "assert", entityId, attribute, value: { type: "string", value }, entityType: "subject", validFrom: 0 });
+// [DX-S6e] The settings call waits up to 60 s, not the client's default 5 s: on the loaded Mac (load average about 19
+// on 12 cores, 2026-11-30) the settings call took longer than 5 s three times (B25 and B80 in chain 9, A in a rerun),
+// and those cases failed on the client's deadline, not on a state check (save-line page, 15.7). The answer's time is
+// logged in every run (diagnostic). This change is a named question for the save-line reviewer.
 async function settings(url: string, db: string) {
-  const client = new datomic.DatomicClient(url);
-  try { return { ok: true, body: await client.request("POST", `/v1/db/${db}/settings`, { accountIds: true }) }; }
-  catch (e: any) { return { ok: false, error: `${e?.status ?? ""} ${e?.code ?? String(e).slice(0, 120)}` }; }
+  const client = new datomic.DatomicClient(url, 60_000);
+  const start = performance.now();
+  const ms = () => Math.round(performance.now() - start);
+  try { const body = await client.request("POST", `/v1/db/${db}/settings`, { accountIds: true }); return { ok: true, body, ms: ms() }; }
+  catch (e: any) { return { ok: false, error: `${e?.status ?? ""} ${e?.code ?? String(e).slice(0, 120)}`, ms: ms() }; }
   finally { client.close(); }
 }
 async function claimForms(url: string, db: string, commandId: string, account: string) {
