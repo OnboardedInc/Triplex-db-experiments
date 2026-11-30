@@ -156,6 +156,9 @@
                  (p "delivery from another database (erasureSourceDatabase, erasureSeq)"
                     #(send! name (frame conn {:facts [(fact ob plain "dlv" (current name ob plain))]
                                               :extra {"erasureSeq" os "erasureSourceDatabase" other}})))
+                 (p "delivery naming this database as its source (a settlement or notice write in one database)"
+                    #(send! name (frame conn {:facts [(fact ob plain "own" (current name ob plain))]
+                                              :extra {"erasureSeq" (or (seq-of name) 0) "erasureSourceDatabase" name}})))
                  (p "read (v1 read)" #(reference/route name "v1" "read" {"entityIds" [o1] "basis" {"validAt" 5.0}}))
                  (p "removal frontier (GET erasure-frontier)" #(reference/route name "v1" "erasure-frontier" nil))
                  (p "removal on request (erase)"
