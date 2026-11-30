@@ -3,6 +3,7 @@
 # the committed head; only the bundled driver and the output directory are mounted. One ordinary heavy token:
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label DX-S6-stack -- bash lab/experiments/EXP-DX1/s6/stack.sh OUT [SETTING]
 # SETTING: server (every per-subject writer on, as the S5 stack) or general (every per-subject writer off).
+# [DX-INT7] TRIPLEX_DATOMIC_FAST_PATHS reaches the SDK driver when set (the version 0.1 profile sets save-wire).
 set -uo pipefail
 out=${1:?absolute new output directory under /Users (the lab VM shares only that tree)}
 setting=${2:-server}
@@ -29,7 +30,7 @@ esac
 envs=(); for kv in $line; do envs+=(-e "$kv"); done
 name=tx2-dxs6-stack-$$
 docker run --rm --name "$name" --label dx-s6=stack --pull never --memory 3500m --entrypoint /bin/bash "${envs[@]}" \
-  -e S6_SEED -e S6_SECONDS -e S6_SAVES -e S6_DROP -e S6_WORKERS -e S6_FAULT_MIN -e S6_FAULT_SPREAD \
+  -e S6_SEED -e S6_SECONDS -e S6_SAVES -e S6_DROP -e S6_WORKERS -e S6_FAULT_MIN -e S6_FAULT_SPREAD -e TRIPLEX_DATOMIC_FAST_PATHS \
   -v "$here/stack-run.sh:/opt/s6/stack-run.sh:ro" -v "$out:/out" "$image_id" /opt/s6/stack-run.sh > "$out/stack.log" 2>&1
 status=$?
 grep -E '^DX-S6_(SQL|TX|GATEWAYS|QUIET|FAULTS|READY|FAULTED_PHASE|VERIFY|CONSTRAINTS|DONE|STACK)' "$out/stack.log" | cut -c1-4000
