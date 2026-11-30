@@ -225,6 +225,83 @@
                    :irregular (boolean (:triplex.scope/feed-irregular (d/entity (d/db conn) (:e (first (d/datoms (d/db conn) :aevt :triplex.scope/key))))))}]
             (line r)))))))
 
+;; ---------------------------------------------------------------- 4b. journal texts the SDK's feed reader refuses; a tail on the same entity
+
+(defn- sdk-accepts?
+  "The structural checks of the SDK's decodeRowText (rowText.ts 147-167) that a stored text can fail: the body is one
+  JSON value with nothing after it (JSON.parse), an array of exactly 17 columns (decodeRowTextColumns), and the marker
+  the SDK's own encoder writes ('P' for :_tx/position, '-' otherwise; the header comparison)."
+  [^String text]
+  (try
+    (let [s (json-start text)
+          rd (java.io.PushbackReader. (java.io.StringReader. (subs text s)))
+          v (json/read rd)
+          rest-ok (loop [] (let [c (.read rd)] (cond (= -1 c) true (Character/isWhitespace (char c)) (recur) :else false)))
+          marker (.charAt text (dec s))]
+      (and rest-ok (vector? v) (= 17 (count v)) (= marker (if (= ":_tx/position" (nth v 3)) \P \-))))
+    (catch Exception _ false)))
+(defn- id-of [input pred]
+  (some (fn [id] (when (pred (columns (get-in input ["rowTexts" id]))) id)) (get input "newIds")))
+(defn- feed-refused [name]
+  (let [{:keys [status text]} (feed name)
+        page (json/read-str text)]
+    {:status status :texts (reduce + (map #(count (nth % 2)) (get page "transactions")))
+     :sdkWouldRefuse (count (for [t (get page "transactions") x (nth t 2) :when (not (sdk-accepts? x))] x))}))
+(defn- reach-rows [name entity]
+  (let [[status text] (raw :post (str "/v2/db/" name "/reach") (json/write-str {"root" entity "basis" {"validAt" 5.0}}))]
+    {:status status :parses (parses? text) :fake (count (re-seq #"FAKE-SAME" text)) :plainCopy (str/includes? text "plain-copy-")}))
+
+(def journal-edits
+  {"an 18th column" (fn [^String t] (let [s (json-start t)] (str (subs t 0 s) (json/write-str (conj (columns t) "extra")))))
+   "bytes after the array" (fn [^String t] (str t " x"))
+   "the marker character is a quote" (fn [^String t] (let [m (marker-at t)] (str (subs t 0 m) "\"" (subs t (inc m)))))})
+
+(deftest journal-texts-and-same-entity-tails
+  (when (run? "tails2")
+    ;; a change record's stored text that the SDK's feed reader refuses: one account's save, read by every feed consumer
+    (doseq [[label edit] (sort journal-edits) server-clock [true false]]
+      (reference/in-scope
+        (fn [name conn]
+          (let [E (str "acct/a7/subject/f" (swap! counter inc))
+                input (save conn [{:owner E :field ":a/f0" :type :string :value "v" :pred nil}])
+                cid (id-of input #(= ":_tx/change" (nth % 3)))
+                input (cond-> (update-in input ["rowTexts" cid] edit) (not server-clock) (assoc "assignRecordTime" false))
+                reply (reference/send name (compact input))
+                stored (stored-text conn cid)
+                ;; a later, ordinary save by another account
+                F (str "acct/b8/subject/g" (swap! counter inc))
+                other (reference/send name (compact (save conn [{:owner F :field ":a/f0" :type :string :value "w" :pred nil}])))
+                r {:case "a change record's text the SDK's feed reader refuses" :edit label :serverClock server-clock
+                   :save (outcome reply) :storedSdkAccepts (when stored (sdk-accepts? stored)) :laterSave (outcome other)
+                   :feed (feed-refused name) :read (read-rows name E)}]
+            (line r)
+            (is (zero? (get-in r [:feed :sdkWouldRefuse])) [label server-clock "no stored journal text may be one the SDK's feed reader refuses"])))))
+    ;; a fabricated row of the same entity in a business row's tail, carrying a plain copy of a sealed attribute's value
+    (doseq [server-clock [true false]]
+      (with-redefs-fn {(requiring-resolve 'triplex.gateway.envelope/wrapping-key) (delay (byte-array 32 (byte 7)))}
+        (fn []
+          (reference/in-scope
+            (fn [name conn]
+              (let [declared (reference/route name "v1" "protection" {"attributes" [":p/secret"] "sealed" true})
+                    E (str "acct/a7/subject/t" (swap! counter inc))
+                    secret (str "plain-copy-" (swap! counter inc))
+                    input (save conn [{:owner E :field ":a/f0" :type :string :value "the checked value" :pred nil}
+                                      {:owner E :field ":p/secret" :type :string :value secret :pred nil}])
+                    id (business-id input E ":a/f0")
+                    fake (str ",[\"0000000000000001\",\"FAKE-SAME-1\"," (json/write-str E) ",\":p/secret\",\"string\"," (json/write-str secret)
+                              ",null,null,null,null,1000.0,0.0,null,null,\"subject\",1,\"_tx/fake\"]")
+                    input (cond-> (update-in input ["rowTexts" id] #(str % fake)) (not server-clock) (assoc "assignRecordTime" false))
+                    reply (reference/send name (compact input))
+                    before {:plainInStore (stored-containing conn secret) :reach (reach-rows name E) :read (read-rows name E)}
+                    removal (reference/route name "v1" "erase" {"commandId" (str "rm-rt1r-" (swap! counter inc)) "selectors" [{"entityId" E "attribute" ":p/secret"}]})
+                    after {:plainInStore (stored-containing conn secret) :reach (reach-rows name E) :read (read-rows name E)}
+                    r {:case "a tail with a fabricated row of the same entity carrying a sealed value in plain" :serverClock server-clock
+                       :declared (:status declared) :save (outcome reply) :before before
+                       :removal [(:status removal) (get-in removal [:body "code"])] :after after}]
+                (line r)
+                (is (zero? (get-in r [:before :reach :fake])) [server-clock "no reach answer may carry a row the store does not hold"])
+                (is (zero? (:plainInStore after)) [server-clock "no plain copy of a sealed value after its removal"])))))))))
+
 ;; ---------------------------------------------------------------- 5. two first saves at once (the lazily loaded check)
 
 (defn- unload-row-text! []
@@ -257,7 +334,29 @@
               (doseq [f fs] (swap! tally update @f (fnil inc 0)))))
           (let [r {:case "8 first saves at once, the check's namespace unloaded before each round" :rounds rounds :threads threads :tally @tally}]
             (line r)
-            (is (zero? (get @tally :unbound 0)) "no save may call the check unbound")))))))
+            (is (zero? (get @tally :unbound 0)) "no save may call the check unbound"))))))
+  ;; the same through the transact route: what a client is answered when its save loses the race
+  (when (run? "race-route")
+    (reference/in-scope
+      (fn [name conn]
+        (let [rounds (Integer/parseInt (or (System/getenv "RT1R_RACE_ROUTE_ROUNDS") "100"))
+              tally (atom {})]
+          (dotimes [_ rounds]
+            (let [inputs (vec (for [k (range 8)]
+                                (compact (save conn [{:owner (str "acct/a7/subject/q" (swap! counter inc)) :field ":a/f0" :type :string :value (str "x" k) :pred nil}]))))]
+              (unload-row-text!)
+              (let [latch (CountDownLatch. 1)
+                    fs (vec (for [input inputs]
+                              (future (.await latch)
+                                      (let [k (rand-int 4)] (when (pos? k) (Thread/sleep (long (rand-int (* k 15))) (int (rand-int 999999)))))
+                                      (let [reply (reference/send name input)]
+                                        [(:status reply) (get-in reply [:body "code"])
+                                         (boolean (re-find #"(?i)unbound" (str (get-in reply [:body "message"]))))]))))]
+                (.countDown latch)
+                (doseq [f fs] (swap! tally update (str @f) (fnil inc 0))))))
+          (let [r {:case "8 first saves at once through the transact route, the check unloaded before each round" :rounds rounds :tally @tally}]
+            (line r)
+            (is (every? #(str/starts-with? % "[200 ") (keys @tally)) "every first save stored")))))))
 
 (defn main []
   (let [res (clojure.test/run-tests 'rt1r-attack)]

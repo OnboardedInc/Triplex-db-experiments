@@ -30,7 +30,7 @@ for entry in $wanted; do
   case $entry in alloff) line="" ;; server) line=$card ;; group) line="TX2_GROUP_COMMIT=1" ;; *) echo "setting $entry?" >&2; exit 2 ;; esac
   envs=(); for kv in $line; do envs+=(-e "$kv"); done
   docker run --rm --name "tx2-dxrt1r-$what-$$-$entry" --label dx-rt1r=clj --pull never --memory 3g \
-    -e TRIPLEX_TRACE_LEVEL=off -e TRIPLEX_ERASURE_DIRECTORY=/tmp/erasure -e RT1R_ONLY -e RT1R_RACE_ROUNDS -e S5_ONLY ${envs[@]+"${envs[@]}"} \
+    -e TRIPLEX_TRACE_LEVEL=off -e TRIPLEX_ERASURE_DIRECTORY=/tmp/erasure -e RT1R_ONLY -e RT1R_RACE_ROUNDS -e RT1R_RACE_ROUTE_ROUNDS -e S5_ONLY ${envs[@]+"${envs[@]}"} \
     -v "$tree/packages/datomic/gateway/src:/opt/tree/src:ro" -v "$tree/packages/datomic/src/codec-spec.json:/opt/tree/codec-spec.json:ro" \
     -v "$lab:/exp:ro" --entrypoint /bin/bash "$image" -c "mkdir -p /tmp/erasure && cd /opt/datomic && $cmd" > "$out/$what-$entry.log" 2>&1 || status=1
   echo "$entry: $(grep -hE '^(RT1R|DX-S5R6)_RESULT ' "$out/$what-$entry.log" | cut -c1-300)"
