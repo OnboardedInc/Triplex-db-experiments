@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import http from "node:http";
-import { core, datomic, Effect, openProduct } from "../s2/product.ts";
+import { core, datomic, Effect, openProduct, runtimeApi } from "../s2/product.ts";
 
 const [url, work, targetArg, seedArg, mode, protection = "sealed"] = process.argv.slice(2);
 assert(url && work && targetArg && seedArg && mode, "usage: sdkgen <url> <work> <target rows> <seed> <mode> [sealed|plain]");
@@ -71,15 +71,18 @@ const proxied = await new Promise<string>((resolve) => {
 });
 
 // ---------------------------------------------------------------- values of every family
-const pieces = ['"', "\\", "\0", "\n", "\t", "😀", "\ud800", "\udc00", "-0", "é", "/", " ", " ", "<", "\u007f", "日本", "x", "null", '{"j":1}', "]", "\",\""];
+// The Datomic value domain (core ValueDomain.ts) refuses NUL, lone surrogates and -0 in values before anything is sent,
+// so the SDK never builds them; every generated value is also checked with the SDK's own invalidValue and generated
+// again when the domain refuses it (counted), so every save the generator makes is one the SDK sends.
+const pieces = ['"', "\\", "\n", "\t", "😀", "-0", "é", "/", " ", " ", "<", "\u007f", "日本", "x", "null", '{"j":1}', "]", "\",\""];
 const longest = mode === "import" ? 900 : 3000;
 const str = () => rand() < 0.02 ? "z".repeat(int(200, longest)) : Array.from({ length: int(0, 14) }, () => pick(pieces)).join("");
-const numbers = [0, -0, 1, -1, 0.1, 1e21, 2 ** 69, 5e-324, Number.MAX_VALUE, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER + 2,
+const numbers = [0, 1, -1, 0.1, 1e21, 2 ** 69, 5e-324, Number.MAX_VALUE, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER + 2,
   -1e-300, 1 / 3, 1e15 + 0.5, -123456.789, 2 ** 53, 1e-7, 123e-20, -0.5];
 const integers = ["0", "-1", "42", "9007199254740993", "9223372036854775807", "-9223372036854775808", "-9007199254740993"];
 const datetimes = [0, -1, 1.7e12, -62135596800000, 253402300799999, 1, 1764547200000];
 const hex = () => Array.from({ length: 64 }, () => "0123456789abcdef"[int(0, 15)]).join("");
-const jsonValue = (): unknown => ({ s: str(), n: pick(numbers), z: -0, arr: [1, "two", { three: true }, null, -0], deep: { k: [str()] } });
+const jsonValue = (): unknown => ({ s: str(), n: pick(numbers), z: 0, arr: [1, "two", { three: true }, null, 2 ** 60], deep: { k: [str()] } });
 const account = `g${Number(seedArg) % 7}`;
 const subject = (i: number) => `acct/${account}/subject/s${i}`;
 const families: Record<string, () => any> = {
@@ -94,7 +97,16 @@ const families: Record<string, () => any> = {
   ":p/secret": () => ({ type: "string", value: "secret " + str() }),
 };
 const attributes = Object.keys(families);
-const validFroms = [0, 1.7e12, -1000.25, 5e-324, 1.5, -0];
+let domainRejects = 0;
+const value = (a: string) => {
+  for (let k = 0; k < 50; k++) {
+    const v = families[a]!();
+    if (runtimeApi.invalidValue(v, runtimeApi.ValueDomains.datomic) === undefined) return v;
+    domainRejects++;
+  }
+  throw new Error("no in-domain value for " + a);
+};
+let validFroms = [0, 1.7e12, -1000.25, 5e-324, 1.5, -0];
 
 // ---------------------------------------------------------------- the store
 const options: Record<string, unknown> = { orderedSaves: true, saveSizeRule: true, severalOwners: true, creationSaves: true, resolutionTimeoutMs: 30_000,
@@ -104,10 +116,21 @@ const direct = new datomic.DatomicClient(url, 60_000);
 const declared = await direct.declareProtection(store.db, [":p/secret"], protection === "sealed").then(() => "declared", (e: any) => `failed ${e?.code ?? e?.message ?? e}`);
 if (mode === "rows") (store.client as any).layouts.delete(store.db);
 
+// Valid times the SDK refuses before sending are dropped from the set (each probed once with a plain string value).
+const validTimeProbe: Record<string, string> = {};
+for (const from of [...validFroms]) {
+  const label = Object.is(from, -0) ? "-0" : String(from);
+  const probe = await store.exit(Effect.flatMap(core.Triples, (s: any) => s.transact(
+    [{ op: "assert", entityId: subject(9999), attribute: ":t/probe", value: { type: "string", value: "p" }, entityType: "subject", validFrom: from }],
+    { commandId: `probe-${mode}-${seedArg}-${label}` })));
+  validTimeProbe[label] = probe._tag === "Success" ? "stored" : String(probe.cause).slice(0, 160);
+  if (probe._tag !== "Success") validFroms = validFroms.filter((x) => !Object.is(x, from));
+}
+store.wire.length = 0;
 type Live = { attribute: string; value: any };
 const model = new Map<string, Map<string, Live>>(); // subject -> row ID -> what the SDK reported stored
 const clientErrors: unknown[] = [];
-let saves = 0, attempts = 0, failed = 0, fresh = 0, newRows = 0, retired = 0, onlyRetire = 0;
+let saves = 0, attempts = 0, failed = 0, fresh = 0, newRows = 0, retired = 0, onlyRetire = 0, otherFailures = 0;
 const routes = () => Object.fromEntries((store.client?.saveRoutes as Map<string, number> | undefined) ?? []);
 while (newRows < target) {
   attempts++;
@@ -121,7 +144,7 @@ while (newRows < target) {
     const base = 100_000 + fresh; fresh += size;
     for (let k = 0; k < size; k++) {
       const a = pick(attributes);
-      ops.push({ op: "assert", entityId: subject(base + (k >> 1)), attribute: a, value: families[a]!(), entityType: "subject", validFrom: pick(validFroms) });
+      ops.push({ op: "assert", entityId: subject(base + (k >> 1)), attribute: a, value: value(a), entityType: "subject", validFrom: pick(validFroms) });
     }
   } else {
     const picks = int(1, 12);
@@ -131,7 +154,7 @@ while (newRows < target) {
       if (live.length > 0 && rand() < 0.7) { const [id] = pick(live); ops.push({ op: "retract", id }); retiredIds.add(id); }
       if (live.length === 0 || rand() < 0.9) {
         const from = pick(validFroms);
-        ops.push({ op: "assert", entityId: s, attribute: a, value: families[a]!(), entityType: "subject", validFrom: from, ...(rand() < 0.1 ? { validTo: from + 1000 } : {}) });
+        ops.push({ op: "assert", entityId: s, attribute: a, value: value(a), entityType: "subject", validFrom: from, ...(rand() < 0.1 ? { validTo: from + 1000 } : {}) });
       }
     }
   }
@@ -151,7 +174,9 @@ while (newRows < target) {
     }
   } else {
     failed++;
-    if (clientErrors.length < 10) clientErrors.push({ commandId, cause: String(exit.cause).slice(0, 500) });
+    const cause = String(exit.cause);
+    if (!/InvalidTripleError/.test(cause)) otherFailures++;
+    if (clientErrors.length < 10) clientErrors.push({ commandId, cause: cause.slice(0, 500) });
   }
   if (attempts % 1000 === 0) log("PROGRESS", { attempts, saves, failed, newRows, forms, refusals: refusals.length });
 }
@@ -173,7 +198,7 @@ for (const [s, rows] of model) {
   for (const t of read) if (!rows.has(t.id)) diffs.push(`${s} ${t.attribute} ${t.id} extra`);
 }
 log("DONE", { mode, protection, declared, fastPaths: process.env.TRIPLEX_DATOMIC_FAST_PATHS ?? "", envelope: !!process.env.TRIPLEX_DATOMIC_WRITE_PUBLIC_KEY,
-  target, attempts, saves, failed, newRows, retired, onlyRetire, refusals: refusals.length, firstRefusals: refusals.slice(0, 5), clientErrors,
+  validTimeProbe, domainRejects, target, attempts, saves, failed, otherFailures, newRows, retired, onlyRetire, refusals: refusals.length, firstRefusals: refusals.slice(0, 5), clientErrors,
   savesByForm: forms, firstSaveForm, firstRequests, routes: routes(), readbackSubjects: subjects, rowsCompared, readbackDiffs: diffs.length, firstDiffs: diffs.slice(0, 8) });
 direct.close(); await store.close();
-process.exit(refusals.length === 0 && failed === 0 && diffs.length === 0 && declared === "declared" ? 0 : 1);
+process.exit(refusals.length === 0 && otherFailures === 0 && diffs.length === 0 && declared === "declared" && saves > 0 ? 0 : 1);

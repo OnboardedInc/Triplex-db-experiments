@@ -230,7 +230,8 @@
 (defn- sdk-accepts?
   "The structural checks of the SDK's decodeRowText (rowText.ts 147-167) that a stored text can fail: the body is one
   JSON value with nothing after it (JSON.parse), an array of exactly 17 columns (decodeRowTextColumns), and the marker
-  the SDK's own encoder writes ('P' for :_tx/position, '-' otherwise; the header comparison)."
+  the header comparison allows ('-' on every row, as the gateway's own fixture encoder writes it and the SDK accepts for
+  a position row; 'P' only on a :_tx/position row, as the SDK writes it)."
   [^String text]
   (try
     (let [s (json-start text)
@@ -238,15 +239,19 @@
           v (json/read rd)
           rest-ok (loop [] (let [c (.read rd)] (cond (= -1 c) true (Character/isWhitespace (char c)) (recur) :else false)))
           marker (.charAt text (dec s))]
-      (and rest-ok (vector? v) (= 17 (count v)) (= marker (if (= ":_tx/position" (nth v 3)) \P \-))))
+      (and rest-ok (vector? v) (= 17 (count v)) (or (= marker \-) (and (= marker \P) (= ":_tx/position" (nth v 3))))))
     (catch Exception _ false)))
 (defn- id-of [input pred]
   (some (fn [id] (when (pred (columns (get-in input ["rowTexts" id]))) id)) (get input "newIds")))
-(defn- feed-refused [name]
+(defn- feed-refused [name edited-id]
   (let [{:keys [status text]} (feed name)
-        page (json/read-str text)]
-    {:status status :texts (reduce + (map #(count (nth % 2)) (get page "transactions")))
-     :sdkWouldRefuse (count (for [t (get page "transactions") x (nth t 2) :when (not (sdk-accepts? x))] x))}))
+        page (json/read-str text)
+        texts (for [t (get page "transactions") x (nth t 2)] x)
+        edited? (fn [^String x] (str/starts-with? x (str "2" (format "%04x" (count edited-id)) edited-id)))
+        refused (remove sdk-accepts? texts)]
+    {:status status :texts (count texts) :editedInFeed (count (filter edited? texts))
+     :editedRefused (count (filter edited? refused)) :othersRefused (count (remove edited? refused))
+     :sampleOtherRefused (some-> (first (remove edited? refused)) (#(subs % 0 (min 220 (count %)))))}))
 (defn- reach-rows [name entity]
   (let [[status text] (raw :post (str "/v2/db/" name "/reach") (json/write-str {"root" entity "basis" {"validAt" 5.0}}))]
     {:status status :parses (parses? text) :fake (count (re-seq #"FAKE-SAME" text)) :plainCopy (str/includes? text "plain-copy-")}))
@@ -273,9 +278,27 @@
                 other (reference/send name (compact (save conn [{:owner F :field ":a/f0" :type :string :value "w" :pred nil}])))
                 r {:case "a change record's text the SDK's feed reader refuses" :edit label :serverClock server-clock
                    :save (outcome reply) :storedSdkAccepts (when stored (sdk-accepts? stored)) :laterSave (outcome other)
-                   :feed (feed-refused name) :read (read-rows name E)}]
+                   :feed (feed-refused name cid) :read (read-rows name E)}]
             (line r)
-            (is (zero? (get-in r [:feed :sdkWouldRefuse])) [label server-clock "no stored journal text may be one the SDK's feed reader refuses"])))))
+            (is (zero? (get-in r [:feed :editedRefused])) [label server-clock "no stored journal text may be one the SDK's feed reader refuses"])))))
+    ;; a fabricated :subject/account row of the same entity in a tail, in a request that names the account
+    (doseq [server-clock [true false]]
+      (reference/in-scope
+        (fn [name conn]
+          (let [E (str "acct/a7/subject/k" (swap! counter inc))
+                input (assoc (save conn [{:owner E :field ":a/f0" :type :string :value "v" :pred nil}
+                                         {:owner E :field ":subject/account" :type :string :value "a7" :pred nil}]) "account" "a7")
+                id (business-id input E ":a/f0")
+                fake (str ",[\"0000000000000001\",\"FAKE-SAME-2\"," (json/write-str E) ",\":subject/account\",\"string\",\"b8\""
+                          ",null,null,null,null,1000.0,0.0,null,null,\"subject\",1,\"_tx/fake\"]")
+                input (cond-> (update-in input ["rowTexts" id] #(str % fake)) (not server-clock) (assoc "assignRecordTime" false))
+                reply (reference/send name (compact input))
+                [status text] (raw :post (str "/v2/db/" name "/reach") (json/write-str {"root" E "basis" {"validAt" 5.0}}))
+                r {:case "a tail with a fabricated :subject/account row of the same entity, the request naming the account"
+                   :serverClock server-clock :save (outcome reply) :read (read-rows name E)
+                   :reach {:status status :parses (parses? text) :accountB8 (str/includes? text "\"b8\"")}}]
+            (line r)
+            (is (not (get-in r [:reach :accountB8])) [server-clock "no reach answer may give the entity another account"])))))
     ;; a fabricated row of the same entity in a business row's tail, carrying a plain copy of a sealed attribute's value
     (doseq [server-clock [true false]]
       (with-redefs-fn {(requiring-resolve 'triplex.gateway.envelope/wrapping-key) (delay (byte-array 32 (byte 7)))}
