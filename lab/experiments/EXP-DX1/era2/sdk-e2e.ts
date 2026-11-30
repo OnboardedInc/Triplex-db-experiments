@@ -11,8 +11,11 @@
 //   S  reads a1 before the removal and never again, then saves a new a1 secret after it: its optimistic commit carries
 //      the stamp it saw (removalSeen), older than the removal, so it is declined (the application sees a WriteError
 //      whose cause is ErasureReplayDeclined); the refusal carries the current stamp, so its next save is stored;
-//   F  never read the database: before its first optimistic commit the SDK reads the stamp once (sixth pass, V3), so
-//      the commit says when it was framed and its new value of a1's secret is stored (a new save after the removal).
+//   F  never read the database. [DX-ERA6, after the eighth review] The SDK reads nothing first (the sixth pass's V3
+//      read is gone: with every option off it was a request the one branch does not send). Its first optimistic commit
+//      states only its newest seen position (none, 0: the runtime's start, /v1/db/create, carries no stamp), which
+//      precedes the removal, so it is declined (ErasureReplayDeclined) and not resent; the refusal carries the stamp,
+//      so its next save of the same value is stored (a new save after the removal).
 // Prints ERA2_SDK_E2E with every observation; exits 1 when a check fails.
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -125,12 +128,16 @@ const sSecond = await S.run(assertSecret(a1, s2));
 check("S's save framed on a stamp older than the removal is declined: the application sees ErasureReplayDeclined",
   !sFirst.ok && sFirst.error?.["code"] === "ErasureReplayDeclined", sFirst.error);
 check("the refusal taught S the current stamp: its next save is stored", sSecond.ok, sSecond.error);
-// F: never read the database; its first optimistic commit carries no stamp
+// F: never read the database; its first optimistic commit carries no stamp and no read precedes it
 const s3 = secret("a1-f");
 const fFirst = await F.run(assertSecret(a1, s3));
+const afterF = await post(`${R}/v1/db/${db}/read`, { entityIds: ["acct/a/one"], history: true });
+check("F's declined save was not resent by the SDK (its value is not stored)", !text(afterF.body).includes(s3));
 const fSecond = await F.run(assertSecret(a1, s3));
-check("F's first save (it never read the database: the SDK reads the stamp first) is stored", fFirst.ok, fFirst.error);
-check("and its next save too", fSecond.ok, fSecond.error);
+const fThird = await F.run(assertSecret(a1, secret("a1-f3")));
+check("F's first save (it never read the database; no stamp read first) is declined: ErasureReplayDeclined",
+  !fFirst.ok && fFirst.error?.["code"] === "ErasureReplayDeclined", fFirst.error);
+check("the refusal taught F the stamp: its next save is stored, and the one after", fSecond.ok && fThird.ok, fSecond.error ?? fThird.error);
 // the removed value itself, read through every reader at the end
 const end = await post(`${R}/v1/db/${db}/read`, { entityIds: ["acct/a/one", "acct/b/one"], history: true });
 const cEnd = await C.run(reachText(a1));
