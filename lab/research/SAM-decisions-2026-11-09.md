@@ -1085,3 +1085,11 @@ The orchestrator's reading of the rest, for Sam to correct: a server session of 
 - **Context (orchestrator's):** the first message since 2026-11-25. Every agent had stopped at about 02:32 local on 2026-11-26 when the model's weekly limit was reached, and the orchestrator was not woken. Both rented machines of the server session were still on.
 - **Action (orchestrator):** evidence copied off both machines with checksums equal on both sides, both machines deleted at 10:16 local and confirmed gone by the provider, the virtual network deleted, the private ledger completed. The session cost 240.35 US dollars against the 50 approved; the overrun was reported to Sam first in the answer.
 - **Reading (orchestrator's):** "continue" is taken as: carry on with the work in the order of 2026-11-24. It is not taken as approval of the overrun or of any further rental.
+
+## 2026-11-30 10:25 local, Sam, verbatim (with a screenshot of an approval prompt)
+
+> I need these approvals to stop happening, find a way to fix it
+
+- **The screenshot:** a reviewer agent's command wrapped as `bash -c '...'` containing `rm -rf` and a loop; the prompt read "This shell -c script runs rm and could not be checked. Do you want to proceed?"
+- **Action (orchestrator):** a check on the Mac now refuses any command in this project that starts with a shell wrapper and tells the agent to send the same script directly, where the normal check can read it; nothing is allowed that was not allowed before. Proved live (a harmless wrapped command was refused with the message). The rule is added to the agents' rule file and sent to every running agent.
+- **Reading (orchestrator's):** the instruction is to stop prompts, not to allow more. No allow rule was added.
