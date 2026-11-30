@@ -1,5 +1,7 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { datomicReplicaSource } from "../src/replica/source.js";
+import { inlineSource } from "../src/replica/inlineSource.js";
+import { DatomicHttpError } from "../src/DatomicClient.js";
 import { encodeRowText } from "../src/rowText.js";
 import type { DatomicClient } from "../src/DatomicClient.js";
 import type { TripleRow } from "@triplex-build/triplex/runtime";
@@ -89,4 +91,83 @@ it("declines malformed, incomplete and misbound journal content", async () => {
       datomicReplicaSource(client, "s2-dGVzdA", async () => 1).feed(0, 1, 0),
     ).rejects.toThrow();
   }
+});
+
+// [DX-ACT8, sixth review B1] The replica's two feed sources follow a feed across a page the gateway refuses as too large
+// (413 JournalPageTooLarge with `maximum`, as journal.clj: a page of one transaction is never refused) and reach the true
+// head with every journal once and in order, as the replica's follow checks it (`Replica.applyFeed`: contiguous
+// positions, none past the head, no empty page short of the head). Without a refusal each feed is one request, as before.
+describe("[B1] the replica's feed across a page past the gateway's bound", () => {
+  const head = 40;
+  const txOf = (p: number) => "_tx/" + String(p).padStart(26, "0");
+  const row = (p: number, id: string, attribute: string, value: { type: string; value: unknown }) =>
+    encodeRowText({
+      id, entity_id: txOf(p), attribute, value_type: value.type,
+      value_string: value.type === "ref" ? value.value : null, value_number: value.type === "number" ? value.value : null,
+      value_boolean: null, value_datetime: null, value_json: null, recorded_position: p, recorded_at: 100 + p,
+      valid_from: 0, valid_to: null, created_by: "test", entity_type: "_Transaction", schema_version: 1, tx_id: null,
+      retracted_at: null, retracted_position: null, retract_tx_id: null,
+    } as TripleRow);
+  const journalAt = (p: number) => [
+    row(p, "p" + p, ":_tx/position", { type: "number", value: p }),
+    row(p, "e" + p, ":_tx/changed-entity", { type: "ref", value: "e" + p }),
+  ];
+  const fake = (bound: number, charsOf: (p: number) => number) => {
+    const bodies: any[] = [];
+    const client = {
+      request: async (_method: string, route: string, body: any) => {
+        bodies.push(body);
+        if (!route.endsWith("/transactions")) throw new Error("unexpected route " + route);
+        const page: unknown[] = [];
+        let chars = 0;
+        for (let p = body.after + 1; p <= head && page.length < body.limit; p++) {
+          chars += charsOf(p);
+          if (page.length > 0 && chars > bound)
+            throw new DatomicHttpError(413, "JournalPageTooLarge", "Journal page too large", page.length);
+          page.push(body.replicaRows ? [txOf(p), p, journalAt(p), { position: p }] : [txOf(p), p, journalAt(p)]);
+        }
+        return { head, transactions: page };
+      },
+    } as unknown as DatomicClient;
+    return { client, bodies };
+  };
+  const follow = async (source: { feed: (after: number, limit: number, waitMs: number) => Promise<{ head: number; transactions: readonly { position: number }[] }> }) => {
+    let watermark = 0, feeds = 0;
+    const seen: number[] = [];
+    while (watermark < head) {
+      const page = await source.feed(watermark, 1000, 0);
+      feeds++;
+      expect(page.transactions.length > 0 || page.head <= watermark).toBe(true);
+      for (const tx of page.transactions) {
+        expect(tx.position).toBe(watermark + 1);
+        expect(tx.position).toBeLessThanOrEqual(page.head);
+        seen.push(tx.position);
+        watermark = tx.position;
+      }
+    }
+    return { watermark, seen, feeds };
+  };
+  const all = Array.from({ length: head }, (_, i) => i + 1);
+  for (const [name, make] of [
+    ["the journal source", (c: DatomicClient) => datomicReplicaSource(c, "s2-dGVzdA", async () => head)],
+    ["the inline source", (c: DatomicClient) => inlineSource(c, "s2-dGVzdA", async () => head, 200)],
+  ] as const)
+    it(name + ": reaches the true head with every journal once; without a refusal one request per feed, as before", async () => {
+      // Every page past 5 characters refused; journal 17 alone is 9 characters (served alone).
+      const refused = fake(5, (p) => (p === 17 ? 9 : 1));
+      const r = await follow(make(refused.client));
+      expect(r.watermark).toBe(head);
+      expect(r.seen).toEqual(all);
+      // The journal source asks for 1,000 and is refused at 6: its first feed holds the whole feed to the head.
+      if (name === "the journal source") expect(r.feeds).toBe(1);
+      const plain = fake(Infinity, () => 1);
+      const p = await follow(make(plain.client));
+      expect(p.seen).toEqual(all);
+      expect(plain.bodies.length).toBe(p.feeds);
+      expect(plain.bodies[0]).toEqual(
+        name === "the journal source"
+          ? { after: 0, limit: 1000, waitMs: 0 }
+          : { after: 0, limit: 16, waitMs: 0, replicaRows: true, validAt: 200 },
+      );
+    });
 });

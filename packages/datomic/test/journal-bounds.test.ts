@@ -22,8 +22,12 @@ const journalRow = (tx: string, p: number) =>
     recorded_at: p, recorded_position: p, valid_from: 0, valid_to: null, retracted_at: null, retracted_position: null,
     retract_tx_id: null, schema_version: 1, entity_type: "_Transaction", created_by: null, tx_id: tx } as never);
 let examineBound = 7;
-// [DX-ACT8, fifth review Y6] Transactions a page may hold before the fake refuses it as journal.clj does past its size bound.
-let pageMax = Infinity;
+// [DX-ACT8, fifth and sixth reviews, Y6 and B1] The fake refuses a page as journal.clj does past its size bound: after
+// each transaction i of the page, if i > 0 and the page's characters (each journal's `charsOf`, 1 unless set) pass
+// `pageChars`, 413 JournalPageTooLarge with `maximum` i. A page of one transaction is never refused.
+let pageChars = Infinity;
+const sizes = new Map<number, number>();
+const charsOf = (p: number) => sizes.get(p) ?? 1;
 
 const server = createServer((req, res) => {
   let body = "";
@@ -45,10 +49,14 @@ const server = createServer((req, res) => {
       }
       if (out.length >= limit && stopped === "end") stopped = "limit";
       const page = out.slice(0, limit);
-      if (page.length > pageMax) {
-        res.statusCode = 413;
-        res.end(JSON.stringify({ code: "JournalPageTooLarge", message: "Journal page too large", maximum: pageMax }));
-        return;
+      let chars = 0;
+      for (const [i, [, p]] of page.entries()) {
+        chars += charsOf(p);
+        if (i > 0 && chars > pageChars) {
+          res.statusCode = 413;
+          res.end(JSON.stringify({ code: "JournalPageTooLarge", message: "Journal page too large", maximum: i }));
+          return;
+        }
       }
       const next = stopped === "limit" ? page.at(-1)![1] : scanned;
       res.end(JSON.stringify({ head: 400, transactions: page, clockEnds: page.map(([, p]) => [p, p]),
@@ -113,22 +121,71 @@ it("follows bounded feed cursors to the same transactions as one unbounded page"
     }
 });
 
-it("[DX-ACT8, fifth review Y6] pages down to the gateway's page-size bound: a refused page is asked again for the transactions that fitted", async () => {
-  examineBound = 1000;
-  const two = await feed(false, 0, 2);
+// [DX-ACT8, sixth review B1] The fifth round's case expected the page of 2 the gateway allowed as the answer to a
+// request for 1,000; that was the fault (the core's feed readers take a short page as the feed's end). The caller now
+// gets every journal up to its limit or the feed's end, in both loops; a page within the bound is one request, as before.
+it("[B1] a page refused as too large is read on to the caller's limit or the feed's end, in both loops", async () => {
+  const whole = await feed(false, 0, 1000);
+  expect(whole.length).toBe(5);
   try {
-    pageMax = 2;
+    for (const bound of [7, 1000]) {
+      examineBound = bound;
+      pageChars = 2;
+      for (const bounded of [false, true]) {
+        requests.length = 0;
+        expect(await feed(bounded, 0, 1000)).toEqual(whole);
+        if (!bounded) expect(requests.map((r) => r["limit"])).toEqual([1000, 2, 998, 2, 996]);
+        // Only the first request may wait.
+        expect(requests.slice(1).every((r) => r["waitMs"] === 0)).toBe(true);
+      }
+      // The bounded loop's "limit" after a page-down goes on from its cursor (here: 3 and 4, then 90 and 91, then 400).
+      requests.length = 0;
+      examineBound = 1000;
+      expect(await feed(true, 0, 1000)).toEqual(whole);
+      expect(requests.map((r) => [r["after"], r["limit"]])).toEqual([[0, 1000], [0, 2], [4, 998], [4, 2], [91, 996]]);
+      // A caller's limit inside the refused page: exactly that many.
+      expect(await feed(false, 0, 3)).toEqual(whole.slice(0, 3));
+      expect(await feed(true, 0, 3)).toEqual(whole.slice(0, 3));
+    }
+  } finally {
+    pageChars = Infinity;
+    examineBound = 7;
+  }
+});
+
+it("[B1] a page exactly on the bound is answered whole in one request; with no refusal every request is as before", async () => {
+  examineBound = 1000;
+  const whole = await feed(false, 0, 1000);
+  try {
+    pageChars = 5;
+    requests.length = 0;
+    expect(await feed(false, 0, 1000)).toEqual(whole);
+    expect(requests).toEqual([{ after: 0, limit: 1000, waitMs: 0 }]);
+    requests.length = 0;
+    expect(await feed(true, 0, 1000)).toEqual(whole);
+    expect(requests).toEqual([{ after: 0, limit: 1000, waitMs: 0, bounded: true }]);
+  } finally {
+    pageChars = Infinity;
+    examineBound = 7;
+  }
+});
+
+it("[B1] a single transaction over the bound is served alone and the feed goes on past it", async () => {
+  examineBound = 1000;
+  const whole = await feed(false, 0, 1000);
+  try {
+    pageChars = 5;
+    sizes.set(90, 10);
     for (const bounded of [false, true]) {
       requests.length = 0;
-      expect(await feed(bounded, 0, 1000)).toEqual(two);
-      expect(requests.map((r) => r["limit"])).toEqual([1000, 2]);
+      expect(await feed(bounded, 0, 1000)).toEqual(whole);
+      // 3 and 4 fit; 90 alone passes the bound and is served alone; then 91 and 400.
+      expect(requests.map((r) => r["limit"])).toEqual(bounded ? [1000, 2, 998, 1, 997] : [1000, 2, 998, 1, 997]);
     }
-    // A page within the bound is asked once, as before.
-    requests.length = 0;
-    expect(await feed(false, 0, 2)).toEqual(two);
-    expect(requests.length).toBe(1);
   } finally {
-    pageMax = Infinity;
+    pageChars = Infinity;
+    sizes.clear();
+    examineBound = 7;
   }
 });
 
