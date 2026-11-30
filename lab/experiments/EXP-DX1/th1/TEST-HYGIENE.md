@@ -28,8 +28,9 @@ tip `060ad0fdd656b124c60944bf74f35e3a54b316d2`. Mac durations are diagnostic.
   required by the replica journal the test exercises. The assertions on seed completion, growth operations, pinned
   positions, replica row bytes and semantic fingerprints run against the actual receipts and reads.
   A focused save-wire run on the lean fixture reached the replica bootstrap and reproduced a 5 s client deadline
-  on `POST /reach-many`. This fixture now gives its replica client 30 s per request. Its 900 s outer limit and the
-  deadlines of all other lab replica callers stay the same.
+  on `POST /reach-many`. This fixture now gives its replica client 30 s per request, with other lab callers
+  retaining the 5 s default. The retry advanced past that request and hit the 900 s outer deadline. The test now
+  allows 1,800 s for both arms while retaining all per-request checks, worlds, cuts and repeat reads.
 - The writer-heap test starts a fresh Node subprocess from either working directory. The imported helper comes
   from the test file's location. The measured writer and worker heap bounds stay the same.
 - The old index time predicate required `completedAtMs - requestedAtMs <= performance.now() - started + 5`, with

@@ -10,6 +10,8 @@ describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("native history groupin
     vi.unstubAllEnvs();
   });
 
+  // [DX-TH1] Why: give both 1,000-world arms enough time on the shared Mac.
+  // Rejected: removing pinned reads or shortening the generated history.
   it("keeps 1,000 worlds and pinned cuts exact at depths 1, 3 and 10 for four versus 500 subjects", async () => {
     // [DX-TH1] Why: the replica journal needs a lean scope from its first open.
     // Rejected: requesting lean after seeding (an existing scope retains its original layout).
@@ -281,5 +283,5 @@ describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("native history groupin
         { flag: "wx" },
       );
     }
-  }, 900000);
+  }, 1_800_000);
 });
