@@ -11,7 +11,7 @@ out=${1:?usage: run.sh NEW_OUT}
 [[ ! -e $out && $out == /* ]] || { echo "run.sh: give a new absolute folder" >&2; exit 2; }
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
 repo=$(cd "$(dirname "$0")/../../../../.." && pwd)
-[[ -z $(git -C "$repo" status --porcelain) ]] || { echo "run.sh: commit first (the steps check the checkout against COMMIT)" >&2; exit 2; }
+[[ -z $(git -C "$repo" status --porcelain --untracked-files=no) ]] || { echo "run.sh: commit first (the steps check the checkout against COMMIT)" >&2; exit 2; }
 mkdir -p "$out"
 docker run --rm --network none --label tx2.holder=DX-SRV4 --name "tx2-dxsrv4-first-action-$$" \
   -e "COMMIT=$(git -C "$repo" rev-parse HEAD)" -v "$repo:/src:ro" -v "$out:/out" --tmpfs /mnt/wal:size=16m \
