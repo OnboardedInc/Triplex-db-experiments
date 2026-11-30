@@ -29,6 +29,9 @@ across subjects first, Publish second, the read-permit line third. Every command
   `session.sh check` misses a script at it, the session does not start.
 - **Options.** The one branch keeps every new option off by default; each step turns on exactly the options in
   section 2.1 and nothing else. A step's run record lists them (`options`), with the code that ran.
+- **Order (the owner's, with the 17:40 addition):** questions across subjects (Q1 to Q3), then protection at 1 billion
+  (K0 to K4, if its runner is ready), then Publish beside saves (P1 to P4), then the read-permit line (R1, out when the
+  protection block runs).
 
 ## 2. Settings (the template `srv2/session.settings.example`, values for this session)
 
@@ -46,6 +49,7 @@ the runner names, `TX2_PUBLISH_BESIDE`, `TX2_ENROL_BESIDE_SAVES`, `TX2_ACCOUNT_K
 | Q1 | `xq1/server.ts` scale stack, tuned reader, on a copy of the seal | `DX_CROSS_INDEX=1` (`TX2_CROSS_INDEX` on both gateways), `DX_INDEX_QUERY_PERMITS=1`, both pinned-read options, `DX_RD1_READ_FILTER=1`; declaration `xq1/declarations/deep-6.json` |
 | Q2 | demo bring-up of the backfilled copy, question reader on cores 10 and 11 | the demo profile's, plus `DEMO_INDEXED_COPY=1`, `DEMO_QUESTION_READER=1`, `DX_QUESTION_MAIN_REFUSES=0`, `DX_READ_IO_COUNTERS=1`, `DX_CROSS_INDEX=1`, the sweep's and the question reader's permits as SRV3's b2, `DEMO_TRACE_LEVEL=summary` with `TRIPLEX_TRACE_COMPONENTS=gateway`; runner `DX_XQ7_PLAN=index` |
 | Q3 | the scorecard's part 2, tuned reader, 12 permits | the product's save path `DX_S2_PRODUCT=1 TX2_SUBJECT_WIDE=1 TX2_SUBJECT_HINTS=1 TX2_GENERAL_PREFETCH=1`; `--cross-index off`, then `--cross-index xq1/declarations/deep-6.json` |
+| K0 to K4 | the 4.5 runner's scale stack on a copy of the seal (not built yet) | `TRIPLEX_ERASURE_JDBC` (the stack's PostgreSQL), `TRIPLEX_ERASURE_WRAPPING_KEY` (fresh), `DX_ERASE_TOKEN` (the trusted staging route), the declaration `{"attributes": [one or two string tape fields], "sealed": true}` at the copy's head; K1 the per-subject writer; K2 the grouped writer (`DX_GROUP_COMMIT=1`); K3 a ticketed derived-write stream; K4 one `erase` of one subject |
 | P1 | the held runner (`held-server.sh`, server-32) on a prepared copy of the seal | the Publish line's beside-saves options, on the branch and off by default: `TX2_PUBLISH_BESIDE=1`, `TX2_ENROL_BESIDE_SAVES=1`, `TX2_ACCOUNT_KEYS=1`, and `DX_ACT8_UNPAUSED=1` (no pause or drain around a Publish); `DX_ACT3_SETTLE=0`, `DX_ACT3_AT_LEAST=1` |
 | P2 | as P1 | P1's beside options, plus `TX2_SETTLE_FRAMES=bytes`, `TX2_SETTLE_CONTROL=1`, `TRIPLEX_DATOMIC_BOUNDED_JOURNAL=1`, `DX_ACT5_LIVE=1`, `DX_ACT5_SERVER=1`, `DX_ACT5_ACCOUNTS=3` and ACT7 (b)'s cases and control |
 | P3 | as P1 | P1's beside options, plus `TX2_SETTLE_FRAMES=bytes`, `TX2_NOTICE_LEDGER=parts`, `TX2_SETTLE_PRECONDITION=progress`, `DX_ACT3_RELEASE=forms=200,policies=200,permille=100`, `DX_ACT4_INITIAL=large`, `DX_ACT3_SETTLE=1`, `DX_ACT6_STREAM_CHECK=1` |
