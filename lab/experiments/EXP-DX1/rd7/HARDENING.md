@@ -374,7 +374,7 @@ Lab files only (`rd6/REVIEW-3.md`, R6-11 to R6-15). No file under `packages/` ch
 | Exception | Second pass (what let the plants through) | Third pass |
 | --- | --- | --- |
 | **Born** (R6-13) | the transaction asserts the entity's `:triplex.entity/id`, so a rename of an existing subject counted as born | the entity has **no datom at all, asserted or retracted, before the transaction** (`d/datoms` of `(d/as-of history (dec t))` on `:eavt e` is empty) |
-| **Fold** (R6-11, R6-12) | the transaction carries any `:triplex.owner/folded` datom, so one fold tag exempted every entity in it | only **the owner the `:triplex.owner/folded` datom names**, and only when that owner's live rows (`owner_root.clj` `live`: plain rows less retired and masked IDs, plus the covering root's inline texts) are the **same list before and after** the transaction. Every other entity in a fold transaction is held to the rule |
+| **Fold** (R6-11, R6-12) | the transaction carries any `:triplex.owner/folded` datom, so one fold tag exempted every entity in it | only **the owner the `:triplex.owner/folded` datom names**, and only when that owner's live rows (`owner_root.clj` `live`: plain rows less retired and masked IDs, plus the covering root's inline texts) are the **same list before and after** the transaction. Every other entity in a fold transaction is held to the rule. [Fourth pass: the comparison is now the reach parse itself, see 9.] |
 
 The product's fold (`owner_layout.clj` `fold-code`) moves each text verbatim from a version entity to the owner and
 retracts the root and the masked rows, so the live list is equal by construction; the fold test (G1, below) checks
@@ -466,6 +466,62 @@ lines, the reviewer's, unchanged from `d26b3b3f1`), `rd7/audit.clj` (29 insertio
 stored function or launcher changed, so G2 (identities), G3 (option-off log) and G4 (attacks) would run on the same
 image inputs as the second pass (the image's build-input tag is again `f6ee85f1dd224f92`) and are not rerun; their second-pass results stand.
 
+## 9. Fourth pass (2026-11-30): the fold comparison is the cached parse
+
+Lab files only (`rd6/REVIEW-3.md`, its fourth review at `b611c1fca`). The review found "born" exactly right and "fold"
+right in which owner it names but wrong in what it compares: `owner_root.clj` `live` filters retirement markers and the
+root's mask out of the plain rows only, and adds the root's inline texts unfiltered, while the parse the cache keeps
+(`reach.clj` `parse-entity`) filters every text by them. A fold-tagged marker on an inline text left `live` unchanged
+and passed the gate with the reach cache stale at 2 pins (its plant `fold-mark-inline`).
+
+**The fix (`rd7/audit.clj`, `parsed`).** The exception now holds only when the named owner's parse is the same before
+and after the transaction, and the parse is **the gateway's own `reach/parse-entity`, called, not copied**: the audit
+resolves it on first use (`requiring-resolve`; the gateway's sources are on every gate's classpath) and compares its
+`:texts` (the logical texts) and `:json` (what the cache serves) at the view before the transaction and at the
+transaction. If the parse declines (row overflow or the row budget), nothing is exempt. Its configuration is the two
+attribute IDs it reads (`:row`, `:overflow`); revision 1 and the reach route's row budget (100,000) are passed only to
+keep it from declining for a missing revision, and neither is compared.
+
+**The reviewer's new plants, unchanged** (`rd6/r3/` updated from `b611c1fca`: `r3.clj` and `clj-run.sh`, byte for byte).
+`rd7/r3-plants.sh` now names each run's mode and setting and its expected gate exit, and adds two legitimate runs:
+`root-clean` (the inline-root setup with nothing planted) and `fold-gate` (four 40-field owners folded through the
+product's own paths).
+
+Image `f01007b473f7…` built from this head (`28fcbc9f2`; build-input tag again `f6ee85f1dd224f92`).
+`rd7/r3-plants.sh` (14:52 to 16:11 EST, most of it queued for a heavy slot):
+
+| Run (`rd6/r3/r3.clj`) | Setting | What it writes | Stale reach reads | Gate exit, fourth review on `e14ba5f20` | Gate exit, this head |
+| --- | --- | --- | --- | --- | --- |
+| `clean` | server | nothing | 0 | 0 | **0** |
+| `d-old-value` | server | an old value again, no revision | 2 | 1 | **1** |
+| `e-reset` | server | the revision set back to 1 | 3 | 1 | **1** |
+| `born-rename` | server | a new ID and an old value on an existing subject | 2 | 1 | **1** |
+| `fold-other` | server | a fold tag naming another subject, an old value on this one | 2 | 1 | **1** |
+| `fold-self` | server | a fold tag naming this subject, an old value on it | 2 | 1 | **1** |
+| `born-pre-datom` (new) | server | a `:db/doc` entity later given an ID and an old row text | 0 | 1 | **1** |
+| `fold-retire` (new) | server | a fold tag on S and a marker retiring its plain row | 2 | 1 | **1** |
+| **`fold-mark-inline`** (new) | owner-head | a fold tag on S and a marker retiring one of its 2 inline root texts (`live` list unchanged) | 2 | **0** | **1**: (d), `+retired` |
+| `root-clean` (legitimate) | owner-head | the same inline-root setup, nothing planted | 0 | — | **0** |
+| `fold-gate` (legitimate) | owner-head | four 40-field owners, roots formed by saves, folded by the owner-head writer, the general writer and `owner-layout/fold!` | — | 0 | **0**: 4 of 4 roots gone, 39 to 40 rows each, 4 folds under the exception, (d) 0 |
+
+`DX-RD7_R3_PLANTS pass head 28fcbc9f2 gate-exits clean:0 d-old-value:1 e-reset:1 born-rename:1 fold-other:1 fold-self:1
+born-pre-datom:1 fold-retire:1 fold-mark-inline:1 root-clean:0 fold-gate:0`.
+
+**G1 in full on this head: pass, exit 0** (14:52 to 15:43 EST). 22 databases, 19,340 transactions; (a) 0, (b) 0 / 0,
+(c) 0 of 342 removal transactions, (d) 0, (e) 0 in every part (server 3,546, serial 3,568, import 3,560, group 3,578,
+accounts-serial 4,146 transactions, 4 databases each; the production gate's PostgreSQL database 2 databases, 942
+transactions, R 840 of 840, S 88 of 88, wide 2 of 2, 0 expired). Fold test: 3 folds, 0 of 12 head reads and 0 of 126
+pinned reads differ warm against cold or against before the fold, all 6 fold counts under the exception, (d) 0. So the
+parse comparison holds every product fold seen here (with `fold-gate`'s 4).
+
+**G4 on this head: pass, exit 0** (`DX_RD7_IMAGE=<image> rd7/g4-attacks.sh OUT` under one heavy token, finished 16:15
+EST). 9 settings (server, grouped, owner-head, serial, general, index, import, hints, accounts), 8 tests each, 0
+failures, 0 errors; the planted breaks fail the audit (2 per setting, 3 in grouped); every product scope passes the audit
+(30 scopes: 3 or 4 per setting).
+
+**Diff.** `git diff ca0bed01e -- packages` on this head is empty (0 lines), so G2 and G3 stand from the second pass
+(neither reads `audit.clj`). G4 is rerun because its verdict includes the audit.
+
 ## 5. Reproduce
 
 One ordinary heavy token per in-memory command (the audit command takes its own); `DOCKER_HOST` names the lab VM;
@@ -484,7 +540,7 @@ DX_RD7_IMAGE=$IMG RD7_PLANT=position RD7_SETTINGS=grouped bash lab/experiments/E
 Third pass: the review's plants as proofs, on an image built from the head (one heavy token per plant):
 
 ```
-DOCKER_HOST=<lab VM socket> bash lab/experiments/EXP-DX1/rd7/r3-plants.sh <new dir> $IMG            # after: clean 0, five plants 1
+DOCKER_HOST=<lab VM socket> bash lab/experiments/EXP-DX1/rd7/r3-plants.sh <new dir> $IMG            # fourth pass: 8 plants 1, clean, root-clean and fold-gate 0
 DOCKER_HOST=<lab VM socket> R3_PLANTS="clean born-rename fold-other fold-self" \
   bash lab/experiments/EXP-DX1/rd7/r3-plants.sh <new dir> $IMG <checkout of ca0bed01e>               # before: all 0
 ```
