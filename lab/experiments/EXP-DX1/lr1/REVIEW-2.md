@@ -381,3 +381,110 @@ byte `61aa52079`. **None of what survives is wrong.**
   - the builder's `tx2-dxlr2c:head-0e49305ff` was not touched.
 - **Evidence:** one compressed archive in the private evidence folder. The build context and the exported trees are
   deleted.
+
+## Confirmation on `f260936bb` (code `2a60ceaf2`), 2026-11-30 14:40 to 15:05 EST
+
+**Verdict: fit to merge into the one branch. F6 is closed. My REVIEW-2 condition is met. F5 is closed for the six plants
+named; five more blind spots remain, low, and may follow. The key gate as one command exits 0.**
+
+How this ran:
+- **Images.** One new image from the pin, `tx2-dxlr1r:pin-f260936bb` (`sha256:0ad030ba5714…`, gateway tree `33147118…`,
+  the same at `2a60ceaf2`); `tx2-dxlr1r:pin-9810097d1` was removed first. The kept base image was not needed: the gate
+  mounts each side's source on the image it is given.
+- **The gate:** run from a detached checkout of `f260936bb` with `DX_B2_IMAGE_ID` set to that image.
+- **My `review2/` files on the pin** are byte for byte `b8be72fe0`'s (`git diff b8be72fe0 f260936bb` on them is empty).
+
+1. **The product diff, read line by line** (`main.clj` +12/-9, `ha_observer.clj` +11/-3, `ha_shared.clj` +5/-1):
+   - **`last-answer` is the old last guard, moved.** Its status 500, its header
+     `{"Content-Type" "application/json; charset=utf-8"}` and its body
+     `{"code":"GatewayError","message":"The gateway could not complete the request"}` are byte for byte `9810097d1`'s
+     inline catch. Its log call (`failures/note!` inside its own `try`, place `handler` for the main gateway) is the same.
+     So `handler` answers exactly as before, for a request that reaches the guard and for one that does not: its `try`
+     body is unchanged.
+   - **Against `65a851d1b`** (the one branch, whose guard called `reply/message`): an untyped throwable got the same
+     bytes then, because `response` of the fixed text is what G1 compares, byte for byte.
+   - **A typed refusal now gets the fixed text instead of its own message, but only if it reaches the guard.** Only the
+     trace wrapper or `route-handler-guarded`'s own catch can throw past it, and neither throws typed refusals.
+   - **`ha-observer`:** `(base req)` never throws, since it has its own guard. `/health` and the `/ha1` catch of
+     `Exception` (503 `ObservationUnavailable`) are unchanged. Only what escaped before (an `Error`, a failing catch)
+     changes, from Jetty's page to `last-answer`. A malformed `ids` changes from Jetty's 500 page to a typed 400
+     `InvalidValue`.
+   - **`ha-shared`:** its handler and its 409 answers are unchanged; only escapes now get `last-answer`.
+2. **F6's cases, by the gate's `throws` step on the pin:**
+   - **O1, the malformed `ids`, needs no injection:** 400 JSON `InvalidValue`, `ids must be a list of 1 to 512
+     strings`.
+   - **O2 (the logger throws under `reply/hidden`) and O3 (an `Error` from storage):** 500 JSON `GatewayError`, fixed
+     text.
+   - **G1:** byte for byte the product's error body.
+   - **`ha-shared` with the logger throwing:** 500 JSON, the fixed text.
+   - Nothing carries a class name or a message (`:leaking []`, 8 of 8 JSON).
+   - **Eight malformed requests of my own on the three `/ha1` routes** (`review2/observer-malformed.clj`, no injection),
+     all 8 answered JSON with no class name or message:
+
+     | Route | Request | Answer |
+     | --- | --- | --- |
+     | state | body not JSON | 503 `ObservationUnavailable`, fixed text |
+     | state | array nested 200,000 deep (the JSON reader overflows its stack: an `Error`, which on `9810097d1` reached Jetty's page) | 500 `GatewayError`, fixed text |
+     | sync | database that does not exist | 503, fixed text |
+     | sync | empty body | 503, fixed text |
+     | operations | numbers as `ids` | 400 `InvalidValue` |
+     | operations | 513 `ids` | 400 `InvalidValue` |
+     | operations | the 200,000-deep array as `ids` | 500, fixed text |
+     | operations | no body | 503, fixed text |
+3. **F5:**
+   - The inventory passes on the clean tree. `lr2c/plants.py` catches all nine plants, my four former blind spots among
+     them.
+   - **Five more plants of my own (`review2/plants3.py`, through its `check()`) all pass it unseen:**
+     - a Jetty server built with `(new Server 8090)`;
+     - `(clojure.core/requiring-resolve 'triplex.gateway.x/f)`;
+     - `(map #'requiring-resolve …)`;
+     - `(clojure.core/require 'triplex.gateway.x)` inside a function;
+     - `(clojure.lang.RT/load "triplex/gateway/x")`.
+   - **Why:** its word pattern refuses a preceding `/` or `'`, so the fully qualified and var-quoted forms are not
+     counted, and `new` and `RT/load` are not in its patterns.
+   - **Severity: low.** This is a tripwire for code not yet written, not a fault of the product.
+   - **Smallest fix:**
+     - let `clojure.core/` precede a form;
+     - count `#'` references;
+     - add `(new …Server` to the listener pattern and `RT/load` to the dynamic forms;
+     - add these five to `plants.py`.
+
+   This may follow the merge.
+4. **The key gate as one command:**
+
+   ```
+   DX_B2_IMAGE_ID=<pin image> B2_GATE_PHASES="paired suites lines lr1" node lab/bin/heavy.mjs -- bash lab/experiments/EXP-DX1/b2-keys/gate.sh <dir> 65a851d1b
+   ```
+
+   It exits **0**:
+   - **paired:** native log, replies and key store identical, with removals and without.
+   - **suites:** base and this the same, 92 tests, 236,380 assertions, 0 failures, 1 error (feed-test `http-route`);
+     `sweep-shapes-test` 1, 89, 0, 0.
+   - **lines:** 10 of 10; `replies.clj` 9 (file) and 15 (PostgreSQL); `replies2.clj` 17 and 17; 0 failed.
+   - **lr1:**
+     - static: inventory OK, plants 9 of 9;
+     - race: as expected;
+     - served: 0 unbound at first accept, 64 of 64, in 2 of 2 trials;
+     - entries: 7 of 7, 0 unbound at `run-jetty`;
+     - hook2: 0, 0, 0;
+     - throws: reply-throws 4 JSON, observer-throws `:leaking []`, ha-shared JSON;
+     - idents: 73 of 73 equal, 0 differ, missing or new, with every installed function equal, in all 12
+       settings (`LR1R_COMPARE OK`); account-claims' 3 keys equal loaded first and loaded by the hook. The gate's
+       `dirty` file is empty and its source is `f260936bb`.
+
+**`erase1.clj`'s `{"error": <message>}`: acceptable as a lab diagnostic.**
+- Its `/erase1/*` routes answer only a POST carrying the run's token. Anything else gets 404 `NotFound`.
+- Every other path falls through to `main/handler`, which has the guard.
+- It binds to the loopback interface on bare metal (`DX_ERASE_BIND_HOST`).
+- It is started only by the erasure lab's own driver (`erase1/local.mjs`), which reads the message. No v0.1 stack,
+  playground or failover launcher starts it.
+- **The ruling would change** if a product launcher ever started `erase1` or served its routes. The inventory's
+  manifest names it, so that change would be seen.
+
+**Cleanup at 15:05 EST:**
+- no container, network or volume with holder label `DX-LR1R` (either key) or name prefix `tx2-dxlr1r`;
+- the detached checkout is removed;
+- two images stay: `tx2-dxlr1r:pin-f260936bb` (`sha256:0ad030ba5714…`) and `tx2-dxlr1r:base-65a851d1b`
+  (`sha256:d7c61ac15c1c…`);
+- evidence: one compressed archive in the private evidence folder;
+- no slot wait passed 30 minutes.
