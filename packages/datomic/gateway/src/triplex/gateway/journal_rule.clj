@@ -13,7 +13,7 @@
     own and never come from a client);
   - an `assert` record names by `tripleId` a new business row of this save, and its `entityId`, `attribute` and
     `value` equal that row's (the value as the change feed and the commit function read a row: commit.clj
-    `recorded-row`);
+    `recorded-row`; numbers as the gateway reads a double);
   - a `retract` record names by `tripleId` a row this save retires (an older row or a born-retired new one), and its
     `entityId` and `attribute` equal that row's (an older row's attribute read from its stored text). Its value is not
     compared: under the server's record clock the commit function replaces it with the stored row's (commit.clj
@@ -34,16 +34,16 @@
 (defn- journal? [row] (= "_Transaction" (:entity_type row)))
 
 (defn- same?
-  "Deep equality with numbers compared by value (two doubles by their raw bits; otherwise exactly)."
+  "Deep equality, numbers as the gateway reads a tagged double (codec `decode-value`): two integers exactly, any other
+  two numbers as the double each denotes (raw bits, so -0.0 and 0.0 differ). A change record spells a number the way
+  the SDK's JSON writer does, beside a row whose double the request may spell otherwise (`2^69` is
+  590295810358705700000 in the record and a double in rows mode)."
   [a b]
   (cond
     (and (number? a) (number? b))
-    (if (and (instance? Double a) (instance? Double b))
-      (== (Double/doubleToRawLongBits (double a)) (Double/doubleToRawLongBits (double b)))
-      (and (not (and (instance? Double a) (= Long/MIN_VALUE (Double/doubleToRawLongBits (double a)))))
-           (not (and (instance? Double b) (= Long/MIN_VALUE (Double/doubleToRawLongBits (double b)))))
-           (zero? (.compareTo (if (instance? Double a) (java.math.BigDecimal. (double a)) (java.math.BigDecimal. (biginteger a)))
-                              (if (instance? Double b) (java.math.BigDecimal. (double b)) (java.math.BigDecimal. (biginteger b)))))))
+    (if (and (integer? a) (integer? b))
+      (== a b)
+      (== (Double/doubleToRawLongBits (double a)) (Double/doubleToRawLongBits (double b))))
     (and (map? a) (map? b)) (and (= (set (keys a)) (set (keys b))) (every? #(same? (get a %) (get b %)) (keys a)))
     (and (sequential? a) (sequential? b)) (and (= (count a) (count b)) (every? true? (map same? a b)))
     :else (= a b)))
