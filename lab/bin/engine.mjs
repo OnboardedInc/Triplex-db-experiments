@@ -441,6 +441,8 @@ export function effectiveConfig(config, info) {
       // [DX-STG1] Why: use a separate peer JVM and heap against the identical
       // transactor. Rejected: claiming a second connection isolates gateway GC.
       const body = `(require '[triplex.gateway.main :as gateway] '[ring.adapter.jetty :as jetty] '[clojure.string :as str])
+;; [DX-LR2] Why: this peer starts Jetty directly. Rejected: loading on its first read failure.
+(gateway/load-answer-path!)
 (defn read-peer [req]
   (if (some #(str/ends-with? (:uri req) %) ["/transact" "/delete" "/request-index"])
     {:status 405 :headers {"Content-Type" "application/json"} :body "{}"}

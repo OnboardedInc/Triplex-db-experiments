@@ -610,12 +610,16 @@
 (defn- route-handler-guarded [request]
   (try (route-handler request)
        (catch Throwable t (response 500 {:code "GatewayError" :message ((requiring-resolve 'triplex.gateway.reply/message) t nil)}))))
-;; [DX-N1R F1] the last answer is around the trace wrapper too: an exception it raises answers the same fixed JSON
+;; [DX-LR2] Why: the reply builder or its logger can fail too. Rejected: using the reply builder for the last
+;; response (a second failure would leave Jetty to answer with the exception).
 (defn handler [request]
   (try (trace/handler route-handler-guarded request)
-       (catch Throwable t (response 500 {:code "GatewayError" :message ((requiring-resolve 'triplex.gateway.reply/message) t nil)}))))
+       (catch Throwable t
+         (try ((requiring-resolve 'triplex.gateway.failures/note!) "handler" nil t)
+              (catch Throwable _ nil))
+         (response 500 {:code "GatewayError" :message "The gateway could not complete the request"}))))
 ;; [DX-LR1] The namespaces a request or a worker resolves lazily (requiring-resolve) on a path that can run in two
-;; threads at once, loaded once by serve! before the gateway starts a thread of its own or accepts a request.
+;; threads at once, loaded before a gateway entry point starts a worker or accepts a request.
 ;; Why: requiring-resolve resolves first and requires only when that fails, and the compiler interns a defn's var
 ;; before it compiles the body and binds it. So at a namespace's first use a second thread can get the var while the
 ;; first is still loading the namespace, and call it unbound: an IllegalStateException in the answer path itself
@@ -633,9 +637,12 @@
     triplex.gateway.key-pool triplex.gateway.import-bound])
 
 (defn load-answer-path!
-  "[DX-LR1] Loads `answer-path-namespaces`; idempotent. serve! calls it first."
+  "Loads `answer-path-namespaces` before serving requests; safe to call more than once."
   []
-  (doseq [n answer-path-namespaces] (require n)))
+  ;; [DX-LR2] Why: share the lock with requiring-resolve and concurrent starts.
+  ;; Rejected: plain require (both starts can load the same file).
+  (locking clojure.lang.RT/REQUIRE_LOCK
+    (doseq [n answer-path-namespaces] (require n))))
 
 (defn serve! [serve-handler port]
   ;; [DX-LR1] before the key-shred worker starts and before Jetty accepts a request

@@ -200,6 +200,8 @@
                      (some #(second (re-find #"HA1_([A-Za-z]+)" (str %))) chain) "SharedTransactionError")]
         (main/response 409 {:code code :message (if (= code "SharedTransactionError") ((requiring-resolve 'triplex.gateway.reply/hidden) "ha1-shared" nil ex) code)})))))
 (defn -main [& _]
+  ;; [DX-LR2] Why: the shared gateway starts its own Jetty. Rejected: loading the reply path on its first refusal.
+  (main/load-answer-path!)
   (let [scope (System/getenv "HA1_SHARED_SCOPE") secret (System/getenv "HA1_ADMIN_TOKEN")
         _ (assert (and (seq scope) (seq secret))) name (:db (main/create-scope! nil scope "legacy" true false))
         conn (main/connection (main/db-uri name))]
