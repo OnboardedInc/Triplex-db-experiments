@@ -63,6 +63,12 @@ The reference output has **76 keys** in both the general-writer and account-IDs 
 `account-claims/setting-attr`, `account-claims/setting-guard`, `account-claims/setting-guard-code`,
 `ha-shared/control-code`, `layout-replay/base-code` and `layout-replay/c-code`, all under `triplex.gateway`.
 
+All 43 existing maps matched the reference on the pre-merge hygiene image and after merging
+`060ad0fdd656b124c60944bf74f35e3a54b316d2`. The full collector's two maps also matched before the merge. After
+the merge each has 78 keys. The added keys are `triplex.gateway.account-claims/hash-attr` and
+`triplex.gateway.account-claims/hash2-attr`. The value of `triplex.gateway.layout-replay/c-code` also differs.
+The replay source file is byte-identical on the two refs. The legacy collector does not load that namespace.
+
 Run the script with `/opt/datomic/bin/run /path/to/full-idents.clj` in a fresh process on the pinned gateway image
 with `DATOMIC_EXT_CLASSPATH=/opt/gateway/src` and the chosen writer environment. Use the same settings, Java version
 and load order on both revisions.
