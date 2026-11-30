@@ -4,6 +4,8 @@
 // memstore.ts (in process, diagnostic only). The harness (setup to oracle) is review4.test.ts's.
 // Run: node --experimental-strip-types --test lab/experiments/EXP-DX1/act10/review5.test.ts
 // V2 also needs OLD_ROOT: lab/experiments/EXP-DX1 of a checkout at the previous round (a6f89a409) with its dists built.
+// [DX-ACT8, sixth round] V1 flipped to the fixed behaviour (Y1: the parts sized with the largest cursor an account can
+// write; 9 parts): every closing piece fits with every cursor. The others as the reviewer wrote them.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { W0, canonical } from "../../../bench/lib/w0-world.ts";
@@ -203,7 +205,9 @@ test("V1: the 77 closing pieces priced with a real cursor (a 64-character epoch,
   out.writerOnTheWorstCase = built;
   console.log("[V1] " + JSON.stringify(out));
   assert.equal((out["sizing"] as any).failing, 0, "the builder's own sizing: every combination fits");
-  assert((out["a million-subject account"] as any).failing > 0, "a real large account's cursor makes some closing pieces exceed the bound");
+  // [DX-ACT8, sixth round] Fixed (Y1): no cursor an account can write makes a closing piece exceed the bound.
+  for (const name of Object.keys(cursors)) assert.equal((out[name] as any).failing, 0, "every closing piece fits: " + name);
+  assert(!String(out.writerOnTheWorstCase).startsWith("FrameTooLarge"), "the writer builds the worst case's closing frame");
 });
 
 // ------------------------------------------------- (1) the one-part head and a mixed fleet with the previous round, V2
