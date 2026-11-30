@@ -320,7 +320,8 @@
            :check (exact? name conn o #{})})))))
 
 (defn race-r2
-  "R2: a save of a protected value of the subject commits between a removal's selection and its native commit."
+  "R2a: a save of a protected value of the subject sent after a removal selected its rows and before its native
+  commit (it reads its cut while the removal is pending)."
   [kind bypass?]
   (reference/in-scope
     (fn [name conn]
@@ -332,10 +333,101 @@
               (hold-before-removal-commit 1500 #(binding [*bypass* bypass?] (send! name in))
                                           #(erase! name "r2-removal" [{"entityId" o "attribute" secret}]))]
           (shred!)
-          {:race "R2 save between a removal's selection and its native commit" :kind kind :lockRemoved bypass?
+          {:race "R2a save sent after a removal selected its rows, before its native commit" :kind kind :lockRemoved bypass?
            :removal (outcome out) :save (outcome during) :saveFinishedFirst duringFirst
            ;; saved before the removal committed, the value must be removed too; saved after, it may stay
            :check (exact? name conn o (if (and (= 200 (:status during)) (not duringFirst)) #{"s2-between"} #{}))})))))
+
+(defn- native-var []
+  (or (when (= "1" (System/getenv "LK1_PER_ACCOUNT")) (requiring-resolve 'triplex.gateway.removal-commit/commit!))
+      #'erase/apply-native!))
+
+(defn race-r2b
+  "R2b: a save that read its cut before a removal started commits after the removal selected its rows and before the
+  removal's native commit (three steps: the save held at submit, the removal held at its native step, the save
+  released, then the removal released)."
+  [kind bypass?]
+  (reference/in-scope
+    (fn [name conn]
+      (declare! name kind) (per-account! name)
+      (let [o "acct/a/subject/1"]
+        (seed! name conn o kind)
+        (let [in (frame conn {:facts [(fact o secret "s2b-committed-between" (current name o secret))]})
+              op (get in "operationId")
+              at-submit (promise) go-save (promise) at-native (promise) go-native (promise)
+              orig-submit @#'storage/submit! v (native-var) orig-native @v]
+          (with-redefs-fn {#'storage/submit! (fn [conn data input timeline & more]
+                                               (when (= op (get input "operationId"))
+                                                 (deliver at-submit true) (deref go-save 5000 nil))
+                                               (apply orig-submit conn data input timeline more))
+                           v (fn [& args] (deliver at-native true) (deref go-native 5000 nil) (apply orig-native args))}
+            (fn []
+              (let [save (future (binding [*bypass* bypass?] (send! name in)))
+                    _ (deref at-submit 5000 nil)
+                    removal (future (binding [*bypass* false *taken* nil]
+                                      (try (erase! name "r2b-removal" [{"entityId" o "attribute" secret}])
+                                           (catch Throwable e {:status "threw" :body {"code" (str e)}}))))
+                    reached (deref at-native 1500 false)
+                    _ (deliver go-save true)
+                    s (deref save 10000 {:status "timeout"})
+                    _ (deliver go-native true)
+                    r (deref removal 20000 {:status "timeout"})]
+                (shred!)
+                {:race "R2b save read its cut before a removal, committed between the removal's selection and its commit"
+                 :kind kind :lockRemoved bypass? :removalSelectedBeforeSaveCommitted reached
+                 :save (outcome s) :removal (outcome r)
+                 ;; committed before the removal's native commit, the value must be removed by it
+                 :check (exact? name conn o #{})}))))))))
+
+(defn race-r6
+  "R6: a plain save of another account's subject sent while a removal is between its intent and its native commit:
+  served, waits, or refused."
+  [kind bypass?]
+  (reference/in-scope
+    (fn [name conn]
+      (declare! name kind) (per-account! name)
+      (let [o "acct/a/subject/1" ob "acct/b/subject/1"]
+        (seed! name conn o kind) (seed! name conn ob kind)
+        (let [in (frame conn {:facts [(fact ob plain "other-account" (current name ob plain))]})
+              t (atom nil)
+              {:keys [out duringFirst during]}
+              (hold-before-removal-commit 1500 #(let [t0 (System/nanoTime)
+                                                       r (binding [*bypass* bypass?] (send! name in))]
+                                                   (reset! t (ms (- (System/nanoTime) t0))) r)
+                                          #(erase! name "r6-removal" [{"entityId" o "attribute" secret}]))]
+          {:race "R6 another account's plain save while a removal is pending" :kind kind :lockRemoved bypass?
+           :removal (outcome out) :save (outcome during) :saveFinishedFirst duringFirst :saveMs @t
+           :ok true})))))
+
+(defn race-r7
+  "R7: a removal's progress while four savers of other accounts save without pause: how many native attempts it took
+  and how long (the database-wide removal retries whenever any save moved the head since its selection)."
+  [kind bypass?]
+  (reference/in-scope
+    (fn [name conn]
+      (declare! name kind) (per-account! name)
+      (let [o "acct/a/subject/1" others (vec (for [i (range 4)] (str "acct/r7c" i "/subject/1")))]
+        (seed! name conn o kind) (doseq [x others] (seed! name conn x kind))
+        (let [v (native-var) orig @v attempts (atom 0) stop (atom false)
+              savers (doall (for [x others]
+                              (future (binding [*bypass* bypass?]
+                                        (loop [pred (current name x plain) n 0]
+                                          (if @stop n
+                                            (let [in (frame conn {:facts [(fact x plain (str "r7-" n) pred)]})
+                                                  r (send! name in)]
+                                              (recur (if (= 200 (:status r)) {:id (first (get in "newIds")) :value (str "r7-" n) :type :string}
+                                                       (current name x plain))
+                                                     (inc n)))))))))
+              _ (Thread/sleep 300)
+              t0 (System/nanoTime)
+              r (with-redefs-fn {v (fn [& args] (swap! attempts inc) (apply orig args))}
+                  #(erase! name "r7-removal" [{"entityId" o "attribute" secret}]))
+              removal-ms (ms (- (System/nanoTime) t0))
+              _ (reset! stop true)
+              sent (reduce + (map #(deref % 10000 0) savers))]
+          {:race "R7 a removal's progress beside four busy savers of other accounts" :kind kind :lockRemoved bypass?
+           :removal (outcome r) :removalMs removal-ms :nativeAttempts @attempts :saverRequests sent
+           :check (exact? name conn o #{})})))))
 
 (defn race-r3
   "R3: a save prepared before the protection declaration, committed after it (no lock on either side today)."
@@ -406,8 +498,9 @@
 (defn race-part []
   (let [ks (filter #{:unsealed :sealed} (kinds))]
     (doseq [kind ks bypass? [false true]]
-      (doseq [r [#(race-r1 kind bypass?) #(race-r2 kind bypass?) #(race-r3 kind bypass?) #(race-r4 kind bypass?)
-                 #(race-r5 kind bypass? false) #(race-r5 kind bypass? true)]]
+      (doseq [r [#(race-r1 kind bypass?) #(race-r2 kind bypass?) #(race-r2b kind bypass?) #(race-r3 kind bypass?)
+                 #(race-r4 kind bypass?) #(race-r5 kind bypass? false) #(race-r5 kind bypass? true) #(race-r6 kind bypass?)
+                 #(race-r7 kind bypass?)]]
         (emit "DX-LK1_RACE" (assoc (try (r) (catch Throwable e {:error (str e)})) :authority authority
                                    :settings (env-settings)))))))
 
