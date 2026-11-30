@@ -4,7 +4,7 @@
 # starts (node on a measuring program, the demo bring-up, the study, held and copy scripts) are stand-ins that record
 # their arguments and environment and stop there; everything session.sh does before them is the real code: settings,
 # guards, the server environment, folders, copies with their shape check and marker removal, the step's options.
-#   DOCKER_HOST=unix://$HOME/.colima/triplex2/docker.sock bash lab/experiments/EXP-DX1/srv4/first-action/run.sh NEW_OUT
+#   DOCKER_HOST=<the lab VM's socket> bash lab/experiments/EXP-DX1/srv4/first-action/run.sh NEW_OUT
 # Prints PASS or FAIL per check; inner.sh holds them.
 set -uo pipefail
 out=${1:?usage: run.sh NEW_OUT}

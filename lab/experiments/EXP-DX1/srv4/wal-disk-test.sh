@@ -2,7 +2,7 @@
 # [DX-SRV4] srv2/wal-disk.sh against stand-in disk tools (findmnt, lsblk, mountpoint, wipefs, mkfs.ext4, mount, df) in a
 # Linux container; nothing is formatted. Cases: root on nvme0n1 and an empty nvme1n1 (formats nvme1n1 and mounts it);
 # the mount already there (does nothing); a mounted partition on the other drive (refuses); two other drives (refuses).
-#   DOCKER_HOST=unix://$HOME/.colima/triplex2/docker.sock bash lab/experiments/EXP-DX1/srv4/wal-disk-test.sh
+#   DOCKER_HOST=<the lab VM's socket> bash lab/experiments/EXP-DX1/srv4/wal-disk-test.sh
 set -uo pipefail
 if [[ ${1:-} != --inside ]]; then
   repo=$(cd "$(dirname "$0")/../../../.." && pwd)
