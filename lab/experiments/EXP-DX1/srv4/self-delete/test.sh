@@ -99,7 +99,7 @@ ok "check with a wrong key: HTTP 401, exit 1" '[[ $rc == 1 && $(head -1 "$c/stdo
 # 15. postpone: moves the deadline, records who asked; refuses 0, negative, over 600, no name; no other command.
 newcase postpone; before=$(grep '^DEADLINE_EPOCH=' "$c/config" | cut -d= -f2); sd postpone 45 --by tester-1
 after=$(grep '^DEADLINE_EPOCH=' "$c/config" | cut -d= -f2)
-ok "postpone 45: deadline +2,700 s, logged with the name, file still mode 600" '[[ $((after - before)) == 2700 ]] && grep -q "moved 45 minutes later, asked by tester-1 (postponed so far: 45 minutes)" "$c/log" && [[ $(stat -f %Lp "$c/config") == 600 ]]'
+ok "postpone 45: deadline +2,700 s, logged with the name, file still mode 600" '[[ $((after - before)) == 2700 ]] && grep -q "moved 45 minutes later, asked by tester-1 (postponed so far: 45 minutes)" "$c/log" && [[ $(stat -c %a "$c/config" 2>/dev/null || stat -f %Lp "$c/config") == 600 ]]'
 sd postpone 0 --by x; sd postpone -5 --by x; sd postpone 601 --by x; sd postpone 10
 ok "postpone refuses 0, -5, 601 and a missing name; the deadline unchanged" '[[ $(grep "^DEADLINE_EPOCH=" "$c/config" | cut -d= -f2) == $after ]]'
 sd remove-deadline; rc=$?
