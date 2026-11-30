@@ -156,8 +156,8 @@ passes (a). To make the rest visible the audit prints a report-only count (d): e
 existing subject's rows, markers or root without asserting its revision, folds counted apart (they change no logical
 row) and entities born in that transaction left out. On every database audited here (section 2's runs) it found only
 the review's planted hypothetical writers (3 row retractions and 2 row assertions per attack run) and the owner-head
-folds; no product writer. Proposal for the independent review: make (d) a failing rule with those two exceptions; it
-is printed but not enforced here, because it goes beyond the review's rule and no review has vetted it against every
+folds; no product writer. Second pass: the review ruled (d) a failing rule with those two exceptions,
+and added (e); both now fail the gate (section 7.4). First pass, for the record: it was printed but not enforced, because it goes beyond the review's rule and no review has vetted it against every
 writer (for example the save ledger's implicit revisions in the grouped settings).
 
 ## 4. Gates
@@ -179,6 +179,190 @@ only, no gateway source) for every in-memory run; the stack gates on the product
 | Guard against the past view (`guard-main`) | 0 of 43,000 (builder 22) |
 | The writers' audit gate, the one command, on this head | **pass** (section 2) |
 | Production gate (inside the audit command) | R 840 of 840, S 88 of 88, wide 2 of 2, 0 expired |
+
+## 7. Second pass (2026-11-26): the default flip, rules (d) and (e), the guard's counter, four standing gates
+
+After the second review (`rd6/REVIEW-2.md` at `11303df2a`, the reference flip `exp/DX-RD6-ref-default-flip` at
+`2cf72e92c`). New commits on top of `681bd528a`; nothing merged into the one branch.
+
+### 7.1 The server measurement of the guard at 1 billion (the coordinator's figures, 2026-11-26)
+
+A build of `681bd528a` on the session's scripts, one reader core, both options on with the guard; 0 wrong values and 0
+errors; 22.1 minutes. Reads a second at 1, 16 and 256 seats, against the unguarded figures from the same machine
+earlier the same night:
+
+| Pin | 1 seat | 16 seats | 256 seats |
+| --- | --- | --- | --- |
+| Old pin, guard | 450.38 (−1.5%) | **435.27 (−3.3%)** | 455.70 (−4.6%) |
+| Near the head, guard | 650.28 (−2.3%) | **522.30 (−0.9%)** | 470.45 (−2.0%) |
+
+The review's bar (within 5% of 450 and 527 at 16 seats) is met at −3.3% and −0.9%. **Every difference is inside the
+6 to 11% spread measured tonight between two runs of one configuration, so with one sample each the guard's cost
+cannot be told from noise.** The guard was confirmed on that run from the staged source (this file's digest) and the
+option's readback, not from a runtime counter; section 7.3 adds the counter the next server run needs. The session
+build with this hardening merged (`8032cae20`) then ran the full scorecard with both options on and 12 read permits:
+0 wrong values in 2,016,505 judged reads.
+
+### 7.2 The default flip
+
+Both options are on unless set to `0`; `1` is on; any other value refuses to start (`IllegalArgumentException:
+TX2_PINNED_SHORTCUT must be unset (on), 1 (on) or 0 (off), not "false"`). The values are set in `group_cut_guard.clj`
+(the last namespace `main.clj` loads), so `pinned.clj` and `group_cut.clj` keep their definitions and no stored
+function's identity moves; every reader of the two vars reads them at call time (`lean.clj`, `reach.clj`,
+`reach_late.clj`, `main.clj`'s readbacks; checked by grep). `pinned_test.clj`'s one assertion that assumed the old
+default binds the option off itself (the review's change).
+
+**Against the reference flip** (`git diff 2cf72e92c HEAD`): the gateway differs in `group_cut_guard.clj` only, and the
+flip's semantics are the reference's (the same `setting` function, the same two `alter-var-root` calls). Differences:
+(1) the settings are read before the guard's definitions, not after them (same effect: both run at load, before
+`main.clj`'s body); (2) the guard counts what it does and reports it (7.3), which the reference does not. The three
+launcher fixes, `pinned_test.clj`, `b2-keys/gate.sh`'s `B2_THIS_ENV`, `int5/idents.sh`'s `@` join and the review's
+harness are taken from the reference unchanged.
+
+**Launchers, gates and harnesses that relied on the old default** (`git grep` for the two settings, their `DX_`
+names, and every readback of `pinnedShortcut` / `pinnedCutLookup`, read one by one):
+
+| File | What it did | Now |
+| --- | --- | --- |
+| `ha1/stack.ts` `pinnedReaderEnv` | passed nothing when both were off | always passes both (review's fix) |
+| `erase1/local.mjs` | passed them only when one was on | always passes both (review's fix) |
+| `thin1/slot.ts` | passed `1` for the tuned card reader, nothing otherwise | `0` for every other reader (review's fix) |
+| `xq4/container.sh` | passed `TX2_PINNED_SHORTCUT=${XQ4_PINNED:-0}` and no cut lookup | the cut lookup follows `XQ4_PINNED` too |
+| `imp2/gate-run.sh` (the option-off digest, `env -i`) | nothing set; base and branch both off by default | both set `0` on both trees: the write-options record would otherwise differ from the base by the two flags |
+| `demo/server-up.sh` G7 | read `=1` from the container's environment as on, anything else as off | unset or `1` is on, `0` off (the gateway's rule) |
+| `rd7/clj-run.sh` | the "without the guard" runs left the setting out | they set `TX2_PINNED_CUT_LOOKUP=0` (documented in the script) |
+| `stack/up.sh` | always passes `${DX_PINNED_SHORTCUT:-0}` and `${DX_PINNED_CUT_LOOKUP:-0}` | unchanged: explicit; its stacks (the scorecard's included) stay off unless asked. Its own default is a separate decision |
+| Checked and unaffected | `rd1/shortcut-gate/container.sh`, `rd5/container.sh`, `rd5/second-reader.sh`, `api1/container.sh`, `rd1/saves-gate/gate.sh` (explicit values); `chk1/read.ts`, `erase1/regression.ts`, `rd1/pinned-ladder.ts`, `v01/adopted-server.ts`, `api1/*.ts`, `rd5/gate.ts` (assert the readback against what their launcher passed); `int3/reach-gate.ts` (its readers come from `stack/up.sh`, explicit); `scale2/mini.sh`, `actv-lazy/act7/miniature.sh`, `v01/study-server.ts`, `xq1/server.ts` (explicit through `stack/up.sh`); in-memory harnesses that switch the vars per read (`rd6/attacks.clj`, `rd7/harness.clj`) | — |
+
+### 7.3 The guard reports itself
+
+`/v2/admin/scan-stats`, map `pinnedShortcut` (that is `pinned/stats`), gains `cutLookupGuard` when the cut lookup is on:
+`installed` (the guard is the installed `member-at`), `accepted` (answers from the position's one assertion),
+`neverWritten` (answers nil from an empty history) and `fallbacks` (lookups sent to the past view). With the option
+off nothing is added, so that readback stays the one branch's byte for byte. Installed by wrapping `pinned/stats` from
+`group_cut_guard.clj`, so `main.clj`'s body is unchanged.
+
+**Shown** on the shortcut gate (`rd1/shortcut-gate`, the head's native image, four readers on one PostgreSQL
+database; 92,880 comparisons, 0 differences): the reader with both options off reports no `cutLookupGuard` (its
+readback is the one branch's); the readers with the cut lookup on (both on, the cut lookup alone, tuned) each report
+`installed: true, accepted: 207, neverWritten: 25,806, fallbacks: 0`. That is the counter the server driver lacked on
+2026-11-26: a run reads it from `/v2/admin/scan-stats` before and after a window.
+
+### 7.4 Rules (d) and (e), the plants, and the fold test
+
+`rd7/audit.clj` now fails on:
+
+- **(d)** a transaction that changes an existing subject's rows, retirement markers or owner root (asserted or
+  retracted) without asserting its revision. Exactly two exceptions, named in the script: an entity born in the
+  transaction (its `:triplex.entity/id` is asserted in it), and a fold (the transaction carries
+  `:triplex.owner/folded`; counted as `folds`, never a failure).
+- **(e)** a transaction that asserts a subject's revision at or below the value it replaces (the cardinality-one
+  retraction in the same transaction names the old one).
+
+**The fold test the review said was owed** (`rd7/harness.clj` `fold-main`, the owner-head setting, run inside G1): six
+subjects, three with covering roots; each subject's world read at the head through `/v2/.../reach-many` and every
+position through `/v1/.../read`, filling the parsed-entity cache at the subject's revision; then the product's own
+`owner-layout/fold!` folds each rooted subject (roots gone, revisions unchanged, checked); then the same reads warm (the
+cache as it stands) and cold (`reach/forget!` first). **0 of 12 head reads and 0 of 126 pinned reads differ, warm
+against cold and warm against before the fold.** The audit counts the 3 folds under the exception and passes. So the
+exception holds for the product's fold.
+
+**Each rule bites with a planted break, and passes clean, in memory and in the production gate:**
+
+| Plant (`RD7_PLANT`) | What it writes | Memory part (server setting) | Production gate | Gate |
+| --- | --- | --- | --- | --- |
+| `revisionless` (R6-7) | a new row on the subject with most rows, its revision unchanged | 4 of 4 scopes fail (d), 4 counted | the gate's database fails (d) (the empty health database has nothing to plant into); the step exits 1 | fail, exit 1 |
+| `revision-back` (R6-6) | one row retracted and the revision asserted one lower (14 to 13 in the production database) | 4 of 4 scopes fail (e), 4 counted | the gate's database fails (e); the step exits 1 | fail, exit 1 |
+| none (G1 on this head) | — | 20 of 20 scopes pass; (d) 0, (e) 0 | 2 of 2 databases pass; (d) 0, (e) 0 | pass, exit 0 |
+
+**Product writers on (d) and (e): 0 on both** in every run of this pass: G1 (22 databases, 19,482 transactions), the
+attacks of G4 in 9 settings (every product-writer scope), the review's fuzz hook (server and grouped, both scopes of
+every point). The only (d) counts anywhere are the review's planted writers, whose scopes already fail (a).
+
+### 7.5 The four standing gates
+
+Each is one command with one exit code and one summary line, on the head's image by ID. Lines for the merge agent's
+case file (`$X` = `lab/experiments/EXP-DX1`, `$IMG` the head's image, `$E/$name` a new directory; `$H` = one heavy
+token):
+
+```
+rd7-g1) env DX_RD7_IMAGE=$IMG "$@" bash $X/rd7/audit-gate.sh $E/$name $E/<this merge's production step>-t1 ;;   # not under $H
+rd7-g2) env "$@" $H bash $X/rd7/g2-idents.sh $E/$name <merge base> $IMG ;;
+rd7-g3) env DX_B2_IMAGE_ID=$IMG "$@" $H bash $X/rd7/g3-paired.sh $E/$name <merge base> ;;
+rd7-g4) env DX_RD7_IMAGE=$IMG "$@" $H bash $X/rd7/g4-attacks.sh $E/$name ;;
+```
+
+| Gate | When (the review's rule) | Result on this head (`38e99e6d6`, image `b6fcb53928c1…`) |
+| --- | --- | --- |
+| **G1** `rd7/audit-gate.sh`: memory (5 writer settings and the fold test) and the production gate's PostgreSQL database, rules (a) to (e) | every merge that changes a writer, a stored function or a write route | **pass**: 22 databases, 19,482 transactions; (a) 0, (b) 0 / 0, (c) 0 of 342 removal transactions, (d) 0 (folds counted apart), (e) 0; fold test: 3 folds, 0 of 12 head reads and 0 of 126 pinned reads differ warm against cold or against before the fold; production gate R 840 of 840, S 88 of 88, wide 2 of 2, 0 expired |
+| **G2** `rd7/g2-idents.sh BASE`: identities in the 8 settings plus the options unset, `1`, `0`, and the base setting with `0` | every merge that touches a namespace loaded before `commit.clj`, or the two options | **pass**: 70 of 70 equal to `65a851d1b` in all 12 settings, 0 new keys |
+| **G3** `rd7/g3-paired.sh BASE`: both options `0` on this tree; native log, replies, key store | every merge | **pass**: identical to `65a851d1b`, with removals and without (unsealed and sealed in each) |
+| **G4** `rd7/g4-attacks.sh`: the review's attacks under the default, 9 settings, every scope audited | any change to `pinned.clj`, `group_cut.clj`, `group_cut_guard.clj`, the short-cut's rule in `cross_index.clj`, the pinned paths of `lean.clj` and `reach.clj` | **pass**: 8 tests per setting, 0 failures, 0 errors; the planted breaks fail the audit (2 per setting, 3 in grouped); every product-writer scope passes (d) and (e) included; the guard's two hypothetical cases 0 of 6 (2 of 6 with `TX2_PINNED_CUT_LOOKUP=0`) |
+
+Also run on this head: the review's fuzz hook under the default, server and grouped (seed 71, 600 steps, unsealed
+protection, removals, faults): 31,147 read shapes x 4 option sets, 0 differences, 224,217 short-cut answers, audit and
+rule (e) 0; the guard against the past view 0 of 43,000 (builder 22); cost on the toy (diagnostic) -0.03 to +0.02 us per
+lookup against the builder.
+
+### 7.6 Side finding (a): no group commit in a scope that declares a protected attribute (not fixed here)
+
+**Cause.** `main.clj` `route-handler-routed`: a save in a database with a protected attribute declared runs inside
+`with-privacy-guards`, which takes that database's protected-write guard (`privacy/guard`: a file lock, or the
+PostgreSQL authority's lock, so across gateways) and holds it through preparation and commit. Only the "independent"
+path skips it: the per-subject writer on (`TX2_SUBJECT_SAVE=1`), no source database, no `erasureSeq` or replay, and
+the values unsealed or the sealed envelope shared. While the group writer holds a leader's turn, every other save of
+that database waits at the guard, so no group can form.
+
+**Reproduce** (in memory, one heavy token): `DX_RD7_IMAGE=<head image> S5_PROTECTED=sealed bash
+lab/experiments/EXP-DX1/rd7/clj-run.sh OUT protection "grouped group"` (`rd7/harness.clj` `protection-main`: five
+barrier groups of four saves that write no protected value, then one plain save timed while another thread holds the
+guard 800 ms):
+
+| Writer setting | Scope | Groups committed | Plain save while the guard is held |
+| --- | --- | --- | --- |
+| per-subject writer off, group commit on | none / unsealed / sealed | 5 of 5 / 0 of 5 / 0 of 5 | 9 / **706** / **707** ms |
+| per-subject writer on, group commit on | none / unsealed / sealed | the per-subject writer took the saves (no group writer) / the same / 0 of 5 | 11 / 9 / **709** ms |
+
+**What it costs.** Not "group commit off for every protected database": it is off, and every save is serialised
+behind one lock across all gateways, whenever saves take the guarded path (per-subject writer off; sealed values
+without the shared envelope; a delivery with a source, an `erasureSeq` or a replay). In one database for all accounts,
+one account's declaration puts every such save of every account in one queue.
+
+**Smallest fix I would propose.** Let a save that writes no protected value take the independent path whatever the
+writer: drop the `subject/enabled` condition from `independent` for such saves. Every save already carries the native
+fence `[:db/cas scope :triplex.scope/erasure-seq seq seq]` (`storage.clj` 310), which refuses a save prepared under an
+older removal sequence, so the lock adds nothing for them. Saves that write protected values keep the guard. This
+touches exactness under removals: it needs its own review and the removal gates (b2-keys, ERA6) before it lands.
+
+### 7.7 Side finding (b): after a restore, a pin from the lost range reads other data with no error (not fixed here)
+
+**What a caller sees** (`rd7/restore_probe.clj`, PostgreSQL, `restore-db` as the project's restore stacks do it: 16
+positions backed up, 20 more written and lost, then 30 new saves after the restore; every lost position read for 6
+subjects by position, by record clock and as a world):
+
+| Route and pin | Before any new save | After the new saves took the positions again |
+| --- | --- | --- |
+| `/v1/.../read`, batch, sweep with `recordedPosition` in the lost range | refused, 503 (the position is beyond the snapshot): 20 of 20 | **the new saves' data, no error: 20 of 20** |
+| `/v2/.../reach` and `reach-many` with that position | refused: 20 of 20 | **the new saves' data, no error: 20 of 20** |
+| `/v1/.../read` with `recordedAt` in the lost range | **the backup head's state, no error: 20 of 20** | **the new saves' data: 20 of 20** (this toy's saves after the restore took the same record clocks, 1016.0 onward; with record times that only move forward the same pins would keep naming the backup head's state) |
+| The journal page (`/v2/.../transactions`, `after` = a cursor in the lost range), by reading `journal.clj` `page` | waits or returns nothing until the head passes the cursor | returns only positions above the cursor: the new saves at or below it (11 of the 30 in the probe) are never delivered to that consumer |
+
+Pins at or below the backup head keep their meaning (the review: 304 of 304). The review's 169 of 208 changed answers
+are the same effect on its grouped toy. Every option set answers alike, so no read path can notice; this is an
+exactness question for the owner, not about the pinned-read options.
+
+**Reproduce:** `node lab/bin/heavy.mjs --label RD7-restore -- bash lab/experiments/EXP-DX1/rd7/restore-probe.sh OUT`
+(one lab container on the runtime image `21a67288…` with this checkout's gateway sources; prints `DX-RD7_RESTORE`).
+
+**Smallest fix I would propose: a restore epoch in every pin.** The restore procedure (`era2/stack-restore.sh`, then
+`erase/replay-after-restore!`) writes a new epoch and the backup head position B on the scope in one transaction.
+Every position the store hands out (save receipts, `write-options`, journal pages and cursors) carries the epoch. A
+pinned read or a journal cursor that names an older epoch with a position above B is refused with a typed error
+(for example 409 `PinFromBeforeRestore`, naming B); pins at or below B stay valid. Record-clock pins need the lost
+clock interval (B's clock to the restore's) stored beside it and the same refusal. Without the epoch a position cannot
+be told apart once it is taken again, so no smaller guard is exact.
+
+
 
 ## 5. Reproduce
 
@@ -212,5 +396,7 @@ DX_RD7_IMAGE=$IMG RD7_PLANT=position RD7_SETTINGS=grouped bash lab/experiments/E
 - Excision: the audit cannot see datoms an excision removed from the log (no product writer excises; it would remove
   them from every view alike).
 - Rule (d) as a failing rule: printed only (section 3).
-- The option's default: unchanged (`TX2_PINNED_CUT_LOOKUP` and `TX2_PINNED_SHORTCUT` default off); that is the
-  separate reviewed change after A1.
+- Second pass, not tested: the mixed fleet and real older builds beside the flipped build (the review ran its
+  fleet on the reference flip); stored-function identities on the removal line merged with this branch (G2 must run
+  when the two meet); sealed values with the shared envelope in the protection probe; the journal page after a
+  restore was read from the code, not measured (the probe's page parser returned nothing).
