@@ -9,7 +9,7 @@ mkdir -p $B/tools/bin $B/repository/demo /w /var/tmp
 printf '{"source":"%s","images":{}}\n' "$COMMIT" > $B/BUILD-v0.1.json
 stub() {  # $1 path under the repository: a bash stand-in that records its call
   mkdir -p "$(dirname "$B/repository/$1")"
-  printf '#!/usr/bin/env bash\necho "FIRST ACTION %s $* | DEMO_INDEXED_COPY=${DEMO_INDEXED_COPY:-} DEMO_TRACE_LEVEL=${DEMO_TRACE_LEVEL:-} DEMO_ORIGINAL=${DEMO_ORIGINAL:-} DX_CROSS_INDEX=${DX_CROSS_INDEX:-} DEMO_QUESTION_READER=${DEMO_QUESTION_READER:-} DOCKER_HOST=${DOCKER_HOST:-} RECEIPT=${DX_V01_BUILD_RECEIPT:-} DX_RD3_WINDOWS=${DX_RD3_WINDOWS:-} TX2_PUBLISH_BESIDE=${TX2_PUBLISH_BESIDE:-} DX_ACT3_RELEASE=${DX_ACT3_RELEASE:-} DX_RD3_READ_PERMITS=${DX_RD3_READ_PERMITS:-}" >> %s\n%s\n' "$1" "$A" "${2:-}" > "$B/repository/$1"
+  printf '#!/usr/bin/env bash\necho "FIRST ACTION %s $* | DEMO_INDEXED_COPY=${DEMO_INDEXED_COPY:-} DEMO_TRACE_LEVEL=${DEMO_TRACE_LEVEL:-} TRACE_COMPONENTS=${TRIPLEX_TRACE_COMPONENTS:-} DEMO_ORIGINAL=${DEMO_ORIGINAL:-} DX_CROSS_INDEX=${DX_CROSS_INDEX:-} DEMO_QUESTION_READER=${DEMO_QUESTION_READER:-} DOCKER_HOST=${DOCKER_HOST:-} RECEIPT=${DX_V01_BUILD_RECEIPT:-} DX_RD3_WINDOWS=${DX_RD3_WINDOWS:-} TX2_PUBLISH_BESIDE=${TX2_PUBLISH_BESIDE:-} DX_ACT3_RELEASE=${DX_ACT3_RELEASE:-} DX_RD3_READ_PERMITS=${DX_RD3_READ_PERMITS:-}" >> %s\n%s\n' "$1" "$A" "${2:-}" > "$B/repository/$1"
 }
 stub demo/server-up.sh 'mkdir -p "$DEMO_ROOT"; echo tx2-dxdemo1-1b-0000 > "$DEMO_ROOT/stack.prefix"; printf "{\"version\":\"triplex-demo-ready/1\",\"prefix\":\"tx2-dxdemo1-1b-0000\",\"database\":\"s2-x\",\"readPort\":18495,\"writePort\":18491,\"roster\":[{\"account\":\"account-003\",\"namespace\":\"acct/account-003/\"}]}\n" > "$DEMO_ROOT/ready.json"'
 stub demo/server-down.sh 'rm -f "$DEMO_ROOT/stack.prefix" "$DEMO_ROOT/ready.json"'
@@ -53,7 +53,7 @@ ok "q1: the backfilled copy made from the seal" '[[ -f /var/tmp/srv2-copies/back
 echo '{"slot":"tx2-dxscale1-v01-xq4-x"}' > /var/tmp/srv2-copies/backfilled/.triplex-v01-used   # what xq1 leaves on it
 step q1; ok "q1 again: refused while the backfilled copy exists" 'grep -q "a backfill already ran" /out/step-q1.log'
 step q2
-ok "q2: bring-up of the backfilled copy as an indexed copy, tracing summary, question reader, index" 'has demo/server-up.sh "DEMO_INDEXED_COPY=1 DEMO_TRACE_LEVEL=summary DEMO_ORIGINAL=/var/tmp/srv2-copies/backfilled DX_CROSS_INDEX=1 DEMO_QUESTION_READER=1"'
+ok "q2: bring-up of the backfilled copy as an indexed copy, tracing summary, question reader, index" 'has demo/server-up.sh "DEMO_INDEXED_COPY=1 DEMO_TRACE_LEVEL=summary TRACE_COMPONENTS=gateway DEMO_ORIGINAL=/var/tmp/srv2-copies/backfilled DX_CROSS_INDEX=1 DEMO_QUESTION_READER=1"'
 ok "q2: the agreement gate with the question reader URL, then xq7's index plan" 'has "xq10/server.ts" "account-003 http://127.0.0.1:18505" && has "xq7/server.ts" "DX_XQ7_PLAN=index"'
 ok "q2: scan-stats recorded at start and end; stack down" '[[ -f /var/tmp/srv2/q2/scan-stats-start.json && -f /var/tmp/srv2/q2/scan-stats-end.json ]] && has demo/server-down.sh ""'
 step q3

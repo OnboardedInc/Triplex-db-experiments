@@ -40,7 +40,7 @@ allowed=" SESSION MACHINE COMMIT BUILD OUT_ROOT SCRATCH WAL_ROOT PRICE_PER_HOUR 
   FRESH_PGDATA_SOURCE STORAGE_ENV READ_AHEAD_OFF DX_REMOTE_READER_HOST SECOND_READER_LISTEN SECOND_READER_URL
   MACHINE1_PRIVATE DRY_ROOT DRY_IMAGE DRY_CHECKOUT EVIDENCE_HOST_DIR
   WAL_DEVICE STAGE_CARD_DRY CARD_PERMITS CARD_PARTS VERIFY_SAMPLES REBUILD_DRY_RUN DEMO_TRACE A1_VARIANTS A1_PINS
-  A1_SEATS PERMITS_LINE PUBLISH_BESIDE "
+  A1_SEATS PERMITS_LINE PUBLISH_BESIDE DEMO_TRACE_COMPONENTS "
 allowed=" $(echo $allowed) "
 settings_sha256=$( (command -v sha256sum >/dev/null && sha256sum "$settings" || shasum -a 256 "$settings") | cut -d' ' -f1)
 while IFS= read -r line || [[ -n $line ]]; do
@@ -58,10 +58,11 @@ for v in STOP_NEW_STEP DELETE_AT PRICE_PER_HOUR SPEND_BEFORE; do [[ ${!v} =~ ^[0
 # [DX-SRV4] Settings with a stated default; a bad value stops here, before any step.
 : "${WAL_DEVICE:=none}" "${STAGE_CARD_DRY:=0}" "${CARD_PERMITS:=12}" "${CARD_PARTS:=1,2,3}" "${VERIFY_SAMPLES:=1000}" \
   "${REBUILD_DRY_RUN:=on}" "${DEMO_TRACE:=summary}" "${A1_VARIANTS:=control,off-permits4,cut-only}" "${A1_PINS:=old}" \
-  "${A1_SEATS:=1,16,256}" "${PERMITS_LINE:=3,6,12}" "${PUBLISH_BESIDE:=1}"
+  "${A1_SEATS:=1,16,256}" "${PERMITS_LINE:=3,6,12}" "${PUBLISH_BESIDE:=1}" "${DEMO_TRACE_COMPONENTS:=gateway}"
 [[ $WAL_DEVICE =~ ^(none|auto)$ && $STAGE_CARD_DRY =~ ^[01]$ && $CARD_PERMITS =~ ^[1-9][0-9]?$ && $CARD_PARTS =~ ^[123](,[123])*$ &&
    $VERIFY_SAMPLES =~ ^[1-9][0-9]{0,4}$ && $REBUILD_DRY_RUN =~ ^(on|off)$ && $DEMO_TRACE =~ ^(off|summary|full)$ &&
-   $A1_PINS =~ ^(old|both)$ && $A1_SEATS =~ ^[0-9]+(,[0-9]+)*$ && $PERMITS_LINE =~ ^[0-9]+(,[0-9]+)*$ && $PUBLISH_BESIDE =~ ^[01]$ ]] ||
+   $A1_PINS =~ ^(old|both)$ && $A1_SEATS =~ ^[0-9]+(,[0-9]+)*$ && $PERMITS_LINE =~ ^[0-9]+(,[0-9]+)*$ && $PUBLISH_BESIDE =~ ^[01]$ &&
+   $DEMO_TRACE_COMPONENTS =~ ^(node|gateway|tx-jfr|gw-jfr|postgres)(,(node|gateway|tx-jfr|gw-jfr|postgres))*$ ]] ||
   { echo "session.sh: a setting is out of range (WAL_DEVICE STAGE_CARD_DRY CARD_PERMITS CARD_PARTS VERIFY_SAMPLES REBUILD_DRY_RUN DEMO_TRACE A1_* PERMITS_LINE PUBLISH_BESIDE)" >&2; exit 2; }
 card_parts_list=${CARD_PARTS//,/ }
 if ((dry)); then
@@ -228,10 +229,13 @@ pinned_variant() {  # $1 variant (control|off-permits4|cut-only); the off ladder
 }
 demo_up() {  # bring-up of the sealed working copy with the given options; prints DEMO READY
   need DEMO_ROOT
-  # [DX-SRV4] Tracing (DEMO_TRACE, default summary; SRV3 ran the demo with tracing forced off) and, on the backfilled
+  # [DX-SRV4] Tracing (DEMO_TRACE, default summary; SRV3 ran the demo with tracing forced off) with only the recorders in
+  # DEMO_TRACE_COMPONENTS (default gateway: the gateway's own spans; summary alone would also log every PostgreSQL
+  # statement's duration and run JFR on the transactor and gateways, too much beside 256 readers), and, on the backfilled
   # copy, DEMO_INDEXED_COPY=1 (its native t and datom count are above the seal's; demo/server-up.sh).
   env "$@" DEMO_ROOT="$DEMO_ROOT" DEMO_ORIGINAL="${DEMO_ORIGINAL_OVERRIDE:-$AGED_PGDATA_SOURCE}" DEMO_HANDOFF="$AGE_HANDOFF_JSON" \
-    DEMO_TRACE_LEVEL="${DEMO_TRACE:-summary}" ${DEMO_ORIGINAL_OVERRIDE:+DEMO_INDEXED_COPY=1} bash demo/server-up.sh --reset
+    DEMO_TRACE_LEVEL="${DEMO_TRACE:-summary}" TRIPLEX_TRACE_COMPONENTS="${DEMO_TRACE_COMPONENTS:-gateway}" \
+    ${DEMO_ORIGINAL_OVERRIDE:+DEMO_INDEXED_COPY=1} bash demo/server-up.sh --reset
   scan_stats "$OUT_ROOT/$SRV2_STEP/scan-stats-start.json"
 }
 demo_down() {  # [DX-SRV4] the readers' scan-stats (the read guard's counters among them) and the stack's traces first

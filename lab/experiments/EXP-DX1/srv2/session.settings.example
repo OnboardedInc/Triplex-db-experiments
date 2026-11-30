@@ -52,6 +52,8 @@ VERIFY_SAMPLES=1000
 REBUILD_DRY_RUN=on
 # Demo stacks' tracing level (off, summary, full).
 DEMO_TRACE=summary
+# Its recorders (node, gateway, tx-jfr, gw-jfr, postgres); gateway spans only by default.
+DEMO_TRACE_COMPONENTS=gateway
 # a1: variants, pins (old|both) and seats.
 A1_VARIANTS=control,off-permits4,cut-only
 A1_PINS=old
