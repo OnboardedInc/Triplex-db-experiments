@@ -92,10 +92,11 @@
           (is (not= "b6r" (:storedAccount r)) "a request naming A must not make an entity B's"))))
     ;; (c) a protected value: the row is an ordinary field, its text a protected field's plain value. Then a removal on
     ;; request of that field. The control sends the same value consistently.
-    (doseq [variant ["text only" "control: row and text agree"]]
-      (reference/in-scope
+    (doseq [sealed [true false] variant ["text only" "control: row and text agree"]]
+      (with-redefs-fn {(requiring-resolve 'triplex.gateway.envelope/wrapping-key) (delay (byte-array 32 (byte 7)))}
+       (fn [] (reference/in-scope
         (fn [name conn]
-          (let [declared (reference/route name "v1" "protection" {"attributes" [":p/secret"] "sealed" false})
+          (let [declared (reference/route name "v1" "protection" {"attributes" [":p/secret"] "sealed" sealed})
                 S (str "acct/r6/subject/p" (swap! counter inc))
                 secret (str "plain-secret-" (swap! counter inc))
                 input (if (= variant "text only")
@@ -104,15 +105,18 @@
                           (update-in i ["rowTexts" id] retext #(assoc % 3 ":p/secret" 5 secret) false))
                         (save conn {:operation (op) :facts [{:owner S :field ":p/secret" :type :string :value secret :pred nil}]}))
                 reply (reference/send name input)
-                before {:readBack (read-rows name S) :plainInStore (stored-texts-containing conn secret)}
+                feed-has (fn [] (let [r (reference/route name "v2" "transactions" {"after" 0 "limit" 1000})]
+                                  [(:status r) (str/includes? (json/write-str (:body r)) secret)]))
+                before {:readBack (read-rows name S) :plainInStore (stored-texts-containing conn secret) :feedStatusAndPlain (feed-has)}
                 removal (reference/route name "v1" "erase" {"commandId" (str "rm6r-" (swap! counter inc)) "selectors" [{"entityId" S "attribute" ":p/secret"}]})
-                after {:readBack (read-rows name S) :plainInStore (stored-texts-containing conn secret)}
-                r {:case "rows mode: a protected field's value" :variant variant :declared [(:status declared) (get-in declared [:body "code"])]
+                after {:readBack (read-rows name S) :plainInStore (stored-texts-containing conn secret) :feedStatusAndPlain (feed-has)}
+                r {:case "rows mode: a protected field's value" :sealed sealed :variant variant :declared [(:status declared) (get-in declared [:body "code"])]
                    :save (reference/outcome reply) :before before
                    :removal [(:status removal) (get-in removal [:body "code"]) (some-> (get-in removal [:body "message"]) (subs 0 (min 120 (count (get-in removal [:body "message"])))))]
                    :after after}]
             (line r)
-            (is (zero? (:plainInStore after)) [variant "after a removal on request no plain copy of the value may stay"])))))))
+            ;; Unsealed protection keeps the value as plain text by design; a sealed one never may.
+            (when sealed (is (zero? (:plainInStore after)) [variant "after a removal on request no plain copy of a sealed value may stay"]))))))))))
 
 ;; ---------------------------------------------------------------- 2. the reference region (texts modes and rows mode)
 

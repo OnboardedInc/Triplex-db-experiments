@@ -189,7 +189,7 @@
 
 (deftest r5-6-health
   (when (run? "health")
-    (let [{:keys [status body]} (main/route-handler {:request-method :get :uri "/health"})
+    (let [{:keys [status body]} (with-redefs [main/uri-template "datomic:mem://{db}"] (main/route-handler {:request-method :get :uri "/health"}))
           text (if (string? body) body (String. ^bytes body StandardCharsets/UTF_8))
           r {:case "/health" :status status :override (System/getenv "TX2_ACCOUNT_IDS_NOPRED_FOR_TESTS")
              :reported (boolean (re-find #"accountIdsNopredForTests" text)) :body (subs text 0 (min 300 (count text)))}]
