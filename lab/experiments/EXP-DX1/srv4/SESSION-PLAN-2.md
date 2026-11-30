@@ -30,7 +30,7 @@ across subjects first, Publish second, the read-permit line third. Every command
 
 `MACHINE=A`, `MACHINE_A_STARTED`=order time, `STOP_NEW_STEP=17`, `DELETE_AT=19`, `WAL_ROOT=/mnt/wal/srv2`,
 `WAL_DEVICE=auto`, `SCALE1_IMAGE=/var/tmp/srv2-scale1/arm-d7-wfix-pool-seed`, `STAGE_CARD_DRY=0`, `CARD_PARTS=2`
-(Q3 needs only the save part), `CARD_PERMITS=12`, `VERIFY_SAMPLES=1000`, `REBUILD_DRY_RUN=on`, `DEMO_TRACE=summary`,
+(Q3 needs only the save part), `CARD_PERMITS=12`, `VERIFY_SAMPLES=1000`, `REBUILD_DRY_RUN=on`, `DEMO_TRACE=summary` with `DEMO_TRACE_COMPONENTS=gateway`,
 `PERMITS_LINE=3,6,12`, `PUBLISH_BESIDE=1` (0 if the one branch does not carry the Publish line's beside-saves settings
 the runner names, `TX2_PUBLISH_BESIDE`, `TX2_ENROL_BESIDE_SAVES`, `TX2_ACCOUNT_KEYS`).
 
@@ -86,7 +86,7 @@ Sources: SRV3 machine B (account-003, 100,000 subjects, the head 28,309,866): th
 (1 part) to 45.4 s (6 parts), the count through a child record 217.9 to 235.5 s, the top 100 49.7 s cold and 42.4 s warm,
 all with one main-reader core; on the question reader (2 cores) the count took 42.5 s with 1 part and 25.7 s with 3;
 256 re-readers 2,356 a second alone, 2,686 and 2,625 with a sweep on the question reader. SRV1's D.5 B6 for the
-agreement gate. Q2 runs with tracing at `summary` (SRV3 had it off) ★: every time below may be up to 10% slower for it.
+agreement gate. Q2 runs with the gateway's own trace spans on (SRV3 had tracing off; JFR and PostgreSQL statement logging stay off) ★: every time below may be up to 10% slower for it.
 
 | Reading | Predicted | Wrong if |
 | --- | --- | --- |
