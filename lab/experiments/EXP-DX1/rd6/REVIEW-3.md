@@ -389,3 +389,146 @@ bash rd6/r3/flip-run.sh OUT $IMG
 bash rd6/r3/mixed-run.sh OUT $PIN $IMG $BIMG
 # the four standing gates, from $PIN: rd7/audit-gate.sh (G1, takes its own tokens), rd7/g2-idents.sh, rd7/g3-paired.sh, rd7/g4-attacks.sh
 ```
+
+
+## Fourth review: the third pass (`e14ba5f20`), checked against this page's condition
+
+Written 2026-11-30 from 14:35 to 14:48 EST.
+
+**Head and method.** `origin/exp/DX-RD7-pinned-read-hardening` at `e14ba5f20`; its gates ran on `8a9224bf6`, and the head
+adds the page and one comment line. I built no image. The lab runtime image (`sha256:da58aea16b31…`) ran the head's
+gateway sources mounted from a checkout of `e14ba5f20`, together with its `rd7/audit.clj` and S5 harness. My runner
+(`rd6/r3/clj-run.sh`) gained `R3_SRC` for this. There were two heavy steps. Evidence: the private evidence folder
+`DX-RD6-4/`.
+
+### Verdict
+
+**The condition is met for "born" and only partly for "fold".**
+
+- **What is now closed.** My three plants and the two new ones each make the gate exit 1, and a clean run exits 0.
+  The new ones are a pre-existing entity given an ID, and a fold-tagged retirement of a plain row.
+- **What is still open.** A transaction tagged as a fold of S that retires one of S's covering-root inline texts with a
+  marker still passes the gate (exit 0). Meanwhile the reach cache answers wrong at 2 pins.
+  - The narrowed rule compares `owner_root.clj` `live`, which applies markers and the root's mask to plain rows only.
+  - The parse the cache keeps (`reach.clj` `parse-entity`) applies them to the inline texts too.
+- **My final answer: yes to merging the hardening and the audit gate onto the one branch, once the fold comparison is
+  fixed.** The fix is lab-only:
+  1. Compare the list the parse produces: the inline texts filtered by markers and mask as `parse-entity` filters
+     them.
+  2. Add `fold-mark-inline` to the gate's plants.
+
+  After the fix, only `rd7/r3-plants.sh` (with the new plant) and G1's in-memory part need rerunning. No product writer
+  reaches the gap: product folds assert no marker, and (d) counted 0 product changes in every run here.
+
+### 1. The diffs
+
+- `git diff ca0bed01e e14ba5f20 -- packages` is empty (0 bytes).
+- `rd6/r3/` on `e14ba5f20` is byte-identical to `d26b3b3f1`: 10 files, the same blob hashes and modes.
+
+### 2. The narrowed exceptions, read and attacked
+
+**"Born" says exactly what I asked.**
+- The code: `(seq (d/datoms (d/as-of h (dec t)) :eavt e))` on the history view. An entity with any datom, asserted or
+  retracted, before the transaction is not a birth.
+- My new plant `born-pre-datom` puts a `:db/doc` on a fresh entity, then gives it an ID and S's old row text with no
+  revision. The gate fails it under (d), exit 1. It caused no stale read: nothing had been cached for it.
+- A real birth must still pass. `birth-raw` creates a new entity in one transaction with its ID, five row texts and a
+  retirement marker, and no revision: the gate passes it, exit 0, with 0 stale pins.
+- Probe `id-move`: S's ID moved to a new entity, born with S's old row text. The gate passes it, as the rule's words
+  say, and the cache was not stale (0 pins), so I report no finding for it.
+
+**"Fold" names the owner as I asked; its comparison is not quite right.**
+- The code exempts an entity only if it is a value of an added `:triplex.owner/folded` datom in the transaction, and
+  only if `(mapv :v (owner-root/live …))` is equal before and after.
+- `fold-other` and `fold-self` now fail. My new plant `fold-retire` also fails: a fold tag on S plus a marker retiring
+  S's plain `bravo` row, exit 1, 2 stale pins.
+- **"The same list"** is the right shape for order and duplicates, but not for retired rows:
+  - **Order:** `live` merges sorted, as the parse sorts, so the order cannot differ.
+  - **Duplicates:** a text present both as a plain row and inline appears twice in both the list and the parse.
+  - **Retired rows:** `live` applies markers and the mask to plain rows only (`owner_root.clj`, the `kept` loop), and
+    adds the root's inline texts unfiltered. `parse-entity` filters every text, inline ones included, by the same
+    marker and mask prefixes.
+- So a fold-tagged transaction can retire an inline text and leave `live` unchanged. My plant `fold-mark-inline`
+  (owner-head setting, S with a covering root holding 2 inline texts):
+
+| Plant | `live` list unchanged | Reach cache stale | The gate's command |
+| --- | --- | --- | --- |
+| clean | yes | 0 | **exit 0** |
+| `fold-mark-inline`: a fold tag on S, a marker retiring one inline text, no revision | yes | **2 (pins 4, 5)** | **exit 0 (passes)** |
+| `mark-inline`: the same marker without the fold tag | yes | 2 | exit 1 ((d)) |
+
+The docstring says the comparison covers "live rows, root and retirement markers", but the code compares only the
+`live` list. A literal comparison of root and markers would fail every real fold, because the fold removes the root.
+
+**A real fold of an owner with many rows still passes** (`fold-gate-main`, owner-head setting).
+- Setup: four owners of 40 fields each. Single-field edits form a covering root on each; a root holds at most 4
+  texts.
+- They are folded by the product's own paths: a retirement that does not qualify for the cover, so the owner-head
+  writer folds first (1); a save over two owners, so the general writer folds what it touches (2); and
+  `owner-layout/fold!` (1).
+- Result: 4 of 4 roots gone, 39 to 40 live rows each, 4 folds counted under the exception, (d) 0, and the gate exits 0.
+- My REVIEW-3 fold test also passes on the new audit, in both directions: 0 of 105, 0 of 105 and 0 of 110 reads differ.
+  It has 8 folds, all counted under the exception.
+
+### 3. My plants through the gate's own exit path, on `e14ba5f20`
+
+| Plant | Before (`ca0bed01e`) | Now | Stale pins |
+| --- | --- | --- | --- |
+| clean | 0 | **0** | 0 |
+| `d-old-value` | 1 | **1** | 2 |
+| `e-reset` | 1 | **1** | 3 |
+| `born-rename` | 0 | **1** | 2 |
+| `fold-other` | 0 | **1** | 2 |
+| `fold-self` | 0 | **1** | 2 |
+| `born-pre-datom` (new) | — | **1** | 0 |
+| `fold-retire` (new) | — | **1** | 2 |
+| `fold-mark-inline` (new) | — | **0** | 2 |
+| `birth-raw` (legitimate) | — | **0** | 0 |
+| fold of four 40-row owners (legitimate) | — | **0** | — |
+
+Each "Now" code is the exit code of `rd7/audit-gate.sh OUT <the plant's log>` from the `e14ba5f20` checkout
+(`RD7_SETTINGS=" "`, the plant named in `RD7_PLANT`). That command reads the `DX-RD7_AUDIT` line that
+`rd7-audit/uri-main` printed for the planted database.
+
+### 4. G2, G3 and G4 standing from the second pass
+
+- **G2 and G3: right to let them stand.** Both depend only on the gateway's sources, and `packages` is unchanged. G2
+  hashes stored-function text; G3 compares the stored log written with the options at `0`. Neither reads `audit.clj`.
+- **G4: not right in principle,** because its verdict includes the audit: planted scopes must fail it and product
+  scopes must pass it, and `audit.clj` changed. **I reran it** on the `e14ba5f20` tree (`DX_RD7_TREE`, lab runtime
+  image): **pass, exit 0**.
+  - 9 settings, 8 tests each, 0 failures, 0 errors.
+  - The planted breaks fail: 2 per setting, 3 in grouped.
+  - Every product scope passes. That includes the owner-head setting's product folds (2, 3, 3 and 5 per test), all
+    counted under the narrowed exception.
+
+### If the owner keeps both options off by default
+
+The merge would then carry the hardening and the gate with nothing on unless set to `1`.
+
+**Would need rerunning or changing:**
+- The start-up parsing (`setting` in `group_cut_guard.clj` and my `rd6/r3/flip-start.sh` cases): unset would mean off,
+  and which values refuse would need deciding again.
+- The demo's G7 check: since the third pass it counts unset as on, so it would have to go back to treating unset as
+  off.
+- G4, run with `TX2_PINNED_CUT_LOOKUP=1`: its harness captures the installed lookup at load, and with the default off
+  the guard would not be installed, so the `on` and `cut` modes would test the unguarded lookup.
+- The mixed fleet's "nothing set" reader, which would become an off reader. To compare an on reader with the older
+  build, set `1` explicitly.
+
+**Would stand unchanged:**
+- **The launcher list:** a launcher that passes nothing gets off, as before the flip, and the three launcher fixes that
+  pass values explicitly are harmless either way.
+- **The audit gate:** G1, the plants and the fold tests are all independent of the default.
+- **The rest:**
+  - G2, which already covers unset, `1` and `0`;
+  - G3, whose `0` path is the default-off path;
+  - the guard's exactness (REVIEW-2, section 1, installed with `1`);
+  - the counters;
+  - the byte-for-byte off reader.
+
+### Cleanup
+
+No image was built. Every container ran with `--rm`, and none is left. The two checkouts (`e14ba5f20`, and this page's
+sparse checkout) are removed after the push. Evidence: the private evidence folder `DX-RD6-4/` and its archive
+`DX-RD6-evidence-4.tar.gz`.
