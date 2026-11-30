@@ -3,7 +3,7 @@
 Reviewer's branch `exp/DX-S5-save-line-review`. It holds the head under review, `d4b1c19cc` (a fast-forward), plus the
 reviewer's tests; nothing under `packages/` differs from `d4b1c19cc`. The gateway code is `ebe28aff2`; the two commits
 after it change only `lab/` (checked: `git diff --stat ebe28aff2 d4b1c19cc` lists no path outside `lab/`). Base: the
-one branch `origin/exp/DX-INT1` at `65a851d1b`. Started 2026-11-30 12:34 EST, written WRITTEN-AT. Mac figures are
+one branch `origin/exp/DX-INT1` at `65a851d1b`. Started 2026-11-30 12:34 EST, written 14:50 EST. Mac figures are
 toy-size and diagnostic; the load average was 16 to 43 during the runs. At most two heavy jobs of this review ran at a
 time. [Fifth review](REVIEW-5.md) · [The fixes](../s6/SAVE-LINE-FIXES.md) (section 15)
 
@@ -64,10 +64,13 @@ needs the setting, one is Low.**
 3. **R6-3 (Medium; on the one branch today, every option off): the reach route follows a reference the row does not
    hold.** A row text's reference region (its prefix) is never compared with the row's value.
    - A reference row whose value is A's subject, with B's subject in its reference region: stored. A read shows A's
-     subject; a reach from the row returns B's (4 of 4: rows mode and fresh texts, on all three trees).
-   - A region of another length: the save is refused, but with every option off the answer is `503 OutcomeUnknown`.
+     subject; a reach from the row returns B's (12 of 12: rows mode and fresh texts × three trees × every option off
+     and the card).
+   - A region of another length: the save is refused (12 of 12), but with every option off the answer is
+     `503 OutcomeUnknown`.
 4. **R6-4 (Low): R5-5 is only half closed.** A body that is JSON but not a map (a number, a string) is still answered
-   `503 OutcomeUnknown` on transact, fence and settings, though nothing was submitted (60 of 60).
+   `503 OutcomeUnknown` on transact, fence and settings, though nothing was submitted (60 of 60 on the head; 6 of 6
+   on `65a851d1b`, where bodies that are not JSON at all are `503` too).
 
 **Closed by my own tests:**
 - **R5-1:** a later build keeps the per-subject writer; so does a database turned on before the bar.
@@ -86,8 +89,8 @@ needs the setting, one is Low.**
   calls wait:
   - in `d/connect`, under the gateway-wide lock in `main.clj` `connection-view`;
   - in `turn-on!`'s unbounded `@(d/transact …)`.
-  Both are waits on the transactor, which is slow after a restart or under load. One call took 8,305 ms with no
-  transaction to make. The retry is safe: two callers, a gateway killed with the call in flight and restarted, then the
+  Both are waits on the transactor, which is slow after a restart or under load. One call took 8,305 ms, and all three
+  dumps of it (at 2, 4 and 6 s) were in `d/connect`. The retry is safe: two callers, a gateway killed with the call in flight and restarted, then the
   retry gave one t for everyone and one setting datom, twice.
 - **The classifier change is right.** 6 of 6 forced unknown outcomes were classified unknown:
   - 3 were stored and 3 were not;
@@ -187,7 +190,7 @@ R6-1's fix; R6-5 is not a condition.
 | R6-2 | **Medium** (setting on; exactness) | A third order of one command committing twice. A request naming account A and a request naming none, for A's entities, under one command C. `stored-ids` looks for the plain claim and `unnamed-check!` for the scoped one, each on the database its request was planned on. When the two plans overlap, both pass, and the two claims have different values, so the unique attribute never meets them. Who sends the unnamed one: a client of the account without `claimAccount` (a mixed fleet during rollout), the system, or an older build's planner | `account_claims.clj` 534-568 (`stored-ids`), 570-580 (`unnamed-check!`); `storage.clj` 677-684 | `r5-3-the-two-forms-at-once`: the second request runs to its end inside the first's plan-to-submit gap (`at-submit`), both orders; then 10 pairs started at once on two threads | 2 of 2 orders and 10 of 10 pairs committed twice in each of 5 settings (`accounts-on`, `-nopred`, `-general`, `-serial`, `group-accounts`): 60 of 60 | Make the two forms meet inside the transaction. Under the setting, every save carries a guard (a transaction function like `setting-guard`, so the setting-off identities do not move) that refuses `409 CommandConflict` when the other stored form of any of its command IDs exists in the transaction's database |
 | R6-3 | **Medium** (the one branch today, every option off; setting-independent) | A row text's prefix carries a reference region (and the valid-time bits) that the reach route reads raw (`reach.clj` 168-185). Nothing compares the region with the decoded `value_string`, in any mode. A reach then returns an entity the row does not reference, another account's included. A region of another length shifts the offset the commit function writes the position at; the save is refused, but answered `503 OutcomeUnknown` on the general writer | `reach.clj` 168-185; `storage.clj` 364 (`offset`) | `rawtext6.clj` `the-reference-region`: E's `:e/subject` is A's subject `acct/a6/subject/y`, and its text's region names `acct/b6/subject/x` (same length) | Same length: stored, the read shows `acct/a6/subject/y`, and the reach from E returns `acct/b6/subject/x` and not Y: 12 of 12 (rows and fresh texts × 3 trees × 2 settings). Longer region: not stored, answered `503 OutcomeUnknown` with every option off and `400` on the card, 12 of 12 | The same check as R6-1, in every mode: for a reference row, the region must equal `value_string`; for any other row it must be empty; the 32 valid-time characters must equal the row's `valid_from` and `valid_to` |
 | R6-4 | Low | R5-5 is half closed. A body that is not JSON is now `400`. A body that is JSON but not a map (a number, a string) still reaches `write-status` as an exception and is answered `503 OutcomeUnknown` on transact, fence and settings. Nothing was submitted | `main.clj` 207-216 (`request-json`: a JSON value that is not a map is passed on) | `r5-5-bodies-that-are-not-a-json-map` (8 bodies × 6 routes) | 60 of 60 (3 routes × 2 bodies × setting on and off × 5 settings); arrays, `null` and wrong-shape maps get `400`, as do all other routes | In `request-json`, refuse a write route's body that is not a JSON object with `codec/invalid` (`400`) |
-| R6-5 | Low (the one branch; seen through the settings call) | `connection-view` holds the gateway-wide `connections` lock while `d/connect` waits on the transactor. The first request to a database this gateway has not opened can wait seconds after a transactor restart, and every other first contact on that gateway waits behind it | `main.clj` 29-35 (`connection-view`) | Thread dumps in `s5/q3.ts` S3 and S4 (`stack-q3/work/gw-1808{1,2}.log`) | S4 (delay 80): a settings call with no transaction to make took 8,305 ms, 3 dumps all in `d/connect` under the lock; S3: G2's call waited in `d/connect` while the transactor was paused | Connect outside the global lock (a per-URI promise in the atom). Not a merge condition |
+| R6-5 | Low (the one branch; seen through the settings call) | `connection-view` holds the gateway-wide `connections` lock while `d/connect` waits on the transactor. The first request to a database this gateway has not opened can wait seconds after a transactor restart, and every other first contact on that gateway waits behind it | `main.clj` 29-35 (`connection-view`) | Thread dumps in `s5/q3.ts` S3 and S4 (`stack-q3/work/gw-1808{1,2}.log`) | S4 (delay 80): a settings call took 8,305 ms, its 3 dumps (at 2, 4 and 6 s) all in `d/connect` under the lock; S3: G2's call waited in `d/connect` while the transactor was paused | Connect outside the global lock (a per-URI promise in the atom). Not a merge condition |
 | R6-6 | Info | The identity gate (`s3/idents.clj`) never sees `account_claims.clj`: that namespace is loaded through `requiring-resolve`, after the gate takes its list, so the setting guard's code and the refusal body are in no identity set. With the setting absent nothing of it is written (the paired gate's native log is identical) | `s3/idents.clj`; `account_claims.clj` 1-40 | `idents-*/` (0 keys from `account-claims` in any tree) | — | `(require 'triplex.gateway.account-claims)` in the identity script, before the setting goes on |
 
 ## 2. Question 1: fit to merge with the setting off
@@ -227,8 +230,8 @@ with every option off, because the SDK sends `account` only with `claimAccount` 
 | ID | Status | My test and numbers |
 | --- | --- | --- |
 | R5-1 (the bar froze the general writer's hash) | **Closed** | `a-later-build-with-another-general-writer`: one-owner before and after the later build's open, setting on and off, 4 settings (8 of 8). `a-database-turned-on-before-the-bar`: this build's save takes the one-owner writer, 4 of 4. Flip-flop: two builds of this pass with different general writers make each other's next saves take the general writer until their own next open. The setting absent does the same through `install-base!`, so this is not a new behaviour |
-| R5-2 (R4-2 through the compact row modes) | **Closed in the texts modes, open in rows mode (R6-1)** | attack5 `r4-2-*`: 130 of 130 refused `400` (fresh texts, the compact map, the ordered frame, each with an escaped slash, no escape, `:` and Z1; plus consistent rows mode), and 20 of 20 in import and settlement frames. Rows mode with a text that differs from its row: 20 of 20 stored with B's account |
-| R5-3 (one command twice) | **The fifth review's order is closed; a third order is open (R6-2)** | attack5 `a-command-saved-in-the-window-and-again`: `409 CommandConflict`, committed once, 4 of 4. Stack (`window5.ts` P3, real `a6d02225c`): stored in the window, this build's resend refused (`DatomicCommandIdTaken`), committed once. The builder's second order (an unnamed request after a scoped claim) is refused when the scoped claim is already committed when it plans. The third order: the two requests at once (R6-2), 60 of 60 |
+| R5-2 (R4-2 through the compact row modes) | **Closed in the texts modes, open in rows mode (R6-1)** | attack5 `r4-2-*`: 130 of 130 refused `400` (fresh texts, the compact map, the ordered frame, each with an escaped slash, no escape, `\u003a` and Z1; plus consistent rows mode), and 20 of 20 in import and settlement frames. Rows mode with a text that differs from its row: 20 of 20 stored with B's account |
+| R5-3 (one command twice) | **The fifth review's order is closed; a third order is open (R6-2)** | attack5 `a-command-saved-in-the-window-and-again`: `409 CommandConflict`, committed once, 4 of 4. Stack (`window5.ts` P3, real `a6d02225c`): stored in the window, this build's resend refused (`DatomicCommandIdTaken`), committed once. The builder's second order (an unnamed request sent after the scoped claim committed) I did not run on its own; by reading, `unnamed-check!` refuses it. The third order: the two requests at once (R6-2), 60 of 60 |
 | R5-4 (what closes the window) | **Closed for this build's requests; the window itself remains until this build's next POST** | `r5-4-what-closes-the-window`: 11 POST kinds (claim lookup, read, reach, snapshot, fence, protection, removal, settings, a transact body that is not JSON, a refused save, a save) each close it; the GET `write-options` and GET operation lookup do not; 5 settings. Stack: the serial `a6d02225c` stored 10 of 10 after its open, then 0 of 10 after this build's lookup, read, fence and settings, after a body that is not JSON, after a refused save and after a save. My "alone for 30 s" step stored 0 of 35, because the driver's own claim lookup (a POST) closed the window first. Ruling below |
 | R5-5 (`503` for a body that is not JSON) | **Half closed (R6-4)** | bodies that are not JSON (not JSON, empty, truncated): `400` on all 6 routes, 180 of 180; JSON numbers and strings: `503 OutcomeUnknown` on transact, fence and settings, 60 of 60 |
 | R5-6 (the test override) | **Acceptable** | `r5-6-health`: `/health` reports `accountIdsNopredForTests: true` with the override and nothing without it (2 of 2; the case as fixed at `e02cfe1b3`, run with that committed file mounted, because the image's copy errored before the field was built). The warning `-main` logs: by reading. Ruling below |
@@ -280,8 +283,7 @@ gateways (restart loops), and a thread dump of the serving gateway whenever a ca
   - `main.clj` `connection-view` → `d/connect` → the transactor's admin request, holding the gateway-wide `connections`
     lock (S3's Y; all three S4-80 dumps);
   - `account_claims.clj` `turn-on!` → `@(d/transact …)` with no timeout of its own (S4-25).
-  The 8,305 ms call had no transaction to make: the setting was already on, and the whole time was `d/connect` after a
-  transactor restart.
+  The 8,305 ms call was in `d/connect` at 2, 4 and 6 s, after a transactor restart.
 - **So the chain-9 failures are load and reconnects, not a defect of the route.** They match B25 and B80 (a call about
   20 s after a restart) and A (load 19).
 - **The 60 s client is right for a lab driver.** The product's client already uses 35 s.
@@ -342,7 +344,29 @@ applied to each answer, and the truth is the command's claim read after the stac
   out as instructed: the full live suite cannot finish, because a gateway runs out of class memory at its 160 MiB cap
   there.
 
-  LIVE-TABLE
+  | File | Result | | File | Result |
+  | --- | --- | --- | --- | --- |
+  | `adapter` | 11 passed | | `layout-unsupported` | 1 passed |
+  | `cache-budget` | 1 passed | | `position-regularity` | 2 passed |
+  | `clock-order` | 1 passed | | `predecessor` | 13 passed |
+  | `commit-fast` | 3 passed | | `read-pins` | 4 passed |
+  | `concurrent-commits` | 4 passed | | `record-time-peer` | 1 skipped (its own condition) |
+  | `head-version` | 1 passed | | `route-equivalence` | 1 passed |
+  | `journal-fast` | 9 passed | | `strict-order` | 4 passed |
+  | `w0-page` | 2 passed | | `layout-differential` | whole file: 1 passed, the 300-scenario test timed out at its own 900 s; in three slices of 100: 2 of 2 passed in each (below) |
+  | `history-grouping` | 1 failed, **the same on the one branch** (below) | | | |
+
+  - **15 of 17 files passed: 57 tests, plus `layout-differential`'s 300 scenarios in three slices. 1 was skipped.
+    1 failed, the same on the one branch.**
+  - **`history-grouping`** fails at its seed: `seed command …:seed:s0-53 failed 8 times … (400 InvalidValue Request too
+    large)`. Its 2,000-fact seed batches exceed the gateway's 4 MiB request limit with every option off. I ran it again
+    on fresh stacks of `65a851d1b` and of the trial merge, with `DX_INT1_SEED_ERRORS=1`: the same command failed the
+    same way on both. It is a test that cannot run with every option off on the one branch, not a fault of the merge,
+    and it hides nothing (it fails loudly).
+  - **`layout-differential`**'s 300 scenarios did not finish inside the test's own 900 s on this Mac. The one branch's
+    gates run it in three slices of 100 (`b10/gates.sh`). Run the same way (`DX_B5_SCENARIOS=100`,
+    `DX_B5_SCENARIO_START=0/100/200`), each slice on its own fresh stack: 2 passed each (669, 622 and 649 s). All 300
+    scenarios passed.
 
 ## 6. Question 5: the two raw-text findings assigned to other lines
 
@@ -411,6 +435,7 @@ option off. The visible changes listed in section 2 are all refusals of requests
 | The settings call's retry | `q3.ts` S2, S3 | 2 callers × gateway restart × 2 rounds | one t, one setting datom |
 | Unknown outcomes | `q3.ts` U1 to U6; the SDK stack, plain and `save-wire` | 9 forced; 1,470 and 5,853 saves under 26 and 27 faults | the SDK never reported failed when stored; unknown answers counted unknown |
 | The SDK on the trial merge | vitest; the SDK stack, plain and `save-wire` | 489 tests; 7,323 saves | 0 failed; 0 violations, 0 read-back differences (1,253 subjects) |
+| The SDK's live files on the trial merge | `s5/live6.sh`, a fresh stack per file, every option off | 17 files (not `reach.test.ts`) | 15 passed (57 tests and 300 scenarios), 1 skipped, 1 failed the same way on `65a851d1b` (`history-grouping`: request too large) |
 
 ## 9. Not tested
 
@@ -426,4 +451,11 @@ option off. The visible changes listed in section 2 are all refusals of requests
 
 ## 10. Cleanup
 
-CLEANUP
+- **Images, by ID:** `tx2-dxs5r3:fc2172251764` (development) removed when the counted image was built;
+  `tx2-dxs5r3:310a72aa0fa1` removed when the last run ended. No other image was touched.
+- **Containers:** none of this review is left (listed by label `dx-s5r3` and name prefix `tx2-dxs5r3-`). Stacks and
+  in-process runs remove their own. A `tx2-dxs5r3-raw-…` container that ran while I worked was started by another
+  agent with `s5/rawtext6-run.sh`; it was left alone.
+- **Worktree:** the trial merge's worktree was removed. `c35b10b8b` stays on the local branch `local/dx-s5-merge6`,
+  never pushed.
+- **Evidence:** `DX-S5-review/r6-archives`, one archive per run, with `SHA256SUMS` checked. The raw folders were removed.
