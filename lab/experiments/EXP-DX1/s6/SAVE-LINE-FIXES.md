@@ -1091,6 +1091,91 @@ of every substring, prefix and pattern test in the gateway's sources (`includes?
   transactions; a per-subject save taking the general writer after its own build's open under the setting; any
   difference with the setting absent.
 
+### 15.5 Answer codes that change for a caller of the one branch (`65a851d1b`, the fourth pass merged)
+
+With the setting absent (every database today):
+
+| Request | One branch | This head |
+| --- | --- | --- |
+| A save naming account A that sets `:subject/account` on any entity to anything but A (any wire mode, any JSON form) | stored | `400 InvalidValue` (R4-2, R5-2) |
+| A transact whose body is not JSON | `503 OutcomeUnknown` | `400 InvalidValue` (R5-5) |
+| `GET /health` | — | adds `accountIdsNopredForTests: true` only when that test variable is set (R5-6) |
+
+With the setting on (no database yet):
+
+| Request | Before | This head |
+| --- | --- | --- |
+| A save, or turning the setting on, on a gateway with predecessor lookup off | stored | `409 AccountIdsNeedPredecessorLookup` (R4-4) |
+| The account's save of a command an older build stored in its window (a plain claim of its own entities after the setting) | stored again (R4-5's fix) | `409 CommandConflict`; its lookup answers `taken` (R5-3) |
+| A request naming no account that writes one account's entities under a command that account committed scoped | stored again | `409 CommandConflict` (R5-3, the other order) |
+| A plain claim of no one account's entities after the setting (the system's) | refused the account's save of that ID (fourth pass) | ignored by the account (R4-5, kept) |
+| Any POST to the database (fences, removals, protection, settings, lookups and reads by POST) under a setting value this build does not know | answered by its route | `409 SettingUnknown` (the repair runs first and reads the setting) |
+| An older build's open whose general writer differs | its open succeeded | its install transaction is refused by the database (`:db.error/attr-pred`); its open fails |
+
+### 15.6 Results (chain 9 on `ebe28aff2`, image `tx2-dxs5r3:ebe28aff2ec0`, `sha256:e86cd6e711c7…`, 2026-11-30 10:20 to 12:18 EST)
+
+Every run below used the image built from `ebe28aff2`, started by image ID. Times are diagnostic (Mac). The only
+uncommitted file when the image was built was this page, which is not in the image.
+
+**In process, every setting** (tests / passed assertions / failed / errors):
+
+| Gate | Settings | Result |
+| --- | --- | --- |
+| `s6/sixth_gate.clj` (this pass) | 6 | 8 tests in each; 112 to 132 assertions; 0 failed, 0 errors |
+| `s6/window_gate.clj` | 6 | 7 / 107 / 0 / 0 in each |
+| `s5/attack5_gate.clj` (the review's, unchanged) | 5 | 7 tests; 38 to 43 assertions; 0 failed, 0 errors |
+| `s5/attack4_gate.clj` | 5 | 5 / 21 / 0 / 1 in each: the one listed error, `the-admitted-window-after-an-old-build-opens` |
+| `s5/attack3_gate.clj` | 7 | 0 failed in 5; 10 failed in the 2 general-writer settings, all in the listed `r2-2-race-on-each-writer` |
+| installs, stored IDs | 4 each | 5 / 123 / 0 / 0 and 6 / 109 / 0 / 0 |
+
+Each run passed only because exactly the listed checks failed (`s6/expected.sh`).
+
+**The fuzzer with escaped texts** (`s6/fuzz6.clj`, seeds 731 to 733):
+
+| Setting | Serial | Concurrent | Differing | Committed twice | Older builds' opens barred | Texts escaped |
+| --- | --- | --- | --- | --- | --- | --- |
+| `accounts-on` | 11,795 | 2,700 | 0 | 0 | 262 | 349,253 of 522,985 |
+| `accounts-on-general-nopred` | 11,763 | 2,700 | 0 | 0 | 238 | 341,148 of 513,756 |
+
+**Setting absent**: the native log is identical to the base `23b7df344` and to the one branch `65a851d1b` in
+`idents-base` and `idents-server` (7,598 and 7,600 datoms), 0 differing lines apart from the scope key. Stored-function
+identities: 58 equal to the base in 6 settings; 66 in common with the one branch, 0 differ (the one branch has 4 of its
+own). `std-review`, `std-gates`, `std-older`, `std-accounts` exit 0.
+
+**The review's window stack** (`s5/window5.ts` on `s5/stack6-run.sh`, real `a6d02225c` and `23b7df344`):
+
+| Step | The review on `1d9fdee6c` | This head | Predecessor lookup off |
+| --- | --- | --- | --- |
+| P1 serial build, after its open | — | 10 of 10 | 10 of 10 |
+| P1 alone for 30 s | 3,381 stored | **0 of 47** | 0 of 49 |
+| P1 after this build's lookup, read, fence, settings | 10 of 10 | **0 of 10** | 0 of 10 |
+| P1 after a transact body that is not JSON (answered 400) | — | 0 of 10 | 0 of 10 |
+| P1 after a save refused at the account check (400) | — | 0 of 10 | 0 of 10 |
+| P1 after this build's save; after the serial build opens again | — | 0 of 10; 0 of 10 | the same |
+| P2 the profile build's open | — | refused | refused |
+| P2 the base build after it | — | 0 of 5 (rejected) | 0 of 5 |
+| P3 a command stored in the window, sent again through this build | committed twice | **committed once** (`DatomicCommandIdTaken`) | committed once |
+
+The 30-second step stored nothing, against the prediction (15.4) that the window stays open while this build sends
+nothing: the test's own claim lookup after `m1`'s save (`window5.ts` line 90, `claimForms`) is a POST through this
+build, and R5-4 closes the window there. The window is therefore measured from the serial build's open to this build's
+first POST to that database: 10 of 10 saves and `m1`'s command were stored in it.
+
+**Restart reads** (`s5/restart-read`): 6 cases, 6 stored, 0 read answers without the save.
+
+**The other stacks of the review and of this branch:**
+
+| Stack | Result |
+| --- | --- |
+| The fourth review's window stack (`s5/window.ts`) | serial build 1 of 10 stored after its open, then 0 (after this build's open, its routed saves, 108 attempts alone for 60 s); the profile build's open refused; `m1`'s own save of the command the old build tried in the window stored once (the window save was fenced, never committed) |
+| The transition stack (`s5/transition.ts`) | 45 saves; `storedByABuildThatDoesNotKnowTheSetting: []`; the plain claims listed are the profile build's saves, which name no account (as in 13 and 14) |
+| The mixed fleet (`s5/stack2-run.sh`, 6 rounds) | 11 cases, 11 exact |
+| The owed stack (`s6/transition4.ts`) | **failed**: B25 and B80 on the settings call's client deadline; see 15.7 |
+| The SDK stack (`s6/sdk-stack.ts`) | **failed** (`faultOk: false`; constraints and replay across a removal passed); see 15.7 |
+
+**What would have shown this wrong, and did not**: no entity was given another account in any wire mode or JSON form;
+no command was committed twice; no difference with the setting absent.
+
 ## 10. The standing gate phase and the other gates
 
 **Every gate ran by image ID on `tx2-dxs6:959634af4f1c`, built from the head by `s6/image.sh`.**
