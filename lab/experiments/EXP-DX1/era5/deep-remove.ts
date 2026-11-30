@@ -22,10 +22,11 @@ import { Archive } from "../actv-lazy/join/archive.ts";
 import { BulkQueue } from "../actv-lazy/join/bulk.ts";
 import { RecordedNotices } from "../actv-lazy/join/recorded.ts";
 import { largeRelease, parseShape } from "../actv-lazy/join/large-release.ts";
-import { readLedgers } from "../actv-lazy/join/ledger-parts.ts";
+import { ledgerMode, readLedgers } from "../actv-lazy/join/ledger-parts.ts";
 
 const [out] = process.argv.slice(2);
-assert(out && derivedSealOn() && process.env.TX2_NOTICE_LEDGER === "parts", "deep-forms.ts runs with TX2_DERIVED_SEAL=1 and TX2_NOTICE_LEDGER=parts");
+// [fourth review] under the option an unset TX2_NOTICE_LEDGER is parts (ledger-parts.ts ledgerMode)
+assert(out && derivedSealOn() && ledgerMode() === "parts", "deep-remove.ts runs with TX2_DERIVED_SEAL=1 and ledgers in parts");
 const RUN = randomUUID().slice(0, 8);
 const PEOPLE = Number(process.env.DEEP_PEOPLE ?? 3);
 const FORMS = (process.env.DEEP_FORMS ?? "200").split(",").filter(Boolean).map(Number);

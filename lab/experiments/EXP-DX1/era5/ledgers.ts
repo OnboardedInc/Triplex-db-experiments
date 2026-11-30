@@ -21,7 +21,7 @@ import { DatomicClient } from "../../../../packages/datomic/dist/index.js";
 import { runtimeApi } from "../../../bench/lib/triplex.ts";
 import { W0, triplexValue } from "../../../bench/lib/w0-world.ts";
 import { counters, derivedSealOn, isRemoved, open, placeOf } from "../../../bench/lib/derived-seal.ts";
-import { readLedgers } from "../actv-lazy/join/ledger-parts.ts";
+import { ledgerMode, readLedgers } from "../actv-lazy/join/ledger-parts.ts";
 import { openStore, fact, type Store } from "../actv-lazy/store.ts";
 import { JoinedAccount } from "../actv-lazy/join/account.ts";
 import { Archive } from "../actv-lazy/join/archive.ts";
@@ -32,7 +32,8 @@ import { valid } from "../actv-lazy/fixture.ts";
 import { rosterRoot, rosterSeal } from "../actv-lazy/read.ts";
 
 const [out, dumpDir] = process.argv.slice(2);
-assert(out && derivedSealOn() && process.env.TX2_NOTICE_LEDGER === "parts", "ledgers.ts runs with TX2_DERIVED_SEAL=1 and TX2_NOTICE_LEDGER=parts");
+// [fourth review] under the option an unset TX2_NOTICE_LEDGER is parts (ledger-parts.ts ledgerMode)
+assert(out && derivedSealOn() && ledgerMode() === "parts", "ledgers.ts runs with TX2_DERIVED_SEAL=1 and ledgers in parts");
 const RUN = randomUUID().slice(0, 8);
 const peer = new DatomicClient(process.env.DATOMIC_URL!, 120_000);
 const log = (kind: string, data: object = {}) => {
@@ -108,6 +109,12 @@ const packetsFor = async (acc: Acc) => {
   for (const p of ps) for (const d of p.deliveries as unknown as { subject: string }[]) by[d.subject] = (by[d.subject] ?? 0) + 1;
   return { packets: ps.length, deliveriesBySubject: by };
 };
+// [fourth review] each subject's named stop (recorded-stopped:<subject>, the fourth round's T2), or null
+const stopsOf = async (acc: Acc) => {
+  const at = await acc.noticeArchive.store.head();
+  const rows = await acc.noticeArchive.db.rows<{ code: string; at: number }>(SUBJECTS.map((s) => "recorded-stopped:" + s), at);
+  return Object.fromEntries(SUBJECTS.map((s) => [s, rows.get("recorded-stopped:" + s)?.value ?? null]));
+};
 const closeAll = async (acc: Acc) => { for (const s of [acc.store, acc.values.store, acc.noticeArchive.store]) await s.close().catch(() => {}); };
 const keyFile = (id: string) => "assertion-" + createHash("sha256").update(id).digest("hex") + ".key";
 const keyFiles = () => (fs.existsSync(path.join(dumpDir, "authority")) ? fs.readdirSync(path.join(dumpDir, "authority"), { recursive: true }).map(String) : []);
@@ -126,6 +133,7 @@ for (const spec of (process.env.ERA7_CASES ?? "shrink:300:20").split(",").filter
       row.second = await step(acc, seq2);
       if (String((row.second as { recorder: string }).recorder).startsWith("FAILED")) row.secondAgain = await again(acc, seq2);
       row.ledgerAfterSecond = Object.fromEntries(await Promise.all(SUBJECTS.map(async (s) => [s, await ledgerOf(acc, s)])));
+      row.stops = await stopsOf(acc);
       row.deliveries = await packetsFor(acc);
       await closeAll(acc);
     } else if (kind === "edge") {
@@ -133,6 +141,7 @@ for (const spec of (process.env.ERA7_CASES ?? "shrink:300:20").split(",").filter
       row.first = await step(acc, acc.seq1);
       if (String((row.first as { recorder: string }).recorder).startsWith("FAILED")) row.firstAgain = await again(acc, acc.seq1);
       row.ledger = Object.fromEntries(await Promise.all(SUBJECTS.map(async (s) => [s, await ledgerOf(acc, s)])));
+      row.stops = await stopsOf(acc);
       row.deliveries = await packetsFor(acc);
       await closeAll(acc);
     } else if (kind === "lone") {
@@ -146,6 +155,7 @@ for (const spec of (process.env.ERA7_CASES ?? "shrink:300:20").split(",").filter
       row.first = await step(acc, acc.seq1);
       if (String((row.first as { recorder: string }).recorder).startsWith("FAILED")) row.firstAgain = await again(acc, acc.seq1);
       row.ledger = { X: await ledgerOf(acc, X), Y: await ledgerOf(acc, Y), Z: await ledgerOf(acc, Z) };
+      row.stops = await stopsOf(acc);
       row.deliveries = await packetsFor(acc);
       await closeAll(acc);
     } else if (kind === "remove") {
@@ -165,12 +175,22 @@ for (const spec of (process.env.ERA7_CASES ?? "shrink:300:20").split(",").filter
       row.removal = { seq: erased.seq, keysGone: gone };
       row.afterRemoval = { X: await ledgerOf(acc, X), Y: await ledgerOf(acc, Y), Z: await ledgerOf(acc, Z) };
       row.generationBefore = await generation(acc, X);
-      await acc.a.publish(`l3-remove-2`, release(F + 1), valid, "owed", undefined, { sources: "census" });
+      // [fourth review] remove:F:G: the second release owes G forms (default F + 1), the third G + 1
+      const G = b ? Number(b) : F + 1;
+      await acc.a.publish(`l3-remove-2`, release(G), valid, "owed", undefined, { sources: "census" });
       const seq2 = (await acc.a.notices.observe()).value.sequence;
       row.second = await step(acc, seq2);
       row.afterSecond = { X: await ledgerOf(acc, X), Y: await ledgerOf(acc, Y), Z: await ledgerOf(acc, Z) };
       row.generationAfter = { X: await generation(acc, X), Y: await generation(acc, Y) };
+      row.stopsAfterSecond = await stopsOf(acc);
       row.deliveries = await packetsFor(acc);
+      // [fourth review] a third release (F+2 forms): is a stopped subject tried again and recorded, or stopped again?
+      await acc.a.publish(`l3-remove-3`, release(G + 1), valid, "owed", undefined, { sources: "census" });
+      const seq3 = (await acc.a.notices.observe()).value.sequence;
+      row.third = await step(acc, seq3);
+      row.afterThird = { X: await ledgerOf(acc, X) };
+      row.stopsAfterThird = await stopsOf(acc);
+      row.deliveriesAfterThird = await packetsFor(acc);
       await closeAll(acc);
     }
   } catch (e) {

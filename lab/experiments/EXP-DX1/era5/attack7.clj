@@ -357,8 +357,12 @@
                   :else
                   (let [cause (cond (not= :real (:pm rec)) (:pm rec)
                                     (some #(= :note (:where (values %))) hit) :unreached-entity
-                                    :else :another-subject)]
-                    (bump! :mislabelled-from-removed cause (if open? :still-opens (if (a5/removed? o) :removed :other))))))))
+                                    :else :another-subject)
+                        ;; [DX-ERA5, fourth review] whether a removed source was the record's own subject's (any entity)
+                        ;; or only another subject's: under the declared boundary every own value seals the record
+                        whose (if (some #(= (:sj (values %)) (:sj rec)) hit) :own-subject-value :other-subject-value)]
+                    (bump! :mislabelled-from-removed cause (if open? :still-opens (if (a5/removed? o) :removed :other)))
+                    (bump! :mislabelled-from-removed-by-source cause whose (if open? :still-opens (if (a5/removed? o) :removed :other))))))))
           (when restored (java.nio.file.Files/deleteIfExists (envelope/key-file src restored)))
           (recur (inc round) gone))))
     (bump! :schedules)
