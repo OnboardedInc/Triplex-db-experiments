@@ -112,3 +112,15 @@
       (:unreadable declared) (assoc :declarationUnreadable true :disagreeing (inc (:disagreeing result))))))
 
 (defn print-report [label report] (println "DX-RT2_JOURNAL_AUDIT" (json/write-str (assoc report :label label))) report)
+
+(defn audit-all
+  "Every database behind a URI template (`{db}` in place of the name): one line each and a total; returns the number
+  of disagreeing records."
+  [template]
+  (let [names (sort (d/get-database-names (.replace ^String template "{db}" "*")))
+        reports (doall (for [n names :when (not= n "tx2-health")]
+                         (print-report n (audit (d/db (d/connect (.replace ^String template "{db}" n))) {:name n}))))
+        total {:databases (count reports) :records (reduce + (map :records reports))
+               :disagreeing (reduce + (map :disagreeing reports)) :byRule (apply merge-with + {} (map :byRule reports))}]
+    (println "DX-RT2_JOURNAL_AUDIT_TOTAL" (json/write-str total))
+    (:disagreeing total)))
