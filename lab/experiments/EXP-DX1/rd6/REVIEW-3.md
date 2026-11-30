@@ -532,3 +532,48 @@ The merge would then carry the hardening and the gate with nothing on unless set
 No image was built. Every container ran with `--rm`, and none is left. The two checkouts (`e14ba5f20`, and this page's
 sparse checkout) are removed after the push. Evidence: the private evidence folder `DX-RD6-4/` and its archive
 `DX-RD6-evidence-4.tar.gz`.
+
+
+## Fifth review: the fourth pass (`4efbf5e02`), the last check of the condition
+
+Written 2026-11-30 from 16:16 to 16:22 EST. I built no image. One heavy step ran on the lab runtime image, with the
+gateway sources and `rd7/audit.clj` of a `4efbf5e02` checkout mounted. Evidence: the private evidence folder
+`DX-RD6-5/` and its archive `DX-RD6-evidence-5.tar.gz`.
+
+**Verdict: the condition is met. Yes to merging the hardening and the audit gate onto the one branch.** Whether both
+options are on by default remains the owner's decision; the previous section says what to rerun if he keeps them off.
+
+1. **Diffs.** `git diff ca0bed01e 4efbf5e02 -- packages` is empty (0 bytes). `rd6/r3/` on `4efbf5e02` is
+   byte-identical to `b611c1fca` (10 files, the same blob hashes).
+2. **The new comparison is sound.** A fold is exempt only when `reach/parse-entity` gives the same `:texts` and
+   `:json` before and after the transaction. If the parse declines, nothing is exempt.
+   - **It is the right yardstick.** The cache stores exactly `parse-entity`'s output for an entity and revision, and
+     that output depends only on the entity's own datoms and root. Equal output before and after each fold-tagged
+     transaction therefore means a parse cached on either side is the parse a cold read would build. A wrong parse
+     on both sides cannot make the audit pass while the cache is stale: a cold read would build that same wrong parse,
+     which is what rule (d) protects (warm equals cold).
+   - **Its inputs are the reader's.** It runs the reader's filter (markers and the root's mask over every text, inline
+     texts included). It passes revision 1, so the missing-revision decline cannot fire. Fields it does not compare
+     (`:refs`, `:recent-safe`, `:bytes`) follow from the texts and the root's presence; `ref-attr-hook` changes only
+     `:refs`.
+   - **Loading the gateway's read code into the audit's process changes nothing it reads.** The audit reads datoms
+     through `datomic.api` and calls a pure parse; nothing it loads writes to a database. A load failure, or a
+     parse error that is not a decline, stops the audit, and the gate fails loudly.
+   - **"Declines, nothing exempt" is right and leans safe.** A decline after the fold that was not there before would
+     leave a cached parse behind that a fresh parse would refuse. A product fold of an owner whose parse declines
+     (the row-overflow flag, or more than 100,000 rows) would fail the gate loudly rather than pass it quietly.
+3. **My plants through the gate's own command** (`rd7/audit-gate.sh OUT <log>`, from the `4efbf5e02` checkout):
+
+| Plant | Exit | Stale pins |
+| --- | --- | --- |
+| clean / root clean | **0 / 0** | 0 / 0 |
+| `d-old-value`, `e-reset`, `born-rename`, `fold-other`, `fold-self`, `born-pre-datom`, `fold-retire` | **1** each | 2, 3, 2, 2, 2, 0, 2 |
+| `fold-mark-inline` (passed on `e14ba5f20`) | **1** | 2 |
+| `fold-swap-markers` (new: one fold-tagged transaction retires one inline text and un-retires another) | **1** | 0 (no pin fell between its two transactions) |
+| `fold-root-mask` (new: one fold-tagged transaction rewrites the root with an inline text's ID added to its mask) | **1** | 2 |
+| `birth-raw` (legitimate: an ID, five rows and a marker born in one transaction) | **0** | 0 |
+| a real fold of four 40-row owners (legitimate: 4 of 4 roots gone, by the owner-head writer, the general writer and `fold!`) | **0** | — |
+
+All nine plants of the condition exit 1, as do my two new ones. The clean runs and both legitimate shapes exit 0.
+
+**Cleanup:** no image built, no container left (each ran with `--rm`), and both checkouts removed after the push.
