@@ -9,6 +9,11 @@ import { packValue } from "../../../../packages/datomic/src/rows.js";
 import { DatabaseScope } from "../../../../packages/core/dist/runtime/index.js";
 
 const [url, round] = [process.argv[2]!, process.argv[3] ?? "0"];
+// Any failure before the saves (creating a scope, opening it) is recorded as this round's, never lost.
+const setupFailed = (e: unknown): never => {
+  process.stdout.write(JSON.stringify({ round, ok: 0, refused: [], setupFailed: String((e as Error)?.message ?? e).slice(0, 160) }) + "\n");
+  process.exit(1);
+};
 const scopes = await Promise.all(
   Array.from({ length: 8 }, async (_, i) => {
     const creator = new DatomicClient(url, 60_000);
@@ -19,7 +24,7 @@ const scopes = await Promise.all(
       creator.close();
     }
   }),
-);
+).catch(setupFailed);
 // Phase 1: every client ready (the even ones have opened their scope, so they send the compact map).
 const clients = await Promise.all(
   scopes.map(async (_db, i) => {
@@ -27,7 +32,7 @@ const clients = await Promise.all(
     if (i % 2 === 0) await client.create(DatabaseScope.test(`rt1-first-${round}-${i}-${process.pid}`), "lean", true, 60_000);
     return client;
   }),
-);
+).catch(setupFailed);
 const now = Date.now();
 const input = (i: number) => {
   const tx = `_tx/first-${round}-${i}`;

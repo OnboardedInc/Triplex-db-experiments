@@ -48,14 +48,18 @@ INSIDE
 docker run --rm --name "tx2-dxrt1-restart-$$" --label dx-rt1=restart --pull never --memory 4g --cpus "$lanes" \
   -v "$tree/packages/datomic/gateway/src:/opt/tree/src:ro" -v "$tree/packages/datomic/src/codec-spec.json:/opt/tree/codec-spec.json:ro" \
   -v "$out:/out" --entrypoint /bin/bash "$image" /out/inside.sh > "$out/container.log" 2>&1
-python3 -I - "$out/rounds.jsonl" <<'PY'
+python3 -I - "$out/rounds.jsonl" "$(( per * lanes ))" <<'PY'
 import json, sys
 rounds = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+expected = int(sys.argv[2])
 started = [r for r in rounds if not r.get("startFailed")]
+setup = [r for r in started if r.get("setupFailed")]
 refused = [x for r in started for x in r["refused"]]
-summary = {"rounds": len(rounds), "started": len(started), "startFailed": len(rounds) - len(started),
-           "saves": 8 * len(started), "stored": sum(r["ok"] for r in started), "refused": len(refused),
+summary = {"expected": expected, "rounds": len(rounds), "missing": expected - len(rounds), "started": len(started),
+           "startFailed": len(rounds) - len(started), "setupFailed": len(setup),
+           "setupKinds": sorted({r["setupFailed"][:80] for r in setup}),
+           "saves": 8 * (len(started) - len(setup)), "stored": sum(r["ok"] for r in started), "refused": len(refused),
            "refusedKinds": sorted({f"{x.get('status')} {x.get('code')} {x.get('message','')[:60]}" for x in refused})}
 print("DX-RT1_RESTART_SUMMARY " + json.dumps(summary))
-sys.exit(0 if summary["refused"] == 0 and summary["startFailed"] == 0 else 1)
+sys.exit(0 if summary["refused"] == summary["startFailed"] == summary["setupFailed"] == summary["missing"] == 0 else 1)
 PY
