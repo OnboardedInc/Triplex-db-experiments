@@ -1,0 +1,259 @@
+// [DX-SRV4] The protection block (K0 to K4 of srv4/SESSION-PLAN-2.md, from DX-LK1 lk1/PROTECTED-SAVE-LOCK.md section 3.4)
+// on a running stack whose gateways run the trusted staging route (`erase1/erase1.clj`, the PostgreSQL removal
+// authority and key store, the K counters): on the server srv4/protect/stack.ts starts it on a copy of the 1 billion
+// seal; on the Mac srv4/protect/gate.sh starts a toy stack with DX_ERASE_STAGING=1. Lab code only.
+//
+//   node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/srv4/protect/run.ts --write URL --read URL \
+//     --scope SCOPE_JSON --token TOKEN --fields :task/field-0,:task/field-1 --writer per-person-ordered|grouped \
+//     --out NEW_DIR [--rates 50,235,394,620] [--seconds 300] [--seats 256] [--read-seconds 60] [--removal on|off]
+//     [--toy-people N]
+//
+// Phases, in order, on one stack:
+//   off        the card's save tape (production shape S without the end burst, the card's four loaded rates, nine
+//              neighbour accounts, through the product's save path) and the read line (SEATS pinned re-readers), with
+//              no protection;
+//   K0         protection declared at the stack's head through `server-protection` (sealed, the listed fields); the
+//              declaration read back from the reader; the transactions it added listed by attribute;
+//   on         the same tape (same offers, new values) and the same read line with protection on; then every field the
+//              tape wrote read back at the head and compared with the value last acknowledged, protected fields
+//              included (the gateway opens sealed values for its reader);
+//   K4         (--removal on) a cell of the tape and the read line while one subject's protected fields are removed:
+//              every request's answer with its time, the window in which they answer 503, the removed values gone at
+//              the head and at a pin before the removal on both gateways, saves and reads answering again after.
+// Readings per phase: saves (p50/p99 from the scheduled offer and from the send, refusals by code), reads (p50/p99,
+// refusals), and on both gateways the database-wide lock's acquisitions, wait and hold, and the authority reads
+// (erase1 k-counters); sealed values written (k-sealed). Any wrong value stops the run (exit 1).
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { parseArgs } from "node:util";
+import { setTimeout as sleep } from "node:timers/promises";
+import { createHash } from "node:crypto";
+import { DatomicClient, DatomicHttpError } from "../../../../../packages/datomic/dist/index.js";
+import { SEED_VALID_FROM } from "../../../../bench/lib/world.ts";
+import { productionNeighbours, rowTargets } from "../../v01/production-card.ts";
+import { keyFor, task } from "../../scale1/decision/plan.ts";
+import { slotAttribute } from "../../w1/field/production.ts";
+import { productSaver } from "../../s2/product.ts";
+
+const { values } = parseArgs({ options: {
+  write: { type: "string" }, read: { type: "string" }, scope: { type: "string" }, token: { type: "string" },
+  fields: { type: "string" }, writer: { type: "string" }, out: { type: "string" },
+  rates: { type: "string", default: "50,235,394,620" }, seconds: { type: "string", default: "300" },
+  seats: { type: "string", default: "256" }, "read-seconds": { type: "string", default: "60" },
+  removal: { type: "string", default: "off" }, "toy-people": { type: "string" },
+} });
+const { write, read, scope, token, fields: fieldText, writer, out } = values;
+assert(write && read && scope && token && fieldText && out && (writer === "per-person-ordered" || writer === "grouped"),
+  "give --write --read --scope --token --fields --writer per-person-ordered|grouped --out");
+assert(!fs.existsSync(out), "--out must be new");
+fs.mkdirSync(out, { recursive: true, mode: 0o700 });
+const fields = fieldText.split(",");
+const rates = values.rates!.split(",").map(Number), seconds = Number(values.seconds), seats = Number(values.seats);
+const readSeconds = Number(values["read-seconds"]), toyPeople = values["toy-people"] ? Number(values["toy-people"]) : undefined;
+assert(rates.every((r) => r > 0) && seconds >= 5 && seats >= 1 && readSeconds >= 2 && ["on", "off"].includes(values.removal!));
+const now = () => performance.timeOrigin + performance.now();
+const log = (kind: string, data: object = {}) => {
+  const line = JSON.stringify({ kind, at: new Date().toISOString(), ...data });
+  console.log(line);
+  fs.appendFileSync(path.join(out, "k.jsonl"), line + "\n");
+};
+const pct = (xs: number[], f: number) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return Math.round(s[Math.min(s.length - 1, Math.floor(f * s.length))]! * 100) / 100; };
+const sha = (x: unknown) => createHash("sha256").update(JSON.stringify(x)).digest("hex");
+
+const writerClient = new DatomicClient(write, 120_000), readerClient = new DatomicClient(read, 120_000);
+// The scope is the seal's (server) or the gate's (toy): ["triplex-scope-v1","test","test",NAME,0]; the database's name is
+// derived from it as the gateway derives it, and the product's store opens (or, on the toy, creates) it.
+assert(/^\["triplex-scope-v1","test","test","[A-Za-z0-9_.-]+",0\]$/.test(scope), "--scope is the seal's scope JSON");
+const db = "s2-" + Buffer.from(scope).toString("base64url");
+const diag = async (gateway: string, op: string, input: object = {}) => {
+  const r = await fetch(`${gateway}/erase1/${op}`, { method: "POST", headers: { "content-type": "application/json", "x-erase1-token": token },
+    body: JSON.stringify({ ...input, scope }), signal: AbortSignal.timeout(15 * 60_000) });
+  const body = await r.json();
+  assert(r.ok, `erase1 ${op}: ${r.status} ${JSON.stringify(body)}`);
+  return body as any;
+};
+const counters = async () => ({ write: await diag(write, "k-counters"), read: await diag(read, "k-counters") });
+const counterDelta = (a: any, b: any) => Object.fromEntries(["write", "read"].map((g) => [g, Object.fromEntries(Object.keys(b[g])
+  .map((k) => [k, k.startsWith("guardMax") ? b[g][k] : b[g][k] - a[g][k]]))]));
+const basis = async () => { const b: any = await writerClient.basis(db); return { head: Number(b.position.v ?? b.position), t: Number(b.t?.v ?? b.t) }; };
+
+// ---- the card's tape: production shape S without the end burst, nine neighbour accounts, the card's four rates ----
+const fold = toyPeople ? (_a: number, p: number) => p % toyPeople : undefined;
+const tapeOf = (rate: number, label: string) => productionNeighbours("S", rate, rowTargets(rate, seconds, 0), seconds, label, fold, "spread");
+const savers = new Map<number, Awaited<ReturnType<typeof productSaver>>>();
+const saverFor = async (account: number) => {
+  if (!savers.has(account)) savers.set(account, await productSaver([write], scope, { orderedSaves: true, saveSizeRule: true,
+    groupAccount: keyFor(account), writeClass: "live" }));
+  return savers.get(account)!;
+};
+// The current row of every written field (entity|attribute -> row id) and the value last acknowledged.
+const current = new Map<string, string>(), lastValue = new Map<string, string>();
+const dirty = new Set<string>();
+const slotAttrs = (slots: number[]) => slots.map(slotAttribute);
+async function readCurrent(entities: string[], head: number) {
+  for (let i = 0; i < entities.length; i += 64) {
+    const batch = entities.slice(i, i + 64);
+    const rows: any[] = await readerClient.rows(db, { entityIds: batch, basis: { recordedPosition: head, validAt: SEED_VALID_FROM } }) as any[];
+    for (const e of batch) { for (const k of [...current.keys()]) if (k.startsWith(e + "|")) current.delete(k); dirty.delete(e); }
+    for (const r of rows) if (/^:task\/field-\d+$/.test(r.attribute)) current.set(r.entity_id + "|" + r.attribute, r.id);
+  }
+}
+type Outcome = { kind: "save" | "read"; start: number; end: number; status: number | "ok"; code?: string };
+async function playCell(rate: number, label: string, outcomes: Outcome[], onStart?: (start: number) => void) {
+  const tape = tapeOf(rate, label);
+  const entities = [...new Set(tape.map((e) => e.owner))];
+  await readCurrent(entities, (await basis()).head);
+  for (const a of new Set(tape.map((e) => e.account))) await saverFor(a);
+  const start = now() + 1500, chains = new Map<string, Promise<void>>();
+  const fromOffer: number[] = [], fromSend: number[] = [], refused: Record<string, number> = {};
+  let saves = 0, protectedFacts = 0, facts = 0;
+  onStart?.(start);
+  const send = async (e: (typeof tape)[number]) => {
+    await sleep(Math.max(0, start + e.ms - now()));
+    if (dirty.has(e.owner)) await readCurrent([e.owner], (await basis()).head);
+    const attrs = slotAttrs(e.slots);
+    const factsOf = attrs.map((a, i) => ({ e: e.owner, a, v: { type: "string", value: sha([label, e.version, e.slots[i]]).slice(0, 57) } }));
+    const old = attrs.flatMap((a) => current.has(e.owner + "|" + a) ? [{ id: current.get(e.owner + "|" + a)! }] : []);
+    const sent = now();
+    try {
+      const { input } = await (await saverFor(e.account)).save(0, e.owner, factsOf, old, `k/${label}/${e.account}/${e.ordinal}`);
+      const end = now();
+      fromOffer.push(end - (start + e.ms)); fromSend.push(end - sent); saves++; facts += factsOf.length;
+      protectedFacts += attrs.filter((a) => fields.includes(a)).length;
+      outcomes.push({ kind: "save", start: sent, end, status: "ok" });
+      const added = new Set<string>(input.newIds ?? []);
+      for (const r of input.rows ?? []) if (added.has(r.id) && attrs.includes(r.attribute)) current.set(e.owner + "|" + r.attribute, r.id);
+      for (const f of factsOf) lastValue.set(e.owner + "|" + f.a, f.v.value);
+    } catch (error: any) {
+      const status = error instanceof DatomicHttpError ? error.status : (error?.status ?? 0);
+      const code = error?.code ?? String(error?.message ?? error).slice(0, 60);
+      refused[status + " " + code] = (refused[status + " " + code] ?? 0) + 1;
+      outcomes.push({ kind: "save", start: sent, end: now(), status, code });
+      dirty.add(e.owner);   // the outcome may be unknown: read the subject's rows again before its next save
+      for (const f of factsOf) lastValue.delete(e.owner + "|" + f.a);
+    }
+  };
+  for (const e of tape) chains.set(e.owner, (chains.get(e.owner) ?? Promise.resolve()).then(() => send(e)));
+  await Promise.all(chains.values());
+  const half = (xs: number[]) => xs.slice(Math.floor(xs.length / 2));
+  return { rate, offered: tape.length, saves, facts, protectedFacts, refused,
+    fromOffer: { p50: pct(fromOffer, 0.5), p99: pct(fromOffer, 0.99), secondHalfP99: pct(half(fromOffer), 0.99) },
+    fromSend: { p50: pct(fromSend, 0.5), p99: pct(fromSend, 0.99) } };
+}
+// ---- the read line: SEATS pinned re-readers over the tape's subjects at one position ----
+async function readLine(label: string, duration: number, outcomes: Outcome[], pin?: number) {
+  const entities = [...new Set(tapeOf(rates[0]!, "hot").map((e) => e.owner))].slice(0, 1000);
+  const position = pin ?? (await basis()).head;
+  const lat: number[] = [], refused: Record<string, number> = {};
+  const end = now() + duration * 1000;
+  await Promise.all(Array.from({ length: seats }, async (_, seat) => {
+    for (let k = seat; now() < end; k += seats) {
+      const t0 = now();
+      try {
+        await readerClient.rows(db, { entityIds: [entities[k % entities.length]!], basis: { recordedPosition: position, validAt: SEED_VALID_FROM } });
+        const t1 = now(); lat.push(t1 - t0); outcomes.push({ kind: "read", start: t0, end: t1, status: "ok" });
+      } catch (error: any) {
+        const status = error?.status ?? 0, code = error?.code ?? "error";
+        refused[status + " " + code] = (refused[status + " " + code] ?? 0) + 1;
+        outcomes.push({ kind: "read", start: t0, end: now(), status, code });
+      }
+    }
+  }));
+  return { label, seats, seconds: duration, reads: lat.length, readsPerSecond: lat.length / duration, p50: pct(lat, 0.5), p99: pct(lat, 0.99), refused };
+}
+async function phase(name: string) {
+  const c0 = await counters(), s0 = await diag(write, "k-sealed"), outcomes: Outcome[] = [];
+  const cells = [];
+  for (const rate of rates) cells.push(await playCell(rate, `${name}-${rate}`, outcomes));
+  const c1 = await counters();
+  const reads = await readLine(name, readSeconds, outcomes);
+  const c2 = await counters(), s1 = await diag(write, "k-sealed");
+  const result = { phase: name, writer, cells, tapeCounters: counterDelta(c0, c1), reads, readCounters: counterDelta(c1, c2),
+    sealedWritten: s1.sealedValues - s0.sealedValues };
+  log("phase", result);
+  return result;
+}
+
+// ---- K0 to K4 ----
+await saverFor(1);   // opens the scope through the product's path (the toy creates it here)
+const frontier0: any = await readerClient.erasureFrontier(db);
+assert.equal(frontier0.protected, false, "the stack's database is already protected: start from an unprotected copy");
+const off = await phase("off");
+const b0 = await basis(), d0 = now();
+const declared = await diag(write, "server-protection", { position: b0.head });
+const declareMs = now() - d0;
+let frontier: any;
+for (let i = 0; i < 300; i++) {
+  try { frontier = await readerClient.erasureFrontier(db); if (frontier.protected) break; } catch { /* the reader catching up */ }
+  await sleep(100);
+}
+const b1 = await basis();
+const diff = await diag(write, "k-tx-diff", { fromT: b0.t + 1, toT: b1.t });
+const k0 = { declared, declareMs, readBack: frontier, headBefore: b0.head, headAfter: b1.head, tBefore: b0.t, tAfter: b1.t, transactions: diff };
+log("K0", k0);
+assert(frontier?.protected === true && frontier.seq === 0 && b1.head === b0.head, "K0: declaration not read back, or the head moved");
+assert.deepEqual([...declared.attributes].sort(), [...fields].sort());
+const on = await phase("on");
+assert(on.sealedWritten > 0, "the tape wrote no sealed value: the protected fields are not in the tape");
+
+// Every field the tape wrote, read back at the head (protected fields opened for this reader), equal to the last ack.
+const head = (await basis()).head;
+const byEntity = new Map<string, string[]>();
+for (const k of lastValue.keys()) { const [e, a] = k.split("|") as [string, string]; byEntity.set(e, [...(byEntity.get(e) ?? []), a]); }
+let checked = 0, checkedProtected = 0;
+const entities = [...byEntity.keys()];
+for (let i = 0; i < entities.length; i += 64) {
+  const batch = entities.slice(i, i + 64);
+  const rows: any[] = await readerClient.rows(db, { entityIds: batch, basis: { recordedPosition: head, validAt: SEED_VALID_FROM } }) as any[];
+  for (const e of batch) for (const a of byEntity.get(e)!) {
+    const live = rows.filter((r) => r.entity_id === e && r.attribute === a);
+    assert.equal(live.length, 1, `${e} ${a}: ${live.length} current rows`);
+    assert.equal(live[0].value_string, lastValue.get(e + "|" + a), `${e} ${a}: read back differs from the last acknowledged value`);
+    checked++; if (fields.includes(a)) checkedProtected++;
+  }
+}
+log("read-back", { head, subjects: entities.length, fields: checked, protectedFields: checkedProtected, differences: 0 });
+
+let k4: object | undefined;
+if (values.removal === "on") {
+  const outcomes: Outcome[] = [];
+  const rate = rates[Math.min(1, rates.length - 1)]!;
+  const pin = (await basis()).head;
+  const victim = tapeOf(rate, "victim")[0]!.owner;
+  const before: any[] = await readerClient.rows(db, { entityIds: [victim], basis: { recordedPosition: pin, validAt: SEED_VALID_FROM } }) as any[];
+  const removedIds = before.filter((r) => fields.includes(r.attribute)).map((r) => r.id);
+  assert(removedIds.length > 0, "K4: the victim has no protected value");
+  let removal: any, asked = 0, acked = 0;
+  const removing = (async () => {
+    await sleep(Math.max(1000, seconds * 1000 / 3));
+    asked = now();
+    removal = await writerClient.erase(db, "k4/" + victim, fields.map((attribute) => ({ entityId: victim, attribute })));
+    acked = now();
+  })();
+  const [cell, reads] = await Promise.all([playCell(rate, "k4", outcomes), readLine("k4", seconds, outcomes, pin), removing]);
+  const refusedAt = outcomes.filter((o) => o.status === 503);
+  const window = refusedAt.length ? { first: Math.min(...refusedAt.map((o) => o.start)) - asked, last: Math.max(...refusedAt.map((o) => o.end)) - asked } : null;
+  const after = outcomes.filter((o) => o.start > acked);
+  // The removed values: gone at the head and at the pin before the removal, on both gateways.
+  const gone: Record<string, boolean> = {};
+  for (const [name, client] of [["write", writerClient], ["read", readerClient]] as const)
+    for (const [label, position] of [["head", (await basis()).head], ["pin-before", pin]] as const) {
+      const rows: any[] = await client.rows(db, { entityIds: [victim], basis: { recordedPosition: position, validAt: SEED_VALID_FROM } }) as any[];
+      const hit = rows.filter((r) => removedIds.includes(r.id));
+      gone[`${name}/${label}`] = hit.length > 0 && hit.every((r) => r.value_type === "erased" && r.value_string === null);
+    }
+  k4 = { rate, victimFields: removedIds.length, removalMs: acked - asked, seq: removal?.seq, cell, reads,
+    refused503: { saves: refusedAt.filter((o) => o.kind === "save").length, reads: refusedAt.filter((o) => o.kind === "read").length, windowMs: window },
+    otherRefusals: outcomes.filter((o) => o.status !== "ok" && o.status !== 503).length,
+    afterAck: { saves: after.filter((o) => o.kind === "save" && o.status === "ok").length, reads: after.filter((o) => o.kind === "read" && o.status === "ok").length,
+      refused: after.filter((o) => o.status !== "ok").length },
+    gone };
+  log("K4", k4);
+  assert(Object.values(gone).every(Boolean), "K4: a removed value is still answered");
+  assert((k4 as any).afterAck.saves > 0 && (k4 as any).afterAck.reads > 0, "K4: saves or reads did not resume");
+}
+fs.writeFileSync(path.join(out, "k-result.json"), JSON.stringify({ writer, fields, rates, seconds, seats, off, k0, on, readBack: { checked, checkedProtected }, k4 }, null, 2) + "\n");
+for (const s of savers.values()) await s.close();
+writerClient.close(); readerClient.close();
+log("PASS", { writer, fields: checked, protectedFields: checkedProtected, sealed: on.sealedWritten });
