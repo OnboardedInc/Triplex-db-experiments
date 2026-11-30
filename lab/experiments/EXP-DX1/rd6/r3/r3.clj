@@ -209,14 +209,17 @@
         (let [os (vec (for [i (range 4)] (str "acct/rd6r3/subject/m" i)))
               eid (fn [o] (d/entid (d/db conn) [:triplex.entity/id o]))
               root? (fn [db o] (boolean (when-let [ra (d/entid db :triplex.owner/root)] (first (d/datoms db :eavt (eid o) ra)))))]
+          ;; many legacy rows, then single-field edits: the covering root holds at most 4 texts (owner_root text-limit),
+          ;; so it forms over the edited fields while the other rows stay plain
           (doseq [[i o] (map-indexed vector os)]
             (a/save! name conn {:set (vec (for [j (range n)] [o (str ":fz/f" j) (str o "-" j)]))})
-            (a/save! name conn {:set (vec (for [j (range 0 n 3)] [o (str ":fz/f" j) (str o "-" j "-b")]))})
-            (a/save! name conn {:retire (vec (for [j (range 1 n 7)] [o (str ":fz/f" j)]))})
-            (a/save! name conn {:set (vec (for [j (range 0 n 5)] [o (str ":fz/f" j) (str o "-" j "-c")]))}))
-          (let [db0 (d/db conn) rooted (filterv #(root? db0 %) os) [p1 p2] rooted]
-            (when (and p1 p2) (a/save! name conn {:set [[p1 ":fz/f0" "both-1"] [p2 ":fz/f0" "both-2"]]}))
-            (doseq [o (drop 2 rooted)] (fold! conn (d/db conn) (eid o)))
+            (doseq [j [0 1 2]] (a/save! name conn {:set [[o (str ":fz/f" j) (str o "-" j "-b")]]})))
+          (let [db0 (d/db conn) rooted (filterv #(root? db0 %) os) [p1 p2 p3] rooted]
+            ;; folds through the product's own paths: a retirement does not qualify for the cover, so the owner-head
+            ;; writer folds first (p1); a save over two owners takes the general writer, which folds what it touches (p2, p3)
+            (when p1 (a/save! name conn {:retire [[p1 ":fz/f7"]]}))
+            (when (and p2 p3) (a/save! name conn {:set [[p2 ":fz/f9" "both-2"] [p3 ":fz/f9" "both-3"]]}))
+            (doseq [o (drop 3 rooted)] (fold! conn (d/db conn) (eid o)))
             (let [x (audit/audit conn) db1 (d/db conn)]
               (emit "DX-RD6R3_FOLD_GATE" {:fieldsPerSubject n :rooted (count rooted) :rootsGone (count (remove #(root? db1 %) rooted))
                                           :liveRowsPerSubject (into {} (for [o os] [o (count ((requiring-resolve 'triplex.gateway.owner-root/live) db1 (eid o) nil))]))
