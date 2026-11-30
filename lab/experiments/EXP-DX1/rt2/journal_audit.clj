@@ -1,0 +1,114 @@
+(ns rt2-journal-audit
+  "[DX-RT2, RT1 review R1-3 and R1-4] The read-only audit of stored journal records against the facts they describe.
+
+  One peer pass over the current journal rows (`:triplex.entity/row` datoms whose text has entity type `_Transaction`,
+  attributes `:_tx/change` and `:_tx/changed-entity`). Nothing is written (no transact; the report carries the basis t
+  before and after). Rules:
+    keys           a change record is a JSON object with only the SDK's keys (journal_rule.clj `sdk-keys`), or one of
+                   the gateway's own `erase` records (op `erase`, with `erasureSeq`);
+    target         an `assert` or `retract` record names by `tripleId` a row the store holds or held (history), with
+                   the record's `entityId` and `attribute`;
+    value          an `assert` record's value is its row's as first written (history), unless the row's attribute is
+                   protected (then only the sealed rule applies);
+    sealed         under a sealed declaration, every record whose own attribute or whose row's attribute is protected,
+                   and that carries a `value`, carries the envelope token for its tripleId (or a removed value); and no
+                   record carries any key other than the SDK's (a copy of a value under another key fails `keys`);
+    changed-entity a `:_tx/changed-entity` row names an entity some change record of the same journal names.
+  What it cannot do: recover a value a client wrote in place of its fact when the store holds nothing else (a
+  self-consistent forgery). The report names rules, counts and journal row IDs (at most five per rule), never a value.
+  Fails (a disagreeing count of at least 1, `declarationUnreadable`) when the database holds a protection ledger and
+  its declaration cannot be read.
+    (rt2-journal-audit/audit db {:name <database>})   or   {:protected #{...} :sealed true}"
+  (:require [clojure.data.json :as json] [datomic.api :as d] [triplex.gateway.lean :as lean]))
+
+(def sdk-keys #{"op" "tripleId" "entityId" "attribute" "entityType" "value" "validFrom" "validTo" "recordedAt"
+                "retractedAt" "assertionTxId" "retractionTxId"})
+(defn token [id] (str "triplex-sealed-v1/" id))
+
+(defn- row-value [row]
+  (let [kind (:value_type row) n (fn [x] (if (= "-0" x) -0.0 x))
+        value (case kind
+                ("ref" "integer" "string" "blob") (:value_string row)
+                "number" (n (:value_number row))
+                "boolean" (some-> (:value_boolean row) double zero? not)
+                "datetime" (n (:value_datetime row))
+                "json" (try (json/read-str (:value_json row)) (catch Exception _ ::bad))
+                ::unknown)]
+    (if (= "blob" kind) (merge (try (json/read-str (:value_json row)) (catch Exception _ {})) {"type" kind "value" value})
+        {"type" kind "value" value})))
+
+(defn- same? [a b]
+  (cond (and (number? a) (number? b)) (if (and (instance? Double a) (instance? Double b))
+                                        (== (Double/doubleToRawLongBits (double a)) (Double/doubleToRawLongBits (double b)))
+                                        (== a b))
+        (and (map? a) (map? b)) (and (= (set (keys a)) (set (keys b))) (every? #(same? (get a %) (get b %)) (keys a)))
+        (and (sequential? a) (sequential? b)) (and (= (count a) (count b)) (every? true? (map same? a b)))
+        :else (= a b)))
+
+(defn- first-written
+  "The row with this ID as first written (the earliest asserted text in history), decoded; nil when the store never
+  held it."
+  [hist id]
+  (let [p (lean/prefix id)
+        texts (for [x (d/index-range hist :triplex.entity/row p nil) :while (.startsWith ^String (:v x) p) :when (:added x)] x)]
+    (when-let [x (first (sort-by :tx texts))] (try (lean/decode (:v x)) (catch Exception _ nil)))))
+
+(defn audit [db {:keys [name protected sealed]}]
+  (let [declared (cond (some? protected) {:protected (set protected) :sealed (boolean sealed)}
+                       name (let [cut (try ((requiring-resolve 'triplex.gateway.privacy/cut) name db) (catch Exception _ nil))
+                                  ledger (try ((requiring-resolve 'triplex.gateway.privacy/managed?) name db) (catch Exception _ true))]
+                              {:protected (set (:attrs cut)) :sealed (boolean (:sealed cut)) :unreadable (boolean (and ledger (nil? cut)))})
+                       :else {:protected #{} :sealed false})
+        {:keys [protected sealed]} declared
+        hist (d/history db) t0 (d/basis-t db)
+        journal (for [x (if (d/entid db :triplex.entity/row) (d/datoms db :aevt :triplex.entity/row) [])
+                      :let [row (try (lean/decode (:v x)) (catch Exception _ nil))]
+                      :when (and row (= "_Transaction" (:entity_type row))
+                                 (#{":_tx/change" ":_tx/changed-entity"} (:attribute row)))]
+                  row)
+        by-journal (group-by :entity_id journal)
+        result (reduce
+                 (fn [acc [_ rows]]
+                   (let [changes (keep (fn [r] (when (= ":_tx/change" (:attribute r))
+                                                 [r (try (json/read-str (:value_json r)) (catch Exception _ ::bad))])) rows)
+                         named (set (keep (fn [[_ c]] (when (map? c) (get c "entityId"))) changes))
+                         flag (fn [acc rule id] (-> acc (update-in [:byRule rule] (fnil inc 0))
+                                                    (update-in [:examples rule] #(if (< (count %) 5) (conj (or % []) id) %))))]
+                     (as-> acc acc
+                       (reduce (fn [acc [r c]]
+                                 (let [broken
+                                       (if-not (map? c) #{"keys"}
+                                         (let [op (get c "op") gateway-erase (and (= "erase" op) (contains? c "erasureSeq"))
+                                               target (when (#{"assert" "retract"} op) (first-written hist (get c "tripleId")))
+                                               attr-protected (or (contains? protected (get c "attribute"))
+                                                                  (contains? protected (:attribute target)))]
+                                           (cond-> #{}
+                                             (not (or gateway-erase (and (#{"assert" "retract"} op) (every? sdk-keys (keys c))))) (conj "keys")
+                                             (and (#{"assert" "retract"} op)
+                                                  (not (and target (= (:entity_id target) (get c "entityId"))
+                                                            (= (:attribute target) (get c "attribute")))))
+                                             (conj "target")
+                                             (and (= "assert" op) target (not attr-protected) (contains? c "value")
+                                                  ;; a removal on request rewrites both the row and its records
+                                                  (not= "erased" (:value_type target)) (not= "erased" (get-in c ["value" "type"]))
+                                                  (not (same? (row-value target) (get c "value"))))
+                                             (conj "value")
+                                             (and sealed attr-protected (contains? c "value")
+                                                  (= "string" (get-in c ["value" "type"]))
+                                                  (not= (token (get c "tripleId")) (get-in c ["value" "value"])))
+                                             (conj "sealed"))))]
+                                   (cond-> (update acc :records inc)
+                                     (seq broken) (update :disagreeing inc)
+                                     (seq broken) (as-> a (reduce #(flag %1 %2 (:id r)) a broken)))))
+                               acc changes)
+                       (reduce (fn [acc r]
+                                 (if (contains? named (:value_string r)) (update acc :records inc)
+                                     (-> acc (update :records inc) (update :disagreeing inc) (flag "changed-entity" (:id r)))))
+                               acc (filter #(= ":_tx/changed-entity" (:attribute %)) rows)))))
+                 {:records 0 :disagreeing 0 :byRule {} :examples {}}
+                 by-journal)]
+    (cond-> (assoc result :journals (count by-journal) :basisT t0 :basisTAfter (d/basis-t db)
+                          :protectedAttributes (count protected) :sealed sealed)
+      (:unreadable declared) (assoc :declarationUnreadable true :disagreeing (inc (:disagreeing result))))))
+
+(defn print-report [label report] (println "DX-RT2_JOURNAL_AUDIT" (json/write-str (assoc report :label label))) report)
