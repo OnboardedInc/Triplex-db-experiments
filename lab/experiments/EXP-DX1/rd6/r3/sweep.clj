@@ -30,7 +30,9 @@
         db (d/db conn)
         ids (vec (sort (for [x (d/datoms db :aevt :triplex.entity/id) :let [v (:v x)]
                              :when (re-matches #"acct/fleet/(subject|form)/.+" v)] v)))
-        top (Long/parseLong (str (get-in (json/read-str (second (raw base-r :get (str "/v1/db/" name "/write-options") nil))) ["position"])))
+        ;; the head from the reader whose bytes are not compared (attempt 1 asked the base reader, so its route count
+        ;; for write-options was one higher than the other's: the sweep's only byte difference)
+        top (Long/parseLong (str (get-in (json/read-str (second (raw on-r :get (str "/v1/db/" name "/write-options") nil))) ["position"])))
         requests (vec (concat
                         [[:get (str "/v1/db/" name "/write-options") nil]]
                         (for [p (sweep-positions top) part (partition-all 40 ids)]
@@ -45,6 +47,7 @@
                           :onEqual (or (str/includes? path "/write-options") (str/includes? path "scan-stats") (= (parse b) (parse o)))
                           :b b :z z :o o})))
         scan (last results)
+        _ (doseq [[k r] {"base" :b "pinned-off" :z "pinned-default" :o}] (spit (str "/out/scan-stats-" k ".json") (second (get scan r))))
         pinned-of (fn [[_ body]] (get (json/read-str body) "pinnedShortcut"))
         byte-diffs (vec (remove :bytesEqual results))
         on-diffs (vec (remove :onEqual results))
