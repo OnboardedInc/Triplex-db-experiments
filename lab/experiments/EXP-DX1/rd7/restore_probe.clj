@@ -68,8 +68,8 @@
                   aud (audit/audit conn)]
               (emit {:phase "c" :backupHead backupHead :headAfterRestore h :headAfterNewSaves top :lostPositions (count lost)
                      :lostClockRange [(:r (first lost)) (:r (last lost))] :firstNewClocks clocks-after
-                     :beforeReuse (into (sorted-map) (map (fn [[[k v] n]] [(str (name k) ": " v) n]) before-reuse))
-                     :afterReuse (into (sorted-map) (map (fn [[[k v] n]] [(str (name k) ": " v) n]) after-reuse))
+                     :beforeReuse (into (sorted-map) (map (fn [[[k v] n]] [(str (clojure.core/name k) ": " v) n]) before-reuse))
+                     :afterReuse (into (sorted-map) (map (fn [[[k v] n]] [(str (clojure.core/name k) ": " v) n]) after-reuse))
                      :feed {:cursorInTheLostRange cursor :pageAfterIt (if (vector? page) (take 5 page) page)
                             :newSavesAtOrBelowTheCursor (count (filter #(<= % cursor) (range (inc h) (inc top))))
                             :ofThemReturned (if (and (vector? page) (number? (first page))) (count (filter #(<= % cursor) page)) 0)}
