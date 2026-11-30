@@ -12,6 +12,7 @@
 #           DX-THIN1).
 # The rules (a) to (e) and their named exceptions are in rd7/audit.clj. RD7_PLANT=row|position|revisionless|revision-back
 # plants one of the reviews' breaks into every audited database (proof that the gate fails; never in a gate run).
+# The third review's plants (born-rename, fold-other, fold-self, rd6/r3/) are proved through this gate by rd7/r3-plants.sh.
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
 out=${1:?new absolute output directory}; production=${2:-}

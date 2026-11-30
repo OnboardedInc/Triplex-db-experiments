@@ -255,7 +255,7 @@ readback is the one branch's); the readers with the cut lookup on (both on, the 
 - **(d)** a transaction that changes an existing subject's rows, retirement markers or owner root (asserted or
   retracted) without asserting its revision. Exactly two exceptions, named in the script: an entity born in the
   transaction (its `:triplex.entity/id` is asserted in it), and a fold (the transaction carries
-  `:triplex.owner/folded`; counted as `folds`, never a failure).
+  `:triplex.owner/folded`; counted as `folds`, never a failure). [Third pass: both narrowed, see 8.1.]
 - **(e)** a transaction that asserts a subject's revision at or below the value it replaces (the cardinality-one
   retraction in the same transaction names the old one).
 
@@ -364,6 +364,108 @@ be told apart once it is taken again, so no smaller guard is exact.
 
 
 
+## 8. Third pass (2026-11-30): rule (d)'s two exceptions narrowed, the third review's plants as proofs
+
+Lab files only (`rd6/REVIEW-3.md`, R6-11 to R6-15). No file under `packages/` changes, so G2, G3 and G4 are not rerun
+(diff stat below); G1 is rerun in full because the audit changed.
+
+### 8.1 The narrowed exceptions (`rd7/audit.clj`, rule d)
+
+| Exception | Second pass (what let the plants through) | Third pass |
+| --- | --- | --- |
+| **Born** (R6-13) | the transaction asserts the entity's `:triplex.entity/id`, so a rename of an existing subject counted as born | the entity has **no datom at all, asserted or retracted, before the transaction** (`d/datoms` of `(d/as-of history (dec t))` on `:eavt e` is empty) |
+| **Fold** (R6-11, R6-12) | the transaction carries any `:triplex.owner/folded` datom, so one fold tag exempted every entity in it | only **the owner the `:triplex.owner/folded` datom names**, and only when that owner's live rows (`owner_root.clj` `live`: plain rows less retired and masked IDs, plus the covering root's inline texts) are the **same list before and after** the transaction. Every other entity in a fold transaction is held to the rule |
+
+The product's fold (`owner_layout.clj` `fold-code`) moves each text verbatim from a version entity to the owner and
+retracts the root and the masked rows, so the live list is equal by construction; the fold test (G1, below) checks
+that the product's folds still land under the exception.
+
+### 8.2 The third review's plants, unchanged, as proofs
+
+`rd6/r3/` is the reviewer's harness from `d26b3b3f1`, unchanged. `rd7/r3-plants.sh OUT IMAGE [HEAD_CHECKOUT]` runs each
+plant through the reviewer's runner (`rd6/r3/clj-run.sh … plant server <plant>`), then gives its log to the gate as
+the review did (`RD7_PLANT=r3-<plant> RD7_SETTINGS=" " audit-gate.sh OUT <log>`). It passes only when the clean run
+makes the gate exit 0 and every plant makes it exit 1. Both columns ran on the same image (built from this head); the
+"before" column mounts a checkout of `ca0bed01e`, whose `rd7/audit.clj` is the second pass's.
+
+| Plant (`R3_PLANT`, `rd6/r3/r3.clj`) | What it writes | Stale reach reads | Gate exit before (`ca0bed01e`'s audit) | Gate exit after (this head) | What the audit says after |
+| --- | --- | --- | --- | --- | --- |
+| `clean` | nothing | 0 | 0 | **0** | pass |
+| `d-old-value` (the review's own) | a subject's old value again, no revision | 2 | — (not rerun; the review: 1) | **1** | (d), 1 count |
+| `e-reset` (the review's own) | the revision set back to 1 | 3 | — (not rerun; the review: 1) | **1** | (e), 1 count |
+| `born-rename` (R6-13) | a new `:triplex.entity/id` and an old value on an existing subject, no revision | 2 | **0** | **1** | (d), 1 count: `+id +row -id` |
+| `fold-other` (R6-11) | a fold tag naming another subject, and an old value on this one, no revision | 2 | **0** (counted as a fold) | **1** | (d), 1 count: `+row` |
+| `fold-self` (R6-12) | a fold tag naming this subject, and an old value on it, no revision (its live rows change) | 2 | **0** (counted as a fold) | **1** | (d), 1 count: `+row` |
+
+`DX-RD7_R3_PLANTS pass head 8a9224bf6 gate-exits clean:0 d-old-value:1 e-reset:1 born-rename:1 fold-other:1 fold-self:1`
+(13:05 to 13:34 EST). Before (13:34 to 14:08 EST): `clean:0 born-rename:0 fold-other:0 fold-self:0`, the review's codes.
+All six plants ran unchanged.
+
+### 8.3 G1 on this head
+
+**Pass, exit 0** (`DX_RD7_IMAGE=<image> bash rd7/audit-gate.sh OUT`, image `129cf83e19a1…`, tag
+`tx2-dxthin-jre21:f6ee85f1dd224f92`: the same build inputs as the second pass's image; 13:05 to 13:56 EST). Every
+rule is 0 for every product writer, so the narrowing turned no product writer red.
+
+| Part | Databases | Transactions | (a) | (b) retracted / repeated | (c) | (d) | (e) | Verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| memory, server | 4 | 3,558 | 0 | 0 / 0 | 0 of 68 | 0 | 0 | pass |
+| memory, serial | 4 | 3,580 | 0 | 0 / 0 | 0 of 68 | 0 | 0 | pass |
+| memory, import | 4 | 3,558 | 0 | 0 / 0 | 0 of 68 | 0 | 0 | pass |
+| memory, group | 4 | 3,557 | 0 | 0 / 0 (2 positions asserted) | 0 of 68 | 0 | 0 | pass |
+| memory, accounts-serial | 4 | 4,162 | 0 | 0 / 0 | 0 of 70 | 0 | 0 | pass |
+| production gate's PostgreSQL database (R 840 of 840, S 88 of 88, wide 2 of 2, 0 expired) | 2 | 942 | 0 | 0 / 0 | 0 of 0 | 0 | 0 | pass |
+| **total** | **22** | **19,357** | **0** | **0 / 0** | **0 of 342** | **0** | **0** | **pass** |
+
+The fold test (owner-head setting): 3 subjects folded by the product's `owner-layout/fold!`, revisions unchanged, 0 of
+12 head reads and 0 of 126 pinned reads differ warm against cold or against before the fold. Its audit puts all 6
+of its fold counts under the narrowed exception (the same 6 as the second pass) and 0 under (d): every subject change
+the product's fold makes is on the owner it names, with that owner's live rows unchanged. (The transaction count
+differs from the second pass's 19,482 because the fuzzer's concurrent interleavings differ from run to run; the seeds
+and step counts are the same.)
+
+The gate's own two plants still make it exit 1 on this head (`RD7_PLANT=<plant> RD7_SETTINGS=server audit-gate.sh`,
+memory and the production gate each; 14:08 to 14:34 EST):
+
+| Plant | Memory (server) | Production gate | Gate |
+| --- | --- | --- | --- |
+| `revisionless` | 4 of 4 scopes fail (d), 4 counted | 1 of 2 databases fails (d), 1 counted (the empty health database has nothing to plant into); R 840 of 840, S 88 of 88, wide 2 of 2 | fail, exit 1 |
+| `revision-back` | 4 of 4 scopes fail (e), 4 counted | 1 of 2 databases fails (e): revision 14 to 13 | fail, exit 1 |
+
+### 8.4 R6-14: what `accepted` counts (page only, no gateway change)
+
+`cutLookupGuard.accepted` counts every lookup that found exactly one assertion of the position, still standing, with
+the asked value. It is incremented **before** the check of that assertion's transaction against the view's t, so it
+also counts lookups whose one assertion is newer than the pin: those answer nil, not the assertion's entity. Read it as
+"lookups decided by the position's one assertion (answered with its entity, or nil when it is newer than the pin)",
+not as "answers from the position's one assertion" (7.3's wording). `neverWritten` (no assertion: nil) and `fallbacks`
+(sent to the past view) are as 7.3 says. Splitting the count would change `group_cut_guard.clj` and need G2 and G3
+again; left for the merge to decide.
+
+### 8.5 R6-15: where the default applies (page only)
+
+The default (unset or `1` on, `0` off, anything else refuses to start) is applied by `group_cut_guard.clj`, and only
+`main.clj` loads it. Every product gateway starts through `main.clj`. A JVM that loads the read code without it keeps
+the old rule from `pinned.clj` and `group_cut.clj`: on only with `"1"`, any other value or unset off, no refusal, and
+with `TX2_PINNED_CUT_LOOKUP=1` the unguarded lookup (one current-index datom, no history check, no counters). The
+setting stays where it is: moving it into `pinned.clj` or `group_cut.clj` would move stored-function identities.
+
+| Peer tool | What it loads | What it does today |
+| --- | --- | --- |
+| `rd1/pinned-probe.clj` (run by `rd1/pinned-probe-gate.ts`, `rd1/pinned-probe-server.sh`) | `triplex.gateway.storage` and the read path under it | times pinned reads through `storage/read-rows` in a peer JVM; neither launcher passes `TX2_PINNED_*`, so both options are off there |
+| AGE1 `bulk.clj`, `gate.clj`, `successor.clj`, `erased_successor.clj` (run by `age1/local.mjs`) | `storage`, `group`, `lean`, `journal`, `erase`, `privacy` | build and check the aged databases (bulk load, pinned and current rows against the tape, successor and erased-successor checks); `local.mjs` passes no `TX2_PINNED_*`, so both options are off there |
+
+Neither reaches a product reader, and both read with the options off, which is the path every gate has checked since
+the first pass. Anyone setting `TX2_PINNED_CUT_LOOKUP=1` in such a JVM gets the unguarded lookup.
+
+### 8.6 Diff against the second pass
+
+`git diff --stat ca0bed01e` on this head: 14 files, all under `lab/experiments/EXP-DX1/`: `rd6/r3/` (10 files, 503
+lines, the reviewer's, unchanged from `d26b3b3f1`), `rd7/audit.clj` (29 insertions, 16 deletions), `rd7/r3-plants.sh`
+(new, 37 lines), one comment line in `rd7/audit-gate.sh`, and this page. **0 lines under `packages/`**: no gateway,
+stored function or launcher changed, so G2 (identities), G3 (option-off log) and G4 (attacks) would run on the same
+image inputs as the second pass (the image's build-input tag is again `f6ee85f1dd224f92`) and are not rerun; their second-pass results stand.
+
 ## 5. Reproduce
 
 One ordinary heavy token per in-memory command (the audit command takes its own); `DOCKER_HOST` names the lab VM;
@@ -377,6 +479,14 @@ node lab/bin/heavy.mjs --label DX-RD7-attack-off -- env DX_RD7_IMAGE=$IMG bash l
 DX_RD7_IMAGE=$IMG bash lab/experiments/EXP-DX1/rd7/audit-gate.sh OUT                       # the gate
 DX_RD7_IMAGE=$IMG RD7_PLANT=row RD7_SETTINGS=server bash lab/experiments/EXP-DX1/rd7/audit-gate.sh OUT       # must fail
 DX_RD7_IMAGE=$IMG RD7_PLANT=position RD7_SETTINGS=grouped bash lab/experiments/EXP-DX1/rd7/audit-gate.sh OUT # must fail
+```
+
+Third pass: the review's plants as proofs, on an image built from the head (one heavy token per plant):
+
+```
+DOCKER_HOST=<lab VM socket> bash lab/experiments/EXP-DX1/rd7/r3-plants.sh <new dir> $IMG            # after: clean 0, five plants 1
+DOCKER_HOST=<lab VM socket> R3_PLANTS="clean born-rename fold-other fold-self" \
+  bash lab/experiments/EXP-DX1/rd7/r3-plants.sh <new dir> $IMG <checkout of ca0bed01e>               # before: all 0
 ```
 
 ## 6. Not tested
