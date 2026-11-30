@@ -235,7 +235,7 @@
   [^String text]
   (try
     (let [s (json-start text)
-          rd (java.io.PushbackReader. (java.io.StringReader. (subs text s)))
+          rd (java.io.PushbackReader. (java.io.StringReader. (subs text s)) 64)
           v (json/read rd)
           rest-ok (loop [] (let [c (.read rd)] (cond (= -1 c) true (Character/isWhitespace (char c)) (recur) :else false)))
           marker (.charAt text (dec s))]
@@ -251,7 +251,9 @@
         refused (remove sdk-accepts? texts)]
     {:status status :texts (count texts) :editedInFeed (count (filter edited? texts))
      :editedRefused (count (filter edited? refused)) :othersRefused (count (remove edited? refused))
-     :sampleOtherRefused (some-> (first (remove edited? refused)) (#(subs % 0 (min 220 (count %)))))}))
+     :sampleOtherRefused (some-> (first (remove edited? refused)) (#(subs % 0 (min 220 (count %)))))
+     ;; every text of the page, for the SDK's own decoder on the host (rt1r/feed-decode.mjs); toy values only
+     :pageTexts (vec texts)}))
 (defn- reach-rows [name entity]
   (let [[status text] (raw :post (str "/v2/db/" name "/reach") (json/write-str {"root" entity "basis" {"validAt" 5.0}}))]
     {:status status :parses (parses? text) :fake (count (re-seq #"FAKE-SAME" text)) :plainCopy (str/includes? text "plain-copy-")}))
