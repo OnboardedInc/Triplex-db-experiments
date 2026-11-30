@@ -9,7 +9,7 @@
     target         an `assert` or `retract` record names by `tripleId` a row the store holds or held (history), with
                    the record's `entityId` and `attribute`;
     value          an `assert` record's value is its row's as first written (history), unless the row's attribute is
-                   protected (then only the sealed rule applies);
+                   under a sealed declaration (then the row holds a token and the sealed rule applies);
     sealed         under a sealed declaration, every record whose own attribute or whose row's attribute is protected,
                    and that carries a `value`, carries the envelope token for its tripleId (or a removed value); and no
                    record carries any key other than the SDK's (a copy of a value under another key fails `keys`);
@@ -88,7 +88,7 @@
                                                   (not (and target (= (:entity_id target) (get c "entityId"))
                                                             (= (:attribute target) (get c "attribute")))))
                                              (conj "target")
-                                             (and (= "assert" op) target (not attr-protected) (contains? c "value")
+                                             (and (= "assert" op) target (not (and sealed attr-protected)) (contains? c "value")
                                                   ;; a removal on request rewrites both the row and its records
                                                   (not= "erased" (:value_type target)) (not= "erased" (get-in c ["value" "type"]))
                                                   (not (same? (row-value target) (get c "value"))))
