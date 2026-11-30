@@ -51,5 +51,9 @@ execFileSync("node", ["--no-warnings", "--experimental-transform-types", path.jo
   { stdio: "inherit", env: { ...process.env, DX_XQ7_OLD: String(old), DX_XQ7_SERVER_SUBJECTS: "1000", DX_XQ7_WINDOW_S: "5", DX_XQ7_HOT: "200",
     ...(process.env.DX_XQ7_PLAN === "index" ? { DX_XQ7_WARM: "1" } : {}) } });
 await rt.dispose();
-await writer.delete(scope);
+// [DX-SRV4] A new client for the cleanup: the first one's kept-alive socket sat idle through server.ts's run (minutes
+// with the index plan) and the gateway had closed it ("socket hang up" on the delete, SRV4's first toy run).
 writer.close();
+const cleanup = new datomic.DatomicClient(writeUrl, 600_000);
+await cleanup.delete(scope);
+cleanup.close();
