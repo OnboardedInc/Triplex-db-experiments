@@ -9,7 +9,7 @@
 import { DatomicClient } from "../../../../packages/datomic/src/DatomicClient.js";
 import { packValue } from "../../../../packages/datomic/src/rows.js";
 import { fastPathEnabled } from "../../../../packages/datomic/src/fastPaths.js";
-import { storedValueDomain, ValueDomains, type TripleRow, type TripleValue } from "@triplex-build/triplex/runtime";
+import { storedValueDomain, ValueDomains, type TripleRow, type TripleValue } from "../../../../packages/core/dist/runtime/index.js";
 
 const perForm = Number(process.argv[2] ?? 20000);
 let seed = Number(process.argv[3] ?? 0x2468ace1) >>> 0 || 1;
@@ -61,6 +61,8 @@ const row = (position: number, tx: string, live: boolean): TripleRow | null => {
     retracted_position: retired ? position : null, retract_tx_id: retired ? (rand() < 0.5 ? tx : null) : null,
   } as TripleRow;
 };
+// JSON values of the datomic domain: well-formed and without NUL.
+const clean = (s: string) => s.toWellFormed().replaceAll("\0", "x");
 const journal = (position: number, tx: string): TripleRow[] => {
   const base = { entity_id: tx, entity_type: "_Transaction", recorded_at: 1.7e12, recorded_position: position,
     valid_from: 1.7e12, valid_to: null, created_by: null, schema_version: 1, tx_id: tx,
@@ -69,7 +71,7 @@ const journal = (position: number, tx: string): TripleRow[] => {
     { ...base, id: id(), attribute: ":_tx/position", ...packValue({ type: "number", value: position }) },
     { ...base, id: id(), attribute: ":_tx/instant", ...packValue({ type: "datetime", value: 1.7e12 }) },
     { ...base, id: id(), attribute: ":_tx/change",
-      ...packValue({ type: "json", value: { op: "assert", tripleId: "t-" + str(3), attribute: ":p/secret", value: { type: "string", value: str() } } }) },
+      ...packValue({ type: "json", value: { op: "assert", tripleId: "t-" + clean(str(3)), attribute: ":p/secret", value: { type: "string", value: clean(str()) } } }) },
   ] as TripleRow[];
 };
 
