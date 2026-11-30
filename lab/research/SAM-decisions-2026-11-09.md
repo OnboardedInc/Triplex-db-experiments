@@ -1093,3 +1093,10 @@ The orchestrator's reading of the rest, for Sam to correct: a server session of 
 - **The screenshot:** a reviewer agent's command wrapped as `bash -c '...'` containing `rm -rf` and a loop; the prompt read "This shell -c script runs rm and could not be checked. Do you want to proceed?"
 - **Action (orchestrator):** a check on the Mac now refuses any command in this project that starts with a shell wrapper and tells the agent to send the same script directly, where the normal check can read it; nothing is allowed that was not allowed before. Proved live (a harmless wrapped command was refused with the message). The rule is added to the agents' rule file and sent to every running agent.
 - **Reading (orchestrator's):** the instruction is to stop prompts, not to allow more. No allow rule was added.
+
+## 2026-11-30 12:19 local, Sam, verbatim
+
+> whats our status overall against our priorities and goals and such? what are biggest blockers?
+
+- **Action (orchestrator):** answered in the session with tables against the nine priorities, the two first-rank items of 2026-11-24 and the four parts of version 0.1, from the 1 billion scorecard of 2026-11-26 and today's reviews; blockers ranked.
+- **Reading (orchestrator's):** a question, not a change of direction.
