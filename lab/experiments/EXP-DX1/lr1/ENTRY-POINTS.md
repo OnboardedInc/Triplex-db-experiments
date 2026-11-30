@@ -5,6 +5,13 @@ Branch `exp/DX-LR2-answer-path-entry-points`, on the first fix `c0baf88f5` and t
 
 ## Verdict
 
+**Update after review 2 (section 9): fit to merge. Review 2's condition F6 is closed (no exception class or message
+reaches a caller through `ha-observer`'s or `ha-shared`'s own routes) and F5 too (the inventory's four blind spots are
+now tests that fail it). On `2a60ceaf2` the key gate as one command (`paired suites lines lr1`) exits 0, 73 of 73
+identities are equal in 12 settings, and the restart loop is 0 of 4,800.**
+
+The verdict as first written, on `0e49305ff`:
+
 **Fit to merge after the reviewer's re-review of this commit range; every gate below passed on the head.**
 
 - **F1 closed on every entry point I found** (seven that start Jetty for gateway code, table in section 3). Each runs the
@@ -245,3 +252,77 @@ is empty). The differences are in how they are used and in the files beside them
   volumes, 0 networks (every case ran with `--rm`). One image of mine stays for the re-review:
   `tx2-dxlr2c:head-0e49305ff` (`sha256:fec859df…`). Evidence (every log, the build context, the scripts) is one
   compressed archive in the private evidence folder.
+
+## 9. After review 2 (`lr1/REVIEW-2.md`, `b8be72fe0`): F6 and F5 closed
+
+Review 2 ruled `9810097d1` fit to merge on one condition (F6) and accepted the restart loop as the standing form, the
+check at the `run-jetty` call, the two served trials and the summary fields. `lr1/review2/` and `REVIEW-2.md` are on
+this branch unchanged. Commit `2a60ceaf2` (gateway tree `33147118…`); image `tx2-dxlr2c:head-2a60ceaf2`
+(`sha256:09d408a2…`), built as before; the previous image `sha256:fec859df…` removed after a listing showed no container
+using it. Work from 14:11 EST.
+
+### F6: no exception class or message from a handler Jetty is given outside `main/handler`'s last guard
+
+- **Change:** `main/last-answer` (new): the last guard's literal fixed JSON (byte for byte
+  `(response 500 {:code "GatewayError" :message reply/fixed})`), logging at its place inside its own `try`. `handler`
+  uses it; `ha-observer`'s wrapper (`/health`, `/ha1/<db>/(state|sync|operations)`, then `main/handler`) is now one
+  `try` whose `catch Throwable` answers it (place `ha1-observer`); `ha-shared`'s Jetty handler is wrapped the same way
+  (place `ha1-shared`; its own `catch Exception` and its 409 answers are unchanged). `operations` refuses an `ids` that
+  is not a list of 1 to 512 strings with a typed 400 `InvalidValue` instead of `assert`.
+- **Every handler or route table outside `main/handler`'s last guard (my search):**
+
+  | Where | Routes | Before (review 2 on `9810097d1`) | After (`2a60ceaf2`) |
+  | --- | --- | --- | --- |
+  | `ha-observer`'s wrapper (both modes: failover option B's gateways, `ha1/stack.ts`'s observers) | `/health`, `/ha1/<db>/state`, `sync`, `operations` | O1 malformed `ids`: 500 HTML `java.lang.AssertionError: Assert failed: …`; O2 `failures/note!` throwing under `reply/hidden`: 500 HTML `IllegalStateException: note failed MARKER-NOTE`; O3 an `Error` from storage: 500 HTML `StackOverflowError: MARKER-O3` | **O1 400 JSON `InvalidValue`; O2 and O3 500 JSON, the fixed text**; G1, G2, R1, R2, R5 through the same gateway JSON as before; 8 of 8 JSON, `:leaking []`, G1's body byte for byte the product's |
+  | `ha-shared`'s handler (the HA lab) | `/health`, `/ha1/shared/<op>`, `/v1/db/<name>/transact` | `failures/note!` throwing under `reply/hidden`: 500 HTML `IllegalStateException: note failed MARKER-SHARED` | **500 JSON, the fixed text, no leak**; the 16-request burst 16 of 16 409 `SharedTransactionError` with the fixed text; `/health` 200, state 200, typed 409 `AdminRequired`; 0 unbound at the first accept |
+  | the dedicated reader's `read-peer` (`engine.mjs`) | `/transact`, `/delete`, `/request-index`: a literal 405; everything else `main/handler` | no own code that can throw on a request Jetty builds (a string test on the URI) | unchanged; covered by `main/handler`'s guard |
+  | the question reader (`TX2_QUESTION_READER=1`) | its guard `qr/guard` | runs inside `route-handler`, so inside `route-handler-guarded` and the last guard | unchanged; covered |
+  | `main`'s own routes (health, admin, every `/v1`, `/v2` route) | `route-handler` | inside both guards | unchanged; covered (review 1 R0 to R3, review 2 G1, G2, R5) |
+  | `erase1.clj`'s `handle` (the erasure lab's diagnostic server, `/erase1/<op>` behind the `x-erase1-token` header; everything else `main/handler`) | `/erase1/clock`, `observe`, `gc`, … | `catch Throwable` answers 500 `{"error": <the exception's message>}` and prints the stack | **reported, not changed**: lab tooling, reachable only with the run's token; its driver (`erase1/run.ts` 121) fails its waiter with that message, which is what the diagnostic is for. For the orchestrator |
+
+- **Test:** the key gate's `throws` step now also runs `review2/observer-throws.clj` (unchanged; `HA1_FLEET_HTTP=1`;
+  requires `:product-shape true`, `:leaking []`, `:ok true`) and `review2/shared-serve.clj` (unchanged; requires
+  `:note-throws [500 true false]` and `:ok true`).
+
+### F5: the inventory reads code, and its blind spots are tests
+
+- **Change (`lr2c/inventory.py`):** Clojure is read as code: comments (from `;`) and string literals are dropped and
+  nothing else, so a line beginning `#(` counts; a Jetty `Server.` constructed directly (fully qualified or imported)
+  is a listener; `requiring-resolve` is matched anywhere, and any use other than `(requiring-resolve '<symbol>)` must
+  be in an allow-list (today: account-claims' install loop, 1); every other dynamic lookup or load (`resolve`,
+  `ns-resolve`, `find-var`, `find-ns`, `require` outside an `ns` form, `load`, `load-file`, `load-string`) and every
+  unload or unbind (`remove-ns`, `ns-unmap`, `.unbindRoot`, `:reload`) is counted per file against an allow-list of
+  today's 9 sites, each with its reason (review 1's table). Baseline unchanged: 9 files and 10 listener sites; 62 lazy
+  sites, 34 symbols; 1 indirect; 9 other dynamic sites.
+- **Test (`lr2c/plants.py`, in the gate's `static` step):** each plant is added in memory and must fail the inventory
+  for its own reason; the tree without plants must pass.
+
+  | Plant | Result |
+  | --- | --- |
+  | review 2's caught two: a new gateway file with `run-jetty`; a new lazily resolved symbol | caught, caught |
+  | **review 2's four missed: `#(jetty/run-jetty …)` on its own line in `ha_shared.clj`** | **caught** (listener count) |
+  | **a new gateway file with `(doto (org.eclipse.jetty.server.Server. 8090) (.start))`** | **caught** (listener count) |
+  | **`(map requiring-resolve '[…])` in `storage.clj`** | **caught** (indirect `requiring-resolve`) |
+  | **`(require 'x)` then `((resolve 'x/f))` in `storage.clj`** | **caught** (dynamic lookup) |
+  | added: an imported `(Server. 8090)`; `(remove-ns 'triplex.gateway.reply)`; `(.unbindRoot #'…/message)` | caught, caught, caught |
+
+  9 of 9 caught; baseline passes.
+
+### Gates on `2a60ceaf2`
+
+| Gate | Result |
+| --- | --- |
+| The key gate as one command: `B2_GATE_PHASES="paired suites lines lr1"`, every `lr1` step, against `65a851d1b`, worktree source on the new image | **exit 0**, 14:19 to 14:39 EST (diagnostic, including the wait for a slot) |
+| paired | with and without removals, unsealed and sealed: native log (651/696, 647/697 datoms; `e81759e2…`, `1b8f96c1…`, `c4e1b6b9…`, `1d30d5f1…`), replies and key store identical; `LR1R_SERVED_FIRST :hook true` on this side |
+| suites | base and head identical: 92 tests, 236,380 assertions, 0 failures, 1 error (feed-test `http-route`, the known one); `sweep-shapes-test` 1, 89, 0, 0 |
+| lines | `lines.clj` 10 checks, 0 failed; `replies.clj` 9 (file) and 15 (PostgreSQL), 0 failed; `replies2.clj` 17 and 17, 0 failed |
+| lr1 static | inventory OK; plants 9 of 9 caught |
+| lr1 race, inventory, served, entries, hook2, throws | every `race.clj` case as expected (the base `loop` control 0 of 1,600 this time; review 2 noted it is a control, not a gate); after the hook only `layout-replay/run!` unbound; served 2 of 2, 0 unbound at the first accept, 64 and 64 answers as expected; entries 7 of 7, 0 unbound (control 27); hook2 0, 0, 0; reply-throws 4 of 4 JSON; observer-throws 8 of 8 JSON, `:leaking []`, product shape; shared-serve note-throws 500 JSON, no leak |
+| lr1 idents (12 settings) | **73 of 73 equal in each of the 12; 0 differ, 0 missing, 0 new**; installed stored functions equal in every scope (lean 3 to 6, legacy 1 to 4); `LR1R_COMPARE OK`; account-claims' 3 keys equal in either order. Nothing moved: `ha_observer.clj` and `ha_shared.clj` load after every stored function, and `main/last-answer` holds no keyword, hash or quoted code |
+| Restart loop on the failover gateway (`main.clj` changed) | **0 of 4,800** wrong, 0 of 300 starts with a symbol unbound |
+
+Not rerun: the SDK suite (no TypeScript or SDK-visible change since `0e49305ff`); the F2 mutation (`serve!` unchanged).
+
+**The one branch:** `origin/exp/DX-INT1` was still at `65a851d1b` at 14:39 EST (fetched before the push): it has not moved; nothing merged here.
+
+**Cleanup at 14:39 EST:** `docker ps -a --filter name=tx2-dxlr2` lists 0 containers; 0 containers with holder label `DX-LR2C`, 0 volumes, 0 networks (every case ran with `--rm`). One image of mine: `tx2-dxlr2c:head-2a60ceaf2` (`sha256:09d408a2…`). Evidence: a second compressed archive in the private evidence folder; the build context and run trees deleted.
