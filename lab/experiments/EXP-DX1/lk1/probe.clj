@@ -411,15 +411,19 @@
       (declare! name kind) (per-account! name)
       (let [o "acct/a/subject/1" others (vec (for [i (range 4)] (str "acct/r7c" i "/subject/1")))]
         (seed! name conn o kind) (doseq [x others] (seed! name conn x kind))
-        (let [v (native-var) orig @v attempts (atom 0) stop (atom false)
+        (let [v (native-var) orig @v attempts (atom 0) stop (atom false) refused (atom {})
+              ;; a refused save or read (503 while a removal is pending, on the database-wide rule) is counted, and the
+              ;; saver goes on with the subject's value as it last knew it
               savers (doall (for [x others]
                               (future (binding [*bypass* bypass?]
                                         (loop [pred (current name x plain) n 0]
                                           (if @stop n
                                             (let [in (frame conn {:facts [(fact x plain (str "r7-" n) pred)]})
-                                                  r (send! name in)]
+                                                  r (try (send! name in) (catch Throwable e {:status "threw"}))]
+                                              (when-not (= 200 (:status r))
+                                                (swap! refused update (str (:status r) " " (get-in r [:body "code"])) (fnil inc 0)))
                                               (recur (if (= 200 (:status r)) {:id (first (get in "newIds")) :value (str "r7-" n) :type :string}
-                                                       (current name x plain))
+                                                       (try (current name x plain) (catch Throwable _ pred)))
                                                      (inc n)))))))))
               _ (Thread/sleep 300)
               t0 (System/nanoTime)
@@ -429,7 +433,7 @@
               _ (reset! stop true)
               sent (reduce + (map #(deref % 10000 0) savers))]
           {:race "R7 a removal's progress beside four busy savers of other accounts" :kind kind :lockRemoved bypass?
-           :removal (outcome r) :removalMs removal-ms :nativeAttempts @attempts :saverRequests sent
+           :removal (outcome r) :removalMs removal-ms :nativeAttempts @attempts :saverRequests sent :saverRefusals @refused
            :check (exact? name conn o #{})})))))
 
 (defn race-r3
