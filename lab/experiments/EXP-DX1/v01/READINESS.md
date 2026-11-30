@@ -9,7 +9,7 @@ reads, XQ6 the exact sweep; Mac toy evidence only): their options in "Proposed d
 put on the branch" with every gate on the final head and the contradictions found, and "Next server session" rewritten
 in the owner's order of 2026-11-24 with costs; and again that evening after three more (XQ7 the question reader,
 ACT7 settlement at 1 billion, HA2 failover recovery time): their rows in the merge and defaults tables, their gates, and
-steps 2b, 8, 10a to 10c, 17 and 18 of the session list; and on 2026-11-25 (morning) after the evening merge (ACT6 release limits, SCALE2 many accounts, S4 with S2, S3 and IMP2, RPT1 the reporting copy; the B2 key-deletion fix, pushed alone first; then XQ10 questions connected): step 0 (the stored-function identities, below) first, the faults the independent reviews reported, the options table, the merges, their gates with the image each ran, and "Next server session" rewritten with four totals. One row per
+steps 2b, 8, 10a to 10c, 17 and 18 of the session list; and on 2026-11-25 (morning) after the evening merge (ACT6 release limits, SCALE2 many accounts, S4 with S2, S3 and IMP2, RPT1 the reporting copy; the B2 key-deletion fix, pushed alone first; then XQ10 questions connected): step 0 (the stored-function identities, below) first, the faults the independent reviews reported, the options table, the merges, their gates with the image each ran, and "Next server session" rewritten with four totals. Updated on 2026-11-30 after the save line's sixth pass merged with the account setting off (section "The save line's sixth pass merged"). One row per
 priority: the bar, the latest measured value at 1 billion records and on the
 fresh database (430 million records, ten deep accounts of 100,000 subjects), the settings it was measured with, the
 verdict and the next step. Mac clocks are never used here; every number below is from a rented bare-metal server
@@ -961,6 +961,76 @@ code (each JVM exits 1 on any failure or error), so the gap is in what is printe
 
 **For the next merges:** the fifth Publish review (`exp/DX-ACT10-publish-review` `6c0498258`, `act10/REVIEW-5.md`) rules
 `850517da9` (the Publish line's later head) fit to merge with every option off; not merged here.
+
+## The save line's sixth pass merged, the account setting off (2026-11-30)
+
+`origin/exp/DX-S6-save-line-fixes` at `d4b1c19cc` merged onto `65a851d1b` (merge commit `2bd1d6c1f`) with the account
+setting (`TX2_ACCOUNT_CLAIMS`) off; the owner's rule of 2026-11-30: a line merges as soon as its state with every option
+off equals this branch, with option-on faults fixed afterwards. The sixth independent review
+(`exp/DX-S5-save-line-review`, `s5/REVIEW-6.md`) ruled it fit to merge with the setting off.
+
+| Merge | Commit | What it brings |
+| --- | --- | --- |
+| `exp/DX-S6-save-line-fixes` `d4b1c19cc` (the fifth and sixth passes), the account setting off | `2bd1d6c1f` | Under `packages/`, 7 gateway files and nothing else (`account_claims`, `storage`, `main`, `subject_save`, `subject_owners`, `subject_create`, `group_prepare`): a request naming an account is checked against the rows' account values in every wire mode and JSON form (R4-2, R5-2); a transact body that is not JSON is refused 400 (R5-5); the account setting's repair reads the setting on every POST (R5-4), refuses an unknown setting value, and bars an older build's general writer at the database (R4-1, `:db.error/attr-pred`); the setting needs predecessor lookup (R4-4); a command committed scoped is not stored again plain (R5-3). No SDK, core or SDK-test file differs from `65a851d1b`. Lab: `s6/sixth_gate.clj`, `s6/window_gate.clj`, `s6/fuzz6.clj`, `s6/transition4.ts`, `s6/sdk-stack.ts` and their runners; the page `s6/SAVE-LINE-FIXES.md` sections 13 to 15. Six lab files conflicted (`s5/clj-run3.sh`, `s5/fuzz.clj`, `s5/image3.sh`, `s5/window.ts`, `s6/clj-run.sh`, `s6/expected.sh`) and are the line's (the review's trial merge took them so); `s6/expected.sh` is the builder's list by test name, without this branch's earlier per-test counts |
+| SDK stack runner | `e47973ea3` | `s6/stack.sh` forwards `TRIPLEX_DATOMIC_FAST_PATHS` to the SDK stack's driver. Without it the save-wire run of the SDK stack could not be set through that script: an earlier "save-wire" run through `s6/stack.sh` by anyone ran plain. The sixth review's save-wire run (5,853 saves through `s6/sdk-stack.ts`) used its own runner `s5/sdkstack6.sh` on its branch, which forwards the variable ("passed to the driver; its image line records it", `s5/REVIEW-6.md` line 337): confirmed set |
+
+**What a caller can see change with the setting absent (every database today):**
+- a transact whose body is not JSON answers `400 InvalidValue` (it answered `503 OutcomeUnknown`);
+- a request naming an account whose rows assert another account's value of `:subject/account` is refused `400
+  InvalidValue` (it was stored);
+- one extra read of the setting datom on every POST to a database (the repair that closes R5-4 runs first);
+- `GET /health` adds `accountIdsNopredForTests: true` only when that test variable is set.
+
+**The account setting stays OFF.** The sixth review's R6-2 (Medium, setting on, exactness): "one command still commits
+twice, a third way. A request that names the account and a request that names none, sent for the same command at about
+the same time, both commit: one scoped claim and one plain claim" (10 of 10 pairs on two threads in each of 5
+settings). The review: "Must be fixed before the setting is ever turned on: R6-1 (R4-2 stays open without it), R6-2".
+The operations rule (R5-4: an older build with a new writer ident still saves until this build's next POST to that
+database) also still applies before the setting is turned on.
+
+**Open, found by the sixth review on this branch itself with every option off (not fixed by this merge; a fix branch
+of their own):**
+
+| ID | Severity | What (the review's words) |
+| --- | --- | --- |
+| R6-1 | High | "In rows mode, the SDK's default wire, the gateway checks the decoded `rows` and stores `rowTexts` as sent. Nothing compares the two. A client that writes its own texts can store a value other than the one checked": a request naming A gives a new entity B's account; a sealed protected value is stored in plain, every read of that subject then fails `503 ErasureFrontierUnavailable`, and a removal on request answers `200` while the plain value stays |
+| R6-3 | Medium | "the reach route follows a reference the row does not hold. A row text's reference region (its prefix) is never compared with the row's value"; a region of another length is refused, but answered `503 OutcomeUnknown` |
+| R6-4 | Low | "R5-5 is only half closed. A body that is JSON but not a map (a number, a string) is still answered `503 OutcomeUnknown` on transact, fence and settings, though nothing was submitted" |
+
+**Known gap of the identity gate:** the stored-function identity script never loads `account_claims.clj` (it is loaded
+lazily), so the account setting's guard is in no identity set. Not changed in this merge.
+
+### Gates on the merged head (`e47973ea3`; images `424a9be85dc3…` (`tx2-dxthin-jre21:3b064daae4744cd3`, engine build) and `e3506631f51e…` (`tx2-dxs6:e47973ea3074`, `s6/image.sh`), both from `e47973ea3`, whose gateway equals `2bd1d6c1f`'s)
+
+Every gate below ran on one of these two images, started by image ID, with `TX2_ACCOUNT_CLAIMS` unset in every run
+except the save line's in-process settings that set it per JVM (as its builder's). Mac, toy sizes, diagnostic times.
+
+| Gate | Result | Builder's or review's number |
+| --- | --- | --- |
+| Stored-function identities vs `65a851d1b` (13 writer settings: base, server, server-wide, server-wide-hints, serial-retire, owner-head, questions, prefetch, several, create, index, accounts, import) | **70 of 70 equal in every setting, 0 new, 0 differ, 0 missing** | 70, 0, 0 (the review) |
+| Key gate, paired phase vs `65a851d1b` | native log, replies and key store after a shred pass **identical**, with removals (651 unsealed, 696 sealed datoms) and without (647, 697) | the same four counts (the review) |
+| Key gate, suites phase vs `65a851d1b` | 92 tests, 236,380 assertions, 0 failures, 1 error (`feed-test` `http-route`) on both; `sweep-shapes-test` 1 / 89, clean, on both | 92, 1 error |
+| Save line `review` | attack2 12 tests in 6 settings (22, 24, 44, 59, 68, 68 assertions), stored form 6 / 109 in 4; 0 failures | equal to the builder's chain 9 |
+| `review3` | attack3 in 9 settings: 116 or 118 assertions, exactly `r2-2-race-on-each-writer` failing 10 in the 3 general-writer settings (listed); installs 5 / 123 in 4; stored IDs 6 / 109 in 2 | equal (builder: 10 failed in its 2 general settings of 7) |
+| `review4` | attack4 in 5 settings: 5 tests, 22 assertions, exactly `the-admitted-window-after-an-old-build-opens` erroring (listed, REVIEW-4 R4-1) | equal |
+| The sixth pass's gate (`s6/sixth_gate.clj`, 6 settings) | 8 tests; 112, 121, 123, 132, 132, 132 assertions; 0 failures | equal per setting |
+| `s6/window_gate.clj` (6) ; `s5/attack5_gate.clj` (5) | 7 / 107 / 0 in each ; 7 tests, 38 to 43 assertions, 0 failures | equal per setting |
+| `gates` ; `older` ; `accounts` | outcome 5 / 426 in 5 settings, race 22, bound 127, attacks 49 and 151 ; owners 262, 262, creation 145, 145, 147 ; accounts 8, 20, 20; 0 failures | equal |
+| Fuzzers | protected values: sealed 4,500 serial + 2,700 concurrent, unsealed 5,598 + 2,700 (1,006 shadow saves), 0 differing, 0 unjustified refusals; faults and the second account (`fuzz-faults-4`) 18,629 + 9,000, 2,113 fault steps, 0 differing; escaped texts (`s6/fuzz6.clj`, seeds 731 to 733) `accounts-on` 11,795 serial + 2,700 concurrent, 262 older builds' opens barred, `accounts-on-general-nopred` 11,763 + 2,700, 238 barred; 0 differing, 0 committed twice, 0 unjustified refusals in both; texts escaped 349,027 of 524,427 and 335,950 of 505,630 (the builder: 349,253 of 522,985 and 341,148 of 513,756; every other field equal: the text counts follow the concurrent interleaving) | equal |
+| SDK stack end to end (`s6/stack.sh`, `s6/sdk-stack.ts`), plain | 6,508 saves attempted, 6,506 stored at contiguous positions under 27 faults; 6,500 answered stored, 8 unknown (6 stored; classified unknown by the changed check, question 2 of 15.7); 0 violations; 0 read-back differences on 1,052 subjects | builder's rerun 6,481 of 6,481, 0 unknown; review 1,470 saves |
+| The same with `TRIPLEX_DATOMIC_FAST_PATHS=save-wire` | 11,843 of 11,843 stored at contiguous positions under 28 faults, 0 unknown, 0 violations, 0 read-back differences on 1,863 subjects. The variable reached the container through `stack.sh`'s `-e` (`e47973ea3`); the driver prints no record of it | review 5,853 saves, 8 unknown (4 stored) |
+| SDK suite (from `packages/datomic`) | 489 passed, 53 skipped, 0 failed | 489 / 53 / 0 |
+| Self-test; type check; core; unit; launch guard; plans | 29 tests / 54,160, 0 failures; clean; 863 of 863; 87 of 87 (the rerun started with 16 GiB free: the first run failed 3 `rd1/prepared` tests on "Allow 16 GiB of free space on the PGDATA filesystem" with 14 GiB free); 142 cases, 0 mismatches; plans 1 to 6 and INDEX identical (7 and 8 differ only in the refusal's stack path, as on every head) | as on `65a851d1b` |
+| Production exactness | R 840 of 840, S 88 of 88, wide 2 of 2, 0 expired, 2,836 fields | as before |
+| Stored-log check (XQ4 G8) | 33,609 datoms, head 620, `0569a8f8…`, the base's | the base's |
+| Aged gate; reach | 120 aged rows, tampered refused, 1,927 fields; 22 of 22 equal, control differs 22 of 22, `writeOptionsSame` true | as before |
+| Tape M, creation on and off | 360 of 360 both, 0 expired, 290 created, read back 313 owners and 3,030 fields; writers per-subject 360 and general 0 (on), 23 and 337 (off) | as before |
+| The default card | **pass**: 7 arms, 0 keyed saves eligible by the narrow rule (0 or 14 keyed), own saves 28 of 28 | as before |
+
+**Not changed here, noted:** the SDK suite run from the repository root has one test that fails on a relative path
+(the review's note); this gate runs it from `packages/datomic`. The identities ran through a private copy of
+`int5/idents.sh` that reads its extra settings one per line (this branch's copy splits them on spaces); the branch's
+script is unchanged.
 
 ## Next server session (one driver, in this order; none has run)
 

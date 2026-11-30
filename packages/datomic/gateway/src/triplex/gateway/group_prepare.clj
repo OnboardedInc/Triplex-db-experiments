@@ -146,7 +146,7 @@
             clocks (concat times record-clocks)]
         ;; [Opus W1] Why: a prepared group reads legacy rows; a person with a covering root goes through the fold first.
         (when (and (some? (:triplex.scope/key by-flag)) owner (nil? (owner-root/raw db owner))
-                   (= commit/source-hash (:triplex.scope/commit-fn-hash by-flag))
+                   (= commit/source-hash ((requiring-resolve 'triplex.gateway.account-claims/general-hash) db (:triplex.scope/commit-fn-hash by-flag)))
                    (= 3 (:triplex.scope/rows-version by-flag)) (= 2 (:triplex.scope/head-version by-flag))
                    (= true (:triplex.scope/strict-record-clocks by-flag)) (= true (:triplex.scope/position-regular by-flag))
                    (= 2 (:triplex.scope/feed-version by-flag)) (not (:triplex.scope/feed-irregular by-flag))

@@ -270,6 +270,9 @@
    (let [lean (lean? db)
          input (ordered-row-texts (expand-fresh input lean))
          new-ids (set (get input "newIds")) rows (timed-input-rows input lean new-ids)
+         ;; [DX-S6d] S5 R5-2: a request naming an account may not give an entity another account; judged on the rows
+         ;; as decoded here (every wire mode), never on the request's raw text.
+         _ (when (get input "account") ((requiring-resolve 'triplex.gateway.account-claims/check-row-accounts!) input rows new-ids))
          _ (trace/span "privacy/validate-rows" "gateway" (privacy/validate-write! privacy/*cut* (framed-input input) rows))
          _ (frame-check! privacy/*cut* input rows new-ids)
          protected (trace/span "privacy/prepare-envelopes" "gateway"
@@ -696,8 +699,11 @@
           _ (try (group/bound-frame! frame-size) (catch Exception e (reject-ordered! conn input e)))
           ;; [DX-S6] A request that names its account: its stored command IDs are chosen once (account_claims.clj
           ;; stored-ids) and kept on the request for the replan retry. A request naming none is stored as sent.
-          ids (when (get input "account")
+          ids (if (get input "account")
                 (try ((requiring-resolve 'triplex.gateway.account-claims/stored-ids) conn db (second (first data)) input)
+                     (catch Exception e (reject-ordered! conn input e)))
+                ;; [DX-S6d] R5-3, the other order: a request naming no account may not commit again an account's command.
+                (try ((requiring-resolve 'triplex.gateway.account-claims/unnamed-check!) conn db (second (first data))) nil
                      (catch Exception e (reject-ordered! conn input e))))
           input (if ids (vary-meta input assoc :triplex/stored-ids ids) input)
           data (if ids ((requiring-resolve 'triplex.gateway.account-claims/apply-ids) data ids) data)
@@ -846,6 +852,10 @@
   "[DX-S6b] A save: refused at once under a command a removal declined (S5 R3-3); its commands recorded when it is
   declined across a removal."
   [name conn db input]
+  ;; [DX-S6c] S5 R4-1 and R4-4: under the account-ID setting, before any check that can refuse this save, every moved
+  ;; writer an older build wrote again is refused again, and a gateway with predecessor lookup off serves no save.
+  ;; With the setting absent: one datom read.
+  ((requiring-resolve 'triplex.gateway.account-claims/guard!) conn)
   (declined-check! db input)
   (try (commit-inner! name conn db input)
        (catch clojure.lang.ExceptionInfo e
