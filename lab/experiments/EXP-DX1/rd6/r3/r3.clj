@@ -222,3 +222,43 @@
                                           :liveRowsPerSubject (into {} (for [o os] [o (count ((requiring-resolve 'triplex.gateway.owner-root/live) db1 (eid o) nil))]))
                                           :folds (:revisionlessFolds x) :revisionless (:revisionlessChanges x) :rules (audit/failures x)})
               (audit/uri-main "datomic:mem://{db}" "rd6-r3 fold-many"))))))))
+
+(defn root-plant-main
+  "[fourth review] Against the narrowed fold exception, owner-head setting. The exception compares the owner's live rows
+  (owner_root.clj `live`) before and after; `live` filters retirement markers and the root's mask out of the plain rows
+  only, while the reach parse the cache keeps (reach.clj parse-entity) filters the root's inline texts by them too. Plant
+  (R3_PLANT=fold-mark-inline): a subject S with a covering root; one transaction tags a fold of S and retires one of the
+  root's inline texts with a marker, revision unchanged. Then the cache probe and the gate's own audit entry point."
+  []
+  (let [kind (or (System/getenv "R3_PLANT") "clean")
+        root-of @(requiring-resolve 'triplex.gateway.owner-root/root)
+        live @(requiring-resolve 'triplex.gateway.owner-root/live)]
+    (reference/in-scope
+      (fn [name conn]
+        (let [S "acct/rd6r3/subject/r" T "acct/rd6r3/subject/u" F "acct/rd6r3/form/g"]
+          (a/save! name conn {:set [[F ":fz/f0" "form"]]})
+          (a/save! name conn {:set [[S ":fz/f0" "a"] [S ":fz/f1" "b"] [S ":fz/f2" "c"] [S ":fz/f3" "d"] [S ":fz/ref" (str "ref:" F)]]})
+          (a/save! name conn {:set [[S ":fz/f1" "b2"]]})
+          (a/save! name conn {:set [[S ":fz/f3" "d2"]]})
+          (a/save! name conn {:set [[T ":fz/f0" "tee"]]})
+          (let [db (d/db conn) s (d/entid db [:triplex.entity/id S])
+                cover (root-of db s)
+                inline (first (:texts cover))
+                _ (assert inline (str "setup: S has no covering root with inline texts: " (pr-str (keys cover))))
+                marker (str (subs inline 0 (+ 5 (Integer/parseInt ^String inline 1 5 16))) "0000000000000099" "0000000000000000" "x")
+                live-before (mapv :v (live db s nil))
+                planted (case kind
+                          "fold-mark-inline" @(d/transact conn [[:db/add "datomic.tx" :triplex.owner/folded s] [:db/add s :triplex.entity/retired marker]])
+                          "mark-inline" @(d/transact conn [[:db/add s :triplex.entity/retired marker]])
+                          "clean" nil)
+                live-after (mapv :v (live (d/db conn) s nil))
+                _ (a/save! name conn {:set [[T ":fz/f9" "after"]]})
+                top (a/head conn)
+                [stale first-stale] (stale-pins name [S T F] (range 1 (inc top)))
+                x (audit/audit conn)]
+            (emit "DX-RD6R3_PLANT" {:plant kind :planted (boolean planted) :inlineTexts (count (:texts cover))
+                                    :liveListUnchanged (= live-before live-after) :head top
+                                    :reachCacheStale stale :firstStale first-stale
+                                    :rules (audit/failures x) :revisionless (:revisionlessChanges x)
+                                    :folds (:revisionlessFolds x) :revisionRegressions (:revisionRegressions x)})
+            (audit/uri-main "datomic:mem://{db}" (str "rd6-r3 plant " kind))))))))

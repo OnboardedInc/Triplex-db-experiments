@@ -22,7 +22,7 @@ case $setting in
   ownerhead) line="$common TX2_SUBJECT_SAVE=1 TX2_SUBJECT_NUMERIC_OWNER=1 TX2_SUBJECT_ORDERED_IDS=1 TX2_SUBJECT_PREFETCH=0 TX2_SUBJECT_OWNER_HEAD=1 TX2_GROUP_COMMIT=0" ;;
   *) echo "setting $setting?" >&2; exit 2 ;;
 esac
-case $mode in plant) expr="(rd6-r3/plant-main)" ;; fold) expr="(rd6-r3/fold-main)" ;; fold-gate) expr="(rd6-r3/fold-gate-main)" ;; *) echo "mode $mode?" >&2; exit 2 ;; esac
+case $mode in plant) expr="(rd6-r3/plant-main)" ;; fold) expr="(rd6-r3/fold-main)" ;; fold-gate) expr="(rd6-r3/fold-gate-main)" ;; root-plant) expr="(rd6-r3/root-plant-main)" ;; *) echo "mode $mode?" >&2; exit 2 ;; esac
 # [fourth review] R3_SRC=<checkout>: that checkout's gateway sources mounted over the image's (the lab runtime image, no build)
 mounts=()
 if [[ -n ${R3_SRC:-} ]]; then
