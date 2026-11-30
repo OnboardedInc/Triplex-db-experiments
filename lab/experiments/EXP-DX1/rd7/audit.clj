@@ -16,10 +16,13 @@
    (d) [second pass, rd6/REVIEW-2.md] any transaction that changes an existing subject's rows, retirement markers or
        owner root (:triplex.entity/row, :triplex.entity/retired, :triplex.owner/root, asserted or retracted) without
        asserting its revision (:triplex.entity/rev): the reach route's parsed-entity cache keys a parse by entity and
-       revision, with every option off. Two exceptions, and only these: an entity born in the transaction (its
-       :triplex.entity/id is asserted in it: no parse of it can exist from before), and a fold (the transaction carries
-       :triplex.owner/folded: it moves texts between an owner and its version entities without changing a logical row,
-       which rd7/harness.clj fold-main tests against the cache);
+       revision, with every option off. Two exceptions, and only these [narrowed in the third pass, rd6/REVIEW-3.md
+       R6-11 to R6-13]: an entity born in the transaction (it has no datom at all, asserted or retracted, before the
+       transaction: no parse of it can exist from before; asserting :triplex.entity/id on an existing entity is not a
+       birth), and a fold of one owner (the owner the transaction's :triplex.owner/folded datom names, and only when that
+       owner's live rows, root and retirement markers read the same before and after the transaction: a fold moves
+       texts between an owner and its version entities without changing a logical row, which rd7/harness.clj fold-main
+       tests against the cache; every other entity in a fold transaction is held to the rule);
    (e) [second pass, R6-6] any transaction that asserts a subject's revision at or below the value it replaces (the
        cardinality-one retraction in the same transaction names the old value): two states sharing one revision.
 
@@ -33,8 +36,15 @@
 (def exceptions
   ["the index backfill's reconciliation of an index entry, which no row answer contains (indexOnlyRetractions)"
    "removal on request retracts nothing of the subject (removalSubjectRetractions must be 0)"
-   "rule d: an entity born in the transaction (left out)"
-   "rule d: a fold, which changes no logical row (revisionlessFolds, never a failure)"])
+   "rule d: an entity born in the transaction, one with no datom at all before it (left out)"
+   "rule d: a fold of the one owner the transaction's :triplex.owner/folded names, when that owner's live rows read the same before and after (revisionlessFolds, never a failure)"])
+
+(defn- live-rows
+  "One owner's live row texts at db, as the gateway's readers see them (owner_root.clj `live`: plain rows less retired
+  and masked IDs, plus the covering root's inline texts). A fold moves texts verbatim, so equal lists mean an equal parse.
+  Resolved on first use: the gateway's sources are on every gate's classpath, and owner_root needs only datomic.api."
+  [db e]
+  (mapv :v ((requiring-resolve 'triplex.gateway.owner-root/live) db e nil)))
 
 (defn audit
   "The review's audit (rd6/attacks.clj `audit`, the same rule and the same counts), plus removal transactions: every
@@ -45,10 +55,9 @@
   (let [db (d/db conn) h (d/history db)
         id-a (d/entid db :triplex.entity/id) ix-a (d/entid db :triplex.ix/entry) gp-a (d/entid db :triplex.group/position)
         er-a (d/entid db :triplex.tx/erasure-record)
-        ;; Report only (rule d, not a failure): what the reach route's parsed-entity cache relies on with every option off
-        ;; (entity_cache.clj keys a parse by entity and revision), a change to a subject's rows, retirement markers or
-        ;; owner root in a transaction that asserts no revision on it. Folds (the transaction carries
-        ;; :triplex.owner/folded) are counted apart: they change no logical row.
+        ;; Rule (d): what the reach route's parsed-entity cache relies on with every option off (entity_cache.clj keys a
+        ;; parse by entity and revision), a change to a subject's rows, retirement markers or owner root in a transaction
+        ;; that asserts no revision on it. The folded owner, when its live rows read the same, is counted apart.
         rev-a (d/entid db :triplex.entity/rev) fold-a (d/entid db :triplex.owner/folded)
         parsed-as (set (keep #(d/entid db %) [:triplex.entity/row :triplex.entity/retired :triplex.owner/root]))
         subject? (memoize (fn [e] (boolean (and id-a (first (d/datoms h :eavt e id-a))))))
@@ -58,16 +67,20 @@
                 (let [acc (update acc :transactions inc)
                       removal? (and er-a (some #(and (= er-a (.a ^datomic.Datom %)) (.added ^datomic.Datom %)) data))
                       acc (cond-> acc removal? (update :removalTransactions inc))
-                      fold? (and fold-a (some #(= fold-a (.a ^datomic.Datom %)) data))
+                      ;; [third pass, R6-11/R6-12] a fold exempts only the owner its :triplex.owner/folded datom names
+                      folded (when fold-a (set (keep #(when (and (= fold-a (.a ^datomic.Datom %)) (.added ^datomic.Datom %))
+                                                        (.v ^datomic.Datom %)) data)))
+                      before (delay (d/as-of db (dec t)))
                       acc (reduce
                             (fn [acc [e ds]]
-                              ;; an entity whose ID is asserted in this transaction is born here: no parse of it
-                              ;; can exist from before, so it is left out
                               (if (and (some #(contains? parsed-as (.a ^datomic.Datom %)) ds)
                                        (not (some #(and (= rev-a (.a ^datomic.Datom %)) (.added ^datomic.Datom %)) ds))
-                                       (not (some #(and (= id-a (.a ^datomic.Datom %)) (.added ^datomic.Datom %)) ds))
-                                       (subject? e))
-                                (update-in acc [(if fold? :revisionlessFolds :revisionlessChanges)
+                                       (subject? e)
+                                       ;; [third pass, R6-13] born: no datom at all of e before this transaction
+                                       (seq (d/datoms (d/as-of h (dec t)) :eavt e)))
+                                (update-in acc [(if (and (contains? folded e)
+                                                         (= (live-rows @before e) (live-rows (d/as-of db t) e)))
+                                                  :revisionlessFolds :revisionlessChanges)
                                                 (str (vec (sort (distinct (map #(str (if (.added ^datomic.Datom %) "+" "-") (ident (.a ^datomic.Datom %))) ds)))))]
                                            (fnil inc 0))
                                 acc))
