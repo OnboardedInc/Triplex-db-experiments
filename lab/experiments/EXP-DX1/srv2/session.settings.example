@@ -2,6 +2,9 @@
 # (never into the repository), fill the <...> values, and pass it with --settings. Plain values only: no spaces, no $,
 # no quotes. Object storage credentials are NOT here: STORAGE_ENV names a private file with AWS_ACCESS_KEY_ID,
 # AWS_SECRET_ACCESS_KEY, S3_ENDPOINT and S3_BUCKET, read only by the stage step and passed only through the environment.
+# [DX-SRV4] Values for the SRV4 session (srv4/SESSION-PLAN-2.md: one machine, stop new steps at 17, delete at 19). The
+# login user is ubuntu: copy this file to the machine and install it as root, mode 600:
+#   sudo install -m 600 -o root -g root srv2.settings /root/srv2.settings
 SESSION=srv2
 MACHINE=A
 COMMIT=<40-hex head of exp/DX-INT1 after the three merges, the same on both machines>
@@ -9,16 +12,18 @@ BUILD=/var/tmp/triplex-srv2-build
 OUT_ROOT=/var/tmp/srv2
 # Scratch copies on the root NVMe; WAL on the second NVMe (a different device: stage refuses one device).
 SCRATCH=/var/tmp/srv2-copies
-WAL_ROOT=<a directory on the second NVMe>
+# [DX-SRV4] WAL_DEVICE=auto: stage formats and mounts the second NVMe at WAL_ROOT's parent (srv2/wal-disk.sh).
+WAL_ROOT=/mnt/wal/srv2
+WAL_DEVICE=auto
 # Spend guards (srv1/SESSION-PLAN.md C.1). SPEND_BEFORE is this session's spend before these machines (0).
 PRICE_PER_HOUR=1.09
 SPEND_BEFORE=0
-STOP_NEW_STEP=46
-DELETE_AT=48
+STOP_NEW_STEP=17
+DELETE_AT=19
 CLEANUP_MINUTES=30
 # Epoch seconds of each machine's order and deletion, from the provider; the orchestrator fills and updates them.
 MACHINE_A_STARTED=<epoch seconds>
-MACHINE_B_STARTED=<epoch seconds>
+# MACHINE_B_STARTED=  (SRV4 rents one machine)
 # MACHINE_A_ENDED=
 # MACHINE_B_ENDED=
 # The demo's fetch puts the sealed cluster and its handoff here; the Datomic home is made by the same bring-up.
@@ -26,7 +31,8 @@ DEMO_ROOT=/var/tmp/triplex-demo
 AGED_PGDATA_SOURCE=/var/tmp/triplex-demo/original/cluster
 AGE_HANDOFF_JSON=/var/tmp/triplex-demo/original/aged-scorecard.json
 AGE_HANDOFF_SHA256=faab1bc5bca8e6303285101003e5a42fc82c8e99fe2eadacaf125259b575bbf2
-SCALE1_IMAGE=/var/tmp/srv2-scale1-meta
+# [DX-SRV4] The folder's name must be transfer.json's tag (adopt.ts readScaleSeal asserts it; stage checks it).
+SCALE1_IMAGE=/var/tmp/srv2-scale1/arm-d7-wfix-pool-seed
 SCALE1_IMAGE_SHA256=77d66794d41d321e2fb3daed96c5e9b9f32e6dd760c4ed67923c564861a8a76b
 SCALE1_TRANSFER_SHA256=1fabec59f36ca6fa1cdfb0070d6c85258fa310b1ab3b96d5ab75dd62dc06a154
 # The fresh peer runs in a container from the reader's image (age1/scorecard.mjs): AGE_JAVA is that image's java.
@@ -35,6 +41,25 @@ AGE_DATOMIC_HOME=/var/tmp/triplex-demo/datomic-home
 STORAGE_ENV=/root/srv2-storage.env
 # A2's decision for A2b, A4 and A8: 1 only if pf3r beat pf3 by 15% or more in reads per second.
 READ_AHEAD_OFF=0
+# [DX-SRV4] Settings with defaults (shown); each is checked when the script starts.
+# STAGE_CARD_DRY=1 runs the card's dry run at the end of stage (also `session.sh carddry`).
+STAGE_CARD_DRY=0
+# The card's read permits and parts (A4b ran 3 permits, parts 1,2 through a private copy of the script).
+CARD_PERMITS=12
+CARD_PARTS=1,2,3
+# q1 (b4): sampled subjects per account for the index check, and the rebuild dry run (on|off).
+VERIFY_SAMPLES=1000
+REBUILD_DRY_RUN=on
+# Demo stacks' tracing level (off, summary, full).
+DEMO_TRACE=summary
+# a1: variants, pins (old|both) and seats.
+A1_VARIANTS=control,off-permits4,cut-only
+A1_PINS=old
+A1_SEATS=1,16,256
+# r1: the read permits of the permit line.
+PERMITS_LINE=3,6,12
+# p1 to p4: the Publish line's beside-saves settings (1) or the runner as before (0).
+PUBLISH_BESIDE=1
 # A9 only (private addresses on the private network; this file is private).
 # DX_REMOTE_READER_HOST=<machine A private IPv4>
 # SECOND_READER_URL=http://<machine B private IPv4>:18492

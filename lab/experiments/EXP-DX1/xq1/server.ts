@@ -9,6 +9,7 @@ import { launchProfile } from "../jvm1/launch.mjs";
 import { stackOptions, writeDiagnostics } from "../v01/profile.ts";
 import { cleanSource, verifyBuild } from "../v01/source.ts";
 import { claimPgdata, inspectPgdata } from "../v01/pgdata.ts";
+import { postJson, ticker } from "./long-post.ts";
 
 // [DX-XQ4] Server runners for questions across subjects (design 2026-11-24, section 11): S-1 `backfill` builds the
 // commit-time index on a copy of the sealed 1 billion database and checks it against brute force on samples; S-3
@@ -27,6 +28,9 @@ const { values, positionals } = parseArgs({
     accounts: { type: "string", default: "3,4" }, pins: { type: "string", default: "head,epoch" },
     valid: { type: "string", default: "now,minus30d" }, "cold-and-warm": { type: "boolean", default: false },
     "quiet-account": { type: "string", default: "7" }, "batch-datoms": { type: "string", default: "4000" },
+    // [DX-SRV4] The rebuild dry run walks every entity again on the writer (at 1 billion it is most of the 2,027 s that
+    // SRV3 recorded as "sampleSeconds"); on by default, timed apart from the sample check.
+    "rebuild-dry-run": { type: "string", default: "on" },
   },
 });
 const mode = positionals[0];
@@ -62,7 +66,9 @@ assert(/^s2-[A-Za-z0-9_-]+$/.test(database) && accountNames.length >= 1, "Unknow
 
 const [copy] = inspectPgdata(values["pgdata-source"], [values.pgdata], out);
 assert(copy);
-const attempt = randomUUID(), slot = "tx2-dxscale1-xq4-" + attempt.slice(0, 12);
+// [DX-SRV4] The stack script admits an unpublished scale stack on a private copy only under the v01 prefix (stack/up.sh
+// line 369, `tx2-dxscale1-v01-*`); SRV3's machine B was refused under the old `tx2-dxscale1-xq4-` (try 2 of b4).
+const attempt = randomUUID(), slot = "tx2-dxscale1-v01-xq4-" + attempt.slice(0, 12);
 const stackDir = path.join(out, "stack");
 fs.mkdirSync(stackDir);
 fs.writeFileSync(path.join(stackDir, "attempt.json"), JSON.stringify({ source, slot, nonce: attempt, tag: "stack" }));
@@ -71,12 +77,10 @@ claimPgdata(copy, source, slot, attempt);
 write("input.json", { mode, source, database, declaration, attempt, slot, copy, policy, values, startedAt: new Date().toISOString() });
 
 type Answer = Record<string, any>;
+// [DX-SRV4] node:http, not fetch: fetch (undici) ends any request whose answer headers take over 300 s whatever the
+// signal says (SRV3 b4 try 3: "HeadersTimeoutError" five minutes into the one backfill request). xq1/long-post.ts.
 async function post(base: string, route: string, body: unknown, timeoutMs = 600_000): Promise<{ status: number; body: Answer; ms: number }> {
-  const t0 = performance.now();
-  const r = await fetch(new URL(`/${route}`, base), {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs),
-  });
-  return { status: r.status, body: await r.json() as Answer, ms: performance.now() - t0 };
+  return postJson(new URL(`/${route}`, base), body, timeoutMs);
 }
 async function get(base: string, route: string) {
   const r = await fetch(new URL(route, base), { signal: AbortSignal.timeout(30_000) });
@@ -143,6 +147,7 @@ async function sampleCheck(base: string, position: number, validAt: number, samp
     const mismatch2 = profiles.filter((p) => found2.has(p) !== startIn.has(p)).length;
     results.push({ account, sampledSubjects: subjects.length, sampledProfiles: profiles.length, q1Mismatch: mismatch1, q2Mismatch: mismatch2,
       q1Found: found1.size, q2Found: found2.size });
+    console.log(`[xq1] sample check: account ${results.length} of ${accountNames.length} (${account}): ${mismatch1 + mismatch2} differences`);
   }
   return { results, differences: results.reduce((a, r) => a + r.q1Mismatch + r.q2Mismatch, 0) };
 }
@@ -159,24 +164,51 @@ try {
   write("basis.json", { basis, head });
   const pgBytes = () => Number(execFileSync("docker", ["exec", engines.pg!.id, "psql", "-XAtq", "-U", "postgres", "-d", "datomic", "-c",
     "SELECT pg_total_relation_size('datomic_kvs')"], { encoding: "utf8" }).trim());
+  const pgDatabaseBytes = () => Number(execFileSync("docker", ["exec", engines.pg!.id, "psql", "-XAtq", "-U", "postgres", "-d", "datomic", "-c",
+    "SELECT pg_database_size('datomic')"], { encoding: "utf8" }).trim());
   if (mode === "backfill") {
-    const before = pgBytes();
+    const before = pgBytes(), databaseBefore = pgDatabaseBytes();
     const declared = ok("declaration", await post(w, `v2/db/${database}/index-declaration`, declaration));
     const t0 = Date.now();
-    const built = ok("backfill", await post(w, `v2/db/${database}/index-backfill`, { batchDatoms: Number(values["batch-datoms"]), expectHead: head }, 4 * 3600_000));
+    // [DX-SRV4] Progress: the backfill is one request that answers at its end (34 minutes at 1 billion). Every 60 s the
+    // writer's physical t is read: each batch is one transaction, so t minus its start is the batches done (SRV3: 4,483).
+    const t0Basis = Number(basis.t?.v ?? basis.t);
+    const stopTicker = ticker("[xq1] backfill", 60_000, async () => {
+      const now = ok("basis", await get(w, `/v1/db/${database}/basis`));
+      const done = Number(now.t?.v ?? now.t) - t0Basis;
+      return `batches ${done} (SRV3 at 1 billion: 4,483 in 2,057 s)`;
+    });
+    let built: Answer;
+    try {
+      built = ok("backfill", await post(w, `v2/db/${database}/index-backfill`, { batchDatoms: Number(values["batch-datoms"]), expectHead: head }, 4 * 3600_000));
+    } finally { stopTicker(); }
     const backfillSeconds = (Date.now() - t0) / 1000;
+    console.log(`[xq1] backfill done: ${built.added} entries, ${built.batches} batches, ${backfillSeconds.toFixed(1)} s`);
     // An indexing job absorbs the entries; then the table growth per entry is b, the stored bytes per entry.
     const t1 = Date.now();
     const indexed = ok("request-index", await post(w, `v2/db/${database}/request-index`, { waitMs: 600_000 }, 700_000));
     const indexSeconds = (Date.now() - t1) / 1000;
-    const after = pgBytes();
+    const after = pgBytes(), databaseAfter = pgDatabaseBytes();
     const t2 = Date.now();
     const check = await sampleCheck(r, head, Date.now(), Number(values["verify-samples"]));
-    const dry = ok("dry run", await post(w, `v2/db/${database}/index-backfill`, { dryRun: true }, 4 * 3600_000));
+    const sampleSeconds = (Date.now() - t2) / 1000;
+    console.log(`[xq1] sample check done: ${check.differences} differences, ${sampleSeconds.toFixed(1)} s`);
+    // [DX-SRV4] SRV3 computed sampleSeconds after this dry run, so its 2,027 s held both; each is timed apart now.
+    const rebuild = values["rebuild-dry-run"] === "on";
+    assert(rebuild || values["rebuild-dry-run"] === "off", "--rebuild-dry-run on|off");
+    const t3 = Date.now();
+    const stopDry = rebuild ? ticker("[xq1] rebuild dry run", 60_000, async () => "running (walks every entity on the writer)") : () => {};
+    let dry: Answer = { added: null, retracted: null };
+    try {
+      if (rebuild) dry = ok("dry run", await post(w, `v2/db/${database}/index-backfill`, { dryRun: true }, 4 * 3600_000));
+    } finally { stopDry(); }
+    const dryRunSeconds = rebuild ? (Date.now() - t3) / 1000 : null;
     const result = { declared, built, backfillSeconds, indexed, indexSeconds, bytesBefore: before, bytesAfter: after,
-      bytesPerEntry: (after - before) / Math.max(1, built.added), sample: check, sampleSeconds: (Date.now() - t2) / 1000,
-      rebuildDryRun: { added: dry.added, retracted: dry.retracted },
-      verdict: check.differences === 0 && dry.added === 0 && dry.retracted === 0 && backfillSeconds < 7200 ? "pass" : "fail" };
+      // [DX-SRV4] SRV3 read the same table size before and after (bytesPerEntry 0); the database's size is kept beside it.
+      databaseBytesBefore: databaseBefore, databaseBytesAfter: databaseAfter,
+      bytesPerEntry: (after - before) / Math.max(1, built.added), sample: check, sampleSeconds, dryRunSeconds,
+      rebuildDryRun: rebuild ? { added: dry.added, retracted: dry.retracted } : "skipped (--rebuild-dry-run off)",
+      verdict: check.differences === 0 && (!rebuild || (dry.added === 0 && dry.retracted === 0)) && backfillSeconds < 7200 ? "pass" : "fail" };
     write("backfill.json", result);
     console.log(JSON.stringify({ verdict: result.verdict, entries: built.added, backfillSeconds, indexSeconds, bytesPerEntry: result.bytesPerEntry, differences: check.differences }));
   } else if (mode === "declare") {

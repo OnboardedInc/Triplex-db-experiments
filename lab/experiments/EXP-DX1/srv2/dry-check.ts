@@ -16,7 +16,9 @@ const write = (name: string, value: unknown) => { fs.mkdirSync(target!, { recurs
 
 if (mode === "copy") {
   const image = process.env.DRY_IMAGE;
-  assert(image && /^tx2-dx[a-z0-9]+-(managed|jre21|jre25|native):[a-f0-9]{15,16}$/.test(image), "DRY_IMAGE: the toy image this builder built");
+  // [DX-SRV4] or the pinned Node image the server build uses (Debian: bash and GNU find, as on the server)
+  assert(image && (/^tx2-dx[a-z0-9]+-(managed|jre21|jre25|native):[a-f0-9]{15,16}$/.test(image) || image === "node:22.23.2-bookworm-slim"),
+    "DRY_IMAGE: the toy image this builder built, or node:22.23.2-bookworm-slim");
   const script = String.raw`
 set -uo pipefail
 . /srv2/lib.sh
@@ -39,10 +41,20 @@ make_copy /w/scratch/c5 2>/dev/null && bad "no space accepted" || ok "refuses wi
 remove_copy /w/src 2>/dev/null && bad "removed the source" || ok "remove_copy refuses the source"
 remove_copy /w/scratch/nothing 2>/dev/null && bad "removed a non-copy" || ok "remove_copy refuses a directory that is not a copy"
 remove_copy /w/scratch/c1 && [[ ! -e /w/scratch/c1 && -f /w/src/PG_VERSION ]] && ok "remove_copy removes the copy only" || bad remove
+# [DX-SRV4] A used source (the backfilled database): the copy equals it in bytes and entries, without the used marker.
+df() { if [[ $* == *-Pk* ]]; then printf 'F 1 2 3 4
+x 1 1 %d 1 /
+' $((40*1024*1024)); else command df "$@"; fi; }
+echo '{"slot":"x"}' > /w/src/.triplex-v01-used
+make_copy /w/scratch/c6 /w/src > /w/c6.log && [[ ! -e /w/scratch/c6/.triplex-v01-used && -e /w/src/.triplex-v01-used ]] && grep -q "used marker removed" /w/c6.log && ok "a used source's marker is removed from the copy only" || bad "used marker"
+cp() { command cp "$@"; rm -f /w/scratch/c7/base/1/16384; }
+make_copy /w/scratch/c7 /w/src 2>/w/c7.log && bad "a copy that differs from its source accepted" || { grep -q "differs from its source" /w/c7.log && ok "refuses a copy whose bytes or entries differ from the source"; }
+unset -f cp; rm -f /w/src/.triplex-v01-used
 # Spend: 20 h of machine A and 5 h of B (B deleted), USD 1.09 an hour, nothing before: 27.25
 now=$(date +%s); export PRICE_PER_HOUR=1.09 SPEND_BEFORE=0 MACHINE_A_STARTED=$((now-72000)) MACHINE_A_ENDED= MACHINE_B_STARTED=$((now-36000)) MACHINE_B_ENDED=$((now-18000))
 read -r s r < <(spend_now); [[ $s == 27.25 && $r == 1 ]] && ok "spend 27.25 with one machine running" || bad "spend $s $r"
 [[ $(step_high_minutes a4) == 160 && $(step_high_minutes b4) == 240 && $(step_high_minutes nothing) == 0 ]] && ok "step ceilings from the plan" || bad ceilings
+[[ $(step_high_minutes q1) == 100 && $(step_high_minutes q2) == 130 && $(step_high_minutes p2) == 190 && $(step_high_minutes r1) == 120 ]] && ok "SRV4 step ceilings (SESSION-PLAN-2.md)" || bad "srv4 ceilings"
 exit $fail`;
   let out: string, code = 0;
   try {

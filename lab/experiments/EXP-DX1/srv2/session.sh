@@ -4,11 +4,15 @@
 # step's stages on the Mac toy. It never creates, rents or deletes a machine and holds no provider credential: creation
 # stays with the orchestrator, deletion with the last-run driver (step `finish` prepares it and says so).
 #
-#   On the server, as root:   bash lab/experiments/EXP-DX1/srv2/session.sh STEP --settings /root/srv2.settings
+#   On the server (log in as ubuntu; every step runs as root through sudo):
+#                             sudo bash lab/experiments/EXP-DX1/srv2/session.sh STEP --settings /root/srv2.settings
+#                             sudo bash lab/experiments/EXP-DX1/srv2/run.sh STEP TAG     (the same, detached, logged)
 #   On the Mac (dry run):     bash lab/experiments/EXP-DX1/srv2/session.sh STEP --dry-run --settings FILE
 #   Spend only:               bash lab/experiments/EXP-DX1/srv2/session.sh spend --settings FILE
 #
-# STEP: stage a1 a2 a2b a9 a4 b1 b2 b3 b4 b5 b6 b7 a5 a6 a7 a8 b8 finish spend check
+# STEP: stage carddry a1 a2 a2b a9 a4 b1 b2 b3 b4 b5 b6 b7 a5 a6 a7 a8 b8 finish spend check
+#       and the SRV4 plan's steps (srv4/SESSION-PLAN-2.md): q1 (= b4) q2 q3 (= b5) q4 (= b7) p1 p2 p3 p4 r1
+# [DX-SRV4] Every fault SRV3's drivers worked around by hand is repaired here (srv4/PREP-2.md has the list).
 # The settings file is KEY=VALUE lines (srv2/session.settings.example names every key). It is private: it may hold
 # server-side paths and private addresses, never credentials (object storage credentials stay in STORAGE_ENV, a second
 # private file read only by `stage`). Nothing in this script or its records names a host, an address or an account.
@@ -34,7 +38,9 @@ allowed=" SESSION MACHINE COMMIT BUILD OUT_ROOT SCRATCH WAL_ROOT PRICE_PER_HOUR 
   CLEANUP_MINUTES MACHINE_A_STARTED MACHINE_B_STARTED MACHINE_A_ENDED MACHINE_B_ENDED DEMO_ROOT AGED_PGDATA_SOURCE
   AGE_HANDOFF_JSON AGE_HANDOFF_SHA256 SCALE1_IMAGE SCALE1_IMAGE_SHA256 SCALE1_TRANSFER_SHA256 AGE_JAVA AGE_DATOMIC_HOME
   FRESH_PGDATA_SOURCE STORAGE_ENV READ_AHEAD_OFF DX_REMOTE_READER_HOST SECOND_READER_LISTEN SECOND_READER_URL
-  MACHINE1_PRIVATE DRY_ROOT DRY_IMAGE DRY_CHECKOUT EVIDENCE_HOST_DIR "
+  MACHINE1_PRIVATE DRY_ROOT DRY_IMAGE DRY_CHECKOUT EVIDENCE_HOST_DIR
+  WAL_DEVICE STAGE_CARD_DRY CARD_PERMITS CARD_PARTS VERIFY_SAMPLES REBUILD_DRY_RUN DEMO_TRACE A1_VARIANTS A1_PINS
+  A1_SEATS PERMITS_LINE PUBLISH_BESIDE "
 allowed=" $(echo $allowed) "
 settings_sha256=$( (command -v sha256sum >/dev/null && sha256sum "$settings" || shasum -a 256 "$settings") | cut -d' ' -f1)
 while IFS= read -r line || [[ -n $line ]]; do
@@ -49,6 +55,15 @@ need SESSION MACHINE COMMIT OUT_ROOT PRICE_PER_HOUR SPEND_BEFORE STOP_NEW_STEP D
 [[ $COMMIT =~ ^[a-f0-9]{40}$ ]] || { echo "session.sh: COMMIT is a full 40-hex commit" >&2; exit 2; }
 for v in STOP_NEW_STEP DELETE_AT PRICE_PER_HOUR SPEND_BEFORE; do [[ ${!v} =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "session.sh: $v is a number" >&2; exit 2; }; done
 [[ $(awk -v a="$STOP_NEW_STEP" -v b="$DELETE_AT" 'BEGIN{print (a<b && b<=50)}') == 1 ]] || { echo "session.sh: need STOP_NEW_STEP < DELETE_AT <= 50" >&2; exit 2; }
+# [DX-SRV4] Settings with a stated default; a bad value stops here, before any step.
+: "${WAL_DEVICE:=none}" "${STAGE_CARD_DRY:=0}" "${CARD_PERMITS:=12}" "${CARD_PARTS:=1,2,3}" "${VERIFY_SAMPLES:=1000}" \
+  "${REBUILD_DRY_RUN:=on}" "${DEMO_TRACE:=summary}" "${A1_VARIANTS:=control,off-permits4,cut-only}" "${A1_PINS:=old}" \
+  "${A1_SEATS:=1,16,256}" "${PERMITS_LINE:=3,6,12}" "${PUBLISH_BESIDE:=1}"
+[[ $WAL_DEVICE =~ ^(none|auto)$ && $STAGE_CARD_DRY =~ ^[01]$ && $CARD_PERMITS =~ ^[1-9][0-9]?$ && $CARD_PARTS =~ ^[123](,[123])*$ &&
+   $VERIFY_SAMPLES =~ ^[1-9][0-9]{0,4}$ && $REBUILD_DRY_RUN =~ ^(on|off)$ && $DEMO_TRACE =~ ^(off|summary|full)$ &&
+   $A1_PINS =~ ^(old|both)$ && $A1_SEATS =~ ^[0-9]+(,[0-9]+)*$ && $PERMITS_LINE =~ ^[0-9]+(,[0-9]+)*$ && $PUBLISH_BESIDE =~ ^[01]$ ]] ||
+  { echo "session.sh: a setting is out of range (WAL_DEVICE STAGE_CARD_DRY CARD_PERMITS CARD_PARTS VERIFY_SAMPLES REBUILD_DRY_RUN DEMO_TRACE A1_* PERMITS_LINE PUBLISH_BESIDE)" >&2; exit 2; }
+card_parts_list=${CARD_PARTS//,/ }
 if ((dry)); then
   [[ $(uname -s) == Darwin ]] || { echo "session.sh: --dry-run runs on the Mac toy" >&2; exit 2; }
   need DRY_ROOT; [[ $DRY_ROOT == /* ]] || exit 2
@@ -56,10 +71,11 @@ if ((dry)); then
   # The dry run writes where the server run would, under DRY_ROOT (so /var/tmp/srv2/a4 becomes $DRY_ROOT/var/tmp/srv2/a4).
   root() { printf '%s%s' "$DRY_ROOT" "$1"; }
 else
-  [[ $(uname -s) == Linux && $EUID == 0 ]] || { echo "session.sh: run as root on the rented Linux machine (or pass --dry-run on the Mac)" >&2; exit 2; }
+  [[ $(uname -s) == Linux && $EUID == 0 ]] || { echo "session.sh: run it with sudo on the rented Linux machine (the login user is ubuntu; or pass --dry-run on the Mac)" >&2; exit 2; }
   root() { printf '%s' "$1"; }
 fi
 EVID=$(root "$OUT_ROOT/$step")
+export SRV2_STEP=$step   # [DX-SRV4] the step's name inside the functions that steps run in a child bash
 
 # ---------- spend: elapsed machine minutes at PRICE_PER_HOUR, plus what was spent before ----------
 # MACHINE_x_STARTED / _ENDED are epoch seconds the orchestrator writes from the provider's order and delete times.
@@ -107,8 +123,12 @@ record() {  # $1 phase (start|end), $2 exit code, then option assignments
     const [file, phase, code, step, machine, commit, sha, dry, spent, running, images, ...opts] = process.argv.slice(1);
     const fs = require("fs"); const prev = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
     const at = new Date().toISOString();
+    const git = (...a) => require("child_process").execFileSync("git", ["-C", process.env.SRV2_REPO, ...a], { encoding: "utf8" }).trim();
     const rec = { ...prev, step, machine, commit, settingsSha256: sha, mode: dry === "1" ? "mac-dry-run" : "server",
-      ...(dry === "1" ? { codeRan: require("child_process").execFileSync("git", ["-C", process.env.SRV2_REPO, "rev-parse", "HEAD"], { encoding: "utf8" }).trim() } : {}),
+      // [DX-SRV4] The code that ran, on the server as on the Mac: a driver wrapper or an edited copy shows as dirty files.
+      codeRan: git("rev-parse", "HEAD"), dirtyFiles: git("status", "--porcelain").split("\n").filter(Boolean),
+      environment: { DOCKER_HOST: process.env.DOCKER_HOST ?? null, DX_V01_BUILD_RECEIPT: process.env.DX_V01_BUILD_RECEIPT ?? null,
+        buildToolsOnPath: (process.env.PATH ?? "").split(":").some((p) => p.endsWith("/tools/bin")) },
       images: JSON.parse(images), options: Object.fromEntries(opts.map((o) => [o.slice(0, o.indexOf("=")), o.slice(o.indexOf("=") + 1)])) };
     rec[phase] = { at, spendUsd: Number(spent), runningMachines: Number(running), ...(phase === "end" ? { exit: Number(code) } : {}) };
     fs.writeFileSync(file, JSON.stringify(rec, null, 2) + "\n");' \
@@ -142,12 +162,17 @@ server_env() {
   cd "$BUILD/repository"
   [[ $(git rev-parse HEAD) == "$COMMIT" ]]
   export SCORECARD_WAL_DIRECTORY=$WAL_ROOT/card-wal WAL_DIR=$WAL_ROOT/study-wal
+  # [DX-SRV4] What SRV3's drivers passed by hand: the Docker socket (scale1/bench.ts physical() asserts it), the build
+  # receipt (v01/source.ts verifyBuild) and the build's tools first on PATH, for every program a step starts; and the two
+  # WAL folders the card's and the study's preflight require.
+  export DOCKER_HOST=unix:///var/run/docker.sock DX_V01_BUILD_RECEIPT=$BUILD/BUILD-v0.1.json PATH=$BUILD/tools/bin:$PATH
+  mkdir -p "$SCORECARD_WAL_DIRECTORY" "$WAL_DIR"
 }
 part() {  # $1 part, $2 new copy, $3 campaign, $4 fresh|1B, $5 tape, $6 profile, $7 window seconds, $8 reader; $EXTRA; $CROSS
   local source aged=() reader=() cross=()
   if [[ $4 == 1B ]]; then source=${PART_SOURCE:-$AGED_PGDATA_SOURCE}; aged=(--aged-bundle "$AGE_HANDOFF_JSON" --aged-bundle-sha256 "$AGE_HANDOFF_SHA256")
   else need FRESH_PGDATA_SOURCE; source=$FRESH_PGDATA_SOURCE; fi
-  [[ $8 == tuned ]] && reader=(--reader tuned --read-permits 12)
+  [[ $8 == tuned ]] && reader=(--reader tuned --read-permits "${CARD_PERMITS:-12}")   # [DX-SRV4] A4b ran 3 by a wrapper
   [[ -n ${CROSS:-} ]] && cross=(--cross-index "$CROSS")
   env "PATH=$BUILD/tools/bin:$PATH" "DX_V01_BUILD_RECEIPT=$BUILD/BUILD-v0.1.json" ${EXTRA:-} \
     "AGE_JAVA=$AGE_JAVA" "AGE_DATOMIC_HOME=$AGE_DATOMIC_HOME" DX_W1_SERIAL_APPLY=0 PREP1_LOOKUP_EVERY=0 \
@@ -169,7 +194,7 @@ card_parts() {  # $1 campaign, $2 "1 2 3" or "1 2", then part's $4..$8
 }
 rd5_arm() {  # $1 new copy, $2 new campaign directory, $3 deadline ms, $4 permits, $5 prefetch, $6 read-ahead off, $7 cache MiB
   env "PATH=$BUILD/tools/bin:$PATH" "DX_V01_BUILD_RECEIPT=$BUILD/BUILD-v0.1.json" \
-    "AGE_JAVA=$AGE_JAVA" "AGE_DATOMIC_HOME=$AGE_DATOMIC_HOME" DX_RD3_PINNED_SAVES=1 DX_RD3_WINDOWS=random \
+    "AGE_JAVA=$AGE_JAVA" "AGE_DATOMIC_HOME=$AGE_DATOMIC_HOME" DX_RD3_PINNED_SAVES=1 "DX_RD3_WINDOWS=${DX_RD3_WINDOWS:-random}" \
     "DX_RD3_READ_PERMITS=$4" "DX_RD5_READ_PREFETCH=$5" "DX_RD5_READ_AHEAD_OFF=$6" "DX_RD5_READ_CACHE_MIB=$7" \
     ${DX_REMOTE_READER_HOST:+DX_REMOTE_READER_HOST=$DX_REMOTE_READER_HOST} ${DX_RD5_SECOND_READER:+DX_RD5_SECOND_READER=$DX_RD5_SECOND_READER} \
     DX_W1_SERIAL_APPLY=0 PREP1_LOOKUP_EVERY=0 \
@@ -181,17 +206,19 @@ rd5_arm() {  # $1 new copy, $2 new campaign directory, $3 deadline ms, $4 permit
 }
 rd5_config() {  # $1 name, $2 permits, $3 read-ahead off, $4 cache MiB, $5 minutes until its deadline
   local copy=$SCRATCH/rd5-$1-$$
-  mkdir -p "$OUT_ROOT/$step/$1"
+  # [DX-SRV4] SRV2_STEP: this runs in a child bash where `step` is not set (SRV3's a2 wrote to $OUT_ROOT/pf3 for that).
+  mkdir -p "$OUT_ROOT/$SRV2_STEP/$1"
   make_copy "$copy" || return 1
-  rd5_arm "$copy" "$OUT_ROOT/$step/$1/campaign" $(( $(date +%s%3N) + $5 * 60 * 1000 )) "$2" 1 "$3" "$4"; local c=$?
+  rd5_arm "$copy" "$OUT_ROOT/$SRV2_STEP/$1/campaign" $(( $(date +%s%3N) + $5 * 60 * 1000 )) "$2" 1 "$3" "$4"; local c=$?
   remove_copy "$copy"; return $c
 }
 pinned_variant() {  # $1 variant (control|off-permits4|cut-only); the off ladder of the pinned pair, old pin, 1/16/256 seats
   local copy=$SCRATCH/pair-$1-$$ out=$OUT_ROOT/a1/$1
   mkdir -p "$out"; make_copy "$copy" || return 1
+  # [DX-SRV4] Pins and seats from the settings (A1_PINS, A1_SEATS): machine A's extras.sh ran both pins at 16 seats.
   env "PATH=$BUILD/tools/bin:$PATH" "DX_V01_BUILD_RECEIPT=$BUILD/BUILD-v0.1.json" \
     "AGE_JAVA=$AGE_JAVA" "AGE_DATOMIC_HOME=$AGE_DATOMIC_HOME" DX_RD2_PINNED_PAIR=1 \
-    "DX_RD2_PAIR_VARIANT=$1" DX_RD2_PAIR_PINS=old DX_RD2_PAIR_SEATS=1,16,256 \
+    "DX_RD2_PAIR_VARIANT=$1" "DX_RD2_PAIR_PINS=${A1_PINS:-old}" "DX_RD2_PAIR_SEATS=${A1_SEATS:-1,16,256}" \
     "DX_RD1_PGDATA_SOURCE=$AGED_PGDATA_SOURCE" DX_RD1_LADDER=off "DX_RD1_PGDATA=$copy" \
     ${DX_DRY_RUN_FIRST_OFFER:+DX_DRY_RUN_FIRST_OFFER=1} \
     bash lab/experiments/EXP-DX1/v01/study-server.sh "$COMMIT" "$out/pair" $(( $(date +%s%3N) + 20 * 60 * 1000 )) "$SCALE1_IMAGE" "$SCALE1_IMAGE_SHA256" \
@@ -201,9 +228,29 @@ pinned_variant() {  # $1 variant (control|off-permits4|cut-only); the off ladder
 }
 demo_up() {  # bring-up of the sealed working copy with the given options; prints DEMO READY
   need DEMO_ROOT
-  env "$@" DEMO_ROOT="$DEMO_ROOT" DEMO_ORIGINAL="${DEMO_ORIGINAL_OVERRIDE:-$AGED_PGDATA_SOURCE}" DEMO_HANDOFF="$AGE_HANDOFF_JSON" bash demo/server-up.sh --reset
+  # [DX-SRV4] Tracing (DEMO_TRACE, default summary; SRV3 ran the demo with tracing forced off) and, on the backfilled
+  # copy, DEMO_INDEXED_COPY=1 (its native t and datom count are above the seal's; demo/server-up.sh).
+  env "$@" DEMO_ROOT="$DEMO_ROOT" DEMO_ORIGINAL="${DEMO_ORIGINAL_OVERRIDE:-$AGED_PGDATA_SOURCE}" DEMO_HANDOFF="$AGE_HANDOFF_JSON" \
+    DEMO_TRACE_LEVEL="${DEMO_TRACE:-summary}" ${DEMO_ORIGINAL_OVERRIDE:+DEMO_INDEXED_COPY=1} bash demo/server-up.sh --reset
+  scan_stats "$OUT_ROOT/$SRV2_STEP/scan-stats-start.json"
 }
-demo_down() { env DEMO_ROOT="$DEMO_ROOT" bash demo/server-down.sh; }
+demo_down() {  # [DX-SRV4] the readers' scan-stats (the read guard's counters among them) and the stack's traces first
+  scan_stats "$OUT_ROOT/$SRV2_STEP/scan-stats-end.json" || true
+  local prefix; prefix=$(cat "$DEMO_ROOT/stack.prefix" 2>/dev/null || true)
+  env DEMO_ROOT="$DEMO_ROOT" bash demo/server-down.sh
+  if [[ -n $prefix && -d $DEMO_ROOT/state/evidence/$prefix ]]; then
+    tar -czf "$OUT_ROOT/$SRV2_STEP/stack-$prefix.tar.gz" -C "$DEMO_ROOT/state/evidence" "$prefix" && rm -rf --one-file-system "$DEMO_ROOT/state/evidence/$prefix"
+  fi
+}
+scan_stats() {  # $1 file: GET /v2/admin/scan-stats of the main reader and of the question reader when one runs
+  local ready=$DEMO_ROOT/ready.json port
+  [[ -f $ready ]] || return 0
+  mkdir -p "$(dirname "$1")"
+  port=$(node -p 'require(process.argv[1]).readPort' "$ready")
+  { printf '{"at":"%s","main":' "$(date -u +%FT%TZ)"; curl -fsS --max-time 10 "http://127.0.0.1:$port/v2/admin/scan-stats" || printf null
+    printf ',"question":'; curl -fsS --max-time 10 "http://127.0.0.1:$((port + 10))/v2/admin/scan-stats" 2>/dev/null || printf null; printf '}\n'; } > "$1"
+  node -e 'const x=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); console.log("[srv2] read guard " + JSON.stringify(x.main?.pinnedShortcut?.cutLookupGuard ?? null))' "$1"
+}
 act7_prepare() { PREPARED_PGDATA=$SCRATCH/act7-prepared-$$ PREPARED_WAL=$WAL_ROOT/act7-wal-$$; export PREPARED_PGDATA PREPARED_WAL
   bash lab/experiments/EXP-DX1/actv-lazy/act7/prepare-copy.sh "$1" "$PREPARED_PGDATA" "$PREPARED_WAL"; }
 act7_discard() { rm -rf --one-file-system "$PREPARED_PGDATA" "$PREPARED_WAL"; }
@@ -269,7 +316,9 @@ check)  # settings and scripts only; no stack
     lab/experiments/EXP-DX1/actv-lazy/act7/prepare-copy.sh lab/experiments/EXP-DX1/rd5/second-reader.sh \
     lab/experiments/EXP-DX1/xq1/server.ts lab/experiments/EXP-DX1/xq3/server.ts lab/experiments/EXP-DX1/xq6/server.ts \
     lab/experiments/EXP-DX1/xq7/server.ts lab/experiments/EXP-DX1/xq10/server.ts lab/experiments/EXP-DX1/api1/server.ts \
-    lab/experiments/EXP-DX1/jrn1/probe.ts lab/experiments/EXP-DX1/w3/threads-sampler.sh lab/experiments/EXP-DX1/srv2/session.sh
+    lab/experiments/EXP-DX1/jrn1/probe.ts lab/experiments/EXP-DX1/w3/threads-sampler.sh lab/experiments/EXP-DX1/srv2/session.sh \
+    lab/experiments/EXP-DX1/srv2/wal-disk.sh lab/experiments/EXP-DX1/srv2/run.sh lab/experiments/EXP-DX1/xq1/long-post.ts \
+    lab/experiments/EXP-DX1/srv4/self-delete/self-delete.sh lab/experiments/EXP-DX1/srv4/self-delete/install.sh
   guard check; exit 0;;
 stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and the SCALE1 metadata, bring-up check, card dry run
   if ((dry)); then
@@ -283,11 +332,17 @@ stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and th
     '
   else
     need BUILD DEMO_ROOT STORAGE_ENV SCRATCH WAL_ROOT
+    # [DX-SRV4] The second NVMe formatted and mounted for WAL_ROOT when WAL_DEVICE=auto (SRV3 did it by hand on both
+    # machines); the script refuses a drive that holds / or has a mounted partition, and does nothing when it is mounted.
+    [[ $WAL_DEVICE == none ]] || bash "$here/wal-disk.sh" "$(dirname "$WAL_ROOT")"
     run_step -- bash -c '
       set -euo pipefail
+      # [DX-SRV4] Every folder before its first use: DEMO_ROOT before df reads it (SRV3 stopped here on machine A),
+      # and the card'"'"'s and the study'"'"'s WAL folders, which their preflights require.
+      mkdir -p -m 700 '"$DEMO_ROOT"'
+      mkdir -p '"$SCRATCH"' '"$WAL_ROOT"'/card-wal '"$WAL_ROOT"'/study-wal '"$OUT_ROOT"'
       [[ -e '"$BUILD"' ]] || node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/v01/build.ts '"$COMMIT"' '"$BUILD"'
       free=$(df -P --block-size=1G '"$DEMO_ROOT"' | awk "NR==2{print \$4}"); echo "[srv2] free GB under DEMO_ROOT: $free (520 needed while the archive is kept)"
-      mkdir -p '"$SCRATCH"' '"$WAL_ROOT"' '"$OUT_ROOT"'
       [[ $(stat -c %d '"$SCRATCH"') != $(stat -c %d '"$WAL_ROOT"') ]] || { echo "SCRATCH and WAL_ROOT must be on different drives" >&2; exit 2; }
       cd '"$BUILD"'/repository
       set -a; . '"$STORAGE_ENV"'; set +a   # AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, S3_ENDPOINT, S3_BUCKET: environment only
@@ -301,28 +356,33 @@ stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and th
       unset RCLONE_CONFIG_S_ACCESS_KEY_ID RCLONE_CONFIG_S_SECRET_ACCESS_KEY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
       [[ $(sha256sum '"$SCALE1_IMAGE"'/image.json | cut -d" " -f1) == '"$SCALE1_IMAGE_SHA256"' ]]
       [[ $(sha256sum '"$SCALE1_IMAGE"'/transfer.json | cut -d" " -f1) == '"$SCALE1_TRANSFER_SHA256"' ]]
+      # [DX-SRV4] adopt.ts readScaleSeal asserts the folder'"'"'s name equals transfer.json'"'"'s tag: say so here, not at the first step.
+      tag=$(node -p "require(process.argv[1]).tag" '"$SCALE1_IMAGE"'/transfer.json)
+      [[ $(basename '"$SCALE1_IMAGE"') == "$tag" ]] || { echo "SCALE1_IMAGE must end in the tag $tag (readScaleSeal)" >&2; exit 2; }
       [[ $(sha256sum '"$AGE_HANDOFF_JSON"' | cut -d" " -f1) == '"$AGE_HANDOFF_SHA256"' ]]
       [[ -f '"$AGE_DATOMIC_HOME"'/datomic-transactor-pro-1.0.7745.jar ]]
       echo "[srv2] staged: build, cluster, handoff, SCALE1 metadata, Datomic home"
     '
-    if [[ $MACHINE == A ]]; then  # the card's dry run to its first offer, on its own copy (A0)
-      server_env
-      EXTRA="$product_opts $(read_opts)" DX_DRY_RUN_FIRST_OFFER=1 card_parts "$OUT_ROOT/stage/card-dry" "1" 1B production-S-noburst server-32 300 tuned \
-        | tee "$OUT_ROOT/stage/card-dry.log"
-      grep -q "DX-DRY-RUN first offer reached" "$OUT_ROOT/stage/card-dry.log"
-    fi
+    # [DX-SRV4] The card's dry run by setting (STAGE_CARD_DRY=1), not by machine letter; `carddry` runs it alone.
+    if [[ $STAGE_CARD_DRY == 1 ]]; then exec bash "$0" carddry --settings "$settings"; fi
   fi;;
+carddry)  # the card's dry run to its first offer, on its own copy, in a new folder each time (machine A's carddry.sh)
+  if ((dry)); then run_step -- plan_dry lab/bin/scorecard.mjs
+  else server_env; tag=$(date -u +%Y%m%dT%H%M%SZ)
+    EXTRA="$product_opts $(read_opts)" DX_DRY_RUN_FIRST_OFFER=1 card_parts "$OUT_ROOT/carddry/card-dry-$tag" "1" 1B production-S-noburst server-32 300 tuned \
+      | tee "$OUT_ROOT/carddry/card-dry-$tag.log"
+    grep -q "DX-DRY-RUN first offer reached" "$OUT_ROOT/carddry/card-dry-$tag.log"; fi;;
 a1)  # the flat-goodput check: three off ladders at the old pin, one copy each
   if ((dry)); then run_step variants=control,off-permits4,cut-only -- dry_gate read-cost lab/experiments/EXP-DX1/srv2/read-cost.sh
-  else server_env; run_step variants=control,off-permits4,cut-only -- bash -c "$(declare -f make_copy remove_copy pinned_variant); set -e
-      for v in control off-permits4 cut-only; do pinned_variant \$v; done"; fi;;
+  else server_env; run_step "variants=$A1_VARIANTS" "pins=$A1_PINS" "seats=$A1_SEATS" -- bash -c "$(declare -f make_copy remove_copy copy_shape pinned_variant); set -e
+      for v in ${A1_VARIANTS//,/ }; do pinned_variant \$v; done"; fi;;
 a2)  # uncached reads, RD5 command 1: pf3, pf3r, pf3c
   if ((dry)); then run_step configs=pf3,pf3r,pf3c -- dry_gate rd5 lab/experiments/EXP-DX1/rd5/gate.sh
-  else server_env; run_step configs=pf3,pf3r,pf3c -- bash -c "$(declare -f make_copy remove_copy rd5_arm rd5_config); set -e
+  else server_env; run_step configs=pf3,pf3r,pf3c -- bash -c "$(declare -f make_copy remove_copy copy_shape rd5_arm rd5_config); set -e
       rd5_config pf3 3 0 3072 20; rd5_config pf3r 3 1 3072 20; rd5_config pf3c 3 0 1536 20"; fi;;
 a2b)  # the card's read configuration: 12 permits, prefetch, A2's read-ahead choice
   if ((dry)); then run_step permits=12 "readAheadOff=${READ_AHEAD_OFF:-0}" -- dry_gate rd5-p12 lab/experiments/EXP-DX1/rd5/gate.sh
-  else server_env; run_step permits=12 "readAheadOff=${READ_AHEAD_OFF:-0}" -- bash -c "$(declare -f make_copy remove_copy rd5_arm rd5_config); set -e
+  else server_env; run_step permits=12 "readAheadOff=${READ_AHEAD_OFF:-0}" -- bash -c "$(declare -f make_copy remove_copy copy_shape rd5_arm rd5_config); set -e
       rd5_config pf12 12 ${READ_AHEAD_OFF:-0} 3072 22"; fi;;
 a9)  # two readers (RD5 command 2): machine B runs the second reader, machine A the stack and odd seats to B
   if ((dry)); then run_step -- bash -c "set -e; $(declare -f plan_dry); COMMIT=$COMMIT repo=$repo; plan_dry lab/experiments/EXP-DX1/rd5/second-reader.sh lab/experiments/EXP-DX1/v01/study-server.sh
@@ -341,20 +401,21 @@ a9)  # two readers (RD5 command 2): machine B runs the second reader, machine A 
     esac
   else
     need DX_REMOTE_READER_HOST SECOND_READER_URL; server_env; export DX_RD5_SECOND_READER=$SECOND_READER_URL
-    run_step role=first-reader -- bash -c "$(declare -f make_copy remove_copy rd5_arm rd5_config); set -e
+    run_step role=first-reader -- bash -c "$(declare -f make_copy remove_copy copy_shape rd5_arm rd5_config); set -e
       rd5_config two-pf 3 0 3072 25; rd5_config two-pfr 3 1 3072 30"
   fi;;
 a4)  # the full card on the merged head: tuned reader, 12 permits, product save path, read options, classification
   if ((dry)); then run_step "EXTRA=$product_opts $(read_opts)" -- dry_card a4 $product_opts $(read_opts)
-  else server_env; run_step "EXTRA=$product_opts $(read_opts)" -- bash -c "$(declare -f make_copy remove_copy part card_parts need); set -e
-      EXTRA='$product_opts $(read_opts)' card_parts '$OUT_ROOT/a4/card' '1 2 3' 1B production-S-noburst server-32 300 tuned
+  else server_env; run_step "EXTRA=$product_opts $(read_opts)" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
+      EXTRA='$product_opts $(read_opts)' card_parts '$OUT_ROOT/a4/card' '$card_parts_list' 1B production-S-noburst server-32 300 tuned
       env PATH=$BUILD/tools/bin:\$PATH $BUILD/tools/bin/node lab/bin/scorecard.mjs --assemble --commit $COMMIT --out '$OUT_ROOT/a4/card'"; fi;;
 b1)  # bring-up 1: journal probe, ID lists, sweep arms A and B (B writes, last), shapes arm C
   if ((dry)); then run_step -- dry_stack_gate xq6 lab/experiments/EXP-DX1/xq6/gate.sh dryrun.ts
-  else server_env; run_step -- bash -c "set -e; $(declare -f demo_up demo_down need)
+  else server_env; run_step -- bash -c "set -e; $(declare -f demo_up demo_down scan_stats need)
       demo_up DX_ID_LISTS=1 DX_SWEEP=1 DX_SWEEP_SHAPES=all DX_SWEEP_PERMITS=6 DX_SWEEP_PER_ACCOUNT=6 DX_SWEEP_QUEUE_MS=5000
-      ready=$DEMO_ROOT/ready.json; db=\$(node -p 'require(process.argv[1]).db' \$ready)
-      ns=\$(node -p 'require(process.argv[1]).accounts?.[\"account-003\"]?.namespace ?? \"\"' \$ready)
+      ready=$DEMO_ROOT/ready.json; db=\$(node -p 'require(process.argv[1]).database' \$ready)
+      ns=\$(node -p 'require(process.argv[1]).roster.find((r) => r.account === \"account-003\")?.namespace ?? \"\"' \$ready)
+      echo \"[srv2] b1 database \${db:0:12} namespace \$ns\"; [[ \$db == s2-* && \$ns == acct/account-003/ ]]   # [DX-SRV4] field names as the ready file writes them
       $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/jrn1/probe.ts http://127.0.0.1:18495 \$db 28309866 \
         \"\${ns}i9:00050000\" \"\${ns}i9:00000000\" --attribute :task/field-0 --far 87002 --entity-pages 200 --feed-pages 5 > $OUT_ROOT/b1/jrn1-probe-1b.jsonl
       $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq3/server.ts \$ready $OUT_ROOT/b1/xq3-1b account-003
@@ -363,7 +424,7 @@ b1)  # bring-up 1: journal probe, ID lists, sweep arms A and B (B writes, last),
 b2)  # bring-up 2: the question reader against sweeps on the main reader
   if ((dry)); then run_step -- dry_stack_gate xq7 lab/experiments/EXP-DX1/xq7/gate.sh dryrun.ts
   else server_env; secret=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
-    run_step -- bash -c "set -e; $(declare -f demo_up demo_down need)
+    run_step -- bash -c "set -e; $(declare -f demo_up demo_down scan_stats need)
       demo_up DEMO_QUESTION_READER=1 DX_QUESTION_MAIN_REFUSES=0 DX_READ_IO_COUNTERS=1 DX_SWEEP=1 DX_ID_LISTS=1 DX_SWEEP_PERMITS=3 \
         DX_SWEEP_PER_ACCOUNT=3 DX_SWEEP_QUEUE_MS=5000 DX_SWEEP_CURSOR_SECRET=$secret DX_QUESTION_SWEEP_PERMITS=2 DX_QUESTION_SWEEP_PER_ACCOUNT=3 \
         DX_QUESTION_SWEEP_QUEUE_MS=5000 DX_QUESTION_INDEX_QUERY_PERMITS=1 DX_QUESTION_ID_LIST_QUEUE_MS=1000
@@ -371,41 +432,69 @@ b2)  # bring-up 2: the question reader against sweeps on the main reader
       demo_down"; fi;;
 b3)  # API-call reads: today, batch1, floor; re-read and random; 64 and 256 callers; list page at 8
   if ((dry)); then run_step -- dry_gate api1 lab/experiments/EXP-DX1/api1/gate.sh server
-  else server_env; run_step -- bash -c "set -e; $(declare -f demo_up demo_down need)
+  else server_env; run_step -- bash -c "set -e; $(declare -f demo_up demo_down scan_stats need)
       demo_up DEMO_READER=tuned DX_READ_BATCH=1 DX_ID_LISTS=1 DX_INDEX_QUERY_PERMITS=4
       env PATH=$BUILD/tools/bin:\$PATH API1_WINDOW_SECONDS=60 API1_CALLERS=64,256 API1_LIST_CALLERS=8 API1_ARMS=today,batch1,floor \
         API1_SETS=reread,random API1_SAVES_PER_SECOND=23 API1_ALONE_CALLS=20 \
         $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/api1/server.ts $DEMO_ROOT/ready.json $OUT_ROOT/b3/api1-1b
       demo_down"; fi;;
-b4)  # the commit-time index: backfill of a copy of the 1 billion database, 10,000 sampled subjects checked
+b4|q1)  # the commit-time index: backfill of a copy of the 1 billion database, VERIFY_SAMPLES sampled subjects per account
+  # [DX-SRV4] Progress every 60 s (batches done), the sample check and the rebuild dry run timed apart, the sample size a
+  # setting (VERIFY_SAMPLES, default 1,000 per account), the dry run a setting (REBUILD_DRY_RUN, default on); the
+  # backfilled copy is left stopped at $SCRATCH/backfilled and every later step reads only copies of it.
   if ((dry)); then run_step -- dry_gate aged-index lab/experiments/EXP-DX1/real2/aged-gate.sh
-  else server_env; run_step declaration=deep-6 -- bash -c "set -e
+  else server_env; run_step declaration=deep-6 "samples=$VERIFY_SAMPLES" "rebuildDryRun=$REBUILD_DRY_RUN" -- bash -c "set -e
+      [[ ! -e '$SCRATCH/backfilled' ]] || { echo '[srv2] $SCRATCH/backfilled exists: a backfill already ran; remove it to run again' >&2; exit 2; }
       cp -a --reflink=auto '$AGED_PGDATA_SOURCE' '$SCRATCH/backfilled'
       $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq1/server.ts backfill \
         --commit $COMMIT --declaration lab/experiments/EXP-DX1/xq1/declarations/deep-6.json \
         --aged-bundle $AGE_HANDOFF_JSON --aged-bundle-sha256 $AGE_HANDOFF_SHA256 \
-        --pgdata-source $AGED_PGDATA_SOURCE --pgdata $SCRATCH/backfilled --out $OUT_ROOT/b4/backfill --verify-samples 1000"; fi;;
-b5)  # the index save pair: card parts 1 and 2, index off and on, on copies of the backfilled database, product save path
+        --pgdata-source $AGED_PGDATA_SOURCE --pgdata $SCRATCH/backfilled --out $OUT_ROOT/$step/backfill \
+        --verify-samples $VERIFY_SAMPLES --rebuild-dry-run $REBUILD_DRY_RUN"; fi;;
+b5|q3)  # the index save pair: card parts CARD_PARTS, index off and on, on copies of the backfilled database, product save path
+  # [DX-SRV4] Every copy of the backfilled database is made first and checked against it (make_copy: same file bytes
+  # and entry count, its "used" marker removed); SRV3's b5 asked the verify to open a copy nothing had made.
   if ((dry)); then run_step -- plan_dry lab/bin/scorecard.mjs lab/experiments/EXP-DX1/xq1/server.ts lab/experiments/EXP-DX1/xq1/declarations/deep-6.json
-  else server_env; run_step "EXTRA=$product_opts" -- bash -c "$(declare -f make_copy remove_copy part card_parts need); set -e
+  else server_env; run_step "EXTRA=$product_opts" "parts=$CARD_PARTS" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
+      make_copy $SCRATCH/verify-copy $SCRATCH/backfilled
       $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq1/server.ts verify --commit $COMMIT \
         --declaration lab/experiments/EXP-DX1/xq1/declarations/deep-6.json --aged-bundle $AGE_HANDOFF_JSON --aged-bundle-sha256 $AGE_HANDOFF_SHA256 \
-        --pgdata-source $SCRATCH/backfilled --pgdata $SCRATCH/verify-copy --out $OUT_ROOT/b5/verify; rm -rf --one-file-system $SCRATCH/verify-copy
+        --pgdata-source $SCRATCH/backfilled --pgdata $SCRATCH/verify-copy --out $OUT_ROOT/$step/verify
+      remove_copy $SCRATCH/verify-copy
       for x in off on; do c=; [[ \$x == on ]] && c=lab/experiments/EXP-DX1/xq1/declarations/deep-6.json
-        PART_SOURCE=$SCRATCH/backfilled CROSS=\${c:-off} EXTRA='$product_opts' card_parts $OUT_ROOT/b5/pair-\$x '1 2' 1B production-S-noburst server-32 300 tuned; done"; fi;;
+        PART_SOURCE=$SCRATCH/backfilled CROSS=\${c:-off} EXTRA='$product_opts' card_parts $OUT_ROOT/$step/pair-\$x '$card_parts_list' 1B production-S-noburst server-32 300 tuned; done"; fi;;
 b6)  # the agreement gate at 1 billion: bring-up 3 on the backfilled copy, index against the exact sweep, account-003
   if ((dry)); then run_step -- plan_dry lab/experiments/EXP-DX1/xq10/server.ts demo/server-up.sh
-  else server_env; run_step -- bash -c "set -e; $(declare -f demo_up demo_down need)
+  else server_env; run_step -- bash -c "set -e; $(declare -f demo_up demo_down scan_stats need)
       DEMO_ORIGINAL_OVERRIDE=$SCRATCH/backfilled demo_up DX_CROSS_INDEX=1 DX_SWEEP=1 DX_SWEEP_SHAPES=all DX_SWEEP_PERMITS=6 DX_SWEEP_PER_ACCOUNT=6 DX_ID_LISTS=1
       $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq10/server.ts $DEMO_ROOT/ready.json $OUT_ROOT/b6/xq10-1b account-003
       demo_down"; fi;;
-b7)  # the index question bench
+b7|q4)  # the index question bench (on a copy made first, as b5)
   if ((dry)); then run_step -- plan_dry lab/experiments/EXP-DX1/xq1/server.ts
-  else server_env; run_step -- bash -c "set -e
+  else server_env; run_step -- bash -c "$(declare -f make_copy remove_copy copy_shape); set -e
+      make_copy $SCRATCH/bench-copy $SCRATCH/backfilled
       $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq1/server.ts bench \
         --commit $COMMIT --aged-bundle $AGE_HANDOFF_JSON --aged-bundle-sha256 $AGE_HANDOFF_SHA256 \
         --pgdata-source $SCRATCH/backfilled --pgdata $SCRATCH/bench-copy --reader tuned \
-        --questions q1,q2,q3,q4,q5 --accounts 3,4 --pins head,epoch --valid now,minus30d --cold-and-warm --quiet-account 7 --out $OUT_ROOT/b7/bench"; fi;;
+        --questions q1,q2,q3,q4,q5 --accounts 3,4 --pins head,epoch --valid now,minus30d --cold-and-warm --quiet-account 7 --out $OUT_ROOT/$step/bench
+      remove_copy $SCRATCH/bench-copy"; fi;;
+q2)  # SRV4 Q2: questions across subjects on the backfilled index at 1 billion, on the question reader, alone then beside load
+  # One bring-up of the backfilled copy with the index, the sweep and the question reader (b2's options plus the index):
+  # the agreement gate (xq10: the index against the exact sweep, 11 comparisons, account-003, now and 30 days ago, its
+  # sweeps on the question reader), then xq7's index plan (four questions at 1, 3 and 6 parts, cold and warm, then each
+  # beside 256 pinned re-readers and saves at 23 a second).
+  if ((dry)); then run_step -- env DX_CROSS_INDEX=1 DX_XQ7_PLAN=index bash -c "$(declare -f dry_stack_gate heavy); repo=$repo EVID=$EVID step=$step
+      dry_stack_gate xq7-index lab/experiments/EXP-DX1/xq7/gate.sh dryrun.ts"
+  else server_env; secret=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+    run_step plan=index -- bash -c "set -e; $(declare -f demo_up demo_down scan_stats need)
+      DEMO_ORIGINAL_OVERRIDE=$SCRATCH/backfilled demo_up DEMO_QUESTION_READER=1 DX_QUESTION_MAIN_REFUSES=0 DX_READ_IO_COUNTERS=1 \
+        DX_CROSS_INDEX=1 DX_SWEEP=1 DX_SWEEP_SHAPES=all DX_ID_LISTS=1 DX_SWEEP_PERMITS=3 DX_SWEEP_PER_ACCOUNT=3 DX_SWEEP_QUEUE_MS=5000 \
+        DX_SWEEP_CURSOR_SECRET=$secret DX_QUESTION_SWEEP_PERMITS=2 DX_QUESTION_SWEEP_PER_ACCOUNT=3 DX_QUESTION_SWEEP_QUEUE_MS=5000 \
+        DX_QUESTION_INDEX_QUERY_PERMITS=1 DX_QUESTION_ID_LIST_QUEUE_MS=1000
+      port=\$(node -p 'require(process.argv[1]).readPort' $DEMO_ROOT/ready.json)
+      $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq10/server.ts $DEMO_ROOT/ready.json $OUT_ROOT/$step/xq10-1b account-003 http://127.0.0.1:\$((port + 10))
+      DX_XQ7_PLAN=index $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq7/server.ts $DEMO_ROOT/ready.json $OUT_ROOT/$step/xq7-index-1b
+      demo_down"; fi;;
 a5)  # Publish at 100,000 subjects on the aged database: ACT3's twelve windows, the probe reading at least each receipt
   if ((dry)); then run_step -- bash -c "set -e; mkdir -p '$EVID/phases'
       printf 'DX_ACT3_SETTLE=0\nDX_ACT3_AT_LEAST=1\n' > '$EVID/phases/a5.env'
@@ -415,6 +504,38 @@ a5)  # Publish at 100,000 subjects on the aged database: ACT3's twelve windows, 
       TEMPLATE=$AGED_PGDATA_SOURCE; act7_prepare \$TEMPLATE; export TEMPLATE DX_LAZY_OUT=$OUT_ROOT/a5/publish-1b
       held DX_ACT7_AGED_BUNDLE=$AGE_HANDOFF_JSON DX_ACT7_AGED_PIN=$AGE_HANDOFF_SHA256 DX_HELD_PROFILE=server-32 DX_ACT3_SETTLE=0 DX_ACT3_AT_LEAST=1 DX_HELD_MINUTES=120
       act7_discard"; fi;;
+p1|p2|p3|p4)  # SRV4 priority 2: Publish at 1 billion beside saves (srv4/SESSION-PLAN-2.md P1 to P4), the held runner as a5
+  # Each step's runner settings are written once below and used by both the server run and its Mac miniature, so the
+  # dry run proves the same settings. PUBLISH_BESIDE=1 (default) adds the Publish line's beside-saves settings: the
+  # windows publish while every account's saves keep running (DX_ACT8_UNPAUSED=1), under the account guard.
+  beside=() dryonly=(); ((PUBLISH_BESIDE)) && beside=(TX2_PUBLISH_BESIDE=1 TX2_ENROL_BESIDE_SAVES=1 TX2_ACCOUNT_KEYS=1 DX_ACT8_UNPAUSED=1)
+  case $step in
+    p1) both=(DX_ACT3_SETTLE=0 DX_ACT3_AT_LEAST=1); server=(DX_HELD_MINUTES=120);;   # a5 + beside: 100,000 subjects, twelve windows
+    p2) both=(DX_ACT5_LIVE=1 TX2_SETTLE_FRAMES=bytes DX_ACT7_TAPE=production-S:394 TRIPLEX_DATOMIC_BOUNDED_JOURNAL=1 DX_ACT7_FRAME_COUNTERS=1
+          DX_ACT7_STREAM_CHECK=1 TX2_SETTLE_CONTROL=1 DX_ACT5_ACCOUNTS=3 DX_ACT3_SETTLE=0)
+        server=(DX_ACT5_SERVER=1 DX_HELD_MINUTES=150 DX_ACT7_MULTI_KILL=1 DX_ACT7_CONTROL=2:2400:300:200:600
+          DX_ACT5_CASES=control:progress:bytes:none:23.5:1:::300,many:progress:bytes:large:23.5:1:multi:admission:6000)  # a6 + beside
+        dryonly=(DX_ACT7_LEDGER_EXAMINE=3 DX_ACT7_CONTROL=1:0.5:2:300:3
+          DX_ACT5_CASES=control:progress:bytes:none:23.5:1:::8,many:progress:bytes:large:23.5:1:multi:admission:12);;  # a6's miniature values
+    p3) both=(TX2_SETTLE_FRAMES=bytes TX2_NOTICE_LEDGER=parts TX2_SETTLE_PRECONDITION=progress DX_ACT3_RELEASE=forms=200,policies=200,permille=100
+          DX_ACT3_SETTLE=1 DX_ACT4_INITIAL=large DX_ACT6_STREAM_CHECK=1 DX_HELD_WINDOWS=rolling6/39.4/0,rolling6/39.4/1)
+        server=(DX_HELD_MINUTES=150);;   # RELEASE-LIMITS.md 6.1 run A: one subject in ten owes 200 forms, settled
+    p4) both=(TX2_RELEASE_DOCS=ref DX_ACT3_RELEASE=forms=5000,policies=5000,permille=100 DX_ACT3_SETTLE=0
+          DX_HELD_WINDOWS=rolling6/3.5/0,rolling6/3.5/1,rolling6/23.5/0,rolling6/23.5/1,rolling6/39.4/0,rolling6/39.4/1)
+        server=(DX_HELD_MINUTES=60);;    # RELEASE-LIMITS.md 6.2 arm 3: 1.25 MiB of definitions by reference
+  esac
+  if ((dry)); then run_step "${both[@]}" ${beside[@]+"${beside[@]}"} -- bash -c "set -e; mkdir -p '$EVID/phases'
+      printf '%s\n' ${both[*]} ${beside[*]:-} ${dryonly[*]:-} > '$EVID/phases/$step.env'
+      cd '$repo'; node lab/bin/heavy.mjs --label DX-SRV4-dry-$step -- bash lab/experiments/EXP-DX1/actv-lazy/act7/miniature.sh '$EVID/miniature' $step
+      node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/srv2/stamp.ts check \$(find '$EVID/miniature' -name held-setup.json -print -quit)"
+  else server_env; run_step "${both[@]}" ${beside[@]+"${beside[@]}"} "${server[@]}" -- bash -c "set -e; $(declare -f act7_prepare act7_discard held)
+      TEMPLATE=$AGED_PGDATA_SOURCE; act7_prepare \$TEMPLATE; export TEMPLATE DX_LAZY_OUT=$OUT_ROOT/$step/held
+      held DX_ACT7_AGED_BUNDLE=$AGE_HANDOFF_JSON DX_ACT7_AGED_PIN=$AGE_HANDOFF_SHA256 DX_HELD_PROFILE=server-32 ${both[*]} ${beside[*]:-} ${server[*]}
+      act7_discard"; fi;;
+r1)  # SRV4 priority 3: the read-permit line: 256 re-read seats (the ladder) and 256 random seats at PERMITS_LINE permits
+  if ((dry)); then run_step "permits=$PERMITS_LINE" -- dry_gate rd5-line lab/experiments/EXP-DX1/rd5/gate.sh
+  else server_env; run_step "permits=$PERMITS_LINE" "readAheadOff=${READ_AHEAD_OFF:-0}" -- bash -c "$(declare -f make_copy remove_copy copy_shape rd5_arm rd5_config); set -e
+      for n in ${PERMITS_LINE//,/ }; do DX_RD3_WINDOWS=all rd5_config pf\$n \$n ${READ_AHEAD_OFF:-0} 3072 30; done"; fi;;
 a6)  # optional: settlement beside saves, three accounts at 1 billion (ACT7 (b))
   if ((dry)); then run_step -- bash -c "set -e; mkdir -p '$EVID/phases'
       printf 'DX_ACT5_LIVE=1\nTX2_SETTLE_FRAMES=bytes\nDX_ACT7_TAPE=production-S:394\nTRIPLEX_DATOMIC_BOUNDED_JOURNAL=1\nDX_ACT7_LEDGER_EXAMINE=3\nDX_ACT7_FRAME_COUNTERS=1\nDX_ACT7_STREAM_CHECK=1\nTX2_SETTLE_CONTROL=1\nDX_ACT7_CONTROL=1:0.5:2:300:3\nDX_ACT5_ACCOUNTS=3\nDX_ACT5_CASES=control:progress:bytes:none:23.5:1:::8,many:progress:bytes:large:23.5:1:multi:admission:12\n' > '$EVID/phases/a6.env'
@@ -430,18 +551,18 @@ a6)  # optional: settlement beside saves, three accounts at 1 billion (ACT7 (b))
       act7_discard"; fi;;
 a7)  # optional: tape M with the creation option (S4's arm F)
   if ((dry)); then TOY_TAPE=production-M run_step "EXTRA=$product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1" -- dry_card a7 $product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1
-  else server_env; run_step "EXTRA=$product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1" -- bash -c "$(declare -f make_copy remove_copy part card_parts need); set -e
+  else server_env; run_step "EXTRA=$product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
       EXTRA='$product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1' card_parts $OUT_ROOT/a7/card-m '1 2' 1B production-M server-32 300 tuned"; fi;;
 a8)  # optional: the 1,024-seat step with the waiting-read bound off and at 128, tuned reader, 90 s cells
   if ((dry)); then run_step -- plan_dry lab/experiments/EXP-DX1/w3/threads-sampler.sh
-  else server_env; run_step -- bash -c "$(declare -f make_copy remove_copy part card_parts need); set -e
+  else server_env; run_step -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
       for a in off on; do limit=; [[ \$a == on ]] && limit=DX_READ_WAIT_LIMIT=128
         bash lab/experiments/EXP-DX1/w3/threads-sampler.sh $OUT_ROOT/a8/rq-\$a-threads.jsonl & sampler=\$!
         EXTRA=\"DX_THREAD_COUNTERS=1 $(read_opts) \$limit\" card_parts $OUT_ROOT/a8/rq-\$a '1 2' 1B production-S-noburst server-32 90 tuned
         wait \$sampler; done"; fi;;
 b8)  # optional: the card on the fresh database (430 million records), as A4
   if ((dry)); then run_step -- plan_dry lab/bin/scorecard.mjs
-  else server_env; need FRESH_PGDATA_SOURCE; run_step "EXTRA=$product_opts $(read_opts)" -- bash -c "$(declare -f make_copy remove_copy part card_parts need); set -e
+  else server_env; need FRESH_PGDATA_SOURCE; run_step "EXTRA=$product_opts $(read_opts)" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
       PART_SOURCE=$FRESH_PGDATA_SOURCE EXTRA='$product_opts $(read_opts)' card_parts $OUT_ROOT/b8/card '1 2 3' fresh production-S-noburst server-32 300 tuned
       env PATH=$BUILD/tools/bin:\$PATH $BUILD/tools/bin/node lab/bin/scorecard.mjs --assemble --commit $COMMIT --out $OUT_ROOT/b8/card"; fi;;
 finish)  # A10 / B10: evidence archives with checksums for the copy to the Mac, then hand the delete to the driver

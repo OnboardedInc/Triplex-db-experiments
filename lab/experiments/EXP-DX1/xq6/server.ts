@@ -61,7 +61,11 @@ const fact = sample.find((r: any) => r.value_type === "string" && !/privacy|iden
 assert(fact, "subject 0 has no string fact to filter on");
 const where = [{ attribute: fact.attribute, op: "eq", value: { type: "string", value: fact.value_string } }];
 const kind = { prefix: "pl:", shape: "pl:{8 digits}" };
-const parts = Array.from({ length: 10 }, (_, d) => `pl:0000${d}`);
+// [DX-SRV4] The ten parts split the account's IDs by their first significant digit: pl:000d at 100,000 subjects (ten parts
+// of 10,000), pl:00000d at the dry run's 1,000. SRV3's `pl:0000${d}` covered only the first 10,000 of 100,000 at 1
+// billion and all of a toy under 10,000, so no dry run could see it (xq6/xq7, found by machine B's driver).
+const digits = String(SUBJECTS - 1).length;
+const parts = Array.from({ length: 10 }, (_, d) => `pl:${"0".repeat(8 - digits)}${d}`);
 log("question", { head, account, where, parts });
 
 // A pool of `width` workers over the ten parts; every part pinned to one position and valid time.
@@ -98,6 +102,8 @@ for (const width of [1, 3, 6]) {
   await restartReader();
   const r = await countWith(width);
   log("A-count", { ...r, msPerSubject: (r.seconds * 1000) / r.examined, examinedIsAll: r.examined === SUBJECTS });
+  // [DX-SRV4] A part split that misses IDs stops the run (SRV3 timed two arms over 10,000 of 100,000 before anyone saw it).
+  assert.equal(r.examined, SUBJECTS, `A-count examined ${r.examined} subjects, the account has ${SUBJECTS}`);
 }
 await restartReader();
 log("A-list-cold", await listFirst());
@@ -139,6 +145,7 @@ if (shapesOn) {
     const count = r.finals.reduce((n, p) => n + p.count, 0);
     const { finals: _f, ...rest } = r;
     log("C-child", { ...rest, count, msPerSubject: (r.seconds * 1000) / r.examined, relatedPerSubject: r.related / r.examined, examinedIsAll: r.examined === SUBJECTS });
+    assert.equal(r.examined, SUBJECTS, `C-child examined ${r.examined} subjects, the account has ${SUBJECTS}`);
   }
   for (const width of [1, 3, 6]) {
     await restartReader();

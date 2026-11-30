@@ -172,7 +172,12 @@ envs=() args=() seen_sep=0
 for line in "${profile[@]}"; do
   if [[ $line == -- ]]; then seen_sep=1; elif [[ $seen_sep == 0 ]]; then envs+=("$line"); else args+=("$line"); fi
 done
-${heavy[@]+"${heavy[@]}"} env "${envs[@]}" DX_STACK_WAIT_FOR_TRANSACTOR=1 DX_QUIET_LOGS=1 TRIPLEX_TRACE_LEVEL=off \
+# [DX-SRV4] DEMO_TRACE_LEVEL (off, summary or full; default off, as before): the stack's tracing level, so a server step
+# can keep per-request traces of the demo stack (SRV3 found the slow warm field-history page known only as store time
+# inside the read gateway because this line forced off). The traces land under the stack's evidence folder.
+trace_level=${DEMO_TRACE_LEVEL:-off}
+[[ $trace_level =~ ^(off|summary|full)$ ]] || { echo 'DEMO_TRACE_LEVEL is off, summary or full' >&2; exit 2; }
+${heavy[@]+"${heavy[@]}"} env "${envs[@]}" DX_STACK_WAIT_FOR_TRANSACTOR=1 DX_QUIET_LOGS=1 TRIPLEX_TRACE_LEVEL=$trace_level \
   bash lab/experiments/EXP-DX1/stack/up.sh "$prefix" --demo-pgdata "$work" --port-write "$port_w" --port-read "$port_r" "${args[@]}"
 done_step
 
@@ -202,7 +207,19 @@ if [[ $kind == 1b ]]; then
   [[ $want_head == "$sealed_head" && $want_t == "$sealed_t" && $want_records == "$sealed_records" ]]
 fi
 scorecard=skipped
-if [[ $head == "$want_head" ]]; then
+# [DX-SRV4] DEMO_INDEXED_COPY=1 (server only): DEMO_ORIGINAL is a copy of the sealed cut with the commit-time index
+# backfilled (xq1/server.ts backfill). Its logical head is the seal's, while its native t and datom count are higher by
+# the backfill's transactions and index entries (SRV3: +4,487 t, +17,934,000 entries), so the equality below would stop
+# every bring-up of it. With the setting the head must equal the seal's and t and records must be above it; the AGE1
+# seal check is skipped (it checks the sealed t) and the ready file says "indexed-copy". Unset: unchanged.
+indexed_copy=${DEMO_INDEXED_COPY:-0}
+[[ $indexed_copy == 0 || ( $indexed_copy == 1 && $kind == 1b ) ]] || { echo 'DEMO_INDEXED_COPY=1 is for a server bring-up only' >&2; exit 2; }
+if [[ $indexed_copy == 1 ]]; then
+  [[ $head == "$want_head" ]] && (( physical_t > want_t && records > want_records )) ||
+    { echo "Not an indexed copy of the seal: head $head (seal $want_head), t $physical_t, records $records (seal $want_t, $want_records)" >&2; exit 1; }
+  echo "[demo] indexed copy of the seal: t +$((physical_t - want_t)), records +$((records - want_records))"
+  scorecard=indexed-copy
+elif [[ $head == "$want_head" ]]; then
   [[ $physical_t == "$want_t" && $records == "$want_records" ]] ||
     { echo "Live t $physical_t or records $records differ from the handoff ($want_t, $want_records)" >&2; exit 1; }
   if [[ $kind == 1b ]]; then
@@ -254,7 +271,7 @@ node -e '
     sealed: { head: b.logicalHead, physicalT: b.physicalT, records: b.records },
     roster: b.roster, clocks: b.clocks ?? null, lastRecordedAt: JSON.parse(identity).lastRecordedAt,
     loaderPositionRows: kind === "1b" || b.loaderPositionRows === true,
-    memory: JSON.parse(memory), pinnedReads: JSON.parse(pinned), questionRoutes: JSON.parse(questions), workingCopyMadeAt: copy ? JSON.parse(copy).madeAt : null, freshCopy: fresh === "1", scorecardCheck: scorecard === "skipped" || scorecard === "toy-handoff" ? scorecard : JSON.parse(scorecard),
+    memory: JSON.parse(memory), pinnedReads: JSON.parse(pinned), questionRoutes: JSON.parse(questions), workingCopyMadeAt: copy ? JSON.parse(copy).madeAt : null, freshCopy: fresh === "1", scorecardCheck: scorecard === "skipped" || scorecard === "toy-handoff" || scorecard === "indexed-copy" ? scorecard : JSON.parse(scorecard),
     startedAt: new Date().toISOString(),
     stepSeconds: Object.fromEntries(timings.trim().split(" ").filter(Boolean).map((x) => { const [k, v] = x.split("="); return [k, Number(v)]; })) };
   fs.writeFileSync(file, JSON.stringify(ready, null, 2) + "\n", { mode: 0o644 });' \

@@ -37,6 +37,15 @@ export const pairVariants = {
   "cut-only": { stack: { DX_PINNED_CUT_LOOKUP: "1" }, expect: [false, true] },
 } as const;
 export type PairVariant = keyof typeof pairVariants;
+/** [DX-SRV4] The hardened cut lookup's guard counts (scan-stats pinnedShortcut.cutLookupGuard: installed, accepted,
+ * neverWritten, fallbacks; present only on a build with the guard and the cut lookup on) over one step; null without it.
+ * SRV3 confirmed the guard only from the staged source's digest, never from this counter. */
+export function guardChange(before: any, after: any) {
+  const a = before?.cutLookupGuard, b = after?.cutLookupGuard;
+  if (!a || !b) return null;
+  const n = (k: string) => Number(b[k] ?? 0) - Number(a[k] ?? 0);
+  return { installed: b.installed === true, accepted: n("accepted"), neverWritten: n("neverWritten"), fallbacks: n("fallbacks") };
+}
 export function pairVariant(env: NodeJS.ProcessEnv, pinnedPair: boolean, ladder: string | undefined) {
   const v = env.DX_RD2_PAIR_VARIANT, pins = env.DX_RD2_PAIR_PINS, seats = env.DX_RD2_PAIR_SEATS;
   if (v === undefined && pins === undefined && seats === undefined) return undefined;
@@ -97,7 +106,7 @@ export async function pinnedLadder(out: string, read: string, seed: AdoptedSeed,
         const step = { pin: pin.name, position: pin.position, seats: n, seconds, goodput: delay.count / seconds,
           errors, failures, wrong, read: delay.summary(),
           shortcut: { current: after.currentAnswers - before.currentAnswers, asOf: after.asOfAnswers - before.asOfAnswers },
-          batch, exchanges, meanBatch: exchanges ? batched / exchanges : 0 };
+          readGuard: guardChange(before, after), batch, exchanges, meanBatch: exchanges ? batched / exchanges : 0 };
         console.log("[DX-RD2] " + JSON.stringify(step));
         steps.push(step);
         assert.equal(wrong, 0, "a pinned read returned a value other than the seed's");
@@ -155,7 +164,7 @@ export async function pinnedWindow(read: string, seed: AdoptedSeed, kind: PinKin
   const statsOf = async (c: DatomicClient) => (await c.request<any>("GET", "/v2/admin/scan-stats")).pinnedShortcut;
   const stats = async () => {
     const [a, b] = await Promise.all([statsOf(client), second ? statsOf(second) : Promise.resolve({ currentAnswers: 0, asOfAnswers: 0 })]);
-    return { currentAnswers: a.currentAnswers + b.currentAnswers, asOfAnswers: a.asOfAnswers + b.asOfAnswers };
+    return { currentAnswers: a.currentAnswers + b.currentAnswers, asOfAnswers: a.asOfAnswers + b.asOfAnswers, cutLookupGuard: a.cutLookupGuard };
   };
   const random = kind === "random-near-head" || kind === "random-seed-cut";
   const seedPin = kind === "seed-cut" || kind === "random-seed-cut";
@@ -252,7 +261,7 @@ export async function pinnedWindow(read: string, seed: AdoptedSeed, kind: PinKin
   const step = { pin: kind, position: position ?? null, seats, seconds: window.seconds, goodput: delay.count / window.seconds,
     errors, failures, wrong, read: delay.summary(),
     shortcut: { current: after.currentAnswers - before.currentAnswers, asOf: after.asOfAnswers - before.asOfAnswers },
-    batch, exchanges: exchanges + secondExchanges, meanBatch: exchanges + secondExchanges ? (batched + secondBatched) / (exchanges + secondExchanges) : 0,
+    readGuard: guardChange(before, after), batch, exchanges: exchanges + secondExchanges, meanBatch: exchanges + secondExchanges ? (batched + secondBatched) / (exchanges + secondExchanges) : 0,
     ...(second ? { readers: { first: { exchanges, subjects: batched }, second: { exchanges: secondExchanges, subjects: secondBatched } } } : {}),
     ...(random ? { population: { accounts: accounts.length, subjectsPerAccount: seed.image.people } } : {}),
     ...(opts.profileEvery ? { profiled: { every: opts.profileEvery, ids: profiles.map((p) => p.id) } } : {}),

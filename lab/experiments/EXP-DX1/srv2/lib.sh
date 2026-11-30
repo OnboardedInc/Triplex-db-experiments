@@ -2,8 +2,9 @@
 # [DX-SRV2] Functions shared by srv2/session.sh and its Mac checks (sourced; no side effects). Spend from elapsed machine
 # minutes, and the scratch copy procedure of the scorecard parts. Uses: PRICE_PER_HOUR, SPEND_BEFORE, MACHINE_A_STARTED,
 # MACHINE_A_ENDED, MACHINE_B_STARTED, MACHINE_B_ENDED (epoch seconds), SCRATCH, AGED_PGDATA_SOURCE.
-step_high_minutes() {  # the plan's high estimate per step (srv1/SESSION-PLAN.md C.2), cleanup excluded
-  case $1 in stage) echo 85;; a1) echo 39;; a2) echo 60;; a2b) echo 20;; a9) echo 60;; a4) echo 160;; b1) echo 96;; b2) echo 57;;
+step_high_minutes() {  # the plan's high estimate per step (srv1/SESSION-PLAN.md C.2; SRV4 steps srv4/SESSION-PLAN-2.md), cleanup excluded
+  case $1 in q1) echo 100;; q2) echo 130;; q3) echo 170;; q4) echo 60;; p1) echo 100;; p2) echo 190;; p3) echo 150;; p4) echo 60;;
+    r1) echo 120;; carddry) echo 20;; stage) echo 85;; a1) echo 39;; a2) echo 60;; a2b) echo 20;; a9) echo 60;; a4) echo 160;; b1) echo 96;; b2) echo 57;;
     b3) echo 49;; b4) echo 240;; b5) echo 116;; b6) echo 42;; b7) echo 60;; a5) echo 80;; a6) echo 180;; a7) echo 85;; a8) echo 90;;
     b8) echo 200;; finish) echo 30;; *) echo 0;; esac
 }
@@ -29,7 +30,20 @@ make_copy() {
   mkdir -p "$copy"; cp -a "$src/." "$copy/"
   cmp "$src/global/pg_control" "$copy/global/pg_control"
   [[ -z $(find "$copy" -xdev -type f -links +1 -print -quit) ]] || { echo "make_copy: hard links in the copy" >&2; return 2; }
-  echo "[srv2] copy $copy in $((SECONDS - t)) s"
+  # [DX-SRV4] The copy must equal its source in file bytes and entries (SRV3's machine-B wrapper did this by hand for
+  # the backfilled database); a source that was used (xq1 or a card claimed it) carries ".triplex-v01-used", which the
+  # copy must not inherit or every program refuses it as used (COMMIT-INDEX.md S-2).
+  local want got; want=$(copy_shape "$src"); got=$(copy_shape "$copy")
+  [[ $want == "$got" ]] || { echo "make_copy: the copy ($got) differs from its source ($want)" >&2; return 2; }
+  [[ ! -e $copy/.triplex-v01-used ]] || { rm -f "$copy/.triplex-v01-used"; echo "[srv2] the source's used marker removed from the copy"; }
+  echo "[srv2] copy $copy in $((SECONDS - t)) s: $got"
+}
+copy_shape() {  # "<file bytes> bytes, <entries> entries" of a tree (GNU find on the server, BSD stat on the Mac)
+  local bytes entries
+  if find "$1" -maxdepth 0 -printf '' 2>/dev/null; then bytes=$(find "$1" -xdev -type f -printf '%s\n' | awk '{s+=$1} END{printf "%.0f", s}')
+  else bytes=$(find "$1" -xdev -type f -exec stat -f %z {} + | awk '{s+=$1} END{printf "%.0f", s}'); fi
+  entries=$(find "$1" -xdev | wc -l | tr -d ' ')
+  echo "$bytes bytes, $entries entries"
 }
 remove_copy() {
   local copy=$1
