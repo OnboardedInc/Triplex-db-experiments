@@ -220,6 +220,36 @@ test("R6-2: the re-stamp racing a Publish by the old build (interleaved): exactl
   }
 });
 
+// [DX-ACT8, sixth review B2] The re-stamp racing the old build's `schedule` (the reviewer's S1, `review6-stamp.test.ts`,
+// with more seeds and yields of this round's own, R6_SEEDS, default 200): never both, and every seed where the
+// `schedule` landed refuses the re-stamp with `RestampRefused` naming the scheduled release.
+test("R6-6: the re-stamp racing the old build's schedule (interleaved, R6_SEEDS seeds): never both; a landed schedule refuses the re-stamp, typed", { skip: !STAMP_A }, async () => {
+  const A = await build("comment", STAMP_A!);
+  const effective = "2026-12-01T00:00:00.000000Z", seeds = Number(process.env.R6_SEEDS ?? 200);
+  const rows: Record<string, unknown>[] = [];
+  for (let seed = 100; seed < 100 + seeds; seed++) {
+    const w = await world(2, 0);
+    await w.account(A, "a-enrol").installHeld(validTime);
+    w.db.maxYield = 1 + (seed % 9);
+    const lag = (seed % 3) * (seed % 17);
+    const late = async () => { for (let k = 0; k < lag; k++) await new Promise((r) => setImmediate(r)); return outcome(w.account(here, "b-restamp").restamp()); };
+    const [sch, restamp] = await Promise.all([outcome(w.account(A, "a-schedule").schedule("sched-" + seed, W0.R2.doc, validTime, effective)), late()]);
+    w.db.maxYield = 0;
+    const txs = await journal(w.db);
+    const scheduled = txs.filter((t) => String(t.commandId).includes("sched-" + seed) && t.actor === "lazy/join").length;
+    const restamped = txs.filter((t) => String(t.commandId).startsWith("account-restamp:")).length;
+    rows.push({ seed, schedule: sch.ok ? "scheduled" : sch.error, restamp: restamp.ok ? "restamped" : restamp.error, owes: restamp.ok ? undefined : restamp.owes, scheduled, restamped });
+  }
+  const tally: Record<string, number> = {};
+  for (const r of rows) tally[r.scheduled + "/" + r.restamped + "/" + r.restamp] = (tally[r.scheduled + "/" + r.restamped + "/" + r.restamp] ?? 0) + 1;
+  console.log("[R6-6] " + JSON.stringify({ seeds: rows.length, tally }));
+  for (const r of rows) {
+    assert(!(r.scheduled && r.restamped), "both landed: " + JSON.stringify(r));
+    assert(Number(r.scheduled) + Number(r.restamped) === 1, "exactly one landed: " + JSON.stringify(r));
+    if (r.scheduled) assert(r.restamp === "RestampRefused" && (r.owes as any)?.scheduled?.length === 1, "a landed schedule refuses the re-stamp, naming it: " + JSON.stringify(r));
+  }
+});
+
 test("R6-3: the behaviour change: after the re-stamp the account's enrolment state equals a fresh enrolment's under this build (a held account keeps no enrolment index)", { skip: !STAMP_B }, async () => {
   const A = await build("behaviour", STAMP_B!);
   const { w } = await upgrade(A);

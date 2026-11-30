@@ -488,7 +488,8 @@ export class JoinedAccount {
     if (!source) throw new Error("Re-stamp refused: only a held account can be re-stamped (an account enrolled by install() re-enrols)");
     for (let attempt = 0; ; attempt++) {
       const p = await this.s.head();
-      const [metaRow, tail, c] = await Promise.all([this.db.row<Meta>("join-meta", p), this.db.row<Tail>("tail", p), this.s.controls(p)]);
+      const [metaRow, tail, c, calendar] = await Promise.all([this.db.row<Meta>("join-meta", p), this.db.row<Tail>("tail", p),
+        this.s.controls(p), this.db.row("join-calendar", p)]);
       if (!metaRow || !tail || !c.origin) throw new Error("Re-stamp refused: the account is not enrolled");
       const m = metaRow.value;
       if (m.compiler === selector && tail.value.inputs === selector && tail.value.evaluator === interpreter)
@@ -498,10 +499,18 @@ export class JoinedAccount {
       const stamp: Stamp = { compiler: m.compiler, inputs: tail.value.inputs, evaluator: tail.value.evaluator, sequence: tail.value.sequence, position: p };
       const next: Meta = { ...m, compiler: selector, stamps: [...(m.stamps ?? []), stamp] };
       const ops = [...this.db.change("join-meta", metaRow, next), ...this.db.change("tail", tail, { ...tail.value, inputs: selector, evaluator: interpreter })];
+      // [DX-ACT8, sixth review B2] Also guarded on what any build's `schedule` writes: the release log (its live rows as
+      // read: every Publish record and scheduled release adds one) and the calendar root (every `schedule` rewrites it,
+      // this build's `touchRoot` and every earlier build's whole-row change). So a re-stamp that read the account before
+      // another build's `schedule` committed is refused at its commit, and its next try finds the scheduled release owed
+      // (`RestampRefused`). The release log's guard reads the account's release markers inside the transaction: a cost
+      // paid once per account per build change.
       const guards: EntityGuard[] = [
         { entityId: this.db.prefix + "join-meta", tripleIds: [metaRow.id] },
         { entityId: this.db.prefix + "tail", tripleIds: [tail.id] },
         { entityId: namesOf(this.s).ORIGIN, tripleIds: [c.origin.id] },
+        { entityId: namesOf(this.s).RELEASE, tripleIds: c.releases.map((r) => r.id) },
+        { entityId: this.db.prefix + "join-calendar", tripleIds: calendar ? [calendar.id] : [] },
       ];
       try {
         const r = await this.s.commit("account-restamp:" + randomUUID(), "lazy/join", ops, p, { restamp: { from: m.compiler, to: selector } },
