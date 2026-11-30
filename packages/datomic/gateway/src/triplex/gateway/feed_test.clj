@@ -84,7 +84,8 @@
   (fake-peer
     (with-redefs [main/connection (constantly :fake)]
       (let [response (main/handler {:request-method :get :uri "/v1/db/s2-Zg/log" :query-string "fromT=100&limit=2&waitMs=0"})
-            body (json/read-str (:body response))]
+            ;; [DX-TH1] Why: the handler returns UTF-8 JSON bytes. Rejected: printing the byte array (that loses its contents).
+            body (json/read-str (String. ^bytes (:body response) java.nio.charset.StandardCharsets/UTF_8))]
         (is (= 200 (:status response)) (pr-str body))
         (is (= "s2-Zg" (get body "database")))
         (is (= "102" (get body "nextT")))))))

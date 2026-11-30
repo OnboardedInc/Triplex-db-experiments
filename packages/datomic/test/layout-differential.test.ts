@@ -91,7 +91,26 @@ describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("layout differential", 
       client.close();
     }
   });
-  it("compares 300 deterministic scenarios across every storage read and public journal/reach", async () => {
+  const scenarioStart = Number(process.env.DX_B5_SCENARIO_START ?? 0);
+  const scenarioCount = Number(process.env.DX_B5_SCENARIOS ?? 300);
+  if (
+    !Number.isSafeInteger(scenarioStart) ||
+    scenarioStart < 0 ||
+    !Number.isSafeInteger(scenarioCount) ||
+    scenarioCount < 1 ||
+    !Number.isSafeInteger(scenarioStart + scenarioCount)
+  )
+    throw new RangeError("Invalid differential range");
+  // [DX-TH1] Why: give each block of the requested scenarios its own 900 s test window.
+  // Rejected: lowering the default scenario count (would remove coverage).
+  const sliceSize = 100;
+  const slices = Array.from({ length: Math.ceil(scenarioCount / sliceSize) }, (_, slice) => {
+    const offset = slice * sliceSize;
+    return [scenarioStart + offset, Math.min(sliceSize, scenarioCount - offset)] as const;
+  });
+  it.each(slices)("compares layouts from scenario %i for %i scenarios", compareScenarios, 900000);
+
+  async function compareScenarios(firstScenario: number, count: number) {
     const c = new DatomicClient(process.env.DATOMIC_GATEWAY_URL ?? "http://127.0.0.1:8505", 30000);
     let seed = 0x19870219,
       comparisons = 0,
@@ -105,24 +124,15 @@ describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("layout differential", 
       seed ^= seed << 5;
       return seed >>> 0;
     };
-    const count = Number(process.env.DX_B5_SCENARIOS ?? 300);
     const equal = (a: unknown, b: unknown) => {
       expect(a).toEqual(b);
       comparisons++;
     };
     try {
-      const firstScenario = Number(process.env.DX_B5_SCENARIO_START ?? 0);
       // [DX-B6] Why: split the unchanged 300-case corpus across 15-minute windows without restarting its RNG stream.
       // Rejected: independent batch seeds (would silently replace scenarios 100..299).
       const drawsPerScenario =
         6 * 4 * 3 + [2, 5, 7].reduce((n, positions) => n + positions + 7 + positions, 0);
-      if (
-        !Number.isSafeInteger(firstScenario) ||
-        firstScenario < 0 ||
-        !Number.isSafeInteger(count) ||
-        count < 1
-      )
-        throw new RangeError("Invalid differential range");
       for (let skipped = 0; skipped < firstScenario * drawsPerScenario; skipped++) rand();
       const inputRandomState = seed;
       for (let scenario = firstScenario; scenario < firstScenario + count; scenario++) {
@@ -390,5 +400,5 @@ describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("layout differential", 
     } finally {
       c.close();
     }
-  }, 900000);
+  }
 });

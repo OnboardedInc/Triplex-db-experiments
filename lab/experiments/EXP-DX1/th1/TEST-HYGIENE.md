@@ -1,0 +1,47 @@
+# DX-TH1 test hygiene
+
+**North star.** Correctness coverage for the one branch. The standing tests exercise the exact writes, reads, history
+and change feed described in [scope](../../../SCOPE.md), [north star](../../../NORTH-STAR.md) and
+[targets](../../../TARGETS.md).
+
+## Test acceptance for independent review
+
+- The feed route must still return 200, database `s2-Zg` and continuation point `"102"` for the same mock peer and
+  GET request with `fromT=100`, `limit=2` and `waitMs=0`. The test decodes the response's UTF-8 byte body before
+  checking those exact fields.
+- The history fixture still seeds the same worlds in both attempt-scoped databases. Only the seed transaction
+  size changes, from at most 2,000 facts to at most 500. The assertions on seed completion, growth operations,
+  pinned positions, replica row bytes and semantic fingerprints run against the actual receipts and reads.
+- The writer-heap test starts a fresh Node subprocess from either working directory. The imported helper comes
+  from the test file's location. The measured writer and worker heap bounds stay the same.
+- The old index time predicate required `completedAtMs - requestedAtMs <= performance.now() - started + 5`, with
+  the client stopwatch started after the basis response and before the index POST. The new predicate requires
+  both gateway timestamps to be safe integers and their difference to be in the inclusive interval
+  `[0, 35000]` ms, the configured client request timeout. Both versions require a completed reply on the fresh
+  database, a job ID matching the existing pattern, a requested basis at least as recent as the observed basis,
+  valid timing samples, and readback of the marker. The new bound accepts a reported gateway duration within the
+  request budget even when it exceeds that attempt's client elapsed time plus 5 ms.
+- The layout test runs the same scenario indexes and advances the same RNG stream to each case's first scenario.
+  The default cases cover 0–99, 100–199 and 200–299, with 900 seconds each. Each case now requires at least one
+  accepted fast reach and an equal row-closure count. Previously those two conditions covered the entire selected
+  range. Fresh lean and legacy scopes and every per-scenario assertion remain part of each test.
+- The identity collector emits the current JVM's sorted key/value map. It makes no pass decision and creates no
+  database. The existing collectors and comparisons retain their acceptance rules.
+
+## Holder lists
+
+- [v01/mac.ts](../v01/mac.ts) takes `DX_V01_MAC_HOLDER`, defaults to `DX-V01`, and accepts `DX-V01` and
+  `DX-THIN1`. It forwards the holder to [thin1/managed.ts](../thin1/managed.ts) for the run, and the engine uses it
+  for reservation ownership, the guest fixture and image cleanup. The default fixture stages a clean checkout and
+  writes a toy tape in an owned volume.
+- [prep1/manage.py](../prep1/manage.py) takes `DX_CHK1_HOLDER` in production mode, defaults to `DX-REAL2`, and admits
+  only the listed production holders. The holder selects the private image tag and engine reservation and also
+  authorizes specific experiment flags. [production-gate.ts](../prep1/production-gate.ts) creates and seeds a toy
+  database, writes the tapes and compares the committed fields with the tape-derived oracle.
+
+Both standing runs can preserve read-only access to the shared inputs by taking any syntactically valid caller holder
+for the **default** profile, deriving a fresh private tag and volume from the attempt, and keeping the engine owner,
+source and cleanup checks. The special profiles can keep their current admission rules. The complete runs require
+writes to their private fixtures. For a strictly read-only check, expose the field and receipt verification against
+an immutable fixture and its source-bound tape as a separate step, with a database client limited to read routes.
+That step can verify the saved result. A fresh standing run still needs to submit the tapes. This change is a proposal.

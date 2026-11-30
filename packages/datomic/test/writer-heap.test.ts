@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
-import path from "node:path";
 import { validateWriterHeap } from "../../../lab/trace/native-settings.mjs";
 
 describe("writer-only heap constraints", () => {
   it("keeps startup limits on the writer and restores defaults for new workers", () => {
-    const module = pathToFileURL(path.resolve("../../lab/bench/lib/writer-heap.ts")).href;
+    // [DX-TH1] Why: both Vitest working directories must import the same helper.
+    // Rejected: resolving relative to the runner (breaks from the repository root).
+    const module = new URL("../../../lab/bench/lib/writer-heap.ts", import.meta.url).href;
     const r = spawnSync(
       process.execPath,
       [

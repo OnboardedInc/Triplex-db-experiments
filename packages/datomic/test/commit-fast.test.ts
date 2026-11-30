@@ -127,9 +127,10 @@ describe.skipIf(process.env["DATOMIC_INTEGRATION"] !== "1")("optimistic commits"
 // Rejected: inferring a maintenance event from unbound log words.
 describe.skipIf(process.env["DATOMIC_INTEGRATION"] !== "1")("gateway timing and indexing", () => {
   it("binds a new indexing job and timing samples to this database and attempt", async () => {
+    const requestTimeoutMs = 35000;
     const client = new DatomicClient(
       process.env["DATOMIC_GATEWAY_URL"] ?? "http://127.0.0.1:8490",
-      35000,
+      requestTimeoutMs,
     );
     const scope = DatabaseScope.test(`dx2-index-${randomUUID()}`),
       a = makeDatomicStorageAdapter(client, scope);
@@ -163,8 +164,7 @@ describe.skipIf(process.env["DATOMIC_INTEGRATION"] !== "1")("gateway timing and 
       ).toHaveLength(2);
       for (const sample of samples) expect(sample.gatewayMicros).toBeGreaterThanOrEqual(0);
       expect(samples.find((s) => s.path.endsWith("/transact"))!.transactMicros).toBeGreaterThan(0);
-      const basis = await client.basis(db),
-        started = performance.now();
+      const basis = await client.basis(db);
       const event = await client.request<{
         job: string;
         database: string;
@@ -178,10 +178,11 @@ describe.skipIf(process.env["DATOMIC_INTEGRATION"] !== "1")("gateway timing and 
       expect(BigInt(event.requestedT)).toBeGreaterThanOrEqual(BigInt(basis.t.v));
       expect(Number.isSafeInteger(event.requestedAtMs)).toBe(true);
       expect(event.completed).toBe(true);
+      expect(Number.isSafeInteger(event.completedAtMs)).toBe(true);
       expect(event.completedAtMs!).toBeGreaterThanOrEqual(event.requestedAtMs);
-      expect(event.completedAtMs! - event.requestedAtMs).toBeLessThanOrEqual(
-        performance.now() - started + 5,
-      );
+      // [DX-TH1] Why: the gateway's reported duration must fit the request budget.
+      // Rejected: a 5 ms allowance against the client's monotonic clock (the gateway uses wall time).
+      expect(event.completedAtMs! - event.requestedAtMs).toBeLessThanOrEqual(requestTimeoutMs);
       expect(
         (await client.rows(db, { entityIds: ["indexed"], basis: { validAt: 0 } })).map(
           (r) => r.value_string,

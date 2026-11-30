@@ -40,7 +40,9 @@ describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("native history groupin
           comp,
           subjects,
           runTag: scope,
-          batchFacts: 2000,
+          // [DX-TH1] Why: keep the default wire's seed frames below 4 MiB.
+          // Rejected: shrinking the fixture (loses worlds shared by both groupings).
+          batchFacts: 500,
           budgetMs: 600000,
           recordSubjects: new Set(),
           recordAccounts: new Set(),
