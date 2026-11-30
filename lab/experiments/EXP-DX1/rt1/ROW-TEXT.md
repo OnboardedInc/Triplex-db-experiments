@@ -1,14 +1,43 @@
 # The stored row text must equal the checked row (DX-RT1)
 
 Branch `exp/DX-RT1-row-text-equals-row`, from the one branch `origin/exp/DX-INT1` at `65a851d1b` (unchanged when
-checked at the start, 13:53, and before the push, PUSHCHECK). Fixes R6-1, R6-3 and R6-4 of the save line's sixth
+checked at the start, 13:53, and before the push, 16:17). Fixes R6-1, R6-3 and R6-4 of the save line's sixth
 review ([REVIEW-6](../s5/REVIEW-6.md), section "For the fix branch"; the reviewer's tests are on this branch unchanged
-from `514f79eff`). Started 2026-11-30 13:53 EST, written WRITTEN. Mac figures are toy-size and diagnostic (load
+from `514f79eff`). Started 2026-11-30 13:53 EST, written 2026-11-30 16:20 EST. Mac figures are toy-size and diagnostic (load
 average 13 to 19). At most two heavy slots of this work ran at a time.
 
 ## Verdict
 
-VERDICT
+**Fixed: R6-1, R6-3 and R6-4. Ready for its own independent review and then a merge onto the one branch.**
+
+- **R6-1 (High), the stored text in rows mode.** It must now decode to the row the gateway checked, in all 17 columns.
+  - Before: 6 of 6 disagreeing saves stored (value, account, sealed value).
+  - After: 6 of 6 refused `400`, nothing stored; the controls are stored as before.
+- **R6-3 (Medium), the text's header.** Its reference region and valid-time characters must be the row's, in every mode,
+  and so must its position frame.
+  - Before: 4 of 4 same-length regions stored and followed by reach; 4 of 4 longer regions refused, 2 of them as
+    `503 OutcomeUnknown`.
+  - After: 8 of 8 refused `400`.
+- **R6-4 (Low), bodies that are not a JSON object.**
+  - Before: 12 of 12 `503`, plus 6 of 6 non-JSON bodies `503`.
+  - After: 18 of 18 `400`.
+- **Nothing changed for SDK-built saves or with every option off:**
+  - the paired gate's log, replies and key store are identical;
+  - identities are 70 of 70 in 8 settings;
+  - the suites are equal to the base;
+  - the SDK suite is 489 / 53 / 0;
+  - the SDK fuzz refused 0 of 120,068 rows;
+  - the SDK stacks show 0 violations, plain and `save-wire`.
+- **Cost, diagnostic.**
+  - The text modes, which the SDK sends to a lean database, add about 1 µs per row.
+  - Rows mode adds about 9 µs per row: 0.05 ms for a 1-fact save, 0.3 ms for 15 facts, 1.1 ms for 60. **The last is not
+    small** (11% of the p50 bar).
+- **The audit found 0 disagreeing rows** in every database it read, apart from the rows planted for it: 40 toy
+  databases in each of 3 settings, and 179,636 stack rows across 3 runs. It reports each of the 8 planted kinds, and the
+  report-only journal case (1 row).
+- **Two neighbours remain open, reported, not fixed:**
+  - 8b: a journal change record can carry a sealed value under another attribute's name. The audit finds it.
+  - 19: the marker byte and body spelling, which only affect whether the SDK can read a subject.
 
 ## 1. The three faults, before and after
 
@@ -30,8 +59,16 @@ card (`server`). Before: the one branch `65a851d1b`'s gateway sources (13:53 to 
 
 Every reproduction count matched the task's expectations, so the work went on.
 
-**The neighbour cases** (`rt1/neighbours.clj`) are new, so their "before" is the code as read (section 3): on
-`65a851d1b` every one of them is stored except the longer region. After, in each of the three settings:
+**The neighbour cases** (`rt1/neighbours.clj`, run on `65a851d1b`'s gateway with every option off, then on this branch):
+
+| | Before (`65a851d1b`) | After |
+| --- | --- | --- |
+| 31 disagreeing saves (4 forms × 5 header and frame cases, 9 rows-mode columns, 2 legacy) | **26 stored**: valid times 9, reference region 5, position frame 5, columns 7. **5 not stored but answered `503 OutcomeUnknown`**: a region on a non-reference row ×4, a body that is not JSON | **31 refused `400`, 0 stored** |
+| 9 controls | stored | stored |
+| A staged read with a disagreeing text | `200`, and the answer **shows the text's value** | `400`, value not shown |
+| The audit after each stored disagreeing save | flags 15 of the 26. The other 11 are texts with no internal contradiction: the request's row cannot be recovered from the store (`recorded_at`, `value_type`, `tx_id`, `created_by`, `schema_version`, a legacy value), or the commit function rewrote the body into canonical form when it assigned the record time (the frame cases) | 0 rows to flag |
+
+After, in each of the three settings:
 - 31 disagreeing saves refused `400`, nothing stored, 0 disagreeing rows found by the audit afterwards;
 - 9 controls stored and read back;
 - 1 staged read refused;
@@ -152,8 +189,19 @@ after `c529bf19b`):
 | Stored-function identities | `s3/idents.sh` on the base's and this branch's gateway sources, 8 writer settings (base, server, server-wide, server-wide-hints, serial-retire, owner-head, several, several-serial); `s3/compare-idents.py` | **70 of 70 equal in every setting**: 0 differ, 0 missing, 0 new |
 | SDK suite | vitest from `packages/datomic` (`rt1/sdk-suite.sh`: builds core, testkit, datomic, qualification and w0 with their own tools, then the package's test command) | **489 passed, 53 skipped, 0 failed** (76 files passed, 17 skipped); the SDK files are byte-identical to the base's |
 | SDK saves never refused: the fuzz | `rt1/sdk-fuzz.ts` → `rt1/fuzz.clj`. Random rows of every value family (string, ref, integer, number with signed zero and edge doubles, datetime, boolean, json, blob), protected rows, journal rows (position, instant, change), born-retired rows, retirements of older rows, IDs and strings with quotes, backslashes, NUL, lone surrogates, `/`, U+2028. Each save goes through the real `DatomicClient.transact` with only its HTTP call replaced, printed with the SDK's own request encoder. Each body goes to the gateway's `input-rows` and `tx-data` on a lean scope (rows-mode bodies also on a legacy scope) | **5,196 saves, 120,068 new rows (14,228 protected), 0 refused.** Wire forms: rows mode 1,884 saves / 40,019 rows; compact map 1,866 / 40,031; ordered frame (save-wire) 939 / 20,002; fresh texts 507 / 20,016. The second half ran with `TRIPLEX_DATOMIC_FAST_PATHS=row,fresh-texts,body` (the fast row and body encoders) |
-| The SDK end to end on PostgreSQL under faults, plain and `save-wire` | STACKCMD | STACKRESULT |
-| The default scorecard step | DEFAULTCARD | DEFAULTCARDRESULT |
+| The SDK end to end on PostgreSQL under faults, plain and `save-wire` | `rt1/stack.sh` on this branch's image (`rt1/image.sh`, started by image ID), the card's options: `s6/sdk-stack.ts` through `s6/stack-run.sh`, then the audit | Image `tx2-dxrt1:5391be787ceb` (`sha256:0dc1b940c5db…`).<br>**plain:** 2,081 saves (the 420 s budget at load ~17), 27 faults, 2,073 ok, 8 unknown (8 stored); **0 violations of 4 kinds**; positions contiguous; 405 subjects read back, 0 differences; constraints and replay ok.<br>**`save-wire`:** 4,810 saves, 31 faults, 4,790 ok, 20 unknown (9 stored); **0 violations**; contiguous; 778 subjects, 0 differences; constraints and replay ok |
+
+**The first stack run did not count, because of the one branch's stack driver, not this fix.**
+- Run: `save-wire`, image `tx2-dxrt1:29411b551ff1`.
+- What it showed: 9,707 saves under 30 faults, 9,703 ok. 4 were answered "Transaction outcome is unknown", and the
+  one branch's driver counted them as failed; 3 of them were stored. So the driver reported 3 "reported failed but
+  stored" and 11 read-back differences on one subject.
+- Why: the one branch's `s6/sdk-stack.ts` does not recognise that message. It is REVIEW-6's 15.7 finding, fixed on
+  the save line (`d4b1c19cc`, 3 lines).
+- The audit on that run's databases: 2 databases, 105,169 rows, 0 disagreeing.
+- What changed: this branch now carries the save line's driver change, character for character (it will merge
+  cleanly). The two counted runs below used the rebuilt image.
+| The default scorecard step | not run (section 8) | — |
 
 **A first fuzz run refused 1,877 of 2,795 saves, all for faults of my harness, not of the gateway:**
 - 913 (rows mode): the harness printed the captured body with `JSON.stringify`, which writes `-0` as `0`; the SDK's
@@ -196,7 +244,7 @@ It reapplies to each stored text every rule a text-mode save now gets, decoded a
 | --- | --- | --- |
 | Every toy database of the neighbour cases, 3 settings (43 cases each; 41 audited after their save) | after a refused save 0 (26 cases), or 6 where the case first stored a seed save for the reference (5): nothing of the refused save, journal rows included; after a control 6 (5) or 12 with its seed save (4) | **0** in every case, except the report-only journal case, where it finds exactly that shape: 1 of 6 rows, rule `sealed` |
 | One planted row of each of the 8 kinds, written directly with `d/transact` (no gateway), audited with a sealed declaration of `:p/secret` | 9 (1 good + 8 planted) | **8, one per rule, each naming only its planted row's ID**; basis t 1006 before and after (nothing written); limited to `:p/secret` and `:subject/account`: 2 rows read, 7 skipped, 2 disagreeing (`sealed`, `account`) |
-| The PostgreSQL databases the SDK stack wrote (plain and `save-wire`, under faults), audited through a third peer with the stack still up | STACKAUDITROWS | STACKAUDIT |
+| The PostgreSQL databases the SDK stacks wrote (plain and `save-wire`, under faults), audited through a third peer with the stack still up | plain: 2 databases, 22,389 rows; `save-wire`: 2 databases, 52,078 rows; the uncounted first `save-wire` run: 105,169 rows | **0** in each; basis t equal before and after |
 
 - **Not audited: the REAL2 production gate's own database** (`prep1/manage.py <out> production …`). That script admits only a
   fixed list of holders, and its stack stops at the end. The audit's command line above is what a holder would run on
@@ -220,7 +268,9 @@ It runs two parts:
 The SDK fuzz (`rt1/run.sh OUT TREE fuzz alloff`) and the PostgreSQL stack with the audit (`rt1/image.sh`, then
 `rt1/stack.sh OUT IMAGE_ID`) are separate commands. They take longer (3 and 10 minutes) and are not in the gate.
 
-GATERESULT
+**Its run on this branch** (`5391be787`, 16:16 to 16:17 EST, 84 s): **exit 0**.
+- rawtext6: 3 tests, 21 passed, 0 failed, every option off and on the card.
+- neighbours: 4 tests, 136 passed, 0 failed, 43 cases, in each of every option off, the card and group commit.
 
 ## 8. Not tested
 
@@ -245,4 +295,14 @@ GATERESULT
 
 ## 9. Cleanup
 
-CLEANUP
+Removed:
+- my images, by exact tag: `tx2-dxrt1:29411b551ff1` (after the first stack) and `tx2-dxrt1:5391be787ceb` (after the
+  two counted stacks). The base tags `rt1/image.sh` made were removed by its own exit trap.
+- my containers: every run used `--rm` and named its container `tx2-dxrt1-*`. One stack's wrapper was stopped while its
+  container ran; the container had already exited when checked. 0 containers, 0 images, 0 volumes of this work remain
+  in the lab VM.
+
+Kept:
+- the evidence as one archive, `evidence/DX-RT1-2026-11-30.tar.gz` (private, outside the repository, SHA-256
+  `4df9c1c7…9bab2`), and its tree removed;
+- the worktree `.claude/worktrees/dx-rt1` with its `node_modules` (store-linked) and built `dist`, for the review.
