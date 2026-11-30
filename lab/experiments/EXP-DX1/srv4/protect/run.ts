@@ -76,7 +76,17 @@ const diag = async (gateway: string, op: string, input: object = {}) => {
 const counters = async () => ({ write: await diag(write, "k-counters"), read: await diag(read, "k-counters") });
 const counterDelta = (a: any, b: any) => Object.fromEntries(["write", "read"].map((g) => [g, Object.fromEntries(Object.keys(b[g])
   .map((k) => [k, k.startsWith("guardMax") ? b[g][k] : b[g][k] - a[g][k]]))]));
-const basis = async () => { const b: any = await writerClient.basis(db); return { head: Number(b.position.v ?? b.position), t: Number(b.t?.v ?? b.t) }; };
+// Setup reads (not measured) wait out a 503 ErasureFrontierUnavailable for up to 60 s, as erase1/measure-server.ts does.
+async function available<T>(what: string, call: () => Promise<T>): Promise<T> {
+  const end = now() + 60_000;
+  for (;;) {
+    try { return await call(); } catch (e: any) {
+      if (e?.code !== "ErasureFrontierUnavailable" || now() > end) throw Object.assign(e, { message: `${what}: ${e?.message}` });
+      await sleep(50);
+    }
+  }
+}
+const basis = async () => { const b: any = await available("basis", () => writerClient.basis(db)); return { head: Number(b.position.v ?? b.position), t: Number(b.t?.v ?? b.t) }; };
 
 // ---- the card's tape: production shape S without the end burst, nine neighbour accounts, the card's four rates ----
 const fold = toyPeople ? (_a: number, p: number) => p % toyPeople : undefined;
@@ -94,7 +104,7 @@ const slotAttrs = (slots: number[]) => slots.map(slotAttribute);
 async function readCurrent(entities: string[], head: number) {
   for (let i = 0; i < entities.length; i += 64) {
     const batch = entities.slice(i, i + 64);
-    const rows: any[] = await readerClient.rows(db, { entityIds: batch, basis: { recordedPosition: head, validAt: SEED_VALID_FROM } }) as any[];
+    const rows: any[] = await available("current rows", () => readerClient.rows(db, { entityIds: batch, basis: { recordedPosition: head, validAt: SEED_VALID_FROM } })) as any[];
     for (const e of batch) { for (const k of [...current.keys()]) if (k.startsWith(e + "|")) current.delete(k); dirty.delete(e); }
     for (const r of rows) if (/^:task\/field-\d+$/.test(r.attribute)) current.set(r.entity_id + "|" + r.attribute, r.id);
   }
@@ -188,9 +198,15 @@ for (let i = 0; i < 300; i++) {
   try { frontier = await readerClient.erasureFrontier(db); if (frontier.protected) break; } catch { /* the reader catching up */ }
   await sleep(100);
 }
+// How long until both gateways answer a pinned read and a save's basis again (no request is sent in between).
+const r0 = now();
+await available("reader after K0", () => readerClient.rows(db, { entityIds: [task(1, 0)], basis: { recordedPosition: b0.head, validAt: SEED_VALID_FROM } }));
+const readerReadyMs = now() - r0;
+await available("writer after K0", () => writerClient.rows(db, { entityIds: [task(1, 0)], basis: { recordedPosition: b0.head, validAt: SEED_VALID_FROM } }));
+const writerReadyMs = now() - r0;
 const b1 = await basis();
 const diff = await diag(write, "k-tx-diff", { fromT: b0.t + 1, toT: b1.t });
-const k0 = { declared, declareMs, readBack: frontier, headBefore: b0.head, headAfter: b1.head, tBefore: b0.t, tAfter: b1.t, transactions: diff };
+const k0 = { declared, declareMs, readerReadyMs, writerReadyMs, readBack: frontier, headBefore: b0.head, headAfter: b1.head, tBefore: b0.t, tAfter: b1.t, transactions: diff };
 log("K0", k0);
 assert(frontier?.protected === true && frontier.seq === 0 && b1.head === b0.head, "K0: declaration not read back, or the head moved");
 assert.deepEqual([...declared.attributes].sort(), [...fields].sort());
@@ -205,7 +221,7 @@ let checked = 0, checkedProtected = 0;
 const entities = [...byEntity.keys()];
 for (let i = 0; i < entities.length; i += 64) {
   const batch = entities.slice(i, i + 64);
-  const rows: any[] = await readerClient.rows(db, { entityIds: batch, basis: { recordedPosition: head, validAt: SEED_VALID_FROM } }) as any[];
+  const rows: any[] = await available("read-back", () => readerClient.rows(db, { entityIds: batch, basis: { recordedPosition: head, validAt: SEED_VALID_FROM } })) as any[];
   for (const e of batch) for (const a of byEntity.get(e)!) {
     const live = rows.filter((r) => r.entity_id === e && r.attribute === a);
     assert.equal(live.length, 1, `${e} ${a}: ${live.length} current rows`);
@@ -221,7 +237,7 @@ if (values.removal === "on") {
   const rate = rates[Math.min(1, rates.length - 1)]!;
   const pin = (await basis()).head;
   const victim = tapeOf(rate, "victim")[0]!.owner;
-  const before: any[] = await readerClient.rows(db, { entityIds: [victim], basis: { recordedPosition: pin, validAt: SEED_VALID_FROM } }) as any[];
+  const before: any[] = await available("victim", () => readerClient.rows(db, { entityIds: [victim], basis: { recordedPosition: pin, validAt: SEED_VALID_FROM } })) as any[];
   const removedIds = before.filter((r) => fields.includes(r.attribute)).map((r) => r.id);
   assert(removedIds.length > 0, "K4: the victim has no protected value");
   let removal: any, asked = 0, acked = 0;
@@ -239,7 +255,7 @@ if (values.removal === "on") {
   const gone: Record<string, boolean> = {};
   for (const [name, client] of [["write", writerClient], ["read", readerClient]] as const)
     for (const [label, position] of [["head", (await basis()).head], ["pin-before", pin]] as const) {
-      const rows: any[] = await client.rows(db, { entityIds: [victim], basis: { recordedPosition: position, validAt: SEED_VALID_FROM } }) as any[];
+      const rows: any[] = await available("gone", () => client.rows(db, { entityIds: [victim], basis: { recordedPosition: position, validAt: SEED_VALID_FROM } })) as any[];
       const hit = rows.filter((r) => removedIds.includes(r.id));
       gone[`${name}/${label}`] = hit.length > 0 && hit.every((r) => r.value_type === "erased" && r.value_string === null);
     }
