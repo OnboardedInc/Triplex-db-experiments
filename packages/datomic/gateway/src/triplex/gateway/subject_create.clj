@@ -171,7 +171,7 @@
          (cond
            (not (and fn-tx (some? (:triplex.scope/key f))
                      (= schema/schema-hash (:triplex.scope/schema-hash f))
-                     (= commit/source-hash (:triplex.scope/commit-fn-hash f))
+                     (= commit/source-hash ((requiring-resolve 'triplex.gateway.account-claims/general-hash) db (:triplex.scope/commit-fn-hash f)))
                      (= 3 (:triplex.scope/rows-version f)) (= 2 (:triplex.scope/head-version f))
                      (= true (:triplex.scope/strict-record-clocks f)) (= true (:triplex.scope/position-regular f))
                      (= 2 (:triplex.scope/feed-version f))

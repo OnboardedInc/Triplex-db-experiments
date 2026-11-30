@@ -340,6 +340,8 @@
       (and (= :get request-method) (= "/health" uri))
       (do (trace/span "d/db" "peer-call" (d/db (connection (db-uri "tx2-health"))))
           (response 200 (cond-> {:datomicVersion "1.0.7745" :gatewaySourceHash (System/getenv "GATEWAY_SOURCE_SHA256")}
+            ;; [DX-S6d] S5 R5-6: the test-only override of the setting's predecessor-lookup rule is reported, never silent.
+            (= "1" (System/getenv "TX2_ACCOUNT_IDS_NOPRED_FOR_TESTS")) (assoc :accountIdsNopredForTests true)
             (= "1" (System/getenv "TX2_LOAD2_TIMING"))
             (assoc :loadClock {:bootId (get-in trace/identity-fields [:clock :bootId])
                                :run (:run trace/identity-fields) :monoMs (/ (double (System/nanoTime)) 1000000.0)}))))
@@ -527,7 +529,10 @@
   (if-let [[_ name action] (re-matches #"/v[12]/db/(s2-[A-Za-z0-9_-]+)/(.+)" uri)]
     (try
       (let [[conn db] (trace/span "privacy/current-data" "gateway"
-                        (let [conn (connection (db-uri name))] [conn (d/db conn)]))]
+                        (let [conn (connection (db-uri name))]
+                          ;; [DX-S6d] S5 R5-4: every POST to a database closes an older build's window first.
+                          (when (= :post request-method) ((requiring-resolve 'triplex.gateway.account-claims/close-window!) conn))
+                          [conn (d/db conn)]))]
         (cond
           (and (= :post request-method) (= action "protection"))
           (let [input (request-json body)]
@@ -637,4 +642,7 @@
                            :configurator (fn [server] (reset! jetty-server server))}))
 
 (defn -main [& [port]]
+  ;; [DX-S6d] S5 R5-6: the test-only override is logged at start (and reported on /health).
+  (when (= "1" (System/getenv "TX2_ACCOUNT_IDS_NOPRED_FOR_TESTS"))
+    (binding [*out* *err*] (println "WARNING TX2_ACCOUNT_IDS_NOPRED_FOR_TESTS=1: a test-only override; this gateway serves saves under the account-ID setting with predecessor lookup off")))
   (serve! handler (if port (Integer/parseInt port) 8080)))
