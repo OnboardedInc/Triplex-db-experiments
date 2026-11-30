@@ -4,7 +4,8 @@
   (:require [clojure.data.json :as json] [clojure.string :as str]))
 
 (def lazy-syms
-  "The 34 distinct symbols of the gateway's 62 requiring-resolve sites (grep on the pinned source)."
+  "The 44 distinct symbols of the gateway's 75 requiring-resolve sites (grep on the pinned source; 34 and 62 before
+  the save line's sixth pass joined the one branch)."
   '[datomic.config/prefetch-enabled? triplex.gateway.account-claims/account-for triplex.gateway.account-claims/apply-ids
     triplex.gateway.account-claims/check-ids! triplex.gateway.account-claims/find-claim triplex.gateway.account-claims/installing
     triplex.gateway.account-claims/on? triplex.gateway.account-claims/plain triplex.gateway.account-claims/route-data
@@ -16,7 +17,13 @@
     triplex.gateway.outcome/fence! triplex.gateway.outcome/kind triplex.gateway.outcome/route-status triplex.gateway.outcome/unknown
     triplex.gateway.reply/commit-message triplex.gateway.reply/hidden triplex.gateway.reply/message
     triplex.gateway.subject-create/family-removed-at triplex.gateway.subject-create/record-families?
-    triplex.gateway.subject-create/removed-creation?])
+    triplex.gateway.subject-create/removed-creation?
+    ;; [DX-INT8] The save line's sixth pass (on the one branch since 060ad0fdd) added these 10 sites' symbols. Their
+    ;; namespaces are account-claims (the hook loads it) and commit, schema, predecessor (main requires them).
+    triplex.gateway.account-claims/check-row-accounts! triplex.gateway.account-claims/close-window!
+    triplex.gateway.account-claims/general-hash triplex.gateway.account-claims/guard!
+    triplex.gateway.account-claims/unnamed-check! triplex.gateway.commit/code triplex.gateway.commit/load-profile
+    triplex.gateway.commit/source-hash triplex.gateway.predecessor/enabled triplex.gateway.schema/attr])
 
 (defn sym-state [s]
   (let [n (symbol (namespace s))]
