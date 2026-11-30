@@ -14,9 +14,13 @@ across subjects first, Publish second, the read-permit line third. Every command
   step's high estimate plus 30 minutes of cleanup passes **USD 17** (`STOP_NEW_STEP=17`, exit 98); at **USD 19** stop
   what runs, copy evidence and delete (`DELETE_AT=19`, exit 99; the timer's `SPEND_LIMIT=19` deletes the machine
   itself 17 h 26 min after the order whatever any agent does).
-- **The end is fixed outside every agent at order time** (the rule of 2026-11-30 10:18): (a) the provider's own
-  scheduled deletion at order time plus 18 h; (b) the self-delete timer (`srv4/self-delete/`), installed before
-  bootstrap, with its deadline at order time plus 17 h 30 min, 30 idle minutes, and the spend limit. The driver's
+- **The end is fixed outside every agent at order time** (the rule of 2026-11-30 10:18): the self-delete timer
+  (`srv4/self-delete/`), installed before bootstrap, with its deadline at order time plus 17 h 30 min, 30 idle minutes,
+  and the spend limit. **The provider's scheduled deletion is not a known guard** (corrected 18:10): through the tool it
+  takes only a server ID and removes the server "at the end of the billing cycle", with no time, and the provider's
+  documentation does not say what that means for an hourly server. S0 calls it once at order time, reads back
+  `scheduled_deletion_at` and records what it returns in the ledger; if that time is later than the timer's deadline,
+  it is not a guard and the timer is the only one (a powered-off or unreachable machine then has no automatic end). The driver's
   delete stays the early path. No rental starts in the last 24 hours of a usage week or with the usage reading above
   80%.
 - **Per step:** a step refused before its first offer is retried once on a new copy after reading the refusal; a
@@ -64,6 +68,7 @@ time.
 
 | Minute | Command (log in as `ubuntu`) | Predicted | Wrong if |
 | --- | --- | --- | --- |
+| 0 | (orchestrator, at order) the provider's scheduled deletion for this server, once; read the server back and record its `scheduled_deletion_at` in the ledger | a date at the end of a billing cycle ★ | no date read back: record that the provider's scheduling cannot be relied on; the timer is the only guard |
 | 0–2 | copy the private files (settings, storage, self-delete file); `sudo install -m 600 -o root -g root` each into `/root` | — | — |
 | 2–4 | `git clone` the public repository at COMMIT into `/var/tmp/srv2-src`, then `sudo bash lab/experiments/EXP-DX1/srv4/self-delete/install.sh` | prints `HTTP 200` from `check`, then the timer listed, next run within 60 s | anything but 200: the key or the outbound path is wrong; stop and fix before anything else |
 | 4–6 | `sudo bash lab/experiments/EXP-DX1/srv2/bootstrap.sh $COMMIT /var/tmp/srv2-src` | "bootstrap done: node v22.23.2" in 1–2 min | a digest refusal |
@@ -80,7 +85,7 @@ in `srv2/lib.sh` (the guard uses it). ★ marks a prediction I am unsure of; the
 
 | # | Step | Command | Central min | Ceiling min / USD | Prediction (written before any run) | Wrong if | What it decides | If money runs short |
 | --- | --- | --- | ---: | ---: | --- | --- | --- | --- |
-| S0 | Rent, timer, bootstrap, check | section 3 | 10 | 15 / 0.27 | `check` HTTP 200; the timer runs every minute (`status` shows "triggers: none") | the timer not listed, or a `status` line with a trigger | that the machine can end its own rental | never skipped |
+| S0 | Rent; the provider's scheduled deletion called once and `scheduled_deletion_at` read back and recorded; timer, bootstrap, check | section 3 | 10 | 15 / 0.27 | `check` HTTP 200; the timer runs every minute (`status` shows "triggers: none"); `scheduled_deletion_at` ★ unknown (the end of a billing cycle, no time given) | the timer not listed, or a `status` line with a trigger | that the machine can end its own rental, and whether the provider's scheduled deletion is a second guard (only if its time is at or before the timer's deadline) | never skipped |
 | S1 | Stage: WAL drive, build, fetch, digests, extract, tree, bring-up, seal metadata | `run.sh stage stage` | 22 | 40 / 0.73 | 16–25 min (SRV3 machine B: 16.4 after bootstrap); fetch 4–8 min (281 s), digest 1.5–2, extract 3–5 (217 s), tree 1; `DEMO READY head=28309866 records=1000251169`; the tag check passes | over 40 min; any digest, tree or tag refusal | nothing (staging) | never skipped |
 | **1** | **Questions across subjects on the index at 1 billion** | | | | | | | |
 | Q1 | Backfill the commit-time index on a copy of the seal (deep-6), sample check, rebuild dry run | `run.sh q1 q1` | 74 | 100 / 1.82 | copy 3–6 min; backfill 1,850–2,260 s (2,057 s) with a progress line every 60 s reaching about 4,483 batches; **17,934,000 entries exactly**; index job 20–60 s (32 s); sample check of 10,000 subjects 60–600 s ★; rebuild dry run 1,500–2,100 s ★ adding 0 and retracting 0; 0 mismatches | any mismatch or a non-zero dry run (stop Q1 to Q4); entries not 17,934,000; backfill over 2,700 s | whether the index stays exact and its build time holds on this head | never skipped |

@@ -133,8 +133,11 @@ missing name refused; an unknown command refused); a private file with mode 644 
 full disk) still deletes; the evidence copy of an archive, of a stream, and a failing copy; no key or server ID in
 any output or log.
 
-**What it cannot survive:** a machine that is powered off, hung or without a working network (the provider's own
-scheduled deletion is the backstop, set at order time); a key the provider has revoked or that lacks the delete right
+**What it cannot survive:** a machine that is powered off, hung or without a working network. **No backstop is known
+for that case** (corrected 18:10 from the orchestrator): the provider's scheduled deletion takes only a server ID and
+removes the server "at the end of the billing cycle", with no time, and the provider's documentation does not say what
+that means for an hourly server. The plan's S0 calls it once and records the `scheduled_deletion_at` it reads back; if
+that time is later than the session's deadline it is not a guard, and the timer is the only one. A key the provider has revoked or that lacks the delete right
 (it retries every minute and logs it, but cannot delete; `install.sh` refuses to enable it unless `check` answers
 200); a provider API down past the deadline; someone with root stopping the timer or editing the private file; a clock
 far wrong (deadline and spend both read the wall clock); a reboot (the idle clock restarts from the boot; the deadline

@@ -61,6 +61,9 @@ ok "q3: the verify copy made first, checked, used marker removed" 'grep -q "used
 ok "q3: card parts on copies of the backfilled database, index off then on, 12 permits" '[[ $(grep -c "scorecard.mjs --commit" $A) -ge 2 ]] && has "scorecard.mjs" "--cross-index off" && has "scorecard.mjs" "--cross-index lab/experiments/EXP-DX1/xq1/declarations/deep-6.json" && has "scorecard.mjs" "--read-permits 12"'
 ok "q3: the copies removed after use" '[[ -z $(ls /var/tmp/srv2-copies | grep -v "^backfilled$") ]]'
 step q4; ok "q4: the bench on a copy made first" 'has "xq1/server.ts bench" "--pgdata /var/tmp/srv2-copies/bench-copy" && grep -q "used marker removed" /out/step-q4.log'
+step k1; step k2
+ok "k1: the protection runner on its own copy, per-subject writer, one removal; the copy removed" 'has "srv4/protect/stack.ts" "--writer per-person-ordered --removal on" && has "srv4/protect/stack.ts" "--pgdata /var/tmp/srv2-copies/k-k1" && [[ ! -e /var/tmp/srv2-copies/k-k1 ]]'
+ok "k2: the grouped writer, no removal" 'has "srv4/protect/stack.ts" "--writer grouped --removal off"'
 for p in p1 p2 p3 p4; do step $p; done
 ok "p1: held runner, beside settings, prepared copy" 'has held-server.sh "TX2_PUBLISH_BESIDE=1" && has prepare-copy.sh "/w/aged"'
 ok "p1 to p4: the stamp printed before each held run" '[[ $(grep -c "srv2/stamp.ts build" $A) == 4 ]]'

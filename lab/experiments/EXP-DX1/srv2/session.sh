@@ -324,7 +324,8 @@ check)  # settings and scripts only; no stack
     lab/experiments/EXP-DX1/xq7/server.ts lab/experiments/EXP-DX1/xq10/server.ts lab/experiments/EXP-DX1/api1/server.ts \
     lab/experiments/EXP-DX1/jrn1/probe.ts lab/experiments/EXP-DX1/w3/threads-sampler.sh lab/experiments/EXP-DX1/srv2/session.sh \
     lab/experiments/EXP-DX1/srv2/wal-disk.sh lab/experiments/EXP-DX1/srv2/run.sh lab/experiments/EXP-DX1/xq1/long-post.ts \
-    lab/experiments/EXP-DX1/srv4/self-delete/self-delete.sh lab/experiments/EXP-DX1/srv4/self-delete/install.sh
+    lab/experiments/EXP-DX1/srv4/self-delete/self-delete.sh lab/experiments/EXP-DX1/srv4/self-delete/install.sh \
+    lab/experiments/EXP-DX1/srv4/protect/stack.ts lab/experiments/EXP-DX1/srv4/protect/run.ts lab/experiments/EXP-DX1/erase1/erase1.clj
   guard check; exit 0;;
 stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and the SCALE1 metadata, bring-up check, card dry run
   if ((dry)); then
@@ -510,6 +511,17 @@ a5)  # Publish at 100,000 subjects on the aged database: ACT3's twelve windows, 
       TEMPLATE=$AGED_PGDATA_SOURCE; act7_prepare \$TEMPLATE; export TEMPLATE DX_LAZY_OUT=$OUT_ROOT/a5/publish-1b
       held DX_ACT7_AGED_BUNDLE=$AGE_HANDOFF_JSON DX_ACT7_AGED_PIN=$AGE_HANDOFF_SHA256 DX_HELD_PROFILE=server-32 DX_ACT3_SETTLE=0 DX_ACT3_AT_LEAST=1 DX_HELD_MINUTES=120
       act7_discard"; fi;;
+k1|k2)  # SRV4 protection block (srv4/SESSION-PLAN-2.md K0 to K4): k1 the per-subject writer with one removal (K0, K1, K3,
+  # K4), k2 the grouped writer (K0, K2); each on its own copy of the seal, through srv4/protect/stack.ts and run.ts
+  if ((dry)); then run_step -- bash -c "set -e; $(declare -f heavy); repo=$repo step=$step; mkdir -p '$EVID'
+      cd '$repo'; heavy k-gate bash lab/experiments/EXP-DX1/srv4/protect/gate.sh '$repo' '$EVID/k-gate'"
+  else server_env; kwriter=per-person-ordered kremoval=on; [[ $step == k2 ]] && kwriter=grouped kremoval=off
+    run_step "writer=$kwriter" "removal=$kremoval" fields=:task/field-0,:task/field-1 -- bash -c "$(declare -f make_copy remove_copy copy_shape); set -e
+      make_copy $SCRATCH/k-$step
+      $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/srv4/protect/stack.ts --commit $COMMIT \
+        --pgdata $SCRATCH/k-$step --aged-bundle $AGE_HANDOFF_JSON --aged-bundle-sha256 $AGE_HANDOFF_SHA256 \
+        --writer $kwriter --removal $kremoval --out $OUT_ROOT/$step/k || { c=\$?; remove_copy $SCRATCH/k-$step; exit \$c; }
+      remove_copy $SCRATCH/k-$step"; fi;;
 p1|p2|p3|p4)  # SRV4 priority 2: Publish at 1 billion beside saves (srv4/SESSION-PLAN-2.md P1 to P4), the held runner as a5
   # Each step's runner settings are written once below and used by both the server run and its Mac miniature, so the
   # dry run proves the same settings. PUBLISH_BESIDE=1 (default) adds the Publish line's beside-saves settings: the

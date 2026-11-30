@@ -342,7 +342,7 @@
                  ;; [DX-SRV4] The K block's readings (srv4/protect/run.ts).
                  "k-counters" @k-counters
                  "k-sealed" (let [db (d/db conn) a (d/entid db :triplex.private/id)]
-                              {:t (d/basis-t db) :sealedValues (if a (count (d/datoms db :aevt a)) 0)})
+                              {:t (d/basis-t db) :sealedValues (if a (reduce (fn [n _] (inc n)) 0 (d/datoms db :aevt a)) 0)})
                  "k-tx-diff" (let [from (long (get input "fromT")) to (long (get input "toT"))
                                    db (d/db conn)
                                    txs (vec (d/tx-range (d/log conn) from (inc to)))]
