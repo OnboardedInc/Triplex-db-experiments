@@ -834,14 +834,14 @@ gateway and SDK file; only paths that run with every option off; the paired log'
 | A delivery (`erasureSourceDatabase`) naming a source database that does not exist | the connect failure, answered by the route's rule (503 `OutcomeUnknown`) | **409 `ErasureFrontierChanged`**, as a stale ticket (the answer does not tell whether the database exists) | `main.clj` (Z6) |
 | A removal published on the file authority while another writer moved the head on disk (a lost lock) | the head overwritten | **503 `ErasureFrontierUnavailable`**, nothing written | `privacy.clj` (B2 review F3) |
 | A refused save's message for a typed `ErasureReplayDeclined` thrown without a message | the exception's text | a fixed text | `reply.clj` |
-| **The SDK** (whatever the gateway): every save after the SDK has seen a protected database's sequence (any answer's `x-triplex-removal-stamp`, else `x-triplex-erasure-seq`) | no `removalSeen` | **sends `removalSeen`**, the newest it has seen; the save line's rule reads it (`frame-of`) | `DatomicClient.ts`, `DatomicStorageAdapter.ts` |
-| **The SDK:** an optimistic commit | sent `frameSourceK` = its own source on the first attempt | reads the stamp first (one `GET …/erasure-frontier?stampOnly=1` per database per client) and sends `removalSeen`; a replay of it sends `frameSourceK: null` | the same |
 | **The SDK:** `declareProtection` with `sealed` left out | an unsealed database | **a sealed database**; an existing unsealed one is declared unsealed again after 409 `ProtectionPolicyMismatch` | this pass (9.4) |
 
 Nothing else a caller sends or receives changes with every option off: the routes this branch adds are absent
 (`removal-per-account`, `removal-commit-boundary`, `removal-log-*`, `removal-policy-copy-drop` need the per-account
 option; `removal-replay-rule` and `removal-stamp-required` their permissions), `/health` gains a field only once a
-stamp-less save is counted under the rule, and no answer carries `x-triplex-removal-stamp`.
+stamp-less save is counted under the rule, and no answer carries `x-triplex-removal-stamp`. The SDK sends the one
+branch's requests, request for request (9.8.2); until the stamp fix it sent `removalSeen` after any answer's
+`x-triplex-erasure-seq` and read the stamp before an optimistic commit.
 
 ### 9.8.1 The version 0.1 profile's SDK saves (found by the merge agent, fixed in `2df989216`)
 
@@ -865,6 +865,100 @@ stamp-less save is counted under the rule, and no answer carries `x-triplex-remo
   fresh-texts forms of the same frames answered alike. A frame from before the removal is declined, one after it is
   stored, another subject's is stored, and a replacement (a retirement in the ordered form) is stored. Also the SDK end
   to end on the stack with `TRIPLEX_DATOMIC_FAST_PATHS=save-wire`, both boundaries. Results: 9.9.
+
+### 9.8.2 The SDK's stamp only from answers (found by the merge agent, fixed in `d76b55e68`, merged here)
+
+- **The fault:** with every option off this branch's SDK did not send the one branch's requests.
+  - **An extra request.** Before every optimistic commit of a client holding no stamp, it read the stamp
+    (`ensureRemovalStamp`, `GET /v2/db/{db}/erasure-frontier?stampOnly=1`; the sixth pass's V3).
+  - **A failed read failed the save.** The read's failure (an older gateway without the parameter answering an error, a
+    timeout) failed the save that needed no read.
+  - **An extra field.** It learned a stamp from any answer's `x-triplex-erasure-seq` (sent by every protected database
+    with every option off) and sent it as `removalSeen`.
+- **The fix (`d76b55e68`, on `99359fa93`):**
+  - the client learns a stamp only from `x-triplex-removal-stamp`, which a gateway sends only where the database's
+    replay rule is on (here `main.clj`'s `rule`, the database's value);
+  - an optimistic commit reads nothing first (the one branch's `Promise.resolve`);
+  - holding no stamp, a save states its frame as the one branch's (`frameSourceK`, the newest position the client saw)
+    and no `removalSeen`; holding one (rule on), it states `removalSeen` and no `frameSourceK`, and every replay
+    carries both of the first attempt's.
+  - `ensureRemovalStamp` is called by no save. For any other caller, a failed read sets nothing and throws nothing,
+    and only a stated `removalStamp` is kept.
+- **Tests:** `packages/datomic/test/removal-stamp.test.ts`, six cases over a local HTTP gateway (the client's own
+  request path and headers):
+  - **Options off:** an optimistic commit sends one transact (`frameSourceK` 0, no `removalSeen`); a replay after
+    409 `CasConflict` carries the first attempt's frame.
+  - **Rule on, stamp held:** the save is declined across a later removal, not resent, and nothing is read first.
+  - **Rule on, fresh client:** declined once, then stored.
+  - **Headers:** a stamp is learned only from `x-triplex-removal-stamp`.
+  - **Older gateway:** one transact; the stamp read neither throws nor sets.
+  - `predecessor.test.ts` passes unchanged.
+- **The differential against the one branch's SDK.** The two options-off cases record every request (method, path,
+  body; the random client, operation and attempt IDs masked) with `ERA6_STAMP_WIRE_OUT`.
+  - **65a851d1b against the fix:** run on `65a851d1b`'s SDK source (`git archive`) and on the fix, they are
+    byte-identical, three runs each.
+  - **99359fa93:** the same cases fail. It sends `GET …/erasure-frontier?stampOnly=1`, and the fake's refusal of
+    that read fails the save.
+- **The SDK end to end on the fix's own head** (`era2/stack-steps.sh`, no `TX2_` option):
+  - **Plain:** 14 of 14 on the log variant and 17 of 17 on the commit variant.
+  - **With save-wire:** 400 `InvalidValue` on every save, 8 checks failing on each variant. That is 9.8.1's fault: `99359fa93`'s gateway lacks its fix, which this branch has.
+  - **This branch's head:** both variants, plain and save-wire, are in 9.9.
+
+**A behaviour change with the rule on, for the reviewer: a question, not a ruling.**
+- **What changes:** a client that never read a database is declined once (409 `ErasureReplayDeclined`) on its first
+  optimistic save of a removed subject's protected value, and its next save is stored.
+- **Why:** with no read before the commit, it states only its newest seen position. That is 0, because the runtime's
+  start (`POST /v1/db/create`) carries no stamp, and 0 precedes the removal. The refusal carries
+  `x-triplex-removal-stamp`, so the next save states it.
+- **Before:** the stamp read made the first save stored. With F4's refusing half on, the first save is refused
+  `RemovalStampRequired` instead, carrying the stamp, and the next save is stored.
+- **The alternatives, each with its cost:**
+  - read the stamp only when the database answered the stamp header before (it never did, for this client);
+  - read the stamp after the first refusal and send the save again (the SDK never resends a declined save: X5);
+  - accept one refusal per fresh client per removed subject it writes before reading anything (this fix).
+- **Case F before and after, as requests** (`era2/sdk-e2e.ts` records F's requests through a proxy, `f-requests.jsonl`):
+  - **before:** `99359fa93`'s stack and SDK, the log variant, the ninth pass's `sdk-e2e.ts` copied in for its recorder;
+  - **after:** this branch's head, every variant.
+  - Both are in the evidence folder `evidence/DX-ERA6/stamp/` and `evidence/DX-ERA6/ninth/` (9.9).
+
+### 9.8.3 A correction to my own gate: the arm `switch-iii-override-gate-off` (a question for the reviewer)
+
+**A correction first.** An earlier status line of this pass (2026-11-26) said every switch arm passed in the gate on
+`10ba62a80`. They did not: this arm failed 6 checks there. That gate was stopped before its own exit line, and the
+line was read from the other arms' summaries.
+
+**The arm's intent, as first written** (`era2/gate.sh`, the ninth pass, switch (iii) made ready): "and database-wide,
+with every other option off and with the replay rule on". Two arms on the flipped copy (sealed only by default) with
+the test override: the database-wide gate with every option off (`switch-iii-override-gate-off`), and with the rule on
+(`switch-iii-override-gate-offrule`).
+
+**What it ran:** the whole database-wide gate with the option `off`, which is every option off with the replay rule
+off. The whole gate includes the rule's own cases. The main gate never runs them with the rule off: its database-wide
+arm is `offrule`, and its every-option-off arm is `plain`, which runs only the cases written for the rule off.
+
+**The 6 failures on `10ba62a80`, each the rule's own case with the rule off:**
+
+| Check | Expected (rule on) | With the rule off | Why by design |
+| --- | --- | --- | --- |
+| `held: the same subject's save across its removal` | 409 `ErasureReplayDeclined` | 409 `CasConflict` | With the rule off, a save racing a removal is refused `CasConflict` by every writer (9.8 A); only the merged rule's `after-refusal` turns it into the terminal answer |
+| `decline-stamp`: the refusal carries the current removal stamp | an integer equal to the frontier's `removalStamp` | `[nil nil]` | With the rule off no answer carries `x-triplex-removal-stamp`, and the frontier has no `removalStamp` (9.8 B) |
+| `decline-stamp`: each writes one record, one transaction each | 100 more t | no transaction | With the rule off a declined save that stated no frame is not recorded (W1, 9.1) |
+| `decline-stamp`: every declined command recorded once | 51 records | 0 | W1 again |
+| `decline-stamp`: a new command with `removalSeen` = that stamp is stored (case 3) | 200 | 409 `ErasureReplayDeclined` | The stamp is `nil` (no header), so the save states no frame, and the save line's own check declines a frameless save of a removed family (9.8 A, first row) |
+| `decline-stamp`: a stored save carries the stamp too | the header | only `x-triplex-erasure-seq` | No `x-triplex-removal-stamp` with the rule off |
+
+**The change** (`era2/gate.sh`):
+```
+-    RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=1 ERA2_EXPECT_SEALED_ONLY=true" run switch-iii-override-gate-off flip-iii off "$gate"
++    RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=1 ERA2_EXPECT_SEALED_ONLY=true" run switch-iii-override-gate-off flip-iii plain "$gate"
+```
+plus a phase `arm3off` that runs this arm alone, for its rerun.
+
+**The question for the reviewer:** is `plain` the right reading of "every other option off" for this arm? The
+alternative is the whole gate with the rule off and these 6 listed as expected failures. That would test the
+rule's cases with the rule off, which no other arm does.
+
+**The rerun's counts:** section 9.9.
 
 ### 9.9 Gates on this pass
 

@@ -201,11 +201,19 @@ PYI
     ERA2_ONLY="$so" RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=1 ERA2_EXPECT_SEALED_ONLY=true ERA2_EXPECT_UNSEALED_FOR_TESTS=true" run switch-iii-override flip-iii off "$gate"
     ERA2_ONLY="$so" RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=0 ERA2_EXPECT_SEALED_ONLY=false" run switch-iii-default this off "$gate"
     RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=1 ERA2_EXPECT_SEALED_ONLY=true" run switch-iii-override-gate flip-iii on "$gate"
-    # [DX-ERA6 ninth pass, (iii) made ready] and database-wide, with every other option off and with the replay rule on
-    RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=1 ERA2_EXPECT_SEALED_ONLY=true" run switch-iii-override-gate-off flip-iii off "$gate"
+    # [DX-ERA6 ninth pass, (iii) made ready] and database-wide, with every other option off and with the replay rule on.
+    # Every option off is the main gate's `plain` arm (the cases that run with the rule off): the whole gate with `off`
+    # runs the rule's own cases with the rule off, which fail by design (6 on 10ba62a80; page section 9.8.3)
+    RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=1 ERA2_EXPECT_SEALED_ONLY=true" run switch-iii-override-gate-off flip-iii plain "$gate"
     RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=1 ERA2_EXPECT_SEALED_ONLY=true" run switch-iii-override-gate-offrule flip-iii offrule "$gate"
   fi
   grep -h "ERA2_SWITCH\|ERA2_GATE" "$out"/switch-*.log | sort | uniq -c
+fi
+# [DX-ERA6 ninth pass, 9.8.3] the corrected arm alone (ERA2_GATE_PHASES=arm3off, a name that holds no other phase's
+# name), for its rerun on a head that changed only this script; never a gate result by itself
+if [[ $phases == *arm3off* ]] && flip flip-iii removal_commit.clj "(def protection-sealed-only-default false)" "(def protection-sealed-only-default true)"; then
+  RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=1 ERA2_EXPECT_SEALED_ONLY=true" run switch-iii-override-gate-off flip-iii plain "$gate"
+  grep -h "ERA2_SWITCH\|ERA2_GATE" "$out"/switch-iii-override-gate-off.log | sort | uniq -c
 fi
 # [DX-ERA2 fix pass] the independent review's attacks and fuzzer (era3/attack.clj, era3/REVIEW.md) on both settings
 attack='(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (era3-attack/main)'
