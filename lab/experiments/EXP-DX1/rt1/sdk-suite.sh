@@ -10,6 +10,7 @@ repo=$(cd "$(dirname "$0")/../../../.." && pwd)
 for p in core testkit datomic qualification; do
   (cd "$repo/packages/$p" && "$repo/node_modules/.bin/tsdown" >> "$log.build" 2>&1) || { echo "build of $p failed (see $log.build)"; exit 2; }
 done
+(cd "$repo/packages/w0" && "$repo/node_modules/.bin/tsc" -p tsconfig.json >> "$log.build" 2>&1) || { echo "build of w0 failed (see $log.build)"; exit 2; }
 cd "$repo/packages/datomic" && "$repo/node_modules/.bin/vitest" run > "$log" 2>&1
 status=$?
 grep -E "Test Files|Tests " "$log" | tail -2
