@@ -166,7 +166,8 @@
                                                            :body (ByteArrayInputStream. (.getBytes ^String body StandardCharsets/UTF_8))})
                 text (if (string? body) body (String. ^bytes body StandardCharsets/UTF_8))]
             (line {:case "a body that is JSON but not a map, or not JSON" :route action :body label :status status
-                   :code (second (re-find #"\"code\":\"([A-Za-z]+)\"" text))})))))))
+                   :code (second (re-find #"\"code\":\"([A-Za-z]+)\"" text))})
+            (is (= 400 status) [action label "nothing was submitted: a decided 400"])))))))
 
 (defn main []
   (let [res (clojure.test/run-tests 's5-rawtext6)]
