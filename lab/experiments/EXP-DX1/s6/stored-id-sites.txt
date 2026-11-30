@@ -51,10 +51,10 @@ lean_feed.clj claims-a (d/entid cut :triplex.claim/command-id)
 main.clj :receipt (storage/operation cut (storage/value cut tx :triplex.tx/operation-id))))))]
 main.clj [(d/entid cut [:triplex.claim/command-id id])])
 outcome.clj (let [report (try (deref (d/transact conn [{:db/id "datomic.tx" :triplex.tx/operation-id id}]) 5000 ::timeout)
-removal_commit.clj (vec (distinct (for [c (keep #(get % "commandId") (get input "claims"))] (if encode (encode account c) c))))))
+removal_commit.clj (mapcat (fn [c] [(encode account c) c])
 removal_commit.clj (when-let [eid (d/entid db [:triplex.tx/operation-id (@#'erase/operation-id pending)])]
 removal_commit.clj _ (when (and (not pending) (d/entid db [:triplex.claim/command-id command]))
-removal_commit.clj encode (when (string? account) (requiring-resolve 'triplex.gateway.account-claims/encode))]
+removal_commit.clj encode (requiring-resolve 'triplex.gateway.account-claims/encode)]
 removal_commit.clj ops [{:db/id "datomic.tx" :triplex.tx/position position :triplex.tx/operation-id operation :triplex.tx/id txid
 removal_commit.clj {:db/id "privacy-claim" :triplex.claim/command-id (get entry "commandId") :triplex.claim/tx "datomic.tx"
 save_ledger.clj (assoc :triplex.entity/id journal :triplex.claim/command-id command))
