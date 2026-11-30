@@ -485,7 +485,7 @@ q2)  # SRV4 Q2: questions across subjects on the backfilled index at 1 billion, 
   # the agreement gate (xq10: the index against the exact sweep, 11 comparisons, account-003, now and 30 days ago, its
   # sweeps on the question reader), then xq7's index plan (four questions at 1, 3 and 6 parts, cold and warm, then each
   # beside 256 pinned re-readers and saves at 23 a second).
-  if ((dry)); then run_step -- env DX_CROSS_INDEX=1 DX_XQ7_PLAN=index bash -c "$(declare -f dry_stack_gate heavy); repo=$repo EVID=$EVID step=$step
+  if ((dry)); then run_step -- env DX_CROSS_INDEX=1 DX_SWEEP_SHAPES=all DX_XQ7_PLAN=index bash -c "$(declare -f dry_stack_gate heavy); repo=$repo EVID=$EVID step=$step
       dry_stack_gate xq7-index lab/experiments/EXP-DX1/xq7/gate.sh dryrun.ts"
   else server_env; secret=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
     run_step plan=index -- bash -c "set -e; $(declare -f demo_up demo_down scan_stats need)
