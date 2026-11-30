@@ -20,7 +20,7 @@
 // Rejected: docker compose per slot (project labels and a second config source of truth);
 // a daemon (no process to babysit with at most 10 agents).
 import { stageDatomicContext, verifiedTree, verifyDatomicContext } from './datomic-context.mjs';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -440,16 +440,7 @@ export function effectiveConfig(config, info) {
       reader = path.join(dir, 'dedicated-reader.clj');
       // [DX-STG1] Why: use a separate peer JVM and heap against the identical
       // transactor. Rejected: claiming a second connection isolates gateway GC.
-      const body = `(require '[triplex.gateway.main :as gateway] '[ring.adapter.jetty :as jetty] '[clojure.string :as str])
-;; [DX-LR2] Why: this peer starts Jetty directly. Rejected: loading on its first read failure.
-(gateway/load-answer-path!)
-(defn read-peer [req]
-  (if (some #(str/ends-with? (:uri req) %) ["/transact" "/delete" "/request-index"])
-    {:status 405 :headers {"Content-Type" "application/json"} :body "{}"}
-    (gateway/handler req)))
-(jetty/run-jetty read-peer {:port 8081 :host "0.0.0.0" :join? true :min-threads 8 :max-threads 128})
-`;
-      fs.writeFileSync(reader, body);
+      fs.copyFileSync(new URL('../config/datomic/dedicated-reader.clj', import.meta.url), reader);
       let script = fs.readFileSync(entrypoint, 'utf8');
       if (!script.includes('wait -n "$tx" "$gw" || true')) fail('CONFIG', 'Unknown Datomic slot launcher');
       script = script.replace("gw=''", "gw=''\nreader=''")
@@ -987,11 +978,99 @@ async function status(config) {
   if (lease) console.log(`measurement lease: ${lease.stale ? 'STALE ' : ''}held by "${lease.holder}" (${lease.label}) since ${lease.at}; pool admission frozen for others`);
 }
 
+// [DX-LR2] Why: the in-memory gateway gate needs a capped toy JVM with an exact image and pool reservation.
+// Rejected: an unmanaged Docker run or borrowing the resident Datomic slot.
+async function lr2Gate(config, opts) {
+  if (opts.holder !== 'DX-LR2' || (process.env.TX2_DOCKER_HOST ?? DOCKER_HOST) !== DOCKER_HOST)
+    fail('REFUSED', 'Use the assigned holder and lab Docker endpoint for the LR2 gate');
+  if (opts.step === 'containers') {
+    console.log(JSON.stringify(docker(['ps', '-a', '--filter', 'name=^/tx2-dxlr2', '--format', '{{.Names}}']).split('\n').filter(Boolean)));
+    return;
+  }
+  const phases = new Set(['paired', 'suites', 'lr1', 'b2', 'scenarios', 'lines', 'n1']);
+  const steps = new Set(['fleet', 'fleet-diagnostic', 'fleet-pg', 'mutation', 'lock-mutation']);
+  if (!(phases.has(opts.step) || steps.has(opts.step)) || typeof opts.output !== 'string' ||
+      !path.isAbsolute(opts.output) || fs.existsSync(opts.output))
+    fail('USAGE', 'Select a gate step and a fresh absolute --output path');
+  datomicDiskFloor();
+  const variant = readVariantReceipt(opts['variant-receipt']);
+  if (variant.holder !== opts.holder) fail('REFUSED', 'The LR2 gate needs its own build receipt');
+  assertDatomicImage({ laneConf: { variant } });
+  const scripts = path.join(REPO, 'lab/experiments/EXP-DX1');
+  const base = '65a851d1b';
+  const args = phases.has(opts.step)
+    ? [path.join(scripts, 'b2-keys/gate.sh'), opts.output, base]
+    : [path.join(scripts, 'lr1/review1/steps.sh'), opts.step, opts.output, variant.imageId];
+  const container = 'tx2-dxlr2-' + process.pid;
+  const usesPg = ['b2', 'scenarios', 'lines', 'n1', 'fleet-pg'].includes(opts.step);
+  const poolEntries = [{ container, memBytes: 2 * 1024 ** 3, diskForecastBytes: 128 * 1024 ** 2 }];
+  if (usesPg) poolEntries.push({ container: container + '-pg', memBytes: 1024 ** 3, diskForecastBytes: 128 * 1024 ** 2 });
+  const request = {
+    container,
+    memBytes: poolEntries.reduce((total, entry) => total + entry.memBytes, 0),
+    diskForecastBytes: poolEntries.reduce((total, entry) => total + entry.diskForecastBytes, 0),
+  };
+  const cancel = new AbortController();
+  const stop = () => cancel.abort();
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  let admitted = false;
+  try {
+    while (!admitted) {
+      cancel.signal.throwIfAborted();
+      datomicDiskFloor();
+      const result = await withPool(ledger => {
+        assertMeasureAdmission(opts.holder);
+        const live = listTx2Containers({ all: true });
+        reconcile(ledger, live);
+        const result = admission({ config, reservations: ledger.reservations, running: live, request, diskUsedBytes: vmDisk(config).usedBytes });
+        if (result.ok) {
+          if (live.some(c => poolEntries.some(entry => entry.container === c.name)))
+            fail('REFUSED', 'An LR2 container name is already in use');
+          ledger.reservations.push(...poolEntries.map(entry => ({
+            ...entry, holder: opts.holder, lane: 'datomic', slot: 'lr2', state: 'starting', cpus: 2, pid: process.pid,
+          })));
+        }
+        return result;
+      });
+      admitted = result.ok;
+      if (!admitted) {
+        console.log('LR2 waiting for pool admission: ' + result.reasons.join(', '));
+        await sleep(10000);
+      }
+    }
+    const source = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim();
+    console.log(JSON.stringify({ step: opts.step, source, image: variant.imageId, inputs: variant.buildInputsSha256, poolEntries }));
+    const code = await new Promise((resolve, reject) => {
+      const child = spawn('bash', args, { cwd: REPO, signal: cancel.signal, stdio: 'inherit', env: {
+        ...process.env, DOCKER_HOST, DX_B2_IMAGE_ID: variant.imageId, DX_LR2_CONTAINER: container,
+        DX_LR2_HOLDER: opts.holder, B2_GATE_PHASES: opts.step,
+      } });
+      child.on('error', error => { if (error.name !== 'AbortError') reject(error); });
+      child.on('close', exit => resolve(exit ?? 1));
+    });
+    process.exitCode = code;
+  } finally {
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
+    if (admitted) {
+      for (const entry of poolEntries) {
+        const live = inspect(entry.container);
+        if (live?.Config.Labels?.['tx2.lab-holder'] === opts.holder) docker(['rm', '-f', '-v', live.Id]);
+      }
+      await withPool(ledger => {
+        ledger.reservations = ledger.reservations.filter(e => e.pid !== process.pid || e.holder !== opts.holder);
+      });
+    }
+  }
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) main(async () => {
   const { positional, options } = parseArgs(process.argv.slice(2));
   const command = positional[0];
   const config = loadSlots();
   if (command === 'status') return status(config);
+  if (command === 'lr2-gate') return lr2Gate(config, options);
   // [DX-AGE1] Why: bind aging to a private pool-admitted SQL stack. Rejected: writing aging data to a shared resident.
   if (command === 'age1') return (await import('../experiments/EXP-DX1/age1/local.mjs')).local(
     options, config, { acquireSlot, releaseSlot, assertMeasureAdmission });

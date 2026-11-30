@@ -26,7 +26,10 @@
      (http "POST" port (str "/v2/db/" lean "/protection") {"attributes" [":w"] "sealed" false})
      (http "POST" port (str "/v1/db/" lean "/read") {"entityIds" 7})
      (http "POST" port (str "/v1/db/" lean "/transact") {})]))
-(println "LR1R_REPLIES" (pr-str (map (juxt :status :code) replies)))
+(assert (every? string? (vals scopes)) "Both scopes must be created over HTTP")
+(assert (= [[200 nil] [409 "ProtectionPolicyMismatch"] [400 "GatewayError"] [400 "TransactionRejected"]]
+           (mapv (juxt :status :code) replies)) (pr-str replies))
+(println "LR1R_REPLIES" (pr-str (mapv (juxt :status :code) replies)))
 (println "LR1R_NOT_LOADED" (pr-str (sort (distinct (map #(namespace (symbol %)) (keys (lr1r-common/not-bound)))))))
 (let [out (into (sorted-map)
                 (for [n (all-ns)

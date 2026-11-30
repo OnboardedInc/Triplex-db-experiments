@@ -21,13 +21,8 @@
 (def at-accept (promise))
 (add-watch @(resolve 'triplex.gateway.main/jetty-server) ::accept
            (fn [_ _ _ server] (when server (deliver at-accept (lr1r-common/unbound-at-accept)))))
-(def kinds
-  [[:protection "POST" (str "/v2/db/" db "/protection") {"attributes" [":w"] "sealed" false}]
-   [:read "POST" (str "/v1/db/" db "/read") {"entityIds" 7}]
-   [:fence "POST" (str "/v1/db/" db "/fence") {"operationId" "acct-id/v1/1/a/x"}]
-   [:transact "POST" (str "/v1/db/" db "/transact") {}]])
-(defn- answer [r] (if (:error r) [:error (:error r)] [(:status r) (:code r) (when (:body r) :non-json)
-                                                       (when (re-find #"(?i)unbound|Exception" (str (:message r) (:body r))) :exception-text)]))
+(def kinds (lr1r-common/refusal-cases db))
+(def answer lr1r-common/answer)
 (def threads (Long/parseLong (or (System/getenv "LR1R_THREADS") "16")))
 (def per (Long/parseLong (or (System/getenv "LR1R_PER") "4")))
 (def go (promise))
@@ -55,10 +50,12 @@
 (println "LR1R_SERVED_EXPECTED" (pr-str expected))
 (println "LR1R_SERVED_ANSWERS" (pr-str (frequencies all)))
 (println "LR1R_SERVED_SAMPLES" (pr-str (take 3 (keep second (mapcat :answers done)))))
-(def unbound-at-accept (deref at-accept 1000 {:no-accept true}))
-(def ok (and (empty? unbound-at-accept) (= (* threads per) (count all)) (empty? wrong)))
+(def unbound-at-accept (deref at-accept 1000 nil))
+(def ok (and (contains? before-serve "triplex.gateway.reply/message")
+             (map? unbound-at-accept) (empty? unbound-at-accept)
+             (pos? threads) (pos? per) (= (* threads per) (count all)) (empty? wrong)))
 (lr1r-common/summary "LR1R_SERVED_SUMMARY"
-  {:hook (some? (resolve 'triplex.gateway.main/load-answer-path!)) :not-bound-at-accept (count unbound-at-accept)
+  {:hook (some? (resolve 'triplex.gateway.main/load-answer-path!)) :not-bound-at-accept (when (map? unbound-at-accept) (count unbound-at-accept))
    :answers (count all) :wrong (count wrong) :wrong-by-kind (frequencies (map first wrong)) :first-wrong (vec (take 4 wrong))
    :refused-before-accept (reduce + (map :refused done))}
   ok)

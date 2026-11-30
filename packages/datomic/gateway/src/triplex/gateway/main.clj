@@ -617,7 +617,9 @@
        (catch Throwable t
          (try ((requiring-resolve 'triplex.gateway.failures/note!) "handler" nil t)
               (catch Throwable _ nil))
-         (response 500 {:code "GatewayError" :message "The gateway could not complete the request"}))))
+         {:status 500
+          :headers {"Content-Type" "application/json; charset=utf-8"}
+          :body "{\"code\":\"GatewayError\",\"message\":\"The gateway could not complete the request\"}"})))
 ;; [DX-LR1] The namespaces a request or a worker resolves lazily (requiring-resolve) on a path that can run in two
 ;; threads at once, loaded before a gateway entry point starts a worker or accepts a request.
 ;; Why: requiring-resolve resolves first and requires only when that fails, and the compiler interns a defn's var

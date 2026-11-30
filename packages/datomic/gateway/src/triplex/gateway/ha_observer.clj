@@ -17,8 +17,6 @@
                      (assert (and (vector? ids) (<= 1 (count ids) 512) (every? string? ids)))
                      (main/response 200 {:database db-name :operations (mapv #(storage/operation db %) ids)})))))
 (defn -main [& _]
-  ;; [DX-LR2] Why: fleet starts Jetty directly. Rejected: relying on serve!, which fleet mode skips.
-  (main/load-answer-path!)
   (let [base main/handler fleet? (= "1" (System/getenv "HA1_FLEET_HTTP"))]
     (with-redefs [main/handler (fn [req]
       (if (and fleet? (= :get (:request-method req)) (= "/health" (:uri req)))
@@ -30,5 +28,8 @@
       ;; [DX-HASYNC1] Why: fleet URIs each have their own SQL account, and each cell proves data readiness separately.
       ;; Rejected: creating a health database and listing every database through one nonexistent SQL account.
       (if fleet?
-        (jetty/run-jetty main/handler {:port 8080 :host "0.0.0.0" :join? true :min-threads 8 :max-threads 512})
+        (do
+          ;; [DX-LR2] Why: fleet starts Jetty directly. Rejected: relying on serve!, which fleet mode skips.
+          (main/load-answer-path!)
+          (jetty/run-jetty main/handler {:port 8080 :host "0.0.0.0" :join? true :min-threads 8 :max-threads 512}))
         (main/-main)))))
