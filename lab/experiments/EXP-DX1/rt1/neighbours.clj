@@ -165,6 +165,7 @@
                                 :value_datetime :value_json :recorded_at :valid_from :valid_to :created_by :entity_type :schema_version :tx_id])))))
 
 (deftest the-audit-reports-each-kind-and-writes-nothing
+  ;; [DX-RT1 review] ten kinds since R1-4 (marker, body)
   (in-layout "lean"
     (fn [name conn]
       (let [E "acct/pa/subject/plant" Y "acct/pa/subject/y" base {:entity_id E :attribute ":a/f0" :value_type "string" :value_string "v"
@@ -177,7 +178,10 @@
                      "valid-times" (set-valid-from (text (assoc base :id "plant-vt")) 2.0)
                      "position" (spaced-body (text (assoc base :id "plant-po")))
                      "sealed" (text (assoc base :id "plant-se" :attribute ":p/secret" :value_string "plain"))
-                     "account" (text (assoc base :id "plant-ac" :attribute ":subject/account" :value_string "another-account"))}
+                     "account" (text (assoc base :id "plant-ac" :attribute ":subject/account" :value_string "another-account"))
+                     ;; [review R1-4] the two rules added for R1-2
+                     "marker" (let [t (text (assoc base :id "plant-mk"))] (str (subs t 0 (dec (json-start t))) "P" (subs t (json-start t))))
+                     "body" (let [t (text (assoc base :id "plant-bd"))] (str (subs t 0 (dec (count t))) ",\"an 18th column\"]"))}
             options {:protected #{":p/secret"} :sealed true}
             before (audit/audit (d/db conn) options)
             _ @(d/transact conn (into [{:db/id "e" :triplex.entity/id E :triplex.entity/row good} {:db/id "y" :triplex.entity/id Y}]
