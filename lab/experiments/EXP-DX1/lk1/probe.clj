@@ -250,6 +250,10 @@
 
 ;; ---------------------------------------------------------------- races: the lock held (today) and removed for saves
 
+;; The racing thread is started inside the held request, and a Clojure future carries the caller's dynamic bindings:
+;; it must not inherit the request's PostgreSQL session (`authority-sql/*session*`), or its advisory lock would be taken
+;; again on that same session (a session-level advisory lock is reentrant) instead of waiting. The first runs on the
+;; PostgreSQL authority (batch1) had this fault in their "lock held" arm; the file authority's lock is per thread.
 (defn hold-before-submit
   "Run `during` in its own thread once the save `operation` is prepared and about to be submitted, and let the save go
   on after `during` finished or `wait-ms` passed. Returns what `f` returns and whether `during` finished first."
@@ -257,7 +261,7 @@
   (let [orig @#'storage/submit! fired (atom false) first? (atom nil) result (atom nil)]
     (with-redefs [storage/submit! (fn [conn data input timeline & more]
                                     (when (and (= operation (get input "operationId")) (compare-and-set! fired false true))
-                                      (let [fut (future (binding [*bypass* false *taken* nil] (reset! result (try (during) (catch Throwable e {:status "threw" :body {"code" (str e)}})))))]
+                                      (let [fut (future (binding [*bypass* false *taken* nil sql/*session* nil] (reset! result (try (during) (catch Throwable e {:status "threw" :body {"code" (str e)}})))))]
                                         (reset! first? (not= ::late (deref fut wait-ms ::late)))
                                         (reset! result fut)))
                                     (apply orig conn data input timeline more))]
@@ -274,7 +278,7 @@
         orig @v fired (atom false) first? (atom nil) result (atom nil)]
     (with-redefs-fn {v (fn [& args]
                          (when (compare-and-set! fired false true)
-                           (let [fut (future (reset! result (try (during) (catch Throwable e {:status "threw" :body {"code" (str e)}}))))]
+                           (let [fut (future (binding [sql/*session* nil] (reset! result (try (during) (catch Throwable e {:status "threw" :body {"code" (str e)}})))))]
                              (reset! first? (not= ::late (deref fut wait-ms ::late)))
                              (reset! result fut)))
                          (apply orig args))}
