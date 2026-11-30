@@ -22,9 +22,13 @@ across subjects first, Publish second, the read-permit line third. Every command
 - **Per step:** a step refused before its first offer is retried once on a new copy after reading the refusal; a
   second refusal skips it. A step 25% past its ceiling is stopped. Any wrong value, any difference or any lost save
   stops that step and every step that builds on it.
-- **COMMIT** is the head of `exp/DX-INT1` when the session starts (the pinned-read hardening and the start-up loading
-  fix are expected to have merged) merged with this branch, lab files only, as SRV3's session build was. If the merge
-  conflicts, the session does not start.
+- **COMMIT is not fixed here.** The session measures the one branch as it stands at order time: the head of
+  `exp/DX-INT1` at that moment (on 2026-11-30 16:48 it was `060ad0fdd`; the start-up load fix, the Publish line's
+  next round and the pinned-read hardening are expected to merge before it) merged with this branch, lab files only,
+  pushed as the session build, as SRV3's was. Every command below runs from that build. If the merge conflicts, or
+  `session.sh check` misses a script at it, the session does not start.
+- **Options.** The one branch keeps every new option off by default; each step turns on exactly the options in
+  section 2.1 and nothing else. A step's run record lists them (`options`), with the code that ran.
 
 ## 2. Settings (the template `srv2/session.settings.example`, values for this session)
 
@@ -33,6 +37,24 @@ across subjects first, Publish second, the read-permit line third. Every command
 (Q3 needs only the save part), `CARD_PERMITS=12`, `VERIFY_SAMPLES=1000`, `REBUILD_DRY_RUN=on`, `DEMO_TRACE=summary` with `DEMO_TRACE_COMPONENTS=gateway`,
 `PERMITS_LINE=3,6,12`, `PUBLISH_BESIDE=1` (0 if the one branch does not carry the Publish line's beside-saves settings
 the runner names, `TX2_PUBLISH_BESIDE`, `TX2_ENROL_BESIDE_SAVES`, `TX2_ACCOUNT_KEYS`).
+
+### 2.1 The options each step turns on (set by `session.sh`, recorded in each run record)
+
+| Step | Stack and reader | Options turned on |
+| --- | --- | --- |
+| S1 | demo bring-up (check only) | the demo profile's own: both pinned-read options (`DX_PINNED_SHORTCUT=1`, `DX_PINNED_CUT_LOOKUP=1`), the ID lists and the sweep with all its shapes |
+| Q1 | `xq1/server.ts` scale stack, tuned reader, on a copy of the seal | `DX_CROSS_INDEX=1` (`TX2_CROSS_INDEX` on both gateways), `DX_INDEX_QUERY_PERMITS=1`, both pinned-read options, `DX_RD1_READ_FILTER=1`; declaration `xq1/declarations/deep-6.json` |
+| Q2 | demo bring-up of the backfilled copy, question reader on cores 10 and 11 | the demo profile's, plus `DEMO_INDEXED_COPY=1`, `DEMO_QUESTION_READER=1`, `DX_QUESTION_MAIN_REFUSES=0`, `DX_READ_IO_COUNTERS=1`, `DX_CROSS_INDEX=1`, the sweep's and the question reader's permits as SRV3's b2, `DEMO_TRACE_LEVEL=summary` with `TRIPLEX_TRACE_COMPONENTS=gateway`; runner `DX_XQ7_PLAN=index` |
+| Q3 | the scorecard's part 2, tuned reader, 12 permits | the product's save path `DX_S2_PRODUCT=1 TX2_SUBJECT_WIDE=1 TX2_SUBJECT_HINTS=1 TX2_GENERAL_PREFETCH=1`; `--cross-index off`, then `--cross-index xq1/declarations/deep-6.json` |
+| P1 | the held runner (`held-server.sh`, server-32) on a prepared copy of the seal | the Publish line's beside-saves options, on the branch and off by default: `TX2_PUBLISH_BESIDE=1`, `TX2_ENROL_BESIDE_SAVES=1`, `TX2_ACCOUNT_KEYS=1`, and `DX_ACT8_UNPAUSED=1` (no pause or drain around a Publish); `DX_ACT3_SETTLE=0`, `DX_ACT3_AT_LEAST=1` |
+| P2 | as P1 | P1's beside options, plus `TX2_SETTLE_FRAMES=bytes`, `TX2_SETTLE_CONTROL=1`, `TRIPLEX_DATOMIC_BOUNDED_JOURNAL=1`, `DX_ACT5_LIVE=1`, `DX_ACT5_SERVER=1`, `DX_ACT5_ACCOUNTS=3` and ACT7 (b)'s cases and control |
+| P3 | as P1 | P1's beside options, plus `TX2_SETTLE_FRAMES=bytes`, `TX2_NOTICE_LEDGER=parts`, `TX2_SETTLE_PRECONDITION=progress`, `DX_ACT3_RELEASE=forms=200,policies=200,permille=100`, `DX_ACT4_INITIAL=large`, `DX_ACT3_SETTLE=1`, `DX_ACT6_STREAM_CHECK=1` |
+| P4 | as P1 | P1's beside options, plus `TX2_RELEASE_DOCS=ref`, `DX_ACT3_RELEASE=forms=5000,policies=5000,permille=100` |
+| R1 | `v01/study-server.sh` tuned reader, on a copy of the seal | `DX_RD3_PINNED_SAVES=1`, `DX_RD3_WINDOWS=all`, `DX_RD3_READ_PERMITS` 3, 6, 12, `DX_RD5_READ_PREFETCH=1`, read-ahead as `READ_AHEAD_OFF` (0) |
+
+`PUBLISH_BESIDE=0` runs P1 to P4 without the four beside options (the runner as before), for a branch on which the
+Publish line's options are not ready to be turned on; the orchestrator decides it from the readiness page at order
+time.
 
 ## 3. The first 30 minutes (machine reachable to `stage` started)
 

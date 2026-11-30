@@ -7,7 +7,7 @@
 #   sudo install -m 600 -o root -g root srv2.settings /root/srv2.settings
 SESSION=srv2
 MACHINE=A
-COMMIT=<40-hex head of exp/DX-INT1 after the three merges, the same on both machines>
+COMMIT=<40-hex head of the session build: the one branch at order time merged with exp/DX-SRV4-session-prep>
 BUILD=/var/tmp/triplex-srv2-build
 OUT_ROOT=/var/tmp/srv2
 # Scratch copies on the root NVMe; WAL on the second NVMe (a different device: stage refuses one device).
