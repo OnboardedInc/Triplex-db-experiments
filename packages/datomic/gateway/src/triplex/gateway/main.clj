@@ -233,8 +233,14 @@
   (when-not body (codec/invalid "Missing JSON body"))
   (let [bytes (.readNBytes ^java.io.InputStream body 4194305)]
     (when (> (alength bytes) 4194304) (codec/invalid "Request too large"))
-    (let [start (System/nanoTime) input (trace/span "gateway.request-parse" "gateway" (json/read-str (String. bytes "UTF-8")))]
-      (.set request-parse-micros (quot (- (System/nanoTime) start) 1000)) (if (map? input) (with-meta input {:wire-bytes (alength bytes)}) input))))
+    (let [start (System/nanoTime)
+          ;; [DX-S6d] S5 R5-5: a body that is not JSON is refused 400 (nothing was submitted), not 503 OutcomeUnknown.
+          input (trace/span "gateway.request-parse" "gateway"
+                  (try (json/read-str (String. bytes "UTF-8"))
+                       (catch Exception _ (codec/invalid "The request body is not JSON"))))]
+      ;; [DX-RT1] S5 R6-4: every route takes a JSON object; any other JSON value is refused 400 (nothing was submitted).
+      (.set request-parse-micros (quot (- (System/nanoTime) start) 1000))
+      (if (map? input) (with-meta input {:wire-bytes (alength bytes)}) (codec/invalid "The request body must be a JSON object")))))
 (defn writer-definition [function]
   ;; [DX-W1] Why: the stored function exposes the normalized source fields as data.
   ;; Rejected: Object.toString on a compiled function (its display can depend on the instance).

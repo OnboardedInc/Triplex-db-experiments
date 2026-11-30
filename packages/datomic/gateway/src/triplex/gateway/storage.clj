@@ -36,7 +36,11 @@
 ;; Rejected: decoding a second full tagged map per row after the client encoded both copies.
 (defn input-rows [input lean new-ids]
   (if-not (= "texts" (get input "rowMode"))
-    (mapv decode-row (get input "rows"))
+    (let [rows (mapv decode-row (get input "rows"))]
+      ;; [DX-RT1] S5 R6-1: every check reads these rows; what is stored is `rowTexts`. Each new row's text must be its
+      ;; row (row_text.clj), so nothing else is stored. Resolved at call time: loaded after every stored function.
+      ((requiring-resolve 'triplex.gateway.row-text/rows-mode!) input rows new-ids)
+      rows)
     (do
       (when-not lean (codec/invalid "Compact row mode requires a lean scope"))
       (let [order (get input "rowOrder") texts (get input "rowTexts")
@@ -59,6 +63,8 @@
                                    (or (nil? retirement) (and (= (:entity_id row) (:entity_id retirement))
                                                               (= (:entity_type row) (:entity_type retirement)))))
                       (codec/invalid "Compact row binding mismatch"))
+                    ;; [DX-RT1] S5 R6-3: the header (reference region, valid times) and the position frame are the row's.
+                    ((requiring-resolve 'triplex.gateway.row-text/frame!) text row)
                     (merge row (select-keys retirement [:retracted_at :retracted_position :retract_tx_id])))
                   (get by-id id))) order)))))
 (def long-fields #{:recorded_position :retracted_position :schema_version})
