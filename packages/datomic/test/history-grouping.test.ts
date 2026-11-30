@@ -24,7 +24,7 @@ describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("native history groupin
     const { ids, memberOf, versioned, SEED_VALID_FROM } =
       await import("../../../lab/bench/lib/world.ts");
     const { canonicalWorld } = await import("../../../lab/bench/lib/canonical.ts");
-    const { ReplicaReadHost, ReplicaReader } =
+    const { ReplicaReadHost, ReplicaReader, replicaEndpoint } =
       await import("../../../lab/bench/lib/replica-reads.ts");
     const { DatomicClient } = await import("../src/DatomicClient.js");
     const { runtimeApi } = await import("../../../lab/bench/lib/triplex.ts");
@@ -114,6 +114,10 @@ describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("native history groupin
           head,
           "inline",
           192 * 1024 ** 2,
+          "reader",
+          // [DX-TH1] Why: a cold 1,000-world replica bootstrap can exceed the default 5 s per request.
+          // Rejected: reducing the roots or increasing the deadline for other lab replica hosts.
+          { url: replicaEndpoint(process.env, "reader"), timeoutMs: 30_000 },
         );
         const reader = new ReplicaReader();
         reader.install(host.index.image());

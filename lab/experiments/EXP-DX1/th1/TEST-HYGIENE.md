@@ -10,12 +10,12 @@ tip `060ad0fdd656b124c60944bf74f35e3a54b316d2`. Mac durations are diagnostic.
 | Item | Before | Change | After | Files |
 | --- | --- | --- | --- | --- |
 | 1. Feed HTTP route | 92 tests, 236,381 assertions, 0 failures and 1 error. The baseline threw at `json.clj:82` on a byte array. | Decode the byte body as UTF-8 before parsing it. | Merged image, 92 tests, 236,383 assertions, 0 failures and 0 errors. The separate sweep-shapes setting was 1 test and 89 assertions, also clean. | `feed_test.clj` |
-| 2. Gateway Metaspace | The 160 MiB writer JVM terminated during the 200-scenario reach case. Its last GC sample was 151,787 KiB used and 160,128 KiB committed. | Raise the dev gateway's cap. | Full-size test evidence pending. | `lab/config/slots.json` |
+| 2. Dev JVM Metaspace | The all-160 MiB run lost the stack with Metaspace exhaustion during the 200-scenario reach case. The writer's last GC sample was 151,787 KiB used and 160,128 KiB committed. | Raise the dev gateway cap and measure the roles separately. | Raising both gateways alone still lost the stack during layout differential. The save-wire run's role-separated log identifies the 160 MiB **transactor** as the process that terminated. The next attempt raises the transactor cap as well. | `lab/config/slots.json` |
 | 3. History seed size | The original first subject seed frame, for subjects 0–53, was rejected eight times with HTTP 400 `InvalidValue`. | Use a 500-fact seed bound and open both replica fixtures as lean from the start. | The reduced batches seeded all 1,000 subjects. The next operation exposed an independent fixture setup error, `replica-layout`, because reopening the seeded legacy scope could not change its layout. The corrected lean fixture still needs a complete run. | `history-grouping.test.ts` |
 | 4. Writer heap helper import | Repository root gave `ERR_MODULE_NOT_FOUND`, with 1 failed and 5 passed. All 6 passed in the package directory. | Resolve the helper relative to the test module. | All 6 passed from each directory. The unit SDK runs each reached 489 passed, with the live cases disabled. | `writer-heap.test.ts` |
 | 5. Index timing | The reported gateway duration of 2,071 ms exceeded the old bound of 2,064.6 ms. A fresh focused run passed the old assertion in this attempt. | Check the duration against the request budget and check that the completion timestamp is a safe integer. | Live verification pending. | `commit-fast.test.ts` |
 | 6. Layout differential | The brief records a 900 s timeout on the monolithic case and completion in three slices. The fresh full baseline lost its gateway before reaching this case. | Register successive cases of up to 100 scenarios with the existing timeout per case. | Vitest collected all three default slices and a 205-case override as 100, 100 and 5. Live verification pending. | `layout-differential.test.ts` |
-| 7. Stored-function identities | The existing collectors returned 70 keys each in 43 settings across their five runners. | Add a separate all-installer collector and document each runner. | The new collector returned 76 keys in both baseline arms. See the [identity inventory](IDENTITY-CHECKS.md). | `full-idents.clj`, `IDENTITY-CHECKS.md` |
+| 7. Stored-function identities | The existing collectors returned 70 keys each in 43 settings across their five runners. | Add a separate all-installer collector and document each runner. | All 43 original maps and both new 76-key maps matched exactly between the reference and the pre-merge hygiene image. Post-merge comparison pending. See the [identity inventory](IDENTITY-CHECKS.md). | `full-idents.clj`, `IDENTITY-CHECKS.md` |
 | 8. Standing check holders | `DX-TH1` is outside the scorecard and production allow-lists. The production and downstream scorecard guards rejected it before creating an attempt. | Propose caller-owned fixtures and a separate read-only verification step. | Proposal only. | This page |
 
 ## Test acceptance for independent review
@@ -27,6 +27,9 @@ tip `060ad0fdd656b124c60944bf74f35e3a54b316d2`. Mac durations are diagnostic.
   size changes, from at most 2,000 facts to at most 500. Both scopes now use the lean layout from first open, as
   required by the replica journal the test exercises. The assertions on seed completion, growth operations, pinned
   positions, replica row bytes and semantic fingerprints run against the actual receipts and reads.
+  A focused save-wire run on the lean fixture reached the replica bootstrap and reproduced a 5 s client deadline
+  on `POST /reach-many`. This fixture now gives its replica client 30 s per request. Its 900 s outer limit and the
+  deadlines of all other lab replica callers stay the same.
 - The writer-heap test starts a fresh Node subprocess from either working directory. The imported helper comes
   from the test file's location. The measured writer and worker heap bounds stay the same.
 - The old index time predicate required `completedAtMs - requestedAtMs <= performance.now() - started + 5`, with
@@ -40,6 +43,8 @@ tip `060ad0fdd656b124c60944bf74f35e3a54b316d2`. Mac durations are diagnostic.
   The default cases cover 0–99, 100–199 and 200–299, with 900 seconds each. Each case now requires at least one
   accepted fast reach and an equal row-closure count. Previously those two conditions covered the entire selected
   range. Fresh lean and legacy scopes and every per-scenario assertion remain part of each test.
+  The small journal-neighbor case now allows 30 s for two cold scope opens. It previously used Vitest's 5 s default
+  and hit that timer in the first higher-cap run. Its journal comparisons stay the same.
 - The identity collector emits the current JVM's sorted key/value map. It makes no pass decision and creates no
   database. The existing collectors and comparisons retain their acceptance rules.
 

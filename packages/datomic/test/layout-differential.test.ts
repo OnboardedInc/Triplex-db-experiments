@@ -17,6 +17,7 @@ import { makeDatomicQueryExecutor } from "../src/DatomicQueryExecutor.js";
 describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("layout differential", () => {
   // [DX-B6-4] Why: both layouts must filter the same untyped SPI neighbors.
   // Rejected: counting a decoder failure as journal parity.
+  // [DX-TH1] Why: allow a cold first scope to open. Rejected: increasing Vitest's global deadline.
   it("filters untyped journal neighbors before branded decoding on both layouts", async () => {
     const client = new DatomicClient(process.env.DATOMIC_GATEWAY_URL ?? "http://127.0.0.1:8505");
     const outcomes = [];
@@ -90,7 +91,7 @@ describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("layout differential", 
     } finally {
       client.close();
     }
-  });
+  }, 30000);
   const scenarioStart = Number(process.env.DX_B5_SCENARIO_START ?? 0);
   const scenarioCount = Number(process.env.DX_B5_SCENARIOS ?? 300);
   if (
