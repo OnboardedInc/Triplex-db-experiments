@@ -40,12 +40,14 @@
 #           loaded in the hook's order.
 #           [DX-LR2C] The review's standing gate (lr1/REVIEW-1.md, lr1/ENTRY-POINTS.md), as steps (LR1_STEPS, default
 #           all): static (lr1/lr2c/inventory.py: every web server start in the repository classified, every lazily
-#           resolved symbol in the review's list); race (the cases above); inventory (review1/inventory.clj: after the
+#           resolved symbol in the review's list, every other dynamic lookup or unload classified; lr1/lr2c/plants.py:
+#           each planted start or lookup fails it); race (the cases above); inventory (review1/inventory.clj: after the
 #           hook only layout-replay/run!, the named exception, unbound); served (review1/served.clj, LR1_SERVED_TRIALS
 #           fresh JVMs, default 2: requests during serve!'s start, none unbound at Jetty's first accept, every answer
 #           as expected); entries (lr1/lr2c/entry-points.clj: every entry point that starts Jetty, none unbound at its
 #           start); hook2 (review1/hook2.clj: two threads in the hook load no file twice); throws (review1/
-#           reply-throws.clj: no answer carries an exception's class or message); idents (review1/idents-served.clj
+#           reply-throws.clj, review2/observer-throws.clj through the failover gateway, review2/shared-serve.clj
+#           through ha-shared: no answer carries an exception's class or message); idents (review1/idents-served.clj
 #           after a served start in the eleven settings plus import, compared by review1/compare.py, in place of
 #           idents-hook.clj's eleven; idents-hook.clj kept for the account-claims order check).
 # The paired native logs are compared after paired.clj's normalisation, not as raw bytes: :db/txInstant datoms are
@@ -84,7 +86,7 @@ run() { # NAME SOURCE FORM [ENV...]
   docker run --rm --pull never --name "${B2_GATE_PREFIX:-tx2-dxb2-gate}-$$-$name" \
     ${B2_GATE_HOLDER:+--label "tx2.lab-holder=$B2_GATE_HOLDER"} --memory 3g --cpus 2 -v "$out/$name.out:/out" \
     -v "$out/$source/src:/opt/gateway/src:ro" -v "$out/$source/codec-spec.json:/opt/spec/codec-spec.json:ro" \
-    -v "$out/lab:/lab:ro" -v "$out/$name.clj:/opt/run.clj:ro" -v "$x/lr1/review1:/review:ro" -v "$x/lr1/lr2c:/lr2c:ro" \
+    -v "$out/lab:/lab:ro" -v "$out/$name.clj:/opt/run.clj:ro" -v "$x/lr1/review1:/review:ro" -v "$x/lr1/review2:/review2:ro" -v "$x/lr1/lr2c:/lr2c:ro" \
     -v "$out/this/reader.clj:/entries/reader.clj:ro" -v "$x/erase1/erase1.clj:/entries/erase1.clj:ro" \
     -v "$x/w1/group/seed-smoke.clj:/entries/seed-smoke.clj:ro" \
     -e TRIPLEX_ERASURE_DIRECTORY=/tmp/b2-authority -e DATOMIC_URI_TEMPLATE='datomic:mem://{db}' \
@@ -238,6 +240,8 @@ if [[ $phases == *lr1* ]]; then
   }
   if [[ $steps == *" static "* ]]; then
     python3 -I "$x/lr1/lr2c/inventory.py" "$repo" "$out/this" || status=1
+    # [DX-LR2C, review 2 F5] the inventory's own test: every plant (review 2's six, three more) must fail it
+    python3 -I "$x/lr1/lr2c/plants.py" "$repo" "$out/plants" || status=1
   fi
   if [[ $steps == *" race "* ]]; then
     race='(load-file "/lab/race.clj") (lr1-race/main)'
@@ -288,6 +292,16 @@ if [[ $phases == *lr1* ]]; then
     run lr1-this-throws this '(load-file "/review/reply-throws.clj")' > /dev/null
     grep -h '^LR1R_THROWS' "$out/lr1-this-throws.log" | cut -c1-300
     lr1_fields lr1-this-throws 'LR1R_THROWS_SUMMARY' ':json-answers 4,' ':html-or-exception-text []'
+    # [DX-LR2C, review 2 F6] through the failover gateway's own wrapper (G1, G2, R1, R2, R5, O1 to O3): none leaking, and
+    # the last guard's body byte for byte the product's error JSON; and ha-shared's own handler with failures/note!
+    # throwing under reply/hidden: 500 JSON, nothing leaked
+    run lr1-this-observer-throws this '(load-file "/review2/observer-throws.clj")' -e HA1_FLEET_HTTP=1 > /dev/null
+    grep -h '^LR1R2_THROWS' "$out/lr1-this-observer-throws.log" | cut -c1-300
+    lr1_fields lr1-this-observer-throws 'LR1R2_THROWS_SUMMARY' ':product-shape true,' ':leaking []' ':ok true'
+    run lr1-this-shared-serve this '(load-file "/review2/shared-serve.clj")' \
+      -e 'HA1_SHARED_SCOPE=["triplex-scope-v1","test","lr2c","shared",0]' -e HA1_ADMIN_TOKEN=lr2c-test-token > /dev/null
+    grep -h '^LR1R2_SHARED' "$out/lr1-this-shared-serve.log" | cut -c1-300
+    lr1_fields lr1-this-shared-serve 'LR1R2_SHARED_SUMMARY' ':note-throws [500 true false]' ':ok true'
   fi
   if [[ $steps == *" idents "* ]]; then
     server="TX2_SUBJECT_SAVE=1 TX2_SUBJECT_NUMERIC_OWNER=1 TX2_SUBJECT_ORDERED_IDS=1"

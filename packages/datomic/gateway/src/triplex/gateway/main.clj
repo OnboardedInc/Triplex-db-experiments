@@ -610,18 +610,21 @@
 (defn- route-handler-guarded [request]
   (try (route-handler request)
        (catch Throwable t (response 500 {:code "GatewayError" :message ((requiring-resolve 'triplex.gateway.reply/message) t nil)}))))
+;; [DX-LR2, review F4 and F6] Why: the last guard of every handler Jetty is given (this one, ha-observer's wrapper,
+;; ha-shared's) must not call what may have failed: reply/message (or failures/note! under it) throwing in a last catch
+;; left the handler and Jetty answered its HTML page with the exception's class and message. So it answers a literal
+;; fixed text, byte for byte (response 500 {:code "GatewayError" :message reply/fixed}), and logs at `where` inside its
+;; own try. Rejected: reply/message here (the function that failed); a copy of the literal per handler.
+(defn last-answer [where ^Throwable t]
+  (try ((requiring-resolve 'triplex.gateway.failures/note!) where nil t)
+       (catch Throwable _ nil))
+  {:status 500
+   :headers {"Content-Type" "application/json; charset=utf-8"}
+   :body "{\"code\":\"GatewayError\",\"message\":\"The gateway could not complete the request\"}"})
 ;; [DX-N1R F1] the last answer is around the trace wrapper too: an exception it raises answers the same fixed JSON
-;; [DX-LR2, review F4] Why: the last guard must not call what may have failed: reply/message (or failures/note! under
-;; it) throwing here left the handler and Jetty answered its HTML page with the exception's class and message. So it
-;; answers a literal fixed text and logs inside its own try. Rejected: reply/message here (the function that failed).
 (defn handler [request]
   (try (trace/handler route-handler-guarded request)
-       (catch Throwable t
-         (try ((requiring-resolve 'triplex.gateway.failures/note!) "handler" nil t)
-              (catch Throwable _ nil))
-         {:status 500
-          :headers {"Content-Type" "application/json; charset=utf-8"}
-          :body "{\"code\":\"GatewayError\",\"message\":\"The gateway could not complete the request\"}"})))
+       (catch Throwable t (last-answer "handler" t))))
 ;; [DX-LR1] The namespaces a request or a worker resolves lazily (requiring-resolve) on a path that can run in two
 ;; threads at once, loaded before a gateway entry point starts a worker or accepts a request.
 ;; Why: requiring-resolve resolves first and requires only when that fails, and the compiler interns a defn's var

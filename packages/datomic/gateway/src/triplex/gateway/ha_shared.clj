@@ -207,4 +207,8 @@
         conn (main/connection (main/db-uri name))]
     @(d/transact conn attrs)
     @(d/transact conn [{:db/ident :ha/control :db/fn (d/function {:lang :clojure :params '[db account gen action x] :requires '[[datomic.api :as d]] :code control-code})}])
-    (jetty/run-jetty (partial handler name conn secret) {:port 8080 :host (.getHostAddress (java.net.InetAddress/getByAddress (byte-array 4))) :join? true})))
+    ;; [DX-LR2, review F6] Why: handler's catch takes Exception only and calls reply/hidden, so an Error or a failing
+    ;; catch reached Jetty's page with its class and message; the last guard answers main's fixed text.
+    ;; Rejected: widening handler's own catch (it answers 409 with a code read from the failure).
+    (jetty/run-jetty (fn [req] (try (handler name conn secret req) (catch Throwable t (main/last-answer "ha1-shared" t))))
+                     {:port 8080 :host (.getHostAddress (java.net.InetAddress/getByAddress (byte-array 4))) :join? true})))
