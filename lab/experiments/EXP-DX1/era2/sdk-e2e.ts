@@ -19,6 +19,7 @@
 // Prints ERA2_SDK_E2E with every observation; exits 1 when a check fails.
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
+import { createServer, request as httpRequest } from "node:http";
 import { Effect, ManagedRuntime } from "effect";
 // the core package as the SDK resolves it (packages/datomic/node_modules/@triplex-build/triplex links to packages/core)
 import { Triples, EntityId, string } from "../../../../packages/core/dist/index.js";
@@ -77,7 +78,41 @@ const assertSecret = (entity: EntityId, value: string) =>
 const entityText = (entity: EntityId) => Effect.map(Effect.flatMap(Effect.service(Triples), (t) => t.entity(entity)), text);
 const reachText = (entity: EntityId) => Effect.map(Effect.flatMap(Effect.service(Triples), (t) => t.reach(entity)), text);
 
-const A = app("A", R), S = app("S", R), F = app("F", R), C = app("C", R);
+// [DX-ERA6 ninth pass] F's requests as its client sent them and as they were answered (the reviewer's named question:
+// case F before and after the stamp fix): a recording proxy in front of the read gateway, for F only. Each line names
+// the route, the save's frame fields (absent ones left out) and the answer's code and stamp headers.
+const fTrace: Record<string, unknown>[] = [];
+const fProxy = createServer((req, res) => {
+  const chunks: Buffer[] = [];
+  req.on("data", (c: Buffer) => chunks.push(c));
+  req.on("end", () => {
+    const body = Buffer.concat(chunks);
+    const target = new URL(req.url ?? "/", R);
+    const up = httpRequest(target, { method: req.method, headers: { ...req.headers, host: target.host } }, (r) => {
+      const back: Buffer[] = [];
+      r.on("data", (c: Buffer) => back.push(c));
+      r.on("end", () => {
+        const answer = Buffer.concat(back);
+        const json = (b: Buffer) => { try { return b.length ? JSON.parse(b.toString("utf8")) : undefined; } catch { return undefined; } };
+        const sent = json(body), got = json(answer);
+        const frame = sent && typeof sent === "object"
+          ? Object.fromEntries(["sourceK", "frameSourceK", "removalSeen"].filter((k) => k in sent).map((k) => [k, sent[k]])) : undefined;
+        fTrace.push({ method: req.method, path: (req.url ?? "").split(db).join("<db>"), status: r.statusCode, frame,
+                      code: got?.code, removalStamp: r.headers["x-triplex-removal-stamp"], erasureSeq: r.headers["x-triplex-erasure-seq"] });
+        const headers = { ...r.headers };
+        delete headers["transfer-encoding"];
+        res.writeHead(r.statusCode ?? 502, { ...headers, "content-length": String(answer.length) });
+        res.end(answer);
+      });
+    });
+    up.on("error", (e) => { res.writeHead(502); res.end(String(e)); });
+    up.end(body);
+  });
+});
+await new Promise<void>((done) => fProxy.listen(0, "127.0.0.1", () => done()));
+const fAddress = fProxy.address();
+const fUrl = `http://127.0.0.1:${typeof fAddress === "object" && fAddress ? fAddress.port : 0}`;
+const A = app("A", R), S = app("S", R), F = app("F", fUrl), C = app("C", R);
 const s1 = secret("a1"), sb = secret("b1");
 const seeded = await A.run(Effect.flatMap(Effect.service(Triples), (t) =>
   t.transact([
@@ -147,6 +182,8 @@ check("b1's secret, never removed, is still answered", text(end.body).includes(s
 const result = { variant, db, stampBefore, between, removal: removed.status, sFirst, sSecond: sSecond.ok, fFirst, fSecond: fSecond.ok,
   failed: checks.filter((c) => !c.ok).length, checks: checks.length };
 writeFileSync(out, JSON.stringify({ ...result, checks }, null, 1));
+writeFileSync(out.replace(/sdk-e2e\.json$/, "f-requests.jsonl"), fTrace.map((t) => JSON.stringify(t)).join("\n") + "\n");
+console.log("ERA2_SDK_E2E_F_REQUESTS", fTrace.length, JSON.stringify(fTrace.map((t) => `${t["method"]} ${String(t["path"]).split("?")[0]?.split("/").at(-1)} ${t["status"]}`)));
 console.log("ERA2_SDK_E2E", JSON.stringify(result));
 await admin.delete(scope).catch(() => undefined);
 process.exit(result.failed === 0 ? 0 : 1);
