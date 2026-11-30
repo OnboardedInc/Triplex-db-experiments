@@ -1100,3 +1100,13 @@ The orchestrator's reading of the rest, for Sam to correct: a server session of 
 
 - **Action (orchestrator):** answered in the session with tables against the nine priorities, the two first-rank items of 2026-11-24 and the four parts of version 0.1, from the 1 billion scorecard of 2026-11-26 and today's reviews; blockers ranked.
 - **Reading (orchestrator's):** a question, not a change of direction.
+
+## 2026-11-30 13:27 local, Sam, verbatim (quoting two of the orchestrator's questions)
+
+> "1. Do you approve about $20 for question speed on the index and Publish at 1 billion, with the provider's scheduled deletion set at order time?
+> 2. Do you agree with merging options-off first and fixing option-on faults afterwards?" yes and yes
+
+- **Decision 1:** a server session of about 20 US dollars is approved, to measure question speed on the index and Publish at 1 billion records, with the provider's scheduled deletion set at order time. This is on top of the 240.35 already spent on the last session; it does not approve anything beyond about 20.
+- **Decision 2:** each waiting line merges onto the one branch as soon as its state with every option off equals the one branch (stored log, replies, key store, stored-function identities, the client's requests), and faults that appear only with an option on are fixed afterwards on the one branch.
+- **Reading (orchestrator's):** decision 2 does not turn any option on and does not relax the review of the options-off state, which stays independent. The question of the two pinned-read options being on by default was asked separately and is not answered by this message.
+- **Action (orchestrator):** reviewers told to report the options-off verdict first and at once; the session is planned with written predictions and ordered after the read options and the load race fix have merged, one machine at a time.
