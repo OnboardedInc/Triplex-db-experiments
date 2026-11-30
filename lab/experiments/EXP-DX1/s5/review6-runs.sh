@@ -34,7 +34,7 @@ case $lane in
     step stack-window5; heavy stack-window5 bash lab/experiments/EXP-DX1/s5/stack3.sh "$out/stack-window5" stack6-run.sh
     step stack-q3; heavy stack-q3 bash lab/experiments/EXP-DX1/s5/stack3.sh "$out/stack-q3" stack8-run.sh ;;
   c)
-    : "${S5_SDK_TREE:?the trial merge's tree}"
+    : "${S5_SDK_TREE:?the tree of the trial merge}"
     step sdkstack-plain; heavy sdkstack-plain bash lab/experiments/EXP-DX1/s5/sdkstack6.sh "$out/sdkstack-plain" server
     step sdkstack-save-wire; TRIPLEX_DATOMIC_FAST_PATHS=save-wire heavy sdkstack-save-wire bash lab/experiments/EXP-DX1/s5/sdkstack6.sh "$out/sdkstack-save-wire" server
     step live; heavy live bash lab/experiments/EXP-DX1/s5/live6.sh "$out/live" ;;
