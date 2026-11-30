@@ -791,11 +791,15 @@ export class DatomicClient {
               // [DX-ERA2 fifth pass, B5] the removal stamp when the gateway sends one: it changes at a removal's commit
               // under the commit boundary, while the erasure sequence waits for the publication.
               const erasureHead = res.headers["x-triplex-erasure-seq"];
-              const stampHead = res.headers["x-triplex-removal-stamp"] ?? erasureHead;
-              if (typeof stampHead === "string" && /^\d+$/.test(stampHead)) {
+              const removalHead = res.headers["x-triplex-removal-stamp"];
+              const stampHead = removalHead ?? erasureHead;
+              // [DX-ERA6, after the eighth review] the stamp a save states (removalSeen) is learned only from the header a
+              // gateway running the replay rule sends on every answer of a protected database. A gateway with the rule
+              // off sends none, so this client then sends exactly the one branch's requests (no removalSeen).
+              if (typeof removalHead === "string" && /^\d+$/.test(removalHead)) {
                 const stampDb = /^\/v\d+\/db\/([^/]+)\//.exec(path)?.[1];
                 if (stampDb !== undefined)
-                  this.removalStamps.set(stampDb, Math.max(this.removalStamps.get(stampDb) ?? 0, Number(stampHead)));
+                  this.removalStamps.set(stampDb, Math.max(this.removalStamps.get(stampDb) ?? 0, Number(removalHead)));
               }
               if (
                 stampHead !== undefined &&
@@ -1300,14 +1304,19 @@ export class DatomicClient {
    * `?stampOnly=1` leaves out the removed identities). An unprotected database answers 0. A gateway that does not know
    * the parameter answers the whole frontier, which carries the same fields.
    */
+  // [DX-ERA6, after the eighth review] No save path calls this any more (a stamp arrives on the answers a client already
+  // receives). For a caller that does: a read that fails (an older gateway, a refusal, a timeout) sets nothing and
+  // throws nothing, and only a `removalStamp` the gateway states is kept (a gateway with the rule off states none).
   async ensureRemovalStamp(db: string): Promise<void> {
     if (this.removalStamps.has(db)) return;
-    const result = await this.request<{ protected?: boolean; seq?: number; removalStamp?: number }>(
-      "GET",
-      `/v2/db/${db}/erasure-frontier?stampOnly=1`,
-    );
-    const stamp = Number(result.removalStamp ?? result.seq ?? 0);
-    if (Number.isSafeInteger(stamp) && stamp >= 0)
+    let result: { protected?: boolean; seq?: number; removalStamp?: number };
+    try {
+      result = await this.request("GET", `/v2/db/${db}/erasure-frontier?stampOnly=1`);
+    } catch {
+      return;
+    }
+    const stamp = Number(result.removalStamp);
+    if (result.removalStamp !== undefined && Number.isSafeInteger(stamp) && stamp >= 0)
       this.removalStamps.set(db, Math.max(this.removalStamps.get(db) ?? 0, stamp));
   }
   async erasureFrontier(db: string): Promise<ErasureFrontier> {

@@ -617,8 +617,16 @@ export const makeDatomicStorageAdapter = (
                 state.importInstant === undefined &&
                 [...state.rows.values()].some((row) => row.entity_type === "_Transaction"),
               sourceK: state.optimistic && !state.orderedSave ? null : state.sourceK,
-              // [DX-S6b] A replay names its first attempt's source: a removal after it declines the replay (R2-2).
-              ...(state.frameSourceK === undefined ? {} : { frameSourceK: state.frameSourceK }),
+              // [DX-S6b] A replay names its first attempt's frame: a removal after it declines the replay (R2-2). An
+              // optimistic attempt sends no source, so it states its frame here: the newest position this client had
+              // seen (S5 R3-6: a value saved after a removal the client had seen is never declined for that removal).
+              // [DX-ERA6, after the eighth review] exactly the one branch's when the client holds no removal stamp (a
+              // gateway with the replay rule off never sends one); holding one, the stamp dates the optimistic attempt.
+              ...(state.frameSourceK !== undefined
+                ? { frameSourceK: state.frameSourceK }
+                : state.optimistic && !state.orderedSave && state.removalSeen === undefined
+                  ? { frameSourceK: state.sourceK }
+                  : {}),
               // [DX-ERA2 fifth pass, Z7; DX-ERA6] the removal stamp this client held when the save was framed (on a replay,
               // the first attempt's): removals after it that name a subject it writes decline it, also without a source
               ...(state.removalSeen === undefined ? {} : { removalSeen: state.removalSeen }),
@@ -974,10 +982,11 @@ export const makeDatomicStorageAdapter = (
             }>(() =>
               client.observeRequests(observation, () =>
                 optimistic
-                  ? // [DX-ERA2 sixth pass, V3] an optimistic commit always says when it was framed: a client that
-                    // holds no removal stamp for this database (it never read it, so it cached nothing from it)
-                    // reads the stamp once first, and the commit carries it as removalSeen
-                    client.ensureRemovalStamp(db).then(() => ({
+                  ? // [DX-ERA6, after the eighth review] no read first (the sixth pass read the stamp here, so every
+                    // option off sent a request the one branch does not, and a failed read failed the save): an
+                    // optimistic commit states the stamp it holds (from the answers that gave it its rows, with the
+                    // rule on), else its newest seen position as its frame, as the one branch's
+                    Promise.resolve({
                       handle: "",
                       position: lastSeenPosition,
                       prefetch: {
@@ -985,7 +994,7 @@ export const makeDatomicStorageAdapter = (
                         claim: null,
                         rows: new Map(predecessors!.map(([id, row]) => [id, row!])),
                       },
-                    }))
+                    })
                   : transactionOptions?.hint === undefined
                     ? client.begin(db)
                     : client.beginCommand(db, transactionOptions.hint),
@@ -1066,7 +1075,10 @@ export const makeDatomicStorageAdapter = (
                       ),
                       Effect.suspend(() => {
                         client.commitDiagnostics.replays++;
-                        frameSource ??= state.optimistic && !state.orderedSave ? null : state.sourceK;
+                        // [DX-ERA6, after the eighth review] the one branch's (its first source) unless the first
+                        // attempt was optimistic and dated by a stamp, which every replay then carries
+                        frameSource ??=
+                          state.optimistic && !state.orderedSave && state.removalSeen !== undefined ? null : state.sourceK;
                         frameRemovalSeen ??= state.removalSeen;
                         if (error instanceof DatomicOperationNotApplied) operationId = randomUUID();
                         for (const id of hint?.tripleIds ?? []) {
