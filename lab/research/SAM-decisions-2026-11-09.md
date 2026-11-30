@@ -1110,3 +1110,10 @@ The orchestrator's reading of the rest, for Sam to correct: a server session of 
 - **Decision 2:** each waiting line merges onto the one branch as soon as its state with every option off equals the one branch (stored log, replies, key store, stored-function identities, the client's requests), and faults that appear only with an option on are fixed afterwards on the one branch.
 - **Reading (orchestrator's):** decision 2 does not turn any option on and does not relax the review of the options-off state, which stays independent. The question of the two pinned-read options being on by default was asked separately and is not answered by this message.
 - **Action (orchestrator):** reviewers told to report the options-off verdict first and at once; the session is planned with written predictions and ordered after the read options and the load race fix have merged, one machine at a time.
+
+## 2026-11-30 17:05 local, Sam, verbatim
+
+> you have a lot of subagents, are they all relevant still?
+
+- **Action (orchestrator):** answered with the list of the six at work and what each is for, the finished ones that only remain in the list as history, and which two would be stopped first if he wants fewer.
+- **Reading (orchestrator's):** a question, not an instruction to stop any agent.
