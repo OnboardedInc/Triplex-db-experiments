@@ -22,13 +22,19 @@ case $setting in
   ownerhead) line="$common TX2_SUBJECT_SAVE=1 TX2_SUBJECT_NUMERIC_OWNER=1 TX2_SUBJECT_ORDERED_IDS=1 TX2_SUBJECT_PREFETCH=0 TX2_SUBJECT_OWNER_HEAD=1 TX2_GROUP_COMMIT=0" ;;
   *) echo "setting $setting?" >&2; exit 2 ;;
 esac
-case $mode in plant) expr="(rd6-r3/plant-main)" ;; fold) expr="(rd6-r3/fold-main)" ;; *) echo "mode $mode?" >&2; exit 2 ;; esac
+case $mode in plant) expr="(rd6-r3/plant-main)" ;; fold) expr="(rd6-r3/fold-main)" ;; fold-gate) expr="(rd6-r3/fold-gate-main)" ;; root-plant) expr="(rd6-r3/root-plant-main)" ;; *) echo "mode $mode?" >&2; exit 2 ;; esac
+# [fourth review] R3_SRC=<checkout>: that checkout's gateway sources mounted over the image's (the lab runtime image, no build)
+mounts=()
+if [[ -n ${R3_SRC:-} ]]; then
+  mounts=(-v "$R3_SRC/packages/datomic/gateway/src:/opt/gateway/src:ro" -v "$R3_SRC/packages/datomic/src/codec-spec.json:/opt/gateway/codec-spec.json:ro")
+  git -C "$R3_SRC" rev-parse HEAD > "$out/gateway-sources"
+fi
 envs=(); for kv in $line; do envs+=(-e "$kv"); done
 [[ -n $plant ]] && envs+=(-e "R3_PLANT=$plant")
 name=tx2-dxrd6r3-clj-$$
 echo "$(date '+%F %T %Z') start $name $mode $setting $plant" >> "$out/runs.log"
 docker run --rm --name "$name" --label dx-rd6=r3 --pull never --memory 3g --cpus 2 "${envs[@]}" \
-  -v "$x:/exp:ro" -v "$x/rd7:/rd7:ro" -v "$x/rd6:/rd6:ro" -v "$here:/r3:ro" \
+  ${mounts[@]+"${mounts[@]}"} -v "$x:/exp:ro" -v "$x/rd7:/rd7:ro" -v "$x/rd6:/rd6:ro" -v "$here:/r3:ro" \
   --entrypoint /bin/bash "$(cat "$out/image")" /r3/jvm.sh "$expr" > "$out/$mode-$setting${plant:+-$plant}.log" 2>&1
 status=$?
 echo "$(date '+%F %T %Z') end $name status $status" >> "$out/runs.log"

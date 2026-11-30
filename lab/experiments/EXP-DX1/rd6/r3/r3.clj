@@ -57,7 +57,7 @@
   (let [kind (or (System/getenv "R3_PLANT") "clean")]
     (reference/in-scope
       (fn [name conn]
-        (let [S "acct/rd6/subject/s" T "acct/rd6/subject/t" F "acct/rd6/form/f" S2 "acct/rd6/subject/s-renamed"]
+        (let [S "acct/rd6/subject/s" T "acct/rd6/subject/t" F "acct/rd6/form/f" S2 "acct/rd6/subject/s-renamed" N "acct/rd6/subject/n"]
           (a/save! name conn {:set [[S ":fz/f0" "zero"] [S ":fz/f1" "alpha"] [S ":fz/ref" (str "ref:" F)]]})
           (a/save! name conn {:set [[T ":fz/f0" "tee"]]})
           (a/save! name conn {:set [[F ":fz/f0" "eff"]]})
@@ -80,10 +80,32 @@
                           "born-rename" @(d/transact conn [[:db/add s id-a S2] [:db/add s row-a alpha]])
                           "fold-other" (do (fold-attr!) @(d/transact conn [[:db/add "datomic.tx" :triplex.owner/folded t] [:db/add s row-a alpha]]))
                           "fold-self" (do (fold-attr!) @(d/transact conn [[:db/add "datomic.tx" :triplex.owner/folded s] [:db/add s row-a alpha]]))
+                          ;; [fourth review] against the narrowed exceptions
+                          ;; born-pre-datom: an entity with one datom before (no ID yet) gets an ID and S's old row text in a
+                          ;; later transaction, no revision: not a birth under "no datom at all before", so (d) must count it
+                          "born-pre-datom" (let [r @(d/transact conn [{:db/id "n" :db/doc "rd6-r3 pre-existing entity"}])
+                                                 n (d/resolve-tempid (:db-after r) (:tempids r) "n")]
+                                             @(d/transact conn [[:db/add n id-a N] [:db/add n row-a alpha]]))
+                          ;; fold-retire: a fold tag naming S, and a retirement marker that retires S's live f1 row, no
+                          ;; revision: S's live rows change, so the fold exception must not hold
+                          "fold-retire" (let [live (first (filter #(str/includes? ^String (:v %) "bravo") (d/datoms db :eavt s row-a)))
+                                              marker (str (subs (:v live) 0 (+ 5 (Integer/parseInt ^String (:v live) 1 5 16))) "0000000000000099" "0000000000000000" "x")]
+                                          (fold-attr!)
+                                          @(d/transact conn [[:db/add "datomic.tx" :triplex.owner/folded s] [:db/add s :triplex.entity/retired marker]]))
+                          ;; id-move (a probe, not a break of rule d by its words): S's ID moves to a new entity, which is
+                          ;; born with S's old row text and no revision; S keeps its rows and moves its revision up
+                          "id-move" (do @(d/transact conn [[:db/retract s id-a S] [:db/add s rev-a (inc (long rev-s))]])
+                                        @(d/transact conn [[:db/add "n" id-a S] [:db/add "n" row-a alpha]]))
+                          ;; birth-raw (legitimate, must pass): a new entity born in one transaction with its ID, five rows
+                          ;; (S's row texts) and a retirement marker, no revision
+                          "birth-raw" (let [texts (vec (take 5 (map :v (d/datoms (d/history db) :eavt s row-a))))]
+                                        @(d/transact conn (into [[:db/add "n" id-a N]
+                                                                 [:db/add "n" :triplex.entity/retired (str (subs (first texts) 0 (+ 5 (Integer/parseInt ^String (first texts) 1 5 16))) "0000000000000099" "0000000000000000" "x")]]
+                                                                (for [x texts] [:db/add "n" row-a x]))))
                           "clean" nil)
                 _ (a/save! name conn {:set [[T ":fz/f9" "after"]]})
                 top (a/head conn)
-                ids (cond-> [S T F] (= kind "born-rename") (conj S2))
+                ids (cond-> [S T F] (= kind "born-rename") (conj S2) (#{"born-pre-datom" "birth-raw"} kind) (conj N))
                 [stale first-stale] (stale-pins name ids (range 1 (inc top)))
                 x (audit/audit conn)]
             (emit "DX-RD6R3_PLANT" {:plant kind :planted (boolean planted) :revisionBefore rev-s :head top
@@ -173,3 +195,73 @@
       (emit "DX-RD6R3_FOLD_RESULT" {:pass (boolean ok)})
       (shutdown-agents)
       (System/exit (if ok 0 1)))))
+
+(defn fold-gate-main
+  "[fourth review] A legitimate shape the narrowed fold exception must still pass: subjects with many rows (R3_FIELDS,
+  default 40, each edited twice, some retired) get covering roots through product saves; two are folded by the product's
+  own path (a save over both takes the general writer) and the rest by owner-layout/fold!; then the gate's own audit entry
+  point (exit 0 expected, the folds counted under the exception)."
+  []
+  (let [fold! @(requiring-resolve 'triplex.gateway.owner-layout/fold!)
+        n (Long/parseLong (or (System/getenv "R3_FIELDS") "40"))]
+    (reference/in-scope
+      (fn [name conn]
+        (let [os (vec (for [i (range 4)] (str "acct/rd6r3/subject/m" i)))
+              eid (fn [o] (d/entid (d/db conn) [:triplex.entity/id o]))
+              root? (fn [db o] (boolean (when-let [ra (d/entid db :triplex.owner/root)] (first (d/datoms db :eavt (eid o) ra)))))]
+          ;; many legacy rows, then single-field edits: the covering root holds at most 4 texts (owner_root text-limit),
+          ;; so it forms over the edited fields while the other rows stay plain
+          (doseq [[i o] (map-indexed vector os)]
+            (a/save! name conn {:set (vec (for [j (range n)] [o (str ":fz/f" j) (str o "-" j)]))})
+            (doseq [j [0 1 2]] (a/save! name conn {:set [[o (str ":fz/f" j) (str o "-" j "-b")]]})))
+          (let [db0 (d/db conn) rooted (filterv #(root? db0 %) os) [p1 p2 p3] rooted]
+            ;; folds through the product's own paths: a retirement does not qualify for the cover, so the owner-head
+            ;; writer folds first (p1); a save over two owners takes the general writer, which folds what it touches (p2, p3)
+            (when p1 (a/save! name conn {:retire [[p1 ":fz/f7"]]}))
+            (when (and p2 p3) (a/save! name conn {:set [[p2 ":fz/f9" "both-2"] [p3 ":fz/f9" "both-3"]]}))
+            (doseq [o (drop 3 rooted)] (fold! conn (d/db conn) (eid o)))
+            (let [x (audit/audit conn) db1 (d/db conn)]
+              (emit "DX-RD6R3_FOLD_GATE" {:fieldsPerSubject n :rooted (count rooted) :rootsGone (count (remove #(root? db1 %) rooted))
+                                          :liveRowsPerSubject (into {} (for [o os] [o (count ((requiring-resolve 'triplex.gateway.owner-root/live) db1 (eid o) nil))]))
+                                          :folds (:revisionlessFolds x) :revisionless (:revisionlessChanges x) :rules (audit/failures x)})
+              (audit/uri-main "datomic:mem://{db}" "rd6-r3 fold-many"))))))))
+
+(defn root-plant-main
+  "[fourth review] Against the narrowed fold exception, owner-head setting. The exception compares the owner's live rows
+  (owner_root.clj `live`) before and after; `live` filters retirement markers and the root's mask out of the plain rows
+  only, while the reach parse the cache keeps (reach.clj parse-entity) filters the root's inline texts by them too. Plant
+  (R3_PLANT=fold-mark-inline): a subject S with a covering root; one transaction tags a fold of S and retires one of the
+  root's inline texts with a marker, revision unchanged. Then the cache probe and the gate's own audit entry point."
+  []
+  (let [kind (or (System/getenv "R3_PLANT") "clean")
+        root-of @(requiring-resolve 'triplex.gateway.owner-root/root)
+        live @(requiring-resolve 'triplex.gateway.owner-root/live)]
+    (reference/in-scope
+      (fn [name conn]
+        (let [S "acct/rd6r3/subject/r" T "acct/rd6r3/subject/u" F "acct/rd6r3/form/g"]
+          (a/save! name conn {:set [[F ":fz/f0" "form"]]})
+          (a/save! name conn {:set [[S ":fz/f0" "a"] [S ":fz/f1" "b"] [S ":fz/f2" "c"] [S ":fz/f3" "d"] [S ":fz/ref" (str "ref:" F)]]})
+          (a/save! name conn {:set [[S ":fz/f1" "b2"]]})
+          (a/save! name conn {:set [[S ":fz/f3" "d2"]]})
+          (a/save! name conn {:set [[T ":fz/f0" "tee"]]})
+          (let [db (d/db conn) s (d/entid db [:triplex.entity/id S])
+                cover (root-of db s)
+                inline (first (:texts cover))
+                _ (assert inline (str "setup: S has no covering root with inline texts: " (pr-str (keys cover))))
+                marker (str (subs inline 0 (+ 5 (Integer/parseInt ^String inline 1 5 16))) "0000000000000099" "0000000000000000" "x")
+                live-before (mapv :v (live db s nil))
+                planted (case kind
+                          "fold-mark-inline" @(d/transact conn [[:db/add "datomic.tx" :triplex.owner/folded s] [:db/add s :triplex.entity/retired marker]])
+                          "mark-inline" @(d/transact conn [[:db/add s :triplex.entity/retired marker]])
+                          "clean" nil)
+                live-after (mapv :v (live (d/db conn) s nil))
+                _ (a/save! name conn {:set [[T ":fz/f9" "after"]]})
+                top (a/head conn)
+                [stale first-stale] (stale-pins name [S T F] (range 1 (inc top)))
+                x (audit/audit conn)]
+            (emit "DX-RD6R3_PLANT" {:plant kind :planted (boolean planted) :inlineTexts (count (:texts cover))
+                                    :liveListUnchanged (= live-before live-after) :head top
+                                    :reachCacheStale stale :firstStale first-stale
+                                    :rules (audit/failures x) :revisionless (:revisionlessChanges x)
+                                    :folds (:revisionlessFolds x) :revisionRegressions (:revisionRegressions x)})
+            (audit/uri-main "datomic:mem://{db}" (str "rd6-r3 plant " kind))))))))
