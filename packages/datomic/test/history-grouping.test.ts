@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,7 +6,14 @@ import path from "node:path";
 // [DX-T1-12] Why: compare actual gateway and replica bytes, plus semantic E/A/V worlds across grouping, after the same frozen primary prefix.
 // Rejected: comparing receipt counts alone, or requiring equal generated assertion IDs/record times across different transaction groupings.
 describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("native history grouping", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("keeps 1,000 worlds and pinned cuts exact at depths 1, 3 and 10 for four versus 500 subjects", async () => {
+    // [DX-TH1] Why: the replica journal needs a lean scope from its first open.
+    // Rejected: requesting lean after seeding (an existing scope retains its original layout).
+    vi.stubEnv("TRIPLEX_DATOMIC_LAYOUT", "lean");
     const sourceFile = new URL(import.meta.url),
       sourceBytes = fs.readFileSync(sourceFile);
     const { openComposition } = await import("../../../lab/bench/lib/composition.ts");
