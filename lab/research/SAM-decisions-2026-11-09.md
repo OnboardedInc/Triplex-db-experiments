@@ -1077,3 +1077,11 @@ Verbatim: "/Users/sam/Downloads/Zino\'s\ triple\ store\ concerns\ vs\ Datomic.md
 What the numbered answers refer to (the orchestrator's table of the same day): 1, turn on the rule that refuses a save prepared before a removal, after the seventh review of the removal rule; 2, run the 30-second completion worker under today's removal rule too, after that review; 3, protected fields on an unsealed database outside tests: refused; 4, when a subject's document value is removed, the expired-document notice is kept, not withdrawn; 5, delete the superseded image build contexts (about 6.7 GB); 6, switch the console on port 28580 to the new build now.
 
 The orchestrator's reading of the rest, for Sam to correct: a server session of up to 50 US dollars more is approved, to measure at 1 billion records (10 billion later); the pinned-read bar becomes p99 at most 100 ms for a subject in memory and at most 300 ms for a subject not in memory, with 100 ms still the aim for both; where the question reader's memory comes from stays open, to be raised again later with a plain explanation; migration is not needed and gets no work; the SQL reporting copy stays as built and is not maintained further.
+
+## 2026-11-30 10:11 local, Sam, verbatim
+
+> continue
+
+- **Context (orchestrator's):** the first message since 2026-11-25. Every agent had stopped at about 02:32 local on 2026-11-26 when the model's weekly limit was reached, and the orchestrator was not woken. Both rented machines of the server session were still on.
+- **Action (orchestrator):** evidence copied off both machines with checksums equal on both sides, both machines deleted at 10:16 local and confirmed gone by the provider, the virtual network deleted, the private ledger completed. The session cost 240.35 US dollars against the 50 approved; the overrun was reported to Sam first in the answer.
+- **Reading (orchestrator's):** "continue" is taken as: carry on with the work in the order of 2026-11-24. It is not taken as approval of the overrun or of any further rental.
