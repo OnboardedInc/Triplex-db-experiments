@@ -1176,6 +1176,145 @@ first POST to that database: 10 of 10 saves and `m1`'s command were stored in it
 **What would have shown this wrong, and did not**: no entity was given another account in any wire mode or JSON form;
 no command was committed twice; no difference with the setting absent.
 
+### 15.7 Two of this branch's checks changed after they failed (named questions for the save-line reviewer)
+
+Both changes are to this branch's own checks (`s6/`), made after the checks failed in chain 9, so the reruns below do
+not close either failure. Each is put to the reviewer as a question. No gateway file changed: `ebe28aff2` and the
+head `74bd9f562` (image `tx2-dxs5r3:74bd9f562d30`, `sha256:344cf383f947…`) differ in `lab/` only.
+
+#### Question 1: the owed stack's settings call (`s6/transition4.ts`)
+
+**The three failing cases.** The case fails when either `POST /settings` call gets no answer before the client gives
+up. The client was `new DatomicClient(url)`, whose default deadline is 5,000 ms.
+
+| Run (image) | Case | The settings call | Its time | Load average (1, 5, 15 min) |
+| --- | --- | --- | --- | --- |
+| Chain 9 (`ebe28aff2ec0`), 11:51 to 11:54 | B25 | the first call (transactor killed 25 ms after it was sent), and `turnOnAgain` about 20 s after the restart | not logged; more than 5,000 ms each (the client's deadline) | not recorded during the run; 4 heavy slots were held by other agents' runs from 11:12 |
+| Chain 9, the same run | B80 | the same two calls | not logged; more than 5,000 ms each | the same |
+| Rerun 2 (`ebe28aff2ec0`), 12:06 to 12:10 | A | both calls at once, beside 6 old-build workers | not logged; more than 5,000 ms each | 18.70, 18.47, 19.52 at 12:10 |
+
+Rerun 1 (`ebe28aff2ec0`, 12:00 to 12:03) passed all six cases. Times were not logged in any of these three runs.
+
+**The state checks in the failing cases.** In B25 and B80 every state check held; only `turnOnAgain.ok` failed:
+
+| Check | B25 | B80 |
+| --- | --- | --- |
+| this build's probe save after the restart | stored | stored |
+| its claim | scoped, no plain claim | scoped, no plain claim |
+| the old build (`23b7df344`) at the end | refused (`TransactionRejected`) | refused (`TransactionRejected`) |
+
+In A (rerun 2) the checks that could be computed held:
+- this build's save was stored, with a scoped claim and no plain claim;
+- the old build committed 145 saves, and 78 were refused (each `503 OutcomeUnknown`, fenced, never committed).
+
+**The check `oldCommittedAfterTheTransition` could not be computed in A.** It needs the transition's t, which only
+the settings answer gives, and neither call answered. The 0 it printed is empty, not a pass. So A's run does not show
+whether an old build's save committed after the transition.
+
+**The change** (commit `74bd9f562`):
+
+```diff
+-  const client = new datomic.DatomicClient(url);
+-  try { return { ok: true, body: await client.request("POST", `/v1/db/${db}/settings`, { accountIds: true }) }; }
+-  catch (e: any) { return { ok: false, error: `${e?.status ?? ""} ${e?.code ?? String(e).slice(0, 120)}` }; }
++  const client = new datomic.DatomicClient(url, 60_000);
++  const start = performance.now();
++  const ms = () => Math.round(performance.now() - start);
++  try { const body = await client.request("POST", `/v1/db/${db}/settings`, { accountIds: true }); return { ok: true, body, ms: ms() }; }
++  catch (e: any) { return { ok: false, error: `${e?.status ?? ""} ${e?.code ?? String(e).slice(0, 120)}`, ms: ms() }; }
+```
+
+**Runs with the time logged** (`74bd9f562d30`, chain 10): both passed all six cases.
+
+| Run | Load before, after | A: both calls | B0, B25, B80: first call | B0, B25, B80: `turnOnAgain` |
+| --- | --- | --- | --- | --- |
+| owed-1, 12:19 to 12:22 | 20.54 19.67 19.38; 16.49 18.31 18.88 | 2,755 and 2,662 ms, both t 1542 | 216, 129, 596 ms (`503 OutcomeUnknown`) | 253, 359, 116 ms (ok) |
+| owed-2, 12:22 to 12:24 | 16.49 18.31 18.88; 13.99 16.77 18.18 | 2,600 and 2,489 ms, both t 1566 | 135, 313, 159 ms (`503 OutcomeUnknown`) | 292, 256, 88 ms (ok) |
+
+None of these calls took longer than 5,000 ms. The three slow calls are not explained. They are not shown to be
+load: no time was logged when they happened.
+
+**What a real caller sees.**
+- **No SDK method calls this route.** The settings route is an operator's call. Only lab drivers call it, through a
+  bare `DatomicClient` (`lab/bench/lib/w0-replica-driver.ts` and four `s5/`/`s6/` drivers).
+- **The deadline depends on how the client is built.**
+  - The product runtime builds its client with 35,000 ms (`packages/datomic/src/index.ts` line 47).
+  - A bare `new DatomicClient(url)` has the 5,000 ms default (`DatomicClient.ts` line 357).
+- **When the gateway is this slow, a bare-client caller gets the transport error "Gateway deadline exceeded".** That
+  error does not say whether the setting turned on. The gateway goes on with the request: in B25 the transition still
+  committed (the old build was refused after the restart).
+
+**Whether a retry is safe.** By the code and the runs, yes:
+- **The setting is one-way.** `turn-on!` writes nothing when the setting is already on, and answers the t of the
+  transaction that turned it on.
+- **Calls after the transition answered the original t.** `turnOnAgain` answered 1020 or 1024 in every run where it
+  answered.
+- **Calls at once answered one t.** Case A, two gateways at once, answered one t on both calls in chain 9 (1487),
+  owed-1 (1542) and owed-2 (1566).
+- **A retry sent while the first call is still in flight** is the same race as case A.
+
+#### Question 2: the SDK stack's unknown outcomes (`s6/sdk-stack.ts`)
+
+**What failed** (chain 9, `ebe28aff2ec0`, finished 12:13:48; load 17.84 17.33 18.62 at 12:15, not recorded during the
+run): `faultOk: false`.
+- 5,744 saves were attempted; 5,734 were answered stored and 10 were refused.
+- All 5,740 stored commits sit at contiguous positions.
+- 0 saves were reported stored but absent, 0 receipts differ, and 0 stored commands are unknown to the driver.
+
+The 10 refused answers:
+- **8 were the SDK's unknown-outcome error**, "Transaction outcome is unknown; resolve operation … before retrying",
+  each after 90,002 to 90,028 ms (the driver's `resolutionTimeoutMs`).
+- **2 were `SerializationConflict`.**
+
+**The check, not the SDK, got the 8 unknown answers wrong.** The driver's classifier looks for the class name
+`TransactionOutcomeUnknown`. The serialised cause carries only the message, so the driver counted the 8 as failed.
+This had two effects:
+- 6 of the 10 refused saves were stored, so they showed as `reportedFailedButStored: 6`. The log lists 5 of the 6 (it
+  keeps the first 5), and all 5 are unknown answers. Whether the sixth is an unknown answer or a `SerializationConflict`
+  was not recorded; the database is gone with the run.
+- Their subjects (`w4-0` to `w4-5`, `w6-3`, `w1-5` and its profile) were not set aside as uncertain, so they showed as
+  9 read-back differences.
+
+The caller was told "unknown" each time, which is a correct answer. In the fifth pass's run (`80cdfd858`), 12,000 of
+12,000 saves were stored, with no unknown answers (p99 6,052.7 ms). In this run p99 was 22,256.6 ms.
+
+**The change** (commit `74bd9f562`): the classifier also matches the message.
+
+```diff
+-  if (/TransactionOutcomeUnknown/.test(text)) return "TransactionOutcomeUnknown";
++  if (/TransactionOutcomeUnknown|Transaction outcome is unknown; resolve operation/.test(text)) return "TransactionOutcomeUnknown";
+```
+
+**Questions for the reviewer:**
+- Is the classifier change right?
+- Is an unknown answer after 90 s of resolution acceptable under this load? The SDK's resolution itself was not
+  examined in this pass.
+
+**The rerun** (`74bd9f562d30`, 12:20 to 12:32; load 18.66 19.44 19.32 before, 32.09 26.58 22.77 after) passed
+(`faultOk`, `constraintsOk`, `replayOk` all true):
+- 6,481 of 6,481 saves were stored, at contiguous positions;
+- 0 violations, and 0 read-back differences on 1,062 subjects;
+- p50 was 66.5 ms and p99 21,794.5 ms.
+
+It had no unknown answers, so it does not exercise the classifier change.
+
+### 15.8 What is open and what was not tested
+
+**Open:**
+- **The operations rule is still needed (R5-4).** An older build with a new writer ident still saves until this
+  build's next POST to that database. In the window stacks that POST closed the window within one save
+  (`window.ts`) or at the test's own claim lookup (`window5.ts`).
+- **Two raw-text findings belong to other lines (15.2).** The compact row's reference region goes to the compact row
+  and reach lines. The HA lab's tenant check goes to the HA lab line.
+- **The two questions in 15.7.**
+
+**Not tested:**
+- The compact reference-region finding was not run.
+- An older build's install racing this build's `own-general!` on a real transactor: in process only.
+- The non-JSON 400 and `/health` report on the PostgreSQL stack: only the 400 was run there (`window5.ts`), not
+  `/health`.
+- Any run at server scale: this pass ran on the Mac only, and its times are diagnostic.
+
 ## 10. The standing gate phase and the other gates
 
 **Every gate ran by image ID on `tx2-dxs6:959634af4f1c`, built from the head by `s6/image.sh`.**
