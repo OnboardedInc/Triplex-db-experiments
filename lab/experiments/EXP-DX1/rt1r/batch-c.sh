@@ -17,6 +17,6 @@ echo "RT1R_BATCH_C head $(git -C "$tree" rev-parse HEAD) trial $(git -C "$trial"
 RT1R_ONLY=tails2,race-route RT1R_RACE_ROUTE_ROUNDS=${RT1R_RACE_ROUTE_ROUNDS:-100} bash "$here/run.sh" "$out/attack2" "$tree" attack alloff || status=1
 echo "RT1R_BATCH_C attack done $(date -u +%FT%TZ)"
 B2_GATE_PHASES="paired lr1" bash "$trial/lab/experiments/EXP-DX1/b2-keys/gate.sh" "$out/lr2-trial-gate" 65a851d1b > "$out/lr2-trial-gate.out" 2>&1 || status=1
-grep -E "^(B2_PAIRED_COMPARE|LR1|LR2C|LR1R)" "$out/lr2-trial-gate.out" | cut -c1-400 | head -60
+grep -E "^(B2_PAIRED_COMPARE|B2_GATE|LR1|LR2C|LR1R)" "$out/lr2-trial-gate.out" | cut -c1-400 | head -80
 echo "RT1R_BATCH_C_EXIT $status $(date -u +%FT%TZ)"
 exit "$status"
