@@ -7929,3 +7929,35 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   and `942278073` (local) except the held gate, the 200-form gate and the live files, which are still to run.
 - **Read options merge:** lanes R and A done (every case exit 0 except the ruled `read-busy` line); save-wire live gate
   running; then lane E.
+
+## 2026-12-01 10:01 EST: journal rule, third review: NOT fit as pinned; a High finding on the one branch (history and feed can be stopped)
+
+- **Review page:** `rt2/REVIEW-3.md` on `exp/DX-RT1R-row-text-review` at `1fd209192` (remote read 09:59). Reviewed
+  head: `exp/DX-RT2-journal-text-protected` `d4a6b9b16`.
+- **Verdict:** not fit as pinned; fit once RT2R3-1 is fixed and rechecked.
+- **RT2R3-1 (blocks that merge; exactness fault in a read; opened by the third pass, not on the one branch as a rule
+  fault because the one branch has no rule and stores it too):** a journal may name an entity only another journal of
+  the same save changed; `/entity-transactions` for that entity then lists a transaction at a position where a read
+  finds no fact of it. No SDK or product writer sends it (0 of 49,111 recorded live saves). Fix: one condition in
+  `journal_rule.clj` (the review's diff); on a review copy only that save's two answers change (200 to 400), 202 of
+  202 of the reviewer's cases in four settings, the builder's gate exit 0, XQ4 hashes unchanged.
+- **RT2R3-3 (High, ON THE ONE BRANCH TODAY, older than this branch):** one save whose journal rows name an earlier
+  save's journal entity is stored, the commit marks the scope `feed-irregular` (`storage.clj` 364 to 370), and from
+  then on `/entity-transactions` and `/transactions` answer `{"declined":"irregular"}` for every entity; nothing
+  clears the flag. With one database for all accounts, one account's malformed save stops every account's history and
+  feed. The SDK never builds such a save; a client writing to the gateway directly can. Proposed fix in the rule: every
+  new journal row's entity must be a journal this save creates.
+- **RT2R3-2 (Low, older):** a change record can sit in another journal of the save than its row's transaction.
+- **What held:** no save the SDK builds is refused (49,111 saves classified from all 18 live files in both modes);
+  13 live files 53 of 53 both modes; RT2-1, RT2-2, RT2-4 closed (912 of 912 in three settings); no newly stored shape
+  leaks a sealed value (0 plain copies before and after a removal), and the third pass removes a plain copy the one
+  branch keeps for a row born retired across two journals; every option off against `0a14aa4ca` unchanged.
+- **Not done in this pass (moved to the recheck):** the base's live runs and the imports under the import clock.
+- **Next:** fourth pass by the same builder, task file `OPUS-RT2-fourth-pass-review3-findings.md`: merge `756bea034`,
+  fix RT2R3-1, RT2R3-3 (after listing every journal writer from the source; stop if a product writer appends to an
+  earlier journal), RT2R3-2, the table of writers; then the reviewer's recheck. Starts when the reviewer's place is
+  free (six agents).
+- **Derived builder's correction (09:59):** its plain live result does not stand whole: its private stack's transactor
+  was lost at 09:05 (128 MiB direct memory of the toy profile), so `layout-differential` and the 8 files after it are
+  void; 8 files passed before that and `history-grouping` failed with the known message. Both modes rerun after 11:15
+  on a stack with a 2 GiB transactor and 512 MiB direct memory.
