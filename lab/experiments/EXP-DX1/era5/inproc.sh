@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # [DX-ERA5] The review's in-process attacks (era5/attack5.clj): one container from the pinned runtime image (by ID), an
 # in-memory Datomic, the file removal authority, this checkout's gateway source (a private copy); no stack. Every option
-# on, as DX-ERA4's gate (e): per-account removal, subject check, account tickets, TX2_DERIVED_SEAL. One ordinary heavy
+# on, as DX-ERA4's gate (e): per-account removal, subject check, TX2_DERIVED_SEAL (DX-ERA9: no account tickets, which the
+# one branch does not hold; the helpers of act9/tickets.clj the attacks reuse are in era4/tickets.clj). One ordinary heavy
 # token:
 #   DOCKER_HOST=unix://<lab VM socket> node lab/bin/heavy.mjs --label DX-ERA5-inproc -- \
 #     bash lab/experiments/EXP-DX1/era5/inproc.sh NEW_ABSOLUTE_DIR PHASE
@@ -23,14 +24,14 @@ git -C "$repo" status --porcelain -- lab/experiments/EXP-DX1/era5 >> "$out/dirty
 cp -R "$gw/packages/datomic/gateway/src/." "$out/src/"
 (cd "$out/src" && find . -type f -name '*.clj' | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -c1-64) > "$out/gateway-source-sha"
 cp "$gw/packages/datomic/src/codec-spec.json" "$out/codec-spec.json"
-cp "$x/wfix1/regression.clj" "$x/era2/gate.clj" "$x/era3/attack.clj" "$x/act9/tickets.clj" "$x/era4/races.clj" "$x/era5/attack5.clj" "$x/era5/attack6.clj" "$x/era5/attack7.clj" "$x/era4/attack8.clj" "$out/lab/"
+cp "$x/wfix1/regression.clj" "$x/era2/gate.clj" "$x/era3/attack.clj" "$x/era4/tickets.clj" "$x/era4/races.clj" "$x/era5/attack5.clj" "$x/era5/attack6.clj" "$x/era5/attack7.clj" "$x/era4/attack8.clj" "$out/lab/"
 image=${DX_ERA5_RUNTIME_ID:-sha256:21a67288007d1647ad12136acef23ff23c733a911b54695835a36440bc7a08be}
 [[ $image =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "inproc.sh: DX_ERA5_RUNTIME_ID must be an image ID" >&2; exit 2; }
 [[ $(docker image inspect --format '{{.Id}}' "$image") == "$image" ]] || { echo "inproc.sh: image $image not present" >&2; exit 2; }
 grace=0
 [[ $phase == pending ]] && grace=${ERA5_GRACE_MS:-4000}
 env=(-e TX2_SUBJECT_SAVE=1 -e TX2_SUBJECT_NUMERIC_OWNER=1 -e TX2_SUBJECT_ORDERED_IDS=1 -e TX2_REMOVAL_PER_ACCOUNT=1
-     -e TX2_REMOVAL_SUBJECT_CHECK=1 -e TX2_ACCOUNT_TICKETS=1 -e ACT9_ARM=after -e TX2_DERIVED_SEAL=1 -e ERA4_ARM=on
+     -e TX2_REMOVAL_SUBJECT_CHECK=1 -e ACT9_ARM=after -e TX2_DERIVED_SEAL=1 -e ERA4_ARM=on
      -e TRIPLEX_ERASURE_DIRECTORY=/tmp/era5-authority -e DATOMIC_URI_TEMPLATE='datomic:mem://{db}'
      -e "TRIPLEX_ERASURE_SHRED_GRACE_MS=$grace" -e DF01_RECORDED_PAGE=/tmp/recorded-page.json
      -e "ERA5_PHASE=$phase" -e "ERA5_N=${ERA5_N:-200}" -e "ERA5_BLOCK=${ERA5_BLOCK:-100}" -e "ERA5_SEED=${ERA5_SEED:-1}"

@@ -3,7 +3,8 @@
   of account A, stopped at a random step and resumed, while eight derived writes of accounts A and B, settlement frame,
   notice frame, Publish marker and a delivery into a recipient database, each sent at a random point), on a SEALED
   database, with every derived copy made BEFORE the removal included. Loaded after wfix1/regression.clj, era2/gate.clj,
-  era3/attack.clj and act9/tickets.clj; era4/inproc.sh runs it.
+  era3/attack.clj and era4/tickets.clj (DX-ERA9, A2: the three helpers of DX-ACT9's act9/tickets.clj this gate uses,
+  moved, so it runs on the one branch); era4/inproc.sh runs it.
   ERA4_ARM=on (TX2_DERIVED_SEAL=1): each derived write carries its subject's value sealed through the derived-seal route
   under the assertions it was computed from. ERA4_ARM=off: in clear, as today. The oracles are the same in both arms and
   allow NO derived copy of a removed value anywhere (act9's oracle (5) counted copies made before the removal apart):
@@ -17,7 +18,7 @@
   (:require [clojure.data.json :as json] [clojure.string :as str] [datomic.api :as d]
             [triplex.gateway.main :as main] [triplex.gateway.privacy :as privacy] [triplex.gateway.envelope :as envelope]
             [triplex.gateway.removal-commit :as rc]
-            [wfix1-regression :as offers] [era2-gate :as g] [era3-attack :as x] [act9-tickets :as k])
+            [wfix1-regression :as offers] [era2-gate :as g] [era3-attack :as x] [era4-tickets :as k])
   (:import [java.nio.file Files OpenOption StandardOpenOption] [java.util Random]))
 
 (def arm (or (System/getenv "ERA4_ARM") "on"))

@@ -20,7 +20,7 @@ mkdir -p "$out/src" "$out/lab"
 git -C "$repo" rev-parse HEAD > "$out/source"
 cp -R "$repo/packages/datomic/gateway/src/." "$out/src/"
 cp "$repo/packages/datomic/src/codec-spec.json" "$out/codec-spec.json"
-cp "$x/wfix1/regression.clj" "$x/era2/gate.clj" "$x/era3/attack.clj" "$x/act9/tickets.clj" "$x/era4/races.clj" "$x/era5/attack5.clj" "$x/era5/cost5.clj" "$x/era5/pending5.clj" "$out/lab/"
+cp "$x/wfix1/regression.clj" "$x/era2/gate.clj" "$x/era3/attack.clj" "$x/era4/tickets.clj" "$x/era4/races.clj" "$x/era5/attack5.clj" "$x/era5/cost5.clj" "$x/era5/pending5.clj" "$out/lab/"
 image=${DX_ERA5_RUNTIME_ID:-sha256:21a67288007d1647ad12136acef23ff23c733a911b54695835a36440bc7a08be}
 pgimage=${DX_ERA5_PG_ID:-sha256:526f86d93c6ea08fd3f1fe5605650cacc781b2c6013169a0ad8f42c7d3d84f32}
 for i in "$image" "$pgimage"; do
@@ -28,7 +28,7 @@ for i in "$image" "$pgimage"; do
 done
 name="tx2-dxera5-cost-$$-$authority"; net="tx2-dxera5-net-$$"; pg="tx2-dxera5-pg-$$"
 env=(-e TX2_SUBJECT_SAVE=1 -e TX2_SUBJECT_NUMERIC_OWNER=1 -e TX2_SUBJECT_ORDERED_IDS=1 -e TX2_REMOVAL_PER_ACCOUNT=1
-     -e TX2_REMOVAL_SUBJECT_CHECK=1 -e TX2_ACCOUNT_TICKETS=1 -e ACT9_ARM=after -e TX2_DERIVED_SEAL=1 -e ERA4_ARM=on
+     -e TX2_REMOVAL_SUBJECT_CHECK=1 -e ACT9_ARM=after -e TX2_DERIVED_SEAL=1 -e ERA4_ARM=on
      -e TRIPLEX_ERASURE_DIRECTORY=/tmp/era5-authority -e DATOMIC_URI_TEMPLATE='datomic:mem://{db}'
      -e "TRIPLEX_ERASURE_SHRED_GRACE_MS=$grace" -e DF01_RECORDED_PAGE=/tmp/recorded-page.json
      -e "ERA5_COST_DEEP=${ERA5_COST_DEEP:-0}")
