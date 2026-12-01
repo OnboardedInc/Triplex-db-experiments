@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,7 +6,16 @@ import path from "node:path";
 // [DX-T1-12] Why: compare actual gateway and replica bytes, plus semantic E/A/V worlds across grouping, after the same frozen primary prefix.
 // Rejected: comparing receipt counts alone, or requiring equal generated assertion IDs/record times across different transaction groupings.
 describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("native history grouping", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // [DX-TH1] Why: give both 1,000-world arms enough time on the shared Mac.
+  // Rejected: removing pinned reads or shortening the generated history.
   it("keeps 1,000 worlds and pinned cuts exact at depths 1, 3 and 10 for four versus 500 subjects", async () => {
+    // [DX-TH1] Why: the replica journal needs a lean scope from its first open.
+    // Rejected: requesting lean after seeding (an existing scope retains its original layout).
+    vi.stubEnv("TRIPLEX_DATOMIC_LAYOUT", "lean");
     const sourceFile = new URL(import.meta.url),
       sourceBytes = fs.readFileSync(sourceFile);
     const { openComposition } = await import("../../../lab/bench/lib/composition.ts");
@@ -17,7 +26,7 @@ describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("native history groupin
     const { ids, memberOf, versioned, SEED_VALID_FROM } =
       await import("../../../lab/bench/lib/world.ts");
     const { canonicalWorld } = await import("../../../lab/bench/lib/canonical.ts");
-    const { ReplicaReadHost, ReplicaReader } =
+    const { ReplicaReadHost, ReplicaReader, replicaEndpoint } =
       await import("../../../lab/bench/lib/replica-reads.ts");
     const { DatomicClient } = await import("../src/DatomicClient.js");
     const { runtimeApi } = await import("../../../lab/bench/lib/triplex.ts");
@@ -40,7 +49,9 @@ describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("native history groupin
           comp,
           subjects,
           runTag: scope,
-          batchFacts: 2000,
+          // [DX-TH1] Why: keep the default wire's seed frames below 4 MiB.
+          // Rejected: shrinking the fixture (loses worlds shared by both groupings).
+          batchFacts: 500,
           budgetMs: 600000,
           recordSubjects: new Set(),
           recordAccounts: new Set(),
@@ -105,6 +116,10 @@ describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("native history groupin
           head,
           "inline",
           192 * 1024 ** 2,
+          "reader",
+          // [DX-TH1] Why: a cold 1,000-world replica bootstrap can exceed the default 5 s per request.
+          // Rejected: reducing the roots or increasing the deadline for other lab replica hosts.
+          { url: replicaEndpoint(process.env, "reader"), timeoutMs: 30_000 },
         );
         const reader = new ReplicaReader();
         reader.install(host.index.image());
@@ -268,5 +283,5 @@ describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("native history groupin
         { flag: "wx" },
       );
     }
-  }, 900000);
+  }, 1_800_000);
 });

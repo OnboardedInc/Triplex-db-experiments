@@ -2,15 +2,48 @@
 usage: python3 -I compare-idents.py <before.jsonl> <after.jsonl>
 Every identity and code hash present before must be equal after, in every setting. Keys only in the after tree are
 listed (new stored functions); with the option off ("several" settings excluded) there must be none that differ.
-Exit 1 if any key present in both differs, or if a key present before is missing after."""
+Exit 1 if any key present in both differs, or if a key present before is missing after.
+Exit 2 for a missing, empty, or invalid input, or if the setting sets differ."""
 import json
 import sys
 
-before = {r["setting"]: r["idents"] for r in map(json.loads, open(sys.argv[1]))}
-after = {r["setting"]: r["idents"] for r in map(json.loads, open(sys.argv[2]))}
+
+def load_idents(side, path):
+    settings = {}
+    try:
+        with open(path, encoding="utf-8") as source:
+            for line in source:
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                setting, idents = row["setting"], row["idents"]
+                if not isinstance(setting, str) or not setting or setting in settings:
+                    raise ValueError(f"invalid or duplicate setting {setting!r}")
+                if not isinstance(idents, dict) or not idents:
+                    raise ValueError(f"missing or empty identities for {setting}")
+                settings[setting] = idents
+        if not settings:
+            raise ValueError("no settings in input")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"compare-idents: {side} input {path}: {error}", file=sys.stderr)
+        sys.exit(2)
+    return settings
+
+
+# [DX-TH2] Why: equality needs an identity map on both sides of every setting.
+# Rejected: iterating the base alone (an empty base vacuously reports equal).
+if len(sys.argv) != 3:
+    print("usage: compare-idents.py <before.jsonl> <after.jsonl>", file=sys.stderr)
+    sys.exit(2)
+before = load_idents("before", sys.argv[1])
+after = load_idents("after", sys.argv[2])
+if before.keys() != after.keys():
+    print(f"compare-idents: settings differ; before-only {sorted(before.keys() - after.keys())}; "
+          f"after-only {sorted(after.keys() - before.keys())}", file=sys.stderr)
+    sys.exit(2)
 bad = 0
 for setting, old in before.items():
-    new = after.get(setting, {})
+    new = after[setting]
     differ = sorted(k for k in old if k in new and old[k] != new[k])
     missing = sorted(k for k in old if k not in new)
     added = sorted(k for k in new if k not in old)
