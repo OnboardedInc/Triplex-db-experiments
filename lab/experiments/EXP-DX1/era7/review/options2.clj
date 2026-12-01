@@ -2,7 +2,8 @@
 ;; writer and permissions era7/review/review.sh chooses (ERA7R_CLJ=options2.clj, ERA7R_EXTRA_ENV for the replay rule's
 ;; and the stamp requirement's permissions). Prints ERA7R_OPT lines; era7/review/options2_cmp.py compares two sources.
 ;;   V3-ORDER  a protected save of a never-removed subject on an unsealed database (the per-subject writer takes the
-;;             unlocked path, the general writer the locked one): the order in which guard! and the decline check run.
+;;             unlocked path, the general writer the locked one): the order in which guard! ("guard": the save's own,
+;;             which can refuse; "guard-window": close-window!'s, which cannot) and the decline check run.
 ;;   V3-MARKER the same database: a save framed before a removal of its subject (the decline check refuses it), with
 ;;             guard! refusing every save (409 GuardMarker): the answer and the declined commands recorded.
 ;;   V2        the rule and the stamp requirement on: a never-removed subject's save stating frameSourceK only, stating
@@ -38,7 +39,7 @@
       (let [declared (protect! name)
             calls (atom [])
             guard @guard-var decline @decline-var
-            order (with-redefs-fn {guard-var (fn [& args] (swap! calls conj "guard") (apply guard args))
+            order (with-redefs-fn {guard-var (fn [& args] (swap! calls conj (if (or (= 1 (count args)) (second args)) "guard" "guard-window")) (apply guard args))
                                    decline-var (fn [& args] (swap! calls conj "decline") (apply decline args))}
                     #(outcome (offers/send name (paired/save-frame "v3-order" "acct/o/one" ":v" "v-o" nil nil))))]
         (emit "V3-ORDER" {:declared declared :answer order :calls @calls})

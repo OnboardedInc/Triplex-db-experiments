@@ -4,6 +4,7 @@
 // before the removals and at three points: 0.7 s after a1's grace ended (c1 still inside its grace), 2.5 s after c1's
 // grace ended, and at the end. Prints ERA7R_FLEET2 with each point and the rules' verdicts:
 //   removed keys deleted after the grace (by then), never before it (c1 at the first point), no other key deleted.
+// Exits 0 exactly when all three hold.
 //   tsx fleet2.ts GATEWAY_A_URL OUT_DIR   (FLEET2_STORE, FLEET2_MODE, FLEET2_AUTHORITY, FLEET2_PG, FLEET2_A)
 import { writeFileSync, readdirSync, readFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -104,4 +105,5 @@ result["rules"] = {
 };
 writeFileSync(`${out}/fleet2.json`, JSON.stringify(result, null, 1));
 console.log("ERA7R_FLEET2", JSON.stringify(result));
-process.exit(0);
+// the exit status is the verdict: 0 exactly when the three rules hold (on the one branch, the fault, it is 1)
+process.exit(Object.values(result["rules"] as Record<string, boolean>).every(Boolean) ? 0 : 1);

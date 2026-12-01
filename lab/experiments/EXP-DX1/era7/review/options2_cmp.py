@@ -45,7 +45,9 @@ for s in settings:
             check(a.get(k) == b.get(k), f"{s} {k}: the same on both sources with the rule off")
         continue
     order = b.get("V3-ORDER", {}).get("calls", [])
-    check(order[:2] == ["guard", "decline"], f"{s} V3 order on the head: {order} (one branch {a.get('V3-ORDER', {}).get('calls')})")
+    first = lambda calls, c: calls.index(c) if c in calls else 99
+    check(first(order, "guard") < first(order, "decline"),
+          f"{s} V3 order on the head: the save's guard! before the decline check: {order} (one branch {a.get('V3-ORDER', {}).get('calls')})")
     m = b.get("V3-MARKER", {})
     check(m.get("answer") == [409, "GuardMarker"] and m.get("declinedRecorded") == 0 and not m.get("stored"),
           f"{s} V3 marker on the head: {m.get('answer')}, declined recorded {m.get('declinedRecorded')}")
