@@ -99,3 +99,14 @@ efb34dd38691b07b3df593d4e1ada882729e18d7195a881e3805256057ed808a  sdk-live/plain
 727116cfd73c61d48307cacd58b7542b1b9076f04c483afd797394fd61cffec1  sdk-live/plain-recovery-2/plain/exits
 a549eea916080d7cf3eea04963d4287bb68b57b7de1a12d9a4cdb14fc8d908d9  sdk-live/plain-recovery-2/plain/counts.json
 04746d66b4731f9305f9bacd4048eaa5c2efcefdd481952360df341dc69a3142  sdk-live/plain-recovery-2/plain/latest-health.json
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  sdk-wire-core-1.exit
+e9dfb33d277fe8e308864b65b8211ce52e0fe7a9088f30ee8f53353565ede5d0  sdk-wire-core-1.log
+b44eaffba92389fcd3ed974983709dcc6dac452861a3e7e2d09478784ab09acd  sdk-live/wire-core-1/source
+fc72f03f5e79e1035c1ed4173729236cf2bcdd829a1881cbc2e50512cf9740d4  sdk-live/wire-core-1/container.txt
+efb34dd38691b07b3df593d4e1ada882729e18d7195a881e3805256057ed808a  sdk-live/wire-core-1/inventory
+72c913bc8693982e28d2e062001d3e7b5f9e06b30e11083f8c5c3532fc2ad93e  sdk-live/wire-core-1/files
+f291dc528d0f9c7168d190b804682aef7dad841227e976d8c71a2393a19de3ca  sdk-live/wire-core-1/down.log
+7d1e12bf078dbe7a11edc7c4572e47b1071902866249304b29104ace6d11ccdc  sdk-live/wire-core-1/terminal-state.json
+32ddca7d4bf791c985bca859043205b3312afed57051a27819da7d1dfd366130  sdk-live/wire-core-1/wire/exits
+a3724e241586eed372131a02983e62522ca49a337d6abf055c42730f1cd94f5d  sdk-live/wire-core-1/wire/counts.json
+04746d66b4731f9305f9bacd4048eaa5c2efcefdd481952360df341dc69a3142  sdk-live/wire-core-1/wire/latest-health.json
