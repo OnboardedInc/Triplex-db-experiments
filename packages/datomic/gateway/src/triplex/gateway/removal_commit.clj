@@ -13,7 +13,9 @@
   Rejected: keeping the head check (unbounded under load); pausing every save of the database or of the account (it
   refuses saves the removal cannot affect); a guard held through the authority only (a save admitted before it could
   still commit, so the bound would depend on the gateway's in-flight writes).
-  Loaded on first use (erase/erase! resolves it), so a gateway without the option loads none of this.
+  Resolved lazily by early files (erase/erase! resolves it), and loaded at every gateway start by main's load hook
+  (`answer-path-namespaces`, since the merge with the one branch's b75d15488): its load defines functions and reads
+  environment settings, nothing else (era6/REMOVAL-ON-SAVE-LINE.md section 11).
   [DX-ERA3 second review] The order of a removal's steps is: intent (in the log), declaration (native), selection and
   commit (native), publication (log). Every stop leaves a removal the log shows as pending, which every gateway
   answers 503 for the writes it can reach and which any gateway completes (`complete-pending!`): the first derived
@@ -25,7 +27,10 @@
             [triplex.gateway.erase :as erase] [triplex.gateway.privacy :as privacy] [triplex.gateway.envelope :as envelope]
             [triplex.gateway.removal-scope :as removal-scope] [triplex.gateway.scope :as scope]
             [triplex.gateway.storage :as storage] [triplex.gateway.lean :as lean]
-            [triplex.gateway.removal-ack :as removal-ack] [triplex.gateway.owner-root :as owner-root]))
+            [triplex.gateway.removal-ack :as removal-ack] [triplex.gateway.owner-root :as owner-root]
+            ;; [DX-ERA6, the load hook's second commit] ordinary requires in place of four lazy lookups: both load
+            ;; before this namespace on every path (stats with main; removal-repair needs only what this file needs)
+            [triplex.gateway.stats :as stats] [triplex.gateway.removal-repair :as removal-repair]))
 
 (def commit-ident :triplex.removal/commit-v1)
 (def moved "TRIPLEX_REMOVAL_SUBJECT_MOVED")
@@ -297,7 +302,7 @@
                        (privacy/unavailable!))))
         ms (/ (- (System/nanoTime) started) 1.0e6)]
     ;; [DX-ERA2 fifth pass] each such wait is counted and logged (its distribution is measured on the stack)
-    ((requiring-resolve 'triplex.gateway.stats/bump!) [:removalReadWaits] 1)
+    (stats/bump! [:removalReadWaits] 1)
     (println (json/write-str {"schema" "triplex.removal-read-wait.v1" "database" name "seq" (get p "seq") "ms" ms
                               "published" (boolean (and state (not (:committed-pending state)))) "timedOut" (= ::timeout done)}))
     (when (or (nil? state) (:committed-pending state)) (privacy/unavailable!))
@@ -1151,7 +1156,7 @@
       (when-not (d/entid db :triplex.removal/declined-command) @(d/transact conn declined-schema))
       @(d/transact conn (vec (for [c fresh] {:triplex.removal/declined-command c :triplex.removal/declined-by (get entry "txId")}))))
     ;; [DX-ERA2 seventh pass, X9] counted always; one line a minute per database, carrying the number not printed
-    ((requiring-resolve 'triplex.gateway.stats/bump!) [:removalDeclines] 1)
+    (stats/bump! [:removalDeclines] 1)
     (let [now (System/currentTimeMillis)
           [before _] (swap-vals! decline-lines (fn [m] (let [{:keys [at]} (get m name)]
                                                          (if (or (nil? at) (>= (- now at) 60000)) (assoc m name {:at now :suppressed 0})
@@ -1222,7 +1227,7 @@
   [name db input]
   (when (and (not (integer? (get input "removalSeen"))) (not (fenced? input)))
     (when (seq (protected-writes name db input))
-      ((requiring-resolve 'triplex.gateway.stats/bump!) [:removalStampMissing] 1)
+      (stats/bump! [:removalStampMissing] 1)
       (let [now (System/currentTimeMillis)
             [before _] (swap-vals! stamp-lines (fn [m] (let [{:keys [at]} (get m name)]
                                                          (if (or (nil? at) (>= (- now at) 60000))
@@ -1529,7 +1534,7 @@
   RemovalLogConflict: put back a copy of the log)."
   [name db]
   (when-let [wire (privacy/record-text name "head.json")]
-    (when (try ((requiring-resolve 'triplex.gateway.removal-repair/verify-log) name) false (catch Exception _ true))
+    (when (try (removal-repair/verify-log name) false (catch Exception _ true))
       (let [h (json/read-str wire) n (get h "seq") {:keys [entries dense]} (native-entries name db)]
         (when-not (and (= name (get h "database")) (integer? n) (pos? n) dense (>= (count entries) n)
                        (= (get h "seal") (privacy/sha256 (:raw (entries (dec n))))))

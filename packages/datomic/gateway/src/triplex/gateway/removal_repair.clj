@@ -1,6 +1,6 @@
 (ns triplex.gateway.removal-repair
-  "[DX-ERA2 sixth pass] Repairs of the removal authority that no request makes, loaded lazily (requiring-resolve) so no
-  early-loaded file gains a definition:
+  "[DX-ERA2 sixth pass] Repairs of the removal authority that no request makes, resolved lazily (requiring-resolve) so
+  no early-loaded file gains a definition, and loaded at every gateway start by main's load hook:
   - `verify-log`: the published log read whole and verified as `privacy/cut` verifies it, without this gateway's cache
     and without changing it;
   - `shred-after-failure!`: F1 of the B2 review: when the key pass's cut is refused because the log is behind or differs

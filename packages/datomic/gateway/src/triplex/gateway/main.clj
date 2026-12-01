@@ -859,7 +859,12 @@
   outcome rule, the failure lines, the account IDs (its install hooks are the ones a scope's open loads first; with
   the account setting absent they transact exactly what they are given), the PostgreSQL key pool, the import bound."
   '[triplex.gateway.reply triplex.gateway.outcome triplex.gateway.failures triplex.gateway.account-claims
-    triplex.gateway.key-pool triplex.gateway.import-bound])
+    triplex.gateway.key-pool triplex.gateway.import-bound
+    ;; [DX-ERA6, the load hook's second commit (lr1/REVIEW-1.md Q8)] removal on request: resolved lazily from early
+    ;; files (erase, storage, envelope, subject-create, removal-scope) and from main, never required by main. Last, after
+    ;; account-claims: removal-commit's stored function is a quoted literal without generated names (`commit-code`), so
+    ;; its text is the same whenever it loads; its load reads only environment settings (era6/REMOVAL-ON-SAVE-LINE.md 11).
+    triplex.gateway.removal-ack triplex.gateway.removal-repair triplex.gateway.removal-commit])
 
 (defn load-answer-path!
   "[DX-LR1] Loads `answer-path-namespaces`; idempotent. serve! calls it first, and so does every entry point that
