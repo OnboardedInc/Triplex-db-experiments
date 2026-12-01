@@ -830,9 +830,9 @@ export const tools: Tool[] = [
     group: "Removal",
     sentences: ["Remove subject 0's protected values."],
     description:
-      "Remove one subject's protected values on request. Checks the database's removal state first and explains what it can and cannot remove. On this database it changes nothing: it holds no protected values, and the gateway refuses a protection declaration on a populated scope.",
+      "Remove protected values for the playground's example subject and verify the result. For other subjects or connections, explains whether protected values can be removed.",
     input: { account, subject },
-    changes: false,
+    changes: true,
     run: (d, a) => d.removeOnRequest(a.account, a.subject),
     route: () => routes.about() + "?tab=limits",
   }),
@@ -1226,6 +1226,8 @@ export async function runTool(
 ): Promise<object> {
   const t = byName.get(name);
   if (!t) throw new DemoError("UnknownTool", `No tool named ${name}`);
+  const unavailable = unavailableReason(name, Boolean(demo.connection.playground));
+  if (unavailable) return { available: false, reason: unavailable };
   const input = z.object(t.input).parse(rawInput ?? {});
   const out = (await caller.run({ actor }, () => t.run(demo, input as never))) as Record<
     string,
@@ -1248,7 +1250,23 @@ export const toJson = (value: unknown) =>
   JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2);
 
 /** The catalogue as the web app and the Assistant page read it. */
-export function catalogue() {
+const questionTools = new Set([
+  "list_kinds",
+  "describe_kind",
+  "indexed_attributes",
+  "list_ids",
+  "ask_across_subjects",
+]);
+
+// [DX-BLD1] Why: the gateway enumerates acct/<account>/ IDs and refuses to index a scope with person: IDs.
+// Rejected: treating empty ID ranges as an answer about the playground's subjects.
+function unavailableReason(name: string, playground: boolean) {
+  return playground && questionTools.has(name)
+    ? "The question index needs account-prefixed entity IDs. This playground uses a different ID format. Use the playground’s native query to ask across its subjects."
+    : undefined;
+}
+
+export function catalogue(playground = false) {
   return {
     version: "triplex-console-catalogue/1",
     server: "triplex-demo",
@@ -1260,6 +1278,7 @@ export function catalogue() {
       sentences: t.sentences,
       description: t.description,
       changes: t.changes,
+      unavailable: unavailableReason(t.name, playground),
       annotations: annotations(t),
       inputSchema: z.toJSONSchema(z.object(t.input), { io: "input", unrepresentable: "any" }),
     })),

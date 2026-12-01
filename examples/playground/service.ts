@@ -365,6 +365,11 @@ export class Playground {
     });
   }
 
+  consoleRemovalExample() {
+    const example = this.removalExample;
+    return example && { account: example.accountId, subject: 1, personId: example.personId };
+  }
+
   private async removeExample(input: Payload): Promise<Result> {
     const example = this.removalExample;
     if (!example)

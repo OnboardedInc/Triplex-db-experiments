@@ -14,13 +14,14 @@ export async function openConsole(
   port: number,
   ready: Ready,
   signal: AbortSignal,
+  actionUrl: string,
 ) {
   const live = await ready.consoleConnection();
   const file = connectionFile(directory);
   const connection = {
     version: "triplex-demo-connection/1",
     kind: "toy",
-    playground: { validAt: live.fixture.currentAt },
+    playground: { validAt: live.fixture.currentAt, actionUrl, removalExample: live.removalExample },
     database: live.database,
     scope: live.scope,
     writeUrl: ready.urls.write,

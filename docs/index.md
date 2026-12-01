@@ -15,8 +15,8 @@ data set. A larger optional release data set is still pending. [Getting started]
 ## Read and edit a subject in the Console
 
 1. Find the address labeled **Triplex Console** in the startup output.
-2. Open `/entities/person%3Adeep-1%3A0000001` at that address. This is the root record for
-   subject 1 of account `deep-1`. The numbered page in the Console can show an empty result.
+2. Open `/accounts/deep-1/subjects/1` at that address. The Console resolves this number to
+   `person:deep-1:0000001`, the subject's root record.
 3. Find `:person/note`, try a change and inspect its receipt. A receipt confirms a save and
    gives its position in the commit sequence. [Console tour](/console)
 

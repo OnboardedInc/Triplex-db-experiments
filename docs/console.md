@@ -15,11 +15,9 @@ Browser → Console server → read or write gateway → Datomic → PostgreSQL
 ## Open the root record for subject 1 of account deep-1
 
 1. On **Home**, find **Browse the data**, select account `deep-1` and choose **Open**.
-2. In **Go to subject**, enter `1` and choose **Open**. The numbered page uses
-   `acct/deep-1/pl:00000001`. The playground's live tool reply for that ID contained zero facts.
-3. Open `/entities/person%3Adeep-1%3A0000001` on the Console address. That route uses the correct
-   fixture ID, `person:deep-1:0000001`.
-4. Turn on **Read as subject** to include related records, such as tasks. The root record is the
+2. In **Go to subject**, enter `1` and choose **Open**. The Console looks up the subject number in
+   the connected account and opens `person:deep-1:0000001`.
+3. Turn on **Read as subject** to include related records, such as tasks. The root record is the
    subject's main record and points to its related records.
 
 ## Compare the current note, its history and its journal
@@ -67,9 +65,15 @@ again. In the live tool check, `save_facts` returned position `94`, the value
 | Console    | Time spent computing the answer in the Console server, when it does that work. |
 | Round trip | Elapsed time on the machine running the Console server.                        |
 
+## Try the protected example
+
+In **Ask your assistant**, open `remove_on_request` and choose **Try it here**. Enter account
+`deep-1` and subject `1`. The Console shows **Removal complete** after the playground verifies
+the erased marker. The receipt covers the separate protected example. [Removal on request](/removal)
+
 ## What the live tool check covers
 
 The Console served its built page and JavaScript. Its tool server returned the facts, note
-history, query result, save receipt and journal from the running playground. The completed
-checks used HTTP. The account selection, table and tab clicks, edit sheet, receipt notification
-and position button still need a browser walkthrough. [Local actions and Console tools](/tools)
+history, query result, save receipt and journal from the running playground. The account selection,
+table and tab clicks, edit sheet, receipt notification and position button are separate walkthrough
+steps. [Local actions and Console tools](/tools)

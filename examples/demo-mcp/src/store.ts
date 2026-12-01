@@ -44,7 +44,11 @@ export const stateFile = () =>
 export type Connection = {
   version: "triplex-demo-connection/1";
   kind: "1b" | "toy";
-  playground?: { validAt: number };
+  playground?: {
+    validAt: number;
+    actionUrl?: string;
+    removalExample?: { account: string; subject: number; personId: string };
+  };
   database: string;
   scope: string;
   writeUrl: string;
@@ -1239,8 +1243,83 @@ export class Demo {
     this.requireWorkingCopy();
     return this.measure(async () => {
       const p = this.subjectIds(accountInput, subjectNumber);
-      const frontier = await this.reader.erasureFrontier(this.db);
       const { position } = await this.head();
+      const playground = this.connection.playground;
+      if (playground) {
+        const example = playground.removalExample;
+        const result = { account: p.account, subject: p.subjectNumber, position };
+        if (!example)
+          return {
+            ...result,
+            done: false,
+            reason: "This playground has no protected removal example.",
+          };
+        if (example.personId !== p.root)
+          return {
+            ...result,
+            done: false,
+            reason: `Only the separate protected example can be removed here. Run this tool for subject ${example.subject} in account ${example.account}.`,
+          };
+        const url = playground.actionUrl;
+        if (!url || !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(url))
+          throw new DemoError(
+            "RemovalUnavailable",
+            "Restart the playground to connect its removal tool.",
+          );
+        // [DX-BLD1] Why: the playground action verifies the marker at the original cut before replying.
+        // Rejected: declaring protection on the populated fixture or reporting completion when the request was only sent.
+        const response = await fetch(url + "/api/erase", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ accountId: example.account, personId: example.personId }),
+          redirect: "error",
+          signal: AbortSignal.timeout(30_000),
+        });
+        const answer = (await response.json()) as {
+          ok?: boolean;
+          position?: number;
+          originalPosition?: number;
+          receipt?: { txId: string; position: number; erasedAt: number };
+          records?: {
+            entityId: string;
+            attribute: string;
+            value: { type: string; erasureTxId: string; erasedAt: number };
+          }[];
+          error?: { message: string };
+        };
+        const marker = answer.records?.[0];
+        const receipt = answer.receipt;
+        if (
+          !response.ok ||
+          answer.ok !== true ||
+          !receipt?.txId ||
+          !Number.isSafeInteger(receipt.position) ||
+          receipt.position !== answer.position ||
+          typeof answer.originalPosition !== "number" ||
+          !Number.isSafeInteger(answer.originalPosition) ||
+          answer.originalPosition >= receipt.position ||
+          marker?.entityId !== p.root ||
+          marker.attribute !== ":playground/removal-example" ||
+          marker.value?.type !== "erased" ||
+          marker.value.erasureTxId !== receipt.txId ||
+          marker.value.erasedAt !== receipt.erasedAt
+        )
+          throw new DemoError(
+            "RemovalUnavailable",
+            answer.error?.message ?? "The playground did not verify the removal.",
+          );
+        return {
+          ...result,
+          done: true,
+          message:
+            "Removal complete. The playground verified the erased marker at the original position.",
+          receipt,
+          removalPosition: answer.position,
+          originalPosition: answer.originalPosition,
+          marker,
+        };
+      }
+      const frontier = await this.reader.erasureFrontier(this.db);
       if (!frontier.protected)
         return {
           account: p.account,

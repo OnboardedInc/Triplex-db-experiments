@@ -156,6 +156,7 @@ export interface StackOptions {
   cachedImage?: string;
   memoryScale?: 1 | 2 | 4;
   removal?: boolean;
+  consoleQuestions?: boolean;
   reducedServerStartup?: boolean;
   writerProbe?: { ordered: boolean; attempt: string };
 }
@@ -424,6 +425,11 @@ export class Stack {
         `DATOMIC_URI_TEMPLATE=${uriTemplate}`,
         "-e",
         `GATEWAY_SOURCE_SHA256=${source}`,
+        // [DX-BLD1] Why: make the existing question endpoints available to the Console profile.
+        // Rejected: enabling them for offline seeds or lab writer probes with different profiles.
+        ...(this.#opts.consoleQuestions && role === "read"
+          ? ["-e", "TX2_ID_LISTS=1", "-e", "TX2_SWEEP=1", "-e", "TX2_CROSS_INDEX=1"]
+          : []),
         ...(probe
           ? [
               "-e",

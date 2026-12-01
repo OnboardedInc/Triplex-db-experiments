@@ -76,6 +76,7 @@ export async function openInstance(options: InstanceOptions) {
           physicalT: Number(basis.t.v),
           fixture: current.fixture,
           initialFacts: current.seedCounts.initialFacts,
+          removalExample: current.consoleRemovalExample(),
         };
       },
       snapshotCheckpoint: playground.snapshotCheckpoint.bind(playground),

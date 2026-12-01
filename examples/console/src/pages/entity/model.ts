@@ -85,7 +85,7 @@ export function useEntityRead(target: Target | null, asSubject: boolean) {
   }
   facts = facts.map((f) => ({
     ...f,
-    entity: full(f.entity, ns),
+    entity: viaEntity ? f.entity : full(f.entity, ns),
     recordedPosition: f.recordedPosition ?? f.position,
   }));
   if (!asSubject && target) facts = facts.filter((f) => f.entity === target.entity);

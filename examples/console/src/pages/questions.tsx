@@ -1425,6 +1425,19 @@ function entityLink(id: string, roster: { account: string }[], position: number,
 
 export function QuestionsPage() {
   const tools = useTools();
+  const unavailable = tools.byName.get("ask_across_subjects")?.unavailable;
+  if (unavailable)
+    return (
+      <div className="mx-auto max-w-7xl space-y-4">
+        <PageTitle title="Ask across subjects" />
+        <p>{unavailable}</p>
+      </div>
+    );
+  return <ConnectedQuestionsPage />;
+}
+
+function ConnectedQuestionsPage() {
+  const tools = useTools();
   const connection = useConnection();
   const roster = connection.data?.roster ?? [];
   const { basis } = useBasis();

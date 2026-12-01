@@ -235,6 +235,7 @@ async function start() {
       ports,
       memoryScale: memoryScale(values["memory-scale"]),
       apiPort: ports.api,
+      consoleQuestions: true,
       signal: abort.signal,
       fixture,
     });
@@ -243,7 +244,13 @@ async function start() {
     console.log("Starting the Datomic stack and loading synthetic data…");
     const ready = await instance.ready;
     const { openConsole } = await import("./console.ts");
-    consoleServer = await openConsole(state, consolePort, ready, instance.signal);
+    consoleServer = await openConsole(
+      state,
+      consolePort,
+      ready,
+      instance.signal,
+      instance.server.url,
+    );
     owner.consolePort = consoleServer.port;
     await writeFile(file, JSON.stringify(owner), { mode: 0o600 });
     console.log(`Triplex playground: ${instance.server.url}`);
