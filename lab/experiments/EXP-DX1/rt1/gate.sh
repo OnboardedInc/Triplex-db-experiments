@@ -18,7 +18,7 @@
 #      product path reaches (the gateway has no remove-ns; LR2's inventory counts every unload) and in which, with the
 #      check required by storage, nothing reloads it. R1-1's check is rt1/restart.sh (fresh JVMs, simultaneous first
 #      saves) and LR2's gate (rt1/ROW-TEXT.md, second pass).
-# About 10 minutes on the Mac under load (diagnostic).
+# About 2 minutes on the Mac under load (diagnostic).
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
 out=${1:?new absolute output directory under /Users}

@@ -28,7 +28,8 @@ are equal under both checks. Both were run on this branch's code.
 | Check | Settings | Base | This branch, eager | Result |
 | --- | --- | --- | --- | --- |
 | The 70-key check (`s3/idents.sh`, as `rt1/idents14.sh`) | 14: base, server, server-wide, server-wide-hints, serial-retire, owner-head, questions, prefetch, several, several-serial, create, index, accounts, import (the merge agent's 13 and `prefetch`) | `060ad0fdd` | `cb152e098` | **70 of 70 equal in each of the 14; 0 differ, 0 missing, 0 new** (`DX-S3_IDENTS_COMPARE equal`) |
-| The load fix's check after a served start (LR2's `review1/idents-served.clj`, which loads `account_claims.clj`; key gate `lr1` phase) | 12 | MERGEBASE | MERGEHEAD | SERVED75 |
+| The same 70-key check on the merged head | the same 14 | `b75d15488` | `e71be3a7c` | **70 of 70 equal in each of the 14; 0 differ, 0 missing, 0 new** |
+| The load fix's check after a served start (LR2's `review1/idents-served.clj`, which loads `account_claims.clj`; key gate `lr1` phase) | 12 | `b75d15488` (with this branch's fixture encoder, below) | `e71be3a7c` | **75 of 75 equal in each of the 12; 0 differ, 0 missing, 0 new**; installed stored functions equal in every scope (lean 3 to 6, legacy 1 to 4); `LR1R_COMPARE OK`; account-claims' 5 keys equal loaded first or by the hook |
 
 A first measurement, before the 14-setting run, compared the lazy form with the eager form in 8 settings: 70 of 70
 equal in each.
@@ -84,7 +85,7 @@ new scope), then is killed.
 | Tree | Rounds | Saves | Stored | Refused | Rounds whose setup failed |
 | --- | --- | --- | --- | --- | --- |
 | Lazy check (`1c3d93a24`, before LR2) | 294 of 300 | 2,352 | 2,351 | **1** (`400 TransactionRejected`, a rows-mode first save) | **6** |
-| Merged head, eager (MERGEHEAD) | RESTARTROUNDS | RESTARTSAVES | RESTARTSTORED | RESTARTREFUSED | RESTARTSETUP |
+| Merged head, eager (`e71be3a7c`, 19:54 to 20:07 EST) | **300 of 300** | 2,400 | **2,400** | **0** | **0** |
 
 **The 6 setup failures were not the test's own setup.** They were the gateway's reply path. Each round creates its 8
 scopes first. In 6 rounds one creation was answered "could not complete", and that gateway's log holds a failure line
@@ -92,9 +93,28 @@ with `"where":"reply"` and `java.lang.IllegalStateException`: the reply text's n
 resolved lazily) called unbound by a request arriving while another loaded it. That is the race LR2's hook closes:
 `triplex.gateway.reply` is in `main/answer-path-namespaces`. The driver of that run crashed on those rounds, which is
 why 6 rounds are missing. The driver now records a failed setup as its own count (`8ad63d3b3`), and the summary fails
-on any missing round. On the merged head: RESTARTSETUP.
+on any missing round. **On the merged head: 0 setup failures, and 0 failure lines of any kind in the four gateways' logs**
+(the lazy run's logs held 7).
 
-**LR2's standing gate on the merged head** (`b2-keys/gate.sh`, phases `paired suites lines lr1`): LR2GATE
+**LR2's standing gate on the merged head** (`b2-keys/gate.sh`, `B2_GATE_PHASES="paired suites lines lr1"`), this side
+`e71be3a7c`, base `b75d15488` with this branch's fixture encoder (`selftest.clj`, so both sides send the same
+requests; a local commit, `64bc15c7c`, not pushed).
+
+| Phase or step | Result |
+| --- | --- |
+| paired, with and without removals, unsealed and sealed | **native log, replies and key store after a shred pass identical** |
+| suites | base and this identical: 92 tests, 236,380 assertions, 0 failures, 1 error (feed-test `http-route`, the known one); `sweep-shapes-test` 1, 89, 0, 0 |
+| lines | `B2_LINES` 10 checks, 0 failed; replies 9 and 15 checks (file, PostgreSQL), 0 failed; replies2 17 and 17, 0 failed |
+| lr1 static | **`LR2C_INVENTORY OK`: 44 symbols, the review's list 44, new `[]`**; every plant caught (`LR2C_PLANT OK`). Nothing of this branch is resolved lazily |
+| lr1 race, this side | inventory, lost-once, lost-always, hooked, loop: **all hold** (loop 1,600 of 1,600 typed `409`) |
+| lr1 race, base side | **lost-once and lost-always did not hold**: the base already has the load fix, so the race cannot be planted there (`:planted false`). Rerun against the base before the fix (`060ad0fdd` with this branch's fixture encoder, `fc641261d`, local): **exit 0**; the base breaks as the step expects (lost-once `500`, lost-always escapes), this side holds every case |
+| lr1 inventory | after the hook only `layout-replay/run!` unbound (the named exception) |
+| lr1 served (2 trials) | **0 not bound at accept**, 64 answers, 0 wrong, in each |
+| lr1 entries | **all 7 entry points** (main, observer, fleet, shared, reader, erase1, seed-smoke): 0 unbound at Jetty's first accept, 44 tracked |
+| lr1 hook2, throws | hold |
+| lr1 idents | 75 of 75 in 12 settings (the table above) |
+
+The one command exits `1`, on the two base-side race cases only.
 
 ### R1-2: a stored text can no longer carry more than its row
 
@@ -187,11 +207,34 @@ as the review says: one copy of the save line's not-JSON refusal, then this bran
 
 ### The gates on the merged head
 
-GATES2
+All on `e71be3a7c` (the merge of `b75d15488` plus this page; no code changed after it) unless stated. Mac, toy-size,
+diagnostic.
+
+| Gate | Result |
+| --- | --- |
+| This page's gate (`rt1/gate.sh`, 01:07:43 to 01:08:56 UTC, 73 s) | **exit 0**. rawtext6: 3 tests, **21 passed**, 0 failed, in each of every option off, the card and group commit. Neighbours and audit: 4 tests, 138 passed, 0 failed, 43 cases, × 3. The review's R1-2 and R1-6 cases (`tails`, `tails2`, `spellings`, `other`): 6 tests, 109 passed, 0 failed, × 3 |
+| The review's `race` and `race-route` (not in the gate; above) | at `d890c30d6`: 1,600 of 1,600 unbound and 800 of 800 refused after `remove-ns`, every setting |
+| LR2's static inventory | **`LR2C_INVENTORY OK`, 44 symbols, new `[]`** |
+| LR2's key gate, `paired suites lines lr1`, against `b75d15488` (with this branch's fixture encoder) | paired: native log, replies and key store **identical**, with and without removals. Suites **equal to the base**: 92 tests, 236,380 assertions, 0 failures, 1 error (feed-test `http-route`, the known one). Lines 0 failed. lr1: everything on this side holds; exit `1` only on the base-side race cases (the base has the fix). The race step against the base before the fix: **exit 0** |
+| Identities | 70 of 70 in 14 settings; 75 of 75 in 12 settings after a served start (tables above) |
+| The restart form | 2,400 of 2,400 stored, 0 refused, 0 setup failures (above) |
+| The SDK suite | SDKSUITE |
+| The SDK fuzz (`rt1/run.sh fuzz alloff`) | FUZZ |
+| The SDK end to end on PostgreSQL under faults, plain and `save-wire`, with the audit | STACKS |
 
 ### Not tested (second pass)
 
-NOTTESTED2
+- **The aged databases themselves.** Their marker and payload are taken from `prep1/AGED-CACHE.md`; the database is not
+  on the Mac, so the new audit rules were not run over it.
+- **The review's race tests as a pass condition** (above): they test a removed namespace, which no product path
+  reaches. Covered instead by the restart form and LR2's gate.
+- **A real server, a real transactor under load, or more than one gateway process at once.** Every figure here is from
+  the Mac, toy-size and diagnostic; the restart form runs in-memory storage.
+- **The PostgreSQL stack with group commit on**, and the stack with the account setting on: the stacks ran on the card
+  (group commit off), plain and `save-wire`.
+- **A client that writes `-` and a payload on position rows**, as the fixture encoder and AGE1's loader did: it is now
+  refused `400` on every save (by construction; the SDK at this head writes `P` and a null payload). Whether any
+  client other than those two writes that shape was not checked.
 
 ### Cleanup (second pass)
 
