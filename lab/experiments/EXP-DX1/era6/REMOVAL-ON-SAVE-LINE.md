@@ -960,6 +960,196 @@ rule's cases with the rule off, which no other arm does.
 
 **The rerun's counts:** section 9.9.
 
+### 9.8.4 Which process runs the removal workers, by deployment shape (open for the owner)
+
+Found by the load race review (`lr1`), outside this pass; read here from the code, nothing built or run for it.
+
+**The workers are one thread.** `envelope/start!` starts `triplex-envelope-shred` when the process has a removal
+authority (`TRIPLEX_ERASURE_DIRECTORY` or `TRIPLEX_ERASURE_JDBC`). Every 500 ms it does three things:
+- **Deletes the keys** of every published removal older than the grace period (`shred-published!`, 300 s by
+  default);
+- **Completes every removal left pending longer than `worker-complete-ms`** (`complete-stale!`). That is 30 s per
+  account, and database-wide only with switch (ii) or `TX2_REMOVAL_WORKER_COMPLETE_MS`.
+- **Refills the PostgreSQL key pool.**
+
+Only `main/serve!` calls `envelope/start!`. The start check (`removal-commit/start-check!`) is the same: it names a
+restore's lost removals from the acknowledgement journal (9.5) and the unsealed databases under (iii).
+
+| Shape | Entry point | Workers running | Two at once? |
+| --- | --- | --- | --- |
+| One gateway pair (`stack/up.sh`: write `w`, read `r`; `w2` to `w4` with more writers) | `triplex.gateway.main` → `serve!` | one in every gateway that has the authority, so two or more | yes, today |
+| A separate read gateway (`DX_GATEWAY_ENV_READ`, `DX_GATEWAY_SRC_READ`) | the same | as the pair | yes |
+| The question reader (`DX_QUESTION_READER=1`, role `q`) | the same | one more, when it is given the authority (`DX_XQ3_ERASURE_DIRECTORY` and `DX_ERASURE_SQL` give it to every role) | yes |
+| Failover option B's fleet (`hasync1/v2/fleet.ts`), primary and standby | `triplex.gateway.ha-observer` with `HA1_FLEET_HTTP=1`: `jetty/run-jetty`, never `serve!` | **none, on either side** | no |
+| Option B after a promotion | the same processes, unchanged | **none** | no |
+| The `erase1` lab stack | `erase1` → `serve!` only with a server scope, else `run-jetty` | one, or none | as the pair |
+
+**Two at once is the pair's normal state, and it is safe by construction:**
+- **Key deletion is idempotent:** `deleteIfExists` on the file authority, and a delete by handle on PostgreSQL. Each
+  process keeps its own progress.
+- **A completion is the removal's own resend:** `complete-pending!` runs `erase!` under the database's removal lock,
+  every native step guarded at Datomic's serial point. Two workers give the removal one outcome, and its client the
+  same answer.
+- **Tests:** every two-gateway stack runs both workers, and `worker-lockloss` has the read gateway's worker complete
+  the write gateway's removal. A race of two workers on the same pending removal is not a named test.
+
+**What happens to removals accepted while no worker runs** (option B today, if it were given an authority; the fleet
+as tested is given none):
+- **The keys of published removals are never deleted.** The removal is in force for every answer: reads refuse the
+  removed values. But the key that decrypts a sealed value outlives its grace period, so the value stays recoverable
+  from the key store and any backup of the data, until some process runs the worker.
+- **A removal left pending is completed only at the next contact:** its client's resend, a derived write refused
+  because of it, or another removal of the same database. Neither the 30-second completion per account nor switch
+  (ii) has any effect.
+- **The PostgreSQL key pool is not refilled ahead of saves.** A sealed save that finds it empty and cannot fill it is
+  answered 503 `EnvelopeKeyPoolEmpty`.
+- **No start check runs.** A restore's lost removals are not named at start (9.5's step 5 needs a gateway started
+  through `serve!`), and neither are the unsealed databases.
+
+**Open for the owner. My recommendation:**
+- **Start the workers and the start check in every gateway process, whatever its entry point:** one function in
+  `main`, called by `serve!` and by `ha-observer`'s fleet branch.
+  - **Why every process:** two or more at once is already the normal state and is safe. In option B, whichever side
+    survives a promotion then keeps running them, with no step at promotion and no single worker process to place,
+    fail over and monitor.
+  - **What it costs:** one more thread in the fleet gateways, and one authority connection each.
+- **Also put the worker's last completed pass on `/health`,** so a deployment where none runs is visible.
+- **The rejected alternative: a dedicated worker process.** It adds a process every deployment must place, restart and
+  fail over. This is the failure this finding describes.
+- **Next:** the independent reviewer is to test it. Nothing here changes the ninth pass's code.
+
+**Owed for the load hook's second commit** (DX-LR1, when the removal merge is on the one branch), from the load race
+review (`lr1/REVIEW-1.md` question 8 and `lr1/REVIEW-2.md`, `origin/exp/DX-LR1R-answer-path-review` at `b8be72fe0`):
+- **The finding:** this line adds 57 lazily resolved sites in three namespaces (`removal-commit`, `removal-repair`,
+  `removal-ack`). `removal-commit` holds a stored function and reads three environment settings when it loads.
+- **The owed work:** meet the review's conditions for loading them in the hook. Not in this pass.
+
 ### 9.9 Gates on this pass
 
-MEASURE.
+**The head the gates ran on:** `f98d7988c` (this pass, the stamp fix merged, case F's recorder), one frozen worktree,
+2026-11-30 from 10:22 EST, the Mac shared with five other agents (load average 16 to 18), at most two heavy slots.
+The final head differs from it only in `era2/gate.sh`'s arm (9.8.3, rerun alone) and this page.
+
+**The SDK and the unit suites** (a standing step of every gate from 2026-11-26):
+| Suite | `f98d7988c` | The one branch `65a851d1b` |
+| --- | --- | --- |
+| SDK (`vitest`, `packages/datomic`) | 499 passed, 53 skipped, 0 failed | 489, 53, 0 |
+| Unit (the merge agent's `unit` list) | 87 of 87 | 87 of 87 |
+
+The ten more SDK tests are this branch's: `removal-stamp.test.ts` (6) and `declare-protection.test.ts` (4).
+`tsc --noEmit` on `packages/datomic`: exit 0.
+
+**`era2/gate.sh` against `65a851d1b`** (66 minutes):
+| Arm | Checks | Failed |
+| --- | --- | --- |
+| every option off (`plain`) | 280 | 0 |
+| database-wide, rule on (`offrule`) | 864 | 0 |
+| per account (`on`) | 2,936 | 0 |
+| per subject, interleavings (`subject`) | 11,210 | 0 |
+| commit boundary, interleavings (`commit`) | 11,184 | 0 |
+| journal arms (file and directory, three modes) | 11, 17, 17, 19, 27, 27 | 0 |
+| switch (i): on, opt-out, default, per account | 290, 299, 299, 457 | 0 |
+| switch (ii): on, opt-out, default, by variable; B2 on the flipped copy (the worker completes) and with `=0` (it does not run) | 1 each; 20 and 16 | 0 |
+| switch (iii): on, on per account, opt-out, override, default, the per-account gate, the database-wide gate with the rule on | 15, 16, 12, 13, 12, 2,937, 865 | 0 |
+| switch (iii): `switch-iii-override-gate-off` as first written | 872 | **6, the rule's own cases with the rule off (9.8.3)** |
+| the reviews' attacks and fuzzers, 21 runs | 46,165 oracles | 2 violations, both the listed E9 oracles (`EXPECTED_FAILURES OK`) |
+| B2 and B2R (file and PostgreSQL), the key-pool replies, the lines | 16 to 43 each | 0 |
+
+- **The paired native log, every option off:** every datom identical to the one branch on every arm (`base`, `base2`,
+  `off`, `on`, `commit`); R2-2's records 0 on each; the source-less case identical to the one branch, datoms and
+  replies.
+- **The flip of (i):** the flipped copy equals `TX2_REMOVAL_REPLAY_RULE=1` every datom; against the one branch without
+  the rule's value and the decline record, identical; decline datoms [11, 11], rule datoms [5, 5].
+- **S1's property (`declined-seam`, 40 runs an arm):** 0 violations on every arm (122 to 133 declines); the eighth
+  pass's keys planted break it 8 to 11 times an arm; W1's case counted apart (1 on each rule-off arm, 0 elsewhere).
+- **This pass's cases:** `replay-rule-value`, `stamp-required-off`, `ack-journal-fleet`, `compact-saves` and `l1-price`
+  pass on every arm that runs them.
+
+**The suites inside the gate (`ERA2_SUITES`), a difference from the one branch, for the reviewer.**
+- **The one branch:** 76 tests, 71,174 passed, 0 failed, 1 error.
+- **This branch:** 76 tests, 71,174 passed, 3 failed, 0 errors, on each arm.
+- **The test, the same on both:** `feed_test.clj` `http-route`, which fails on both.
+  - **The one branch:** it errors reading the route's byte body as a string (`ClassCastException`, `json.clj:82`).
+  - **Here:** the route answers 400 `GatewayError` before that, so lines 88 to 90 fail.
+- **Why it answers 400 here:** the cause logged is "Unexpected fake-peer index read". The request reads the database's
+  rule (`replay-rule-stored?`). The test's fake peer answers `d/entid` with its argument for every ident, so the read
+  goes on to the scope entity, which the fake refuses.
+- **On a real peer:** `:triplex.scope/replay-rule` is installed only when a database's rule is turned on, so with every
+  option off `d/entid` answers `nil` and nothing more is read.
+- **Not changed:** the fake (a test of the one branch's) and `main.clj`. Making the rule's read lazy would change the
+  gateway on a gated head.
+- **The gate script** reports the two suites as different (`status` 1), together with the arm of 9.8.3. Those are its
+  only two non-zero causes.
+
+**The review's paired log (`era3/paired7.sh`, against the one branch and `99359fa93`):** the one branch stable; every
+option off (both workloads) every datom identical and the replies identical; per subject and on the commit boundary
+identical without the decline records (0 and 0 on workload a; 11 and 11 on b); the source-less case identical, its
+answer 409 `ErasureReplayDeclined` twice as on the one branch.
+
+**The save line's gates, every option off (`era6/save-line-gates.sh`, 21 logs):** 11 failing test-settings against 7
+listed. The 4 not listed were one check, the save line's static inventory of stored-ID sites
+(`s6/stored_ids_gate.clj` `every-stored-id-site-is-listed`, in its four settings). S1 replaced `commands-of` with
+`declined-keys` and `declined-lookup-keys`, so two listed lines went and two new ones came.
+- **The new lines:** `declined-lookup-keys` looks a save's commands up in the account's scoped form and as sent (the
+  forms `account-claims/find-claim` reads), and binds `encode`. They store nothing.
+- **What was done:** reviewed and listed in `s6/stored-id-sites.txt` in place of the two old lines (`acb830f3e`). The
+  phase rerun alone is below.
+- **Not in the inventory:** the inventory's pattern does not match `account-claims/stored-command`, so `declined-keys`
+  (which records the declined command in that form) is not in it. It is reviewed in 9.1.
+- **The `ids` phase alone on `acb830f3e`:** `SAVE_LINE_EXPECTED OK`, 4 logs, 0 failing; the inventory found every
+  listed site and no other (`added []`, `gone []`).
+
+**The save line's gates with the rule on** (`RULE=1`, phases `attack3 attack2 outcome`): `SAVE_LINE_EXPECTED OK`, 13
+logs, 9 failing test-settings, the 9 listed (the eighth pass's, by assertion since G1).
+
+**The review's cases** (`era3/run.sh`; each passes only on exactly its listed failures, `EXPECTED_FAILURES OK` on every
+one):
+| Case | Runs | Result |
+| --- | --- | --- |
+| `r8` (the eighth review's) C and P cases, every mode, the file and PostgreSQL authorities | 7 | 0 failed, none listed |
+| `r8` S1's cases: every option off, the account setting on, the rule on | 3 | 0 failed (8 oracles each) |
+| `7plant` (the relaxed P3 planted) | 1 | 226 violations of P3, the listed planted fault; every other check passed |
+| `r7` cases r1 to r6, every mode, both authorities | 5 | R4 (a read held at the head across a log put-back) on `on` and `subject`, as listed; 0 elsewhere |
+| `r7b` M1, M3, M4 with the rule, per subject, on the commit boundary; M3, M4 off | 4 | M3's two listed checks on each rule-on arm; 0 off |
+
+**The stacks** (`era3/stack6.sh`, `era6/stack9.sh`; one ordinary heavy token each): `all6` on both boundaries, sealed
+and unsealed (4 runs), `restore-live` and `restore-journal` on both boundaries, and `journal-fleet` on both: every one
+exit 0.
+- **The fleet's journal, both boundaries:** before the restore, the directory holds both gateways' files. The write
+  gateway alone after the restore names both lost removals, and so does the read gateway when back. After step 5 both
+  values are gone (current 0, history 0), and the start check after a restart names none.
+
+**The SDK end to end** (`era2/stack-steps.sh`, no `TX2_` option): 14 of 14 on the log variant and 17 of 17 on the
+commit variant, both plain and with `TRIPLEX_DATOMIC_FAST_PATHS=save-wire`, so 9.8.1's fix holds through the SDK.
+- **Case F's requests on every variant:** create 200, transact 409 `ErasureReplayDeclined` (`frameSourceK` 0, no
+  `removalSeen`), basis 200, then two transacts 200 with `removalSeen` 1.
+- **Before the fix** (`99359fa93`, log variant): create 200, `GET erasure-frontier?stampOnly=1` 200 (stamp 1), then
+  three transacts 200 with `removalSeen` 1.
+
+**Stored-function identities** (`era3/idents7.sh`, 11 writer settings, against `65a851d1b`): 70 of 70 equal in every
+setting, 2 new keys (the removal fence's), as in every pass since the eighth.
+
+**The arm of 9.8.3 rerun alone on `acb830f3e`** (phase `arm3off`; the head differs from `f98d7988c` only in
+`era2/gate.sh`, `s6/stored-id-sites.txt` and this page): 280 checks, 0 failed. That is the same count as the main
+gate's every-option-off arm on `f98d7988c`.
+
+**The fuzz at the full 40,000 schedules per boundary** (`era3/run.sh`, four chunks of 10,000, sealed and unsealed
+alternating, on `f98d7988c`; 10:22 to 19:27 EST, a chunk taking 9 to 58 minutes on the shared Mac):
+| Fuzzer | Boundary, mode | Schedules | Oracles | Violations |
+| --- | --- | --- | --- | --- |
+| `fuzz8` | log, per account | 40,000 | 320,243 | 0 |
+| `fuzz8` | commit, per subject | 40,000 | 320,301 | 0 |
+| `fuzz7` | log, per account | 40,000 | 644,642 | 0 |
+| `fuzz7` | commit, per subject | 40,000 | 644,630 | 0 |
+| `fuzz7` | move, per account | 40,000 | 644,898 | 0 |
+
+Builder checks 150 (`fuzz8`) and 300 (`fuzz7`) a chunk, 0 failed in every chunk.
+
+**Not tested on this pass:**
+- **The removal workers in failover option B (9.8.4):** read from the code only.
+- **A race of two workers on the same pending removal:** no named test (9.8.4).
+- **The flips of (i), (ii) and (iii) on a stack:** the gate's in-process flipped copies only.
+- **L1 at 1,000,000 subjects:** priced by arithmetic and a 2,000-subject toy; no scale run (9.6).
+- **The SDK's stamp read for any caller other than a save:** no save calls it. Its failure path is covered only by the
+  unit test against an older gateway.
+- **The merged head with the one branch's `060ad0fdd`:** the next step, with its own commits and gates.
