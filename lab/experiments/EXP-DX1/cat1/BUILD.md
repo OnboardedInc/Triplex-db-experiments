@@ -2,6 +2,19 @@
 
 Exact protection declarations are a correctness requirement. The catalogue aims to keep first-use bookkeeping off the steady-state synchronous P2 write path. The lab's [scope](../../../SCOPE.md), [north star](../../../NORTH-STAR.md), and [targets](../../../TARGETS.md) govern the work. The [independent review](REVIEW-1.md) governs differences with the [design](DESIGN.md).
 
+## Implementation at a glance
+
+1. `TX2_ATTRIBUTE_CATALOGUE=1` enables the catalogue for eligible new lean databases.
+2. Fresh creation and scope bootstrap establish one immutable native generation.
+3. The binding uses the scope name, the native database ID and the deployment's storage incarnation.
+4. New declarations on unadmitted databases return `409 ProtectionCatalogueNotReady`.
+5. Restore and mode changes guard policy enlargement and invalidate readiness on move-back.
+6. The save planner puts eligible, previously unseen names in the row's native transaction.
+7. New names select the existing solo general submission.
+8. Staging and group previews have no authority to publish cache entries.
+9. Per-peer counters report cache behavior, proposed additions, durable facts and routing.
+10. Steps 3 and 4 will consume these primitives for declaration lookup, pending-batch recovery and SDK retry.
+
 ## Step 1
 
 An enabled gateway enrolls a lean database only when Datomic reports fresh creation and the deployment provides a storage incarnation and shared removal authority. The two peers serialize creation through that authority. The bootstrap transaction creates the scope and one catalogue generation together. Reopening an old scope performs its normal initialization and cannot add a catalogue.
@@ -20,13 +33,18 @@ Unchecked additions to an unenrolled database return `409 ProtectionCatalogueNot
 | Admission, attempts 3–5 | Exit 1 in the fixture. The initial fixture used the wrong HTTP route for saves. After fixing the route, both first saves returned 200 and the check reached a Datomic iterable that needed conversion before counting. | `admission/attempt-{3,4,5}/first.log` and `down.log` |
 | Admission, attempt 6 | Printed `DX-CAT2 first-open/save: one birth and two durable saves`, `DX-CAT2 older/copied: refusals preserve stored policy and history`, `DX-CAT2 move back: readiness invalidated` and `DX-CAT2 restart: generation and first writes retained`. Both comparator JVMs lingered after their assertions, so their local Docker clients were interrupted. Those exit files are insufficient for the admission gate. The fixture now exits explicitly after the assertions. | `admission/attempt-6/first.log`, `restart.log`, `down.log` |
 | Admission, attempt 7 | First phase exit 0 and restart phase exit 0. The first-open race, copied mark, older scope, route refusals, idempotence and move-back checks all completed. | `admission/attempt-7/first.exit`, `restart.exit`, associated logs, `source.sha256` |
+| Admission, final image | First phase exit 0 and restart phase exit 0 on `55e659f9c`. | `writers/final-1/first.exit`, `restart.exit`, `source`, `final-image.json` |
 | Lazy-load inventory | Exit 0, `LR2C_INVENTORY OK`. All 121 symbols registered across 212 sites. | `static-3/lazy-inventory.log`, `static-3/lazy-inventory.exit` |
-| Option-off inventory, byte comparison and SDK request differential | Pending | |
+| Stored-function inventory, single setting | Exit 0 on `55e659f9c` in `off`. All 80 earlier keys match with the option off and on. Four existing removal-helper keys become visible to the collector when the enabled namespace loads. The remaining 13 settings are pending. | `identities/probe-3/refs`, `identity-probe-3.log` |
+| Option-off byte comparison and SDK request differential | Pending | |
 | SDK live, option on, plain and save-wire | Pending | |
 | Atomic writers, first run | Exit 1 after exact comparisons passed for the excluded sealed field, plain frame, both compact wire forms and born-retired row. The fixture then tried a preview on a sealed scope, which the existing gateway refuses. The staged case now uses a separate unprotected catalogue-born scope. | `admission/attempt-7/writers.exit`, `writers.log` |
+| Atomic writers, final native image | Exit 0, `DX-CAT2 writer cuts matched`. The later group split and both eviction caps also matched the independent row-history decoder. This arm covers the two-peer race and refusal cases, both compact forms, staging, duplicate receipt, ordinary reads, feed and journal. The SDK workflow cuts are a separate arm. | `writers/final-1/writers.exit`, `writers.log`, `source.sha256` |
 | 1,000-save cost reading | Pending | |
 
 The admission comparator exits on the first mismatch. The first-open check compares the two actual HTTP replies and requires both save receipts and row values on the native database. The refusal cases compare exact native policy and row-history bytes before and after the request. The restart phase compares the original generation read from the fresh attempt with the generation observed after replacing the second gateway JVM. The runner uses a unique private slot volume, a gateway source manifest checked by the engine, and records the running container/image and mounts. The copy fixture transplants the exact marker into a different populated database lifetime. Whole-store offline restore remains unverified.
+
+The option-on inventory adds four keys from the pre-existing `triplex.gateway.removal-commit` namespace, which becomes reachable through the catalogue helper. The keys are `commit-code`, `commit-ident`, `replay-rule-attr` and `stamp-required-attr`. The catalogue writes data and adds no installed transaction function.
 
 ## Step 2
 
@@ -37,3 +55,12 @@ Nonempty additions select the existing solo general writer. Cached or durable po
 The peer cache retains 4,096 names and 1 MiB of UTF-8 name payload across open connections. It keys positives by connection session and generation and records the minimum confirmed basis. It learns from an exact lookup against `d/db` or a bounded as-of value derived from it, and from matching membership assertions in a physical commit report. Closing a connection evicts its entries. The existing scan-stats route exposes counters in the enabled profile.
 
 Step 3 still owns the declaration lookup and exact pending-batch recovery. Step 4 owns SDK retry. No changes to the acceptance contract were made.
+
+## Evidence checks
+
+- Readiness uses the native creation outcome and the exact marker content on a physical database value. A copied marker is compared against the offered database's own ID and external incarnation.
+- The cache accepts exact membership from a physical `d/db` lookup or an added report datom on the correct generation entity and physical transaction. The existing connection session and the minimum confirmed basis constrain reuse.
+- Admission and writer comparisons assert expected HTTP outcomes, stored row and policy content, and native membership at freshly reached cuts. Each engine run has a unique volume, an image receipt, a read-back container ID and hashes of the input fixture files.
+- The identity and paired comparators archive both revisions' gateway sources, record the exact Java runtime and native jar, and fail on a differing required key, reply stream or normalized native-log digest. The SDK differential reuses the standing request and reply comparison with independent fresh gateways.
+
+The neutral word check was skipped because `lab/bin/neutral-words.py` is absent from this branch.
