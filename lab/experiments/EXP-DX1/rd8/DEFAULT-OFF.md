@@ -3,8 +3,10 @@
 Builder's page, branch `exp/DX-RD8-pinned-read-default-off`, from `exp/DX-RD7-pinned-read-hardening` at `4efbf5e02`
 (the reviewer's final yes: `exp/DX-RD6-pinned-read-review` at `3385354d6`), then merged with the one branch at
 `53f131393` (the removal merge, pushed 2026-12-01 00:05 EST) before the final checks, so the paired run's base is the
-one branch as it now stands. `exp/DX-RD7-pinned-read-hardening` is not moved. This branch exists so the merge is not held if the owner has not decided the default when the queue reaches
-the pinned-read line: it carries the hardened cut lookup and the writers' audit gate with both options off unless set
+one branch as it now stands. `exp/DX-RD7-pinned-read-hardening` is not moved.
+
+This branch exists so the merge is not held if the owner has not decided the default when the queue reaches the
+pinned-read line: it carries the hardened cut lookup and the writers' audit gate with both options off unless set
 to `1`. It changes exactly the list in `rd6/REVIEW-3.md`, "If the owner keeps both options off by default". Every
 time is a Mac diagnostic, toy size.
 
@@ -28,11 +30,50 @@ not refuse.
 
 ## 2. Diff against `4efbf5e02`
 
-DIFF_TABLE
+**This line's own changes against `4efbf5e02`** (`git diff 4efbf5e02 HEAD`, less what `53f131393` brought):
+
+| File | Kind | Lines (+/-) | What |
+| --- | --- | --- | --- |
+| `packages/datomic/gateway/src/triplex/gateway/group_cut_guard.clj` | **product** | 13 / 10 | `setting`: unset means off (the table above); its comment |
+| `packages/datomic/gateway/src/triplex/gateway/main.clj` | **product** | the merge's conflict only | `removal-scope` before `group-cut-guard`, which stays last (section 4) |
+| `demo/server-up.sh` | lab (the demo) | 2 / 2 | G7: only `1` counts as on |
+| `lab/experiments/EXP-DX1/rd7/g4-attacks.sh` | lab | 11 / 4 | G4 sets both options to `1` (`G4_ENV`) and fails unless every setting's JVM reports the guard installed |
+| `lab/experiments/EXP-DX1/rd7/harness.clj` | lab | 9 / 0 | `attack-main` prints `DX-RD7_GUARD_INSTALLED` (the installed lookup, and the attacks' base lookup, are the guard) |
+| `lab/experiments/EXP-DX1/rd7/clj-run.sh` | lab | 2 / 2 | comment: a run that needs the guard sets both to `1` |
+| `lab/experiments/EXP-DX1/rd8/mixed-run.sh`, `mixed-driver.sh`, `sweep.clj` | lab (new) | 84, 28, 76 | the mixed fleet with the review's readers, and the two byte-for-byte pairs |
+| `lab/experiments/EXP-DX1/rd8/paired-unset.sh` | lab (new) | 19 | G3's paired run with both options unset |
+| `lab/experiments/EXP-DX1/rd8/DEFAULT-OFF.md` | lab (new) | — | this page |
+| `lab/experiments/EXP-DX1/v01/READINESS.md` | lab | 4 / 0 | a note at the head of the pinned-read section |
+
+**What merging this branch onto the one branch brings to product files** (`git diff 53f131393 HEAD -- packages demo`):
+`group_cut_guard.clj` (new, 66 lines: the guard, its counters and this rule), `main.clj` (+5/-1: the namespace loaded
+last), `pinned_test.clj` (+2/-1: the review's `with-redefs` of the option to false; its comment still says "on by
+default once main.clj is loaded", which is no longer true here and is harmless, since the test sets the value itself),
+`demo/server-up.sh` (+3/-1: a comment; the check is the one branch's own `=1` rule).
 
 ## 3. What was shown
 
-RESULTS
+All on the head merged with `53f131393` (merge commit `1117eacd3`; later commits change lab files only), on my image
+`9688995d1e43…` built from it, toy size on the Mac, one heavy token at a time (2026-12-01, 00:07 to G1_END EST).
+Evidence: the private evidence folder `DX-RD8/merged/`.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| **Both unset: stored log, replies, key store** | `rd8/paired-unset.sh OUT 53f131393` (b2-keys paired phase, both trees on one image) | **identical** to `53f131393`, with removals and without (unsealed and sealed in each): 2 of 2 comparisons |
+| **Both unset: the reader byte for byte** | `rd8/mixed-run.sh` sweep, pair 8084 / 8085: the one branch's build (`53f131393`'s sources on the same image) nothing set, against this head nothing set; two fresh readers, the same 8,414 requests in the same order | **0 of 8,414 responses differ in a byte**, the scan-stats readback included (1,315 bytes each, `cmp` equal, no `cutLookupGuard`); all 200 |
+| **Both `1`: the same behaviour as `4efbf5e02` with nothing set** | sweep pair 8086 / 8087: this head with `4efbf5e02`'s `group_cut_guard.clj` (on by default; an unpushed comparison commit, `5b62ac81f`, so both sides carry the same merge) nothing set, against this head with both `1` | **0 of 8,414 differ**, scan-stats included (1,404 bytes each, `cmp` equal): the same `pinnedShortcut` map, 158,252 current and 116,958 as-of answers, `cutLookupGuard` `{installed: true, accepted: 0, neverWritten: 0, fallbacks: 0}` on both |
+| Both `1`: the fold test | `RD7_ENV="TX2_PINNED_SHORTCUT=1 TX2_PINNED_CUT_LOOKUP=1" rd7/clj-run.sh OUT fold ownerhead` | **pass**: 3 folds, 0 of 12 head reads and 0 of 126 pinned reads differ warm against cold or against before the fold; 6 fold counts under the exception, (d) 0 |
+| The mixed fleet (the review's item 4) | `rd6/fleet.clj` through a writer of the one branch's build; readers: off (one branch, nothing set), on (this head, both `1`), unset (this head, nothing set) | **0 differences in 101,234 comparisons** (and 32,604 sweep comparisons); 5,721 saves, 72 removals; the unset reader reports `enabled: false` and no guard, the on reader the guard installed; the audit of the fleet's database passes, (a) to (e) 0. (The fleet's 503 `ErasureFrontierUnavailable` answers around removals are counted apart by the review's harness, on every reader.) |
+| **Stored-function identities** | `rd7/g2-idents.sh OUT 53f131393 <image>` | **72 of 72 equal to `53f131393` in all 12 settings**: the 8 writer settings, the options unset, both `1`, both `0`, and the base setting with `0`; 0 new keys (72 since the removal merge, 70 before it) |
+| The start-up rule | the review's `rd6/r3/flip-run.sh` on the image | 6 cases start: both unset, both `0`, either one `0` alone (all `enabled: false`, no guard), `TX2_PINNED_SHORTCUT=1` alone (short-cut on, no guard) and both `1` (both on, guard installed); 9 refuse to start with exit 1 and the message above (`false`, empty, `on`, `true`, `01`, ` 1` for the short-cut; `false`, empty, `off` for the cut lookup): the cases the review ran against the on-by-default head, where the same values refused |
+| **G4 with both `1`** (the review's item 3) | `rd7/g4-attacks.sh OUT` (sets both to `1`) | **pass**: 9 settings, 8 tests each, 0 failures, 0 errors; **every setting's JVM reports the guard installed and the attacks' base lookup is the guard** (`installed: true, attacksBaseIsGuard: true`); planted breaks fail the audit (2 per setting, 3 in grouped); 30 product scopes pass |
+| **The audit gate's plants** | `rd7/r3-plants.sh OUT <image>`, one plant per call | **unchanged**: clean, root-clean and fold-gate exit 0; d-old-value, e-reset, born-rename, fold-other, fold-self, born-pre-datom, fold-retire and fold-mark-inline exit 1 |
+| **The audit gate, clean** | `rd7/audit-gate.sh OUT` | G1_TEXT |
+
+Before the merge (head `a0ad0af0a`, on `4efbf5e02` alone, image `9eb705b0a505…`), the paired run with both unset was
+already identical to the then one branch `f3d229a76` (2 of 2), and G2 was 70 of 70 against `4efbf5e02` in all 12
+settings; the coordinator then asked for the merge with `53f131393` before the final checks, and everything above was
+run again on the merged head.
 
 ## 4. Merging onto a newer one branch
 
@@ -47,8 +88,9 @@ newer head must recheck:
 2. **Stored-function identities** (`rd7/g2-idents.sh OUT <new head> <image>`): equal to the new head in the unset,
    `1` and `0` settings and the 8 writer settings. `group_cut_guard.clj` must stay the last namespace `main.clj`
    loads; a merge that adds a namespace after it, or edits `pinned.clj` or `group_cut.clj`, moves identities.
-3. **The reader byte for byte** (`rd8/mixed-run.sh OUT <image> <new head> 4efbf5e02`): with nothing set, every
-   response and the scan-stats readback equal to the new head's.
+3. **The reader byte for byte** (`rd8/mixed-run.sh OUT <image> <new head> <comparison commit>`, the comparison
+   commit being the merged tree with `4efbf5e02`'s `group_cut_guard.clj`): with nothing set, every response and the
+   scan-stats readback equal to the new head's; with both `1`, equal to the on-by-default build's.
 4. **The audit gate on the merged tree** (`rd7/audit-gate.sh`, and `rd7/r3-plants.sh`): removal and the row-text fix
    change writers, so every product writer must still count 0 under rules (a) to (e), the fold test must still pass,
    and every plant must still fail. The row-text fix changes the row texts `reach/parse-entity` reads, which is what
