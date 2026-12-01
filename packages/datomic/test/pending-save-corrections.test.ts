@@ -519,7 +519,12 @@ it("preserves the sequence of three option-off saves when a clocked grandchild i
       );
       await lastStaged.promise;
       finishFirst.resolve();
-      expect((await Promise.all([first, middle, last])).every(Exit.isSuccess)).toBe(true);
+      const outcomes: readonly Exit.Exit<unknown, unknown>[] = await Promise.all([
+        first,
+        middle,
+        last,
+      ]);
+      expect(outcomes.every(Exit.isSuccess)).toBe(true);
       expect(
         requestsTo(requests, "transact").map(({ body }) => [body.sendSequence, ...body.claims]),
       ).toEqual([
