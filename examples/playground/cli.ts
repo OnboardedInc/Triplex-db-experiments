@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
+import { pathToFileURL } from "node:url";
 import { loadFixture } from "./fixture.ts";
 import type { Reply } from "./actions.ts";
 import { dockerClient, loopback, memoryScale, port, repo, Stack } from "./stack.ts";
@@ -138,7 +139,11 @@ async function playgroundReservation(dockerHost: string, context?: string) {
   // [DX-BLD1] Why: a local Docker installation needs no lab checkout or reservation.
   // Rejected: treating a local socket as permission to use the lab's shared daemon.
   if (process.env["PLAYGROUND_LAB_GRANT"]) {
-    const { labPrefix } = await import("./lab-grant.ts");
+    const entry = process.env["PLAYGROUND_LAB_ENTRY"];
+    if (!entry) throw new Error("The private lab daemon requires the engine.mjs play1 gate");
+    const { labPrefix } = await import(pathToFileURL(resolve(entry)).href) as {
+      labPrefix(checkout: string, host: string, context?: string): Promise<string>;
+    };
     return labPrefix(repo, dockerHost, context);
   }
   if (dockerHost.includes("/.colima/triplex2/"))

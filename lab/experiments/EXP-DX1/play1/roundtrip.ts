@@ -5,9 +5,8 @@ import { open, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { liveGate } from "../../../../examples/playground/live-gate.ts";
-import { attrs, loadFixture } from "../../../../examples/playground/fixture.ts";
-import { personId } from "../../../../examples/playground/model.ts";
+import { consoleGate, liveGate } from "../../../../examples/playground/live-gate.ts";
+import { loadFixture } from "../../../../examples/playground/fixture.ts";
 import { publicPlayground } from "../../../../examples/playground/r2.ts";
 import { manifestReader } from "../../../../examples/playground/bundle.ts";
 import { parseSnapshot } from "../../../../examples/playground/snapshot.ts";
@@ -34,40 +33,6 @@ type SnapshotInput = {
 const get = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const epoch = () => Number(execFileSync("date", ["+%s"], { encoding: "utf8" }).trim());
-
-async function checkConsole(url: string) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
-  const page = await response.text();
-  assert.equal(response.status, 200);
-  assert(page.includes("<title>Triplex Console</title>") && /src="\/assets\/[^"]+\.js"/.test(page));
-  const account = loadFixture().fixture.accounts[0]!;
-  const read = await fetch(url + "/api/tools/read_subject", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ account: account.id, subject: 1, attribute: attrs.note }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  const answer = (await read.json()) as {
-    subjectId: string;
-    facts: { value: unknown }[];
-    position: number;
-  };
-  assert.equal(read.status, 200, JSON.stringify(answer));
-  assert.equal(answer.subjectId, personId(account, 0));
-  assert.deepEqual(
-    answer.facts.map((fact) => fact.value),
-    ["Synthetic-gate-edit"],
-  );
-  return {
-    page: { status: response.status, title: "Triplex Console" },
-    readSubject: {
-      status: read.status,
-      subjectId: answer.subjectId,
-      position: answer.position,
-      note: answer.facts[0]!.value,
-    },
-  };
-}
 
 export async function roundTrip(input: CloneInputs & SnapshotInput) {
   const { out, tier, source } = input;
@@ -123,6 +88,7 @@ export async function fromClone(input: CloneInputs, checkout: string, snapshot?:
     ...process.env,
     DOCKER_HOST: input.host,
     PLAYGROUND_LAB_GRANT: grant,
+    PLAYGROUND_LAB_ENTRY: join(import.meta.dirname, "grant.ts"),
     PLAYGROUND_PNPM_STORE: store,
     CI: "true",
   };
@@ -202,7 +168,7 @@ export async function fromClone(input: CloneInputs, checkout: string, snapshot?:
       flag: "wx",
     });
     if (!snapshot) {
-      const consoleResult = await checkConsole(consoleUrl);
+      const consoleResult = await consoleGate(consoleUrl, checkout);
       await writeFile(join(out, "console.json"), JSON.stringify(consoleResult) + "\n", {
         flag: "wx",
       });

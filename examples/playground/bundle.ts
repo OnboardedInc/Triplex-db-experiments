@@ -91,7 +91,7 @@ export function* saves(
         const rootEdit = idx === 1 || save % 6 === 0;
         const target = rootEdit ? root : root + "/placement:1/task:1/subtask:1/field:1";
         const text = Array.from({ length: 16 }, (_, i) => token(Math.imul(base, 17) + i)).join("-");
-        const changes = rootEdit
+        const changes: Record<string, string> = rootEdit
           ? {
               [attrs.note]: "Note-" + text,
               ...(save % 6 === 0

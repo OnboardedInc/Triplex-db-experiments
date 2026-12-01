@@ -141,8 +141,9 @@ function Identity() {
                 </div>
               </Row>
             )}
-            <Row label="Connection file">
-              <Mono>{c.file ?? "~/.triplex-demo/connection.json"}</Mono>
+            <Row label="Active instance">
+              {c.label ?? c.kind}
+              {c.connectedAt ? ` · connected ${time(c.connectedAt, false)}` : ""}
             </Row>
           </TableBody>
         </Table>

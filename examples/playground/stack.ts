@@ -12,8 +12,8 @@ import {
   launchProfile,
   roles,
   startupFlags,
-} from "../../lab/experiments/EXP-DX1/jvm1/launch.mjs";
-import { datomicRuntime } from "../../lab/config/datomic/runtime.mjs";
+} from "./runtime/launch.mjs";
+import { datomicRuntime } from "./runtime/runtime.mjs";
 
 export const repo = resolve(import.meta.dirname, "../..");
 export const loopback = "127.0.0.1";
@@ -22,7 +22,7 @@ export function memoryScale(value: string): 1 | 2 | 4 {
   if (value === "1" || value === "2" || value === "4") return Number(value) as 1 | 2 | 4;
   throw new Error("Choose a memory scale of 1, 2 or 4");
 }
-const config = join(repo, "lab/config/datomic");
+const config = join(import.meta.dirname, "runtime");
 export const datomicVersion = "1.0.7745";
 const packageName = "datomic-pro-" + datomicVersion;
 const ownership = "triplex.playground";
@@ -122,7 +122,11 @@ async function buildImage(docker: Docker, dir: string, prefix: string) {
     const zip = Buffer.from(await response.arrayBuffer());
     if (hash(zip) !== expected) throw new Error("Datomic distribution checksum mismatch");
     await unpackVendor(zip, join(build, "datomic"));
-    await cp(config, join(build, "config"), { recursive: true });
+    // [DX-BLD1] Why: include only the container's portable configuration.
+    // Rejected: copying lab signatures, receipts or developer templates into the image.
+    await mkdir(join(build, "config"), { recursive: true });
+    for (const file of ["entrypoint.sh", "transactor.properties"])
+      await cp(join(config, file), join(build, "config", file));
     await cp(join(repo, "packages/datomic/gateway"), join(build, "gateway"), { recursive: true });
     await cp(
       join(repo, "packages/datomic/src/codec-spec.json"),

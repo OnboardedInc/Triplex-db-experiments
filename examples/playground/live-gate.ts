@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Reply } from "./actions.ts";
@@ -268,6 +270,91 @@ export async function liveGate(
   );
 }
 
+export async function consoleGate(url: string, cwd = repo) {
+  assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(url), "Use the fresh local Console address");
+  const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  const page = await response.text();
+  assert.equal(response.status, 200);
+  assert(page.includes("<title>Triplex Console</title>") && /src="\/assets\/[^"]+\.js"/.test(page));
+  const account = loadFixture().fixture.accounts[0]!;
+  const read = await fetch(url + "/api/tools/read_subject", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ account: account.id, subject: 1, attribute: attrs.note }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const answer = (await read.json()) as {
+    subjectId: string;
+    facts: { value: unknown }[];
+    position: number;
+  };
+  assert.equal(read.status, 200, JSON.stringify(answer));
+  assert.equal(answer.subjectId, personId(account, 0));
+  assert.deepEqual(
+    answer.facts.map((fact) => fact.value),
+    ["Synthetic-gate-edit"],
+  );
+  await checkConsoleMcp(cwd, { account: account.id, subject: 1, attribute: attrs.note }, answer);
+  return {
+    mcp: { position: answer.position, note: answer.facts[0]!.value },
+    page: { status: response.status, title: "Triplex Console" },
+    readSubject: {
+      status: read.status,
+      subjectId: answer.subjectId,
+      position: answer.position,
+      note: answer.facts[0]!.value,
+    },
+  };
+}
+
+async function checkConsoleMcp(
+  cwd: string,
+  input: object,
+  expected: { subjectId: string; facts: { value: unknown }[]; position: number },
+) {
+  // [DX-BLD1] Why: use the same stdio entry and active instance as the printed registration command.
+  // Rejected: listing tools only, which can succeed without a working connection.
+  const child = spawn(process.execPath, ["examples/playground/cli.ts", "console-mcp"], {
+    cwd,
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  const closed = once(child, "close");
+  const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const deadline = setTimeout(() => child.kill(), 20_000);
+  const send = (message: Record<string, unknown>) =>
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
+  const result = async (id: number) => {
+    const line = await output.next();
+    assert(!line.done, "Console MCP closed before answering");
+    const message = JSON.parse(line.value) as Row;
+    assert.equal(message["id"], id);
+    assert(!message["error"] && !message["result"]?.isError, JSON.stringify(message));
+    return message["result"];
+  };
+  try {
+    send({ id: 1, method: "initialize", params: {
+      protocolVersion: "2025-11-25",
+      capabilities: {},
+      clientInfo: { name: "playground-gate", version: "0.1.0" },
+    } });
+    assert((await result(1)).serverInfo.name);
+    send({ method: "notifications/initialized" });
+    send({ id: 2, method: "tools/call", params: { name: "read_subject", arguments: input } });
+    const answer = JSON.parse((await result(2)).content[0].text) as typeof expected;
+    assert.equal(answer.subjectId, expected.subjectId);
+    assert.equal(answer.position, expected.position);
+    assert.deepEqual(answer.facts, expected.facts);
+  } finally {
+    child.stdin.end();
+    try {
+      const [code] = await closed;
+      assert.equal(code, 0, "Console MCP did not exit normally");
+    } finally {
+      clearTimeout(deadline);
+    }
+  }
+}
+
 async function stdioCall(port: string, subject: object, cwd: string) {
   const child = spawn(process.execPath, ["examples/playground/cli.ts", "mcp", "--port", port], {
     cwd,
@@ -308,7 +395,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   assert(url && /^http:\/\/127\.0\.0\.1:\d+$/.test(url), "Use the fresh local playground address");
   const [tier, source, expectedSha] = process.argv.slice(3);
   let results;
-  if (tier || source || expectedSha) {
+  if (tier === "--console") {
+    assert(source && !expectedSha && process.argv.length === 5, "Pass a Console loopback address");
+    results = { ...(await liveGate(url, loadFixture().checksum)), console: await consoleGate(source) };
+  } else if (tier || source || expectedSha) {
     assert(
       tier && source && expectedSha && /^[a-f0-9]{64}$/.test(expectedSha),
       "Pass the snapshot tier, data address and expected manifest SHA-256 together",
