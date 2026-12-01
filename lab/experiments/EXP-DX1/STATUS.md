@@ -7705,3 +7705,19 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **SDK reads over removed rows (`exp/DX-ACT12-sdk-removal-tx-id`, local `400d7c905`, merged with `96ff4eaf9`):** request differential ten lines equal; with a removal 22 of 35 routes answer on `96ff4eaf9` and 32 of 35 on the head under both rules; suites and type checks unchanged apart from the new tests. Owed: the 13 live files, waiting for a stack under the two-stack limit.
 - **Notices after a removal (`exp/DX-ACT11-notices-after-removal`, local):** it changes no file under `packages`; ruled that it runs the gates that exercise its changed code and cites the SDK fix's results for the gates whose inputs are unchanged, with a table of each such gate, the files it reads and their empty diff, for the reviewer to check.
 - **From this merge on every merge carries the live gate (about 55 minutes a mode on the shared dev slot).** To be looked at after it lands: a stack of its own for that gate.
+
+## 2026-12-01 06:41 EST: Mac disk 24 → 33 GiB free; one branch still `96ff4eaf9`
+
+- **Disk.** 18 more worktrees of closed lines removed with plain `git worktree remove` (each clean, HEAD on a remote
+  branch, no process inside, no ignored content): the save line's first four, import 2, the first identity check, API 1,
+  card 2, journal 1, reporting 1, three question lines, one review, server prep 2 and the three of the third server
+  session. 0 refused. Free space 24 → 33 GiB. Nothing of a running or resumable agent was touched.
+- **One branch.** `origin/exp/DX-INT1` is `96ff4eaf9` (read from the remote in this step). The test repairs merge is in
+  its gates on the shared dev slot.
+- **Six agents, all occupied:** merge; save line fixes builder; derived copies fixes builder; Publish builder (waiting on
+  its own three background chains: notices part (b) in-process files, the SDK removal fix's 13 live files on `s3`, part
+  (a)'s held, 200-form and load-fix gates); removal reviewer (declaration fixes: verdict table written, fit on all four
+  commits with conditions before the option is turned on; its last chain waits for `s3`, page not pushed yet); journal
+  rule reviewer (third pass, holds `s3`).
+- **Waiting for a free place:** the lab repairs' confirming pass; the `read-busy` flake; the engine's missing refusal on
+  the dev slot; live-gate caps.
