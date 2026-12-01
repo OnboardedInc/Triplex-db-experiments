@@ -26,8 +26,37 @@
 - The machine-loss driver checks the pinned handoff, loader receipts and adopted head and compares both roles' source, seed manifest, images and aged handoff before offers. The existing driver checks receipts and reads and records recovery phases. No new product verdict is emitted by the wrappers.
 - No acceptance files were changed. The named edited paths are absent from the acceptance pins.
 
-Initial toy gate under one heavy token exited 0. Evidence is in the private DX-SRV6 evidence folder under `toy-1`. It exercised local parsing, dual-machine budget arithmetic, refusal and record creation without a network or engine. The toy gate made no statement about Datomic behavior or server adoption.
+## Mac dry run
+
+The gate at implementation commit `9d6ca73a418cfe8fceec253829ba641e80fd2425` exited **0** under one ordinary heavy token. The evidence directory is `evidence/DX-SRV6/toy-3/` with console output in `evidence/DX-SRV6/toy-3.log`. Log SHA-256 `fb1a787a1e4e87a41ca5a8815ffb78824148bfe9c1a0ab0db4791f99c46d347a`.
+
+```text
+[srv6] stage exit 0; record written dispatch/A/stage/run-record.json
+[srv6] catalogue exit 0; record written dispatch/A/catalogue/run-record.json
+[srv6] publish exit 0; record written dispatch/A/publish/run-record.json
+[srv6] parsed per-account removal, notices off
+[srv6] parsed per-account removal, notices on
+[srv6] removal exit 0; record written dispatch/A/removal/run-record.json
+[srv6] commits exit 0; record written dispatch/A/commits/run-record.json
+[srv6] catalogue-pair exit 0; record written dispatch/A/catalogue-pair/run-record.json
+[srv6] q1 exit 0; record written dispatch/A/q1/run-record.json
+[srv6] q2 exit 0; record written dispatch/A/q2/run-record.json
+[srv6] q3 exit 0; record written dispatch/A/q3/run-record.json
+[srv6] loss-order exit 0; record written dispatch/A/loss-order/run-record.json
+[srv6] parsed loss role a, policy B, dated handoff pin
+[srv6] loss exit 0; record written dispatch/A/loss/run-record.json
+[srv6] parsed loss role b, policy B, dated handoff pin
+[srv6] loss exit 0; record written dispatch/B/loss-b/run-record.json
+[srv6] finish exit 0; record written dispatch/A/finish/run-record.json
+[srv6] loss elapsed USD 32.70; forecast USD 43.06; 2 billed machine(s)
+[srv6] REFUSED loss: forecast exceeds USD 36 including reserve
+[srv6] loss exit 98; record written dispatch/A/loss-refused/run-record.json
+[srv6] catalogue margin frozen at 3 ms
+[srv6] toy catalogue: 3 ms frozen, deltas 1/2/0 ms, mismatched tape refused
+```
+
+All admission-controlled steps returned 98 on the corresponding over-budget fixture with a separate immutable attempt record. The finish path remained callable in the over-cap toy fixture. Shell and Node syntax checks ran in the same gate. The mismatch fixture exited 1 with no comparison file. These checks used local toy settings and synthetic data. Live stack behavior, the native launchers' Linux setup and the real provider timer remain unverified.
 
 ## Open
 
-The RC tag, approved profile and profile-on review must exist before the session. The catalogue implementation and its reviewed backfill/pair launcher are merge-dependent. The notices probe is included. Its live verification depends on the fix's merge and the profile-on release candidate. The two-machine aged run, physical storage setup, provider key allowlist edit, and actual timer and deletion readbacks await the operator's session and independent review.
+The remote RC tag lookup returned no ref during this task. The tag, approved profile and profile-on review must exist before ordering. The catalogue implementation and its reviewed backfill/pair launcher are merge-dependent. The notices probe is included. Its live verification depends on the fix's merge and the profile-on release candidate. The two-machine aged run, physical storage setup, provider key allowlist edit, and actual timer and deletion readbacks await the operator's session and independent review.
