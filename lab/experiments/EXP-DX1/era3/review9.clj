@@ -27,6 +27,11 @@
   (swap! oracles inc)
   (when-not ok (swap! violations inc) (println "ERA3_VIOLATION" (pr-str {:case case :message message :detail detail}))))
 (defn line [tag m] (println "ERA3_R9" tag (json/write-str m)))
+;; the writers' audit (rd7/audit.clj), run on each database inside its scope (offers/in-scope deletes it afterwards)
+(def audited (atom []))
+(defn audit! [label conn]
+  (let [a ((requiring-resolve 'rd7-audit/audit) conn) f ((requiring-resolve 'rd7-audit/failures) a)]
+    (swap! audited conj {:label label :failures f :transactions (:transactions a) :removals (:removalTransactions a)})))
 (defn outcome [r] [(:status r) (get-in r [:body "code"])])
 
 ;; ---- W2 ------------------------------------------------------------------------------------------------------------
@@ -58,7 +63,8 @@
         (oracle! label (= 1 entries) "one log entry for the removal" obs)
         (oracle! label (not (:pending-after obs)) "nothing left pending" obs)
         (oracle! label (not (:value-answered obs)) "the removed value is not answered" obs)
-        (oracle! label (= [200 nil] after) "the client's resend after the race answers the receipt" obs)))))
+        (oracle! label (= [200 nil] after) "the client's resend after the race answers the receipt" obs)
+        (audit! label conn)))))
 
 (defn w2 []
   (doseq [sealed? [false true] stop [:after-intent :after-declare :after-native] k (range 5)]
@@ -85,7 +91,8 @@
               pending3 (some? (privacy/pending name))
               obs {:label label :stopped (outcome stopped) :pending [pending0 pending1 pending2 pending3]
                    :read-b read-b :save-b save-b :general-b general-b :derived-b derived-b}]
-          (line "LK1" obs))))))
+          (line "LK1" obs)
+          (audit! label conn))))))
 
 (defn lk1-transport []
   (doseq [path [:subject :general]]
@@ -96,7 +103,8 @@
                               subject/enabled (= path :subject)]
                   (f/safe #(offers/send name (g/frame "lk1-plain" "acct/a/one" (g/secret "acct/a/one" "plain") nil nil))))
               stored (some? (d/entid (d/db conn) [:triplex.tx/operation-id "lk1-plain"]))]
-          (line "LK1" {:label label :answer (outcome r) :message (get-in r [:body "message"]) :stored stored}))))))
+          (line "LK1" {:label label :answer (outcome r) :message (get-in r [:body "message"]) :stored stored})
+          (audit! label conn))))))
 
 ;; ---- SRV4 ----------------------------------------------------------------------------------------------------------
 (defn srv4 []
@@ -120,17 +128,13 @@
                         :save-a (outcome save-a) :read-a-after-save (outcome read-a2) :removal (outcome removal)
                         :read-a-after-removal (outcome read-a3)
                         :clear-answered-after-removal (str/includes? (g/text (:body read-a3)) v)
-                        :native-clear-copies-after native-clear}))))))
+                        :native-clear-copies-after native-clear})
+          (audit! label conn))))))
 
 ;; ---- AUDIT ---------------------------------------------------------------------------------------------------------
 (defn audit-all []
-  (let [audit (requiring-resolve 'rd7-audit/audit) failures (requiring-resolve 'rd7-audit/failures)
-        names (d/get-database-names (main/db-uri "*"))
-        results (for [n names :when (str/starts-with? n "s2-")]
-                  (let [a (audit (d/connect (main/db-uri n)))] {:db n :failures (failures a) :removals (:removalTransactions a)
-                                                                 :transactions (:transactions a)}))
-        failing (filter #(seq (:failures %)) results)]
-    (line "AUDIT" {:label (str "AUDIT/" mode) :databases (count results) :transactions (reduce + (map :transactions results))
+  (let [results @audited failing (filter #(seq (:failures %)) results)]
+    (line "AUDIT" {:label (str "AUDIT/" mode) :databases (count results) :transactions (reduce + (map #(or (:transactions %) 0) results))
                    :removal-transactions (reduce + (map #(or (:removals %) 0) results)) :failing (count failing)
                    :first-failures (vec (take 3 failing))})
     (oracle! (str "AUDIT/" mode) (empty? failing) "the writers' audit passes on every database" (vec (take 3 failing)))))
