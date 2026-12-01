@@ -8001,3 +8001,20 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   merge's stack; 3.5 GiB private stacks for the 13 files; wait outside the heavy token; no holding between steps;
   check the stack after every file; known failures only with the same message on a named base; turn markers).
 - One branch `756bea034`; read options merge in its save-wire live gate.
+
+## 2026-12-01 10:35 EST: all agents move to Codex (Sam, 10:30): the six Opus agents are winding down
+
+- **Instruction (verbatim in `lab/research/SAM-decisions-2026-11-09.md`):** only Codex agents; Sol 6.2 at high for building
+  and reviewing; Astra 6.2 at medium for design and architecture; wind down gracefully and restart on Codex.
+- **Wind-down sent 10:33 to all six:** finish only the step that is running, commit and push work in progress, write
+  a handoff file, release stacks and slots, stop.
+  - Merge (read options, INT15, local `363a52844`): its gate lanes keep running from a script to `gates/ALL-DONE`;
+    handoff `agents/OPUS-INT15/HANDOFF.md`. Nothing is pushed to the one branch by the Opus agent.
+  - Publish builder (notices fix): pushes `exp/DX-ACT11-notices-after-removal`; handoff `agents/DX-ACT8/HANDOFF-ACT11.md`.
+  - Removal reviewer (declaration fixes): finishes its verdict page and stops.
+  - Journal rule builder (fourth pass, started 10:01), save line reviewer (started 10:10), derived builder: handoffs.
+- **Launcher:** `lab/bin/agent.mjs` (main checkout): Sol roles at high; new role `design` on Astra at medium.
+- **Probe:** Codex agent `DX-PROBE1` (Sol, high) launched 10:34 to report which lab commands its sandbox allows (Git
+  index, `ps`, docker, engine, heavy slots, markers, push). Two Codex builders this morning could not write the Git
+  index or run `ps`; the restart plan depends on the answer.
+- One branch `756bea034`.
