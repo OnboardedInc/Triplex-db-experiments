@@ -335,7 +335,7 @@ test("accepts only the reviewed gzip and scans its decoded JSON", (t) => {
   f.refused("fixture-schema");
 });
 
-test("generates explicit workspaces and prunes lockfile importers, catalog and transitive pins", (t) => {
+test("prunes the lockfile while retaining direct dependencies and auto-installed peers", (t) => {
   const f = setup(t);
   const helper = join(f.directory, "tools");
   cpSync(tools, helper, { recursive: true });
@@ -344,15 +344,21 @@ test("generates explicit workspaces and prunes lockfile importers, catalog and t
   f.manifest.generate.push("package.json", "pnpm-workspace.yaml", "pnpm-lock.yaml");
   f.manifest.templates = { "package.json": { file: "lock-test.json", sha256: hash(root) } };
   f.manifest.workspaces = ["product"];
-  f.write("product/package.json", '{"name":"fixture-product","dependencies":{"first":"catalog:"}}\n');
-  f.write("pnpm-workspace.yaml", "packages:\n  - '*'\ncatalog:\n  first: 1.2.3\n  unused: 3.1.4\n");
+  f.write("product/package.json", '{"name":"fixture-product","dependencies":{"first":"catalog:"},"peerDependencies":{"first":"*","peer":"catalog:"}}\n');
+  f.write("pnpm-workspace.yaml", "packages:\n  - '*'\ncatalog:\n  first: 1.2.3\n  peer: 5.6.7\n  unused: 3.1.4\n");
   f.write("pnpm-lock.yaml", `lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
 
 catalogs:
   default:
     first:
       specifier: 1.2.3
       version: 1.2.3
+    peer:
+      specifier: 5.6.7
+      version: 5.6.7
     unused:
       specifier: 3.1.4
       version: 3.1.4
@@ -364,6 +370,9 @@ importers:
       first:
         specifier: 'catalog:'
         version: 1.2.3
+      peer:
+        specifier: 'catalog:'
+        version: 5.6.7
   unselected:
     dependencies:
       unused:
@@ -373,6 +382,7 @@ importers:
 packages:
   first@1.2.3: {}
   nested@2.3.4: {}
+  peer@5.6.7: {}
   unused@3.1.4: {}
 
 snapshots:
@@ -380,14 +390,17 @@ snapshots:
     dependencies:
       nested: 2.3.4
   nested@2.3.4: {}
+  peer@5.6.7: {}
   unused@3.1.4: {}
 `);
   const source = f.commit();
   const script = join(helper, "export.mjs");
   const result = f.run({ script });
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(readFileSync(join(f.dest, "pnpm-workspace.yaml"), "utf8"), 'packages:\n  - "product"\n\ncatalog:\n  first: 1.2.3\n');
+  assert.equal(readFileSync(join(f.dest, "pnpm-workspace.yaml"), "utf8"), 'packages:\n  - "product"\n\ncatalog:\n  first: 1.2.3\n  peer: 5.6.7\n');
   const lock = readFileSync(join(f.dest, "pnpm-lock.yaml"), "utf8");
+  assert.match(lock, /  product:\n    dependencies:\n      first:\n        specifier: 'catalog:'\n        version: 1\.2\.3\n      peer:\n        specifier: 'catalog:'\n        version: 5\.6\.7\n/);
+  assert.equal(lock.match(/^  peer@5\.6\.7:/gm)?.length, 2);
   assert.match(lock, /first@1\.2\.3:/);
   assert.match(lock, /nested@2\.3\.4:/);
   assert.doesNotMatch(lock, /unused|unselected/);

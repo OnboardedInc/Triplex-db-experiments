@@ -102,6 +102,7 @@ export function makeLockfile(workspaces, root, packages, sourceLock, workspace) 
   const selectedArtifacts = new Set();
   const selectedImporters = [];
   const workspaceSet = new Set(workspaces);
+  const autoInstallPeers = children(source.get("settings"), 2).get("autoInstallPeers")?.value === "true";
 
   function selectResolution(name, version, importer) {
     if (!version) throw new Error("missing dependency version");
@@ -119,11 +120,18 @@ export function makeLockfile(workspaces, root, packages, sourceLock, workspace) 
     if (!importers.has(path)) throw new Error("missing source importer");
     const importer = children(importers.get(path), 4);
     const sections = [];
+    // [DX-REL3] Why: pnpm freezes standalone peers in dependencies when auto-install is enabled.
+    // Rejected: copying the source dependencies group wholesale (retains dependencies omitted by the release manifest).
+    const explicitNames = new Set(dependencies(pkg).map(([, name]) => name));
+    const peers = autoInstallPeers
+      ? Object.entries(pkg.peerDependencies ?? {}).filter(([name]) => !explicitNames.has(name))
+      : [];
     for (const group of dependencyGroups) {
-      const requested = pkg[group] ?? {};
+      const requested = Object.entries(pkg[group] ?? {});
+      if (group === "dependencies") requested.push(...peers);
       const pinned = children(importer.get(group), 6);
       const rows = [];
-      for (const [name, specifier] of Object.entries(requested)) {
+      for (const [name, specifier] of requested) {
         const resolution = children(pinned.get(name), 8);
         if (resolution.get("specifier")?.value !== specifier)
           throw new Error("package dependency differs from the source pin");
