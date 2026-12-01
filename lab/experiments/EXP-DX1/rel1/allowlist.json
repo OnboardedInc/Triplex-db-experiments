@@ -1,7 +1,8 @@
 {
   "version": 1,
   "include": [
-    "LICENSE",
+    "NOTICE.md",
+    "licenses/TRIPLEX-MIT.txt",
     "tsconfig.base.json",
     "tsconfig.node.json",
     "vitest.workspace-aliases.ts",
@@ -174,6 +175,8 @@
     "examples/playground/ui/ui.ts"
   ],
   "exclude": [
+    "LICENSE",
+    "lab/config/private-values.json",
     "lab/**",
     "qualification/**",
     "experiments/**",
@@ -196,7 +199,6 @@
   "generate": [
     "README.md",
     "SOURCE",
-    "NOTICE.md",
     "CHANGELOG.md",
     ".gitignore",
     ".github/workflows/ci.yml",
@@ -206,5 +208,137 @@
     "pnpm-workspace.yaml",
     "turbo.json",
     "playwright.playground.config.ts"
-  ]
+  ],
+  "requiredNotices": {
+    "NOTICE.md": "761b7f5639344ae08d0da49a9e505f2a886e1b502e7d60603415b64968826224",
+    "licenses/TRIPLEX-MIT.txt": "7561b258d9a721a8552895d0bd432a5b52e1a4f47d4aaeb149fc43bbe6515cbc",
+    "packages/core/LICENSE": "7561b258d9a721a8552895d0bd432a5b52e1a4f47d4aaeb149fc43bbe6515cbc",
+    "packages/http/LICENSE": "7561b258d9a721a8552895d0bd432a5b52e1a4f47d4aaeb149fc43bbe6515cbc",
+    "packages/testkit/LICENSE": "7561b258d9a721a8552895d0bd432a5b52e1a4f47d4aaeb149fc43bbe6515cbc"
+  },
+  "templates": {
+    "README.md": {
+      "file": "README.md",
+      "sha256": "3ab443fb7d0816605430309f64dcac600c5df22eea6d837d5c68758c3e103585"
+    },
+    "CHANGELOG.md": {
+      "file": "CHANGELOG.md",
+      "sha256": "e31e51dd672c39e6f2b518ff54d404a2d07cf3a9d733bc95d814195169b22eaf"
+    },
+    ".gitignore": {
+      "file": "gitignore",
+      "sha256": "7a3dd8d50a89a85e8fe14e7435f661f4d2028da66c116cc29de2ce6518f3afd5"
+    },
+    ".github/workflows/ci.yml": {
+      "file": "ci.yml",
+      "sha256": "376687b974784f3b690047e85461f9cfcee136f97d1b5a63d90add4b5b0fe0fe"
+    },
+    ".github/workflows/playground-clean-clone.yml": {
+      "file": "playground-clean-clone.yml",
+      "sha256": "929b61d9c8573c91e682503093adb14ea58926e7f0b6c0a73a51ee4ea2c046db"
+    },
+    "package.json": {
+      "file": "package.json",
+      "sha256": "c782e752fc9efcde5b2920225e03230ede6ac2351150c0e1054d5978871b4171"
+    },
+    "turbo.json": {
+      "file": "turbo.json",
+      "sha256": "295ca415ec4dbddfbda391f52e7bcb65fd43219f18ccee23bf30ac04cf7fc9c6"
+    },
+    "playwright.playground.config.ts": {
+      "file": "playwright.playground.config.ts",
+      "sha256": "9ea54d38485bfac1cba467f8f539642c8a07b74ea6c469e07d49532fb23ed1d2"
+    }
+  },
+  "workspaces": [
+    "examples/console",
+    "examples/demo-mcp",
+    "examples/playground",
+    "packages/core",
+    "packages/datomic",
+    "packages/http",
+    "packages/testkit"
+  ],
+  "allow": [
+    {
+      "path": "examples/console/src/pages/entity/model.ts",
+      "rule": "machine-name",
+      "value": "p.local",
+      "reason": "Entity identifier component accessed as a TypeScript property."
+    },
+    {
+      "path": "examples/console/src/pages/journal.tsx",
+      "rule": "machine-name",
+      "value": "p.local",
+      "reason": "Entity identifier component accessed as a TypeScript property."
+    }
+  ],
+  "fixture": {
+    "path": "examples/playground/people.json.gz",
+    "sha256": "c884e1bfa8706a46dbc9457a10607fba7f7f1242e7c0b0a2b542eac561ea3591",
+    "checksum": "examples/playground/SHA256SUMS",
+    "version": 2,
+    "seed": 5352457,
+    "accounts": [
+      {
+        "id": "deep-1",
+        "name": "Quorvex 1",
+        "shape": "deep",
+        "people": 16,
+        "catalog": 206
+      },
+      {
+        "id": "wide-2",
+        "name": "Quorvex 2",
+        "shape": "wide",
+        "people": 160,
+        "catalog": 206
+      },
+      {
+        "id": "small-3",
+        "name": "Quorvex 3",
+        "shape": "small",
+        "people": 4,
+        "catalog": 206
+      },
+      {
+        "id": "small-4",
+        "name": "Quorvex 4",
+        "shape": "small",
+        "people": 5,
+        "catalog": 206
+      },
+      {
+        "id": "small-5",
+        "name": "Quorvex 5",
+        "shape": "small",
+        "people": 7,
+        "catalog": 206
+      }
+    ]
+  },
+  "dockerContexts": {
+    "examples/playground/runtime/Dockerfile": {
+      "datomic": {
+        "reason": "Launcher fetches and verifies the pinned vendor distribution before unpacking it into the build context.",
+        "paths": [
+          "examples/playground/runtime/SHA256SUMS"
+        ]
+      },
+      "gateway": {
+        "reason": "Launcher copies exported gateway source and resources into the context.",
+        "paths": [
+          "packages/datomic/gateway/src",
+          "packages/datomic/src/codec-spec.json"
+        ]
+      },
+      "config": {
+        "reason": "Launcher copies portable transactor settings and the entrypoint into the context.",
+        "paths": [
+          "examples/playground/runtime/entrypoint.sh",
+          "examples/playground/runtime/transactor.properties"
+        ]
+      }
+    }
+  }
 }
