@@ -17,6 +17,9 @@
     triplex.gateway.attribute-catalogue/create-guard triplex.gateway.attribute-catalogue/invalidation
     triplex.gateway.attribute-catalogue/ready triplex.gateway.attribute-catalogue/require-ready!
     triplex.gateway.attribute-catalogue/schema
+    triplex.gateway.catalogue-write/additions triplex.gateway.catalogue-write/close!
+    triplex.gateway.catalogue-write/context triplex.gateway.catalogue-write/observe!
+    triplex.gateway.catalogue-write/open! triplex.gateway.catalogue-write/routed! triplex.gateway.catalogue-write/stats
     triplex.gateway.failures/note! triplex.gateway.group/persisted-account triplex.gateway.import-bound/bound!
     triplex.gateway.import-bound/read-set! triplex.gateway.import-bound/removal-families triplex.gateway.key-pool/provision!
     triplex.gateway.key-pool/take-key-refilled! triplex.gateway.layout-replay/run! triplex.gateway.outcome/decided?
@@ -75,7 +78,7 @@
   (let [catalogue? (= "1" (System/getenv "TX2_ATTRIBUTE_CATALOGUE"))]
     (into (sorted-map)
           (keep (fn [s]
-                  (when (or catalogue? (not= "triplex.gateway.attribute-catalogue" (namespace s)))
+                  (when (or catalogue? (not (#{"triplex.gateway.attribute-catalogue" "triplex.gateway.catalogue-write"} (namespace s))))
                     (let [x (sym-state s)]
                       (when (not= x :bound) [(str s) x])))))
           lazy-syms)))

@@ -5,6 +5,8 @@ set -euo pipefail
 out=${1:?new evidence directory}
 slot=${2:?prechecked exclusive slot}
 trial=${3:?fresh trial ID}
+mode=${4:-admission}
+[[ $mode == admission || $mode == writers ]]
 : "${DX_DATOMIC_IMAGE_RECEIPT:?verified builder image receipt}"
 : "${TX2_SLOTS_FILE:?slot caps}"
 [[ ! -e $out ]]
@@ -18,6 +20,7 @@ docker inspect --format '{{.Id}} {{.Image}} {{json .Mounts}}' "$container" > "$o
 docker cp lab/experiments/EXP-DX1/cat1/admission.clj "$container:/run/catalogue-admission.clj"
 docker cp lab/experiments/EXP-DX1/wfix1/regression.clj "$container:/run/catalogue-fixture.clj"
 docker cp lab/experiments/EXP-DX1/cat1/peer.sh "$container:/run/catalogue-peer.sh"
+sha256sum lab/experiments/EXP-DX1/cat1/{admission.clj,admission.sh,peer.sh} lab/experiments/EXP-DX1/wfix1/regression.clj > "$out/source.sha256"
 function start_peer() {
   local phase=$1
   docker exec -d -w /run "$container" bash /run/catalogue-peer.sh start "$phase"
@@ -34,7 +37,21 @@ function run_phase() {
   return "$status"
 }
 start_peer first
-run_phase first
-docker exec "$container" bash /run/catalogue-peer.sh stop
-start_peer restart
-run_phase restart
+if [[ $mode == admission ]]; then
+  run_phase first
+  docker exec "$container" bash /run/catalogue-peer.sh stop
+  start_peer restart
+  run_phase restart
+else
+  docker cp lab/experiments/EXP-DX1/cat1/writers.clj "$container:/run/catalogue-writers.clj"
+  docker cp lab/experiments/EXP-DX1/cat1/native_oracle.clj "$container:/run/catalogue-oracle.clj"
+  sha256sum lab/experiments/EXP-DX1/cat1/{writers.clj,native_oracle.clj} >> "$out/source.sha256"
+  status=0
+  docker exec -w /run -e DX_CAT2_WRITER_PHASE=cuts "$container" /opt/datomic/bin/run \
+    -Xms128m -Xmx400m -XX:MaxMetaspaceSize=512m -XX:MaxDirectMemorySize=128m -XX:+UseSerialGC \
+    -i /run/catalogue-fixture.clj -i /run/catalogue-admission.clj -i /run/catalogue-oracle.clj \
+    /run/catalogue-writers.clj > "$out/writers.log" 2>&1 || status=$?
+  docker cp "$container:/run/catalogue-second-first.log" "$out/peer.log"
+  printf '%s\n' "$status" > "$out/writers.exit"
+  exit "$status"
+fi

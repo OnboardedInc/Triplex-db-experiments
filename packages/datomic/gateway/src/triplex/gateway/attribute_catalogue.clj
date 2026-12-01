@@ -13,7 +13,7 @@
 ;; Rejected: a database-local READY flag (a backup carries it). Operators change the incarnation before opening a
 ;; copy, restoring in place, or allowing any writers outside this profile. All writers share the setting and guard.
 (def ^:private incarnation (not-empty (System/getenv "TX2_ATTRIBUTE_CATALOGUE_INCARNATION")))
-(def ^:private format-version "admission-only")
+(def ^:private format-version "atomic-membership-v1")
 
 (def schema
   [{:db/ident :triplex.catalog/binding :db/valueType :db.type/string :db/cardinality :db.cardinality/one}
@@ -40,15 +40,17 @@
 
 (defn ready [name db]
   (when-let [eid (d/entid db :triplex.catalog/ready)]
-    (let [expected (binding-for name db)
-          entity (d/entity db eid)]
-      (when (and expected (= expected (:triplex.catalog/binding entity)))
-        (when-let [generation (:triplex.catalog/generation entity)]
-          {:eid eid :generation generation :database-id (.id ^Database db) :basis (d/basis-t db)})))))
+    (when (= :triplex.catalog/ready (d/ident db eid))
+      (let [expected (binding-for name db)
+            entity (d/entity db eid)]
+        (when (and expected (= expected (:triplex.catalog/binding entity)))
+          (when-let [generation (:triplex.catalog/generation entity)]
+            {:eid eid :generation generation :database-id (.id ^Database db) :basis (d/basis-t db)}))))))
 
 (defn invalidation [db]
   (when-let [eid (d/entid db :triplex.catalog/ready)]
-    [:db/retract eid :db/ident :triplex.catalog/ready]))
+    (when (= :triplex.catalog/ready (d/ident db eid))
+      [:db/add eid :db/ident :triplex.catalog/retired])))
 
 (defn- not-ready! []
   (privacy/failure! 409 "ProtectionCatalogueNotReady" "New protection requires a catalogue created with this database"))

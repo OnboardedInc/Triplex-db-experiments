@@ -50,7 +50,9 @@
   (or (@connections uri)
       (locking connections
         (or (@connections uri)
-            (let [conn (d/connect uri) watch (feed/subscribe! conn (when recent/enabled #(recent/make-state (d/basis-t (trace/span "d/db" "peer-call" (d/db conn)))))) view {:conn conn :generation (Object.) :recent (:recent watch)}]
+            (let [conn (d/connect uri)
+                  _ (when privacy/catalogue-enabled? ((requiring-resolve 'triplex.gateway.catalogue-write/open!) conn))
+                  watch (feed/subscribe! conn (when recent/enabled #(recent/make-state (d/basis-t (trace/span "d/db" "peer-call" (d/db conn)))))) view {:conn conn :generation (Object.) :recent (:recent watch)}]
               (swap! connections assoc uri view) view)))))
 (defn connection [uri] (:conn (connection-view uri)))
 (defn sync-db [uri] (let [result (trace/span "d/sync" "peer-wait" (deref (d/sync (connection uri)) 2000 ::timeout))]
@@ -151,7 +153,12 @@
       ;; database already gone, retires the log then.
       (when (and removal-scope/enabled (or deleted (not existed))) ((requiring-resolve 'triplex.gateway.removal-repair/retire-log!) name))
       (reach/forget! name)
-      (when-let [view (@connections uri)] (let [conn (:conn view)] (feed/unsubscribe! conn) (d/release conn) (swap! connections dissoc uri)))
+      (when-let [view (@connections uri)]
+        (let [conn (:conn view)]
+          (feed/unsubscribe! conn)
+          (when privacy/catalogue-enabled? ((requiring-resolve 'triplex.gateway.catalogue-write/close!) conn))
+          (d/release conn)
+          (swap! connections dissoc uri)))
         {:db name :deleted deleted})))
 (defn basis
   ([base name] (basis base name nil))
@@ -355,6 +362,7 @@
       (and (= :get request-method) (= uri "/v2/admin/threads")) (response 200 (thread-stats))
       (and (= :post request-method) (= uri "/v2/admin/threads/reset")) (do (reset-thread-peaks!) (response 200 (thread-stats)))
       (= uri "/v2/admin/scan-stats") (response 200 (cond-> (assoc @stats/counts :idMemo (reach/id-memo-stats) :pinnedShortcut (pinned/stats) :readPrefetch (uncached/stats) :entityCache (let [base (entity-cache/stats) extra (recent/stats)] (assoc (merge base extra) :bytes (+ (:bytes base) (:recentBytes extra)))))
+                                                     privacy/catalogue-enabled? (assoc :attributeCatalogue ((requiring-resolve 'triplex.gateway.catalogue-write/stats)))
                                                      ;; [DX-XQ7] Present only with their options on (default off: the answer is as before).
                                                      qr/enabled (assoc :questionReader (qr/stats))
                                                      qr/read-io-enabled (assoc :readIo @qr/read-io)
@@ -916,8 +924,10 @@
   ;; [DX-LR2, review F3] Why: the lock requiring-resolve's serialized-require takes, so two callers at once (or a
   ;; lookup beside it) load each file once. Rejected: plain require (two threads in the hook both load every file).
   (locking clojure.lang.RT/REQUIRE_LOCK
-    (doseq [n answer-path-namespaces] (require n))
-    (when privacy/catalogue-enabled? (require 'triplex.gateway.attribute-catalogue))))
+    (doseq [n (if privacy/catalogue-enabled?
+                (conj answer-path-namespaces 'triplex.gateway.attribute-catalogue 'triplex.gateway.catalogue-write)
+                answer-path-namespaces)]
+      (require n))))
 
 (defn removal-start-check!
   "[DX-ERA3 N5, DX-ERA6 eighth pass R5 and (iii)] The removal's start check, over the databases `names` returns: every

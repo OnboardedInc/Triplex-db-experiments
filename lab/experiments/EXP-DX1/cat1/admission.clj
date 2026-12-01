@@ -145,7 +145,8 @@
     (println "DX-CAT2 restart: generation and first writes retained")))
 
 (case (System/getenv "DX_CAT2_ADMISSION_PHASE")
+  nil nil
   "first" (do (race-open-save) (old-and-copied) (moved-back))
   "restart" (restart)
   (throw (ex-info "Unknown admission phase" {})))
-(shutdown-agents)
+(when (System/getenv "DX_CAT2_ADMISSION_PHASE") (shutdown-agents))
