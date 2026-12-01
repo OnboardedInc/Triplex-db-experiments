@@ -35,7 +35,8 @@ main(async () => {
     .split('\0').filter(Boolean).map(file => file.slice('packages/datomic/'.length));
   const result = spawnSync('../../node_modules/.bin/vitest', ['run', '--no-file-parallelism', ...files], {
     cwd: 'packages/datomic',
-    env: { ...process.env, DATOMIC_INTEGRATION: '1', DATOMIC_GATEWAY_URL: slot.endpoint },
+    // DATOMIC_URL as well: history-grouping and strict-order read it, not DATOMIC_GATEWAY_URL.
+    env: { ...process.env, DATOMIC_INTEGRATION: '1', DATOMIC_GATEWAY_URL: slot.endpoint, DATOMIC_URL: slot.endpoint },
     stdio: 'inherit',
   });
   if (result.error) throw result.error;
