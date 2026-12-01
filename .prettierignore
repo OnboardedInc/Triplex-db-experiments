@@ -5,3 +5,7 @@ qualification/evidence/**
 packages/xtdb/experiments/**/*.json
 packages/qlever/experiments/**/*.json
 experiments/**/generated/**
+
+# [DX-BLD1] Keep the pinned 2,000-level W0 negative fixture byte-for-byte. Oxfmt's JSON
+# printer exhausts its stack on this input. Rejected: reducing the case's depth or editing its pin.
+/lab/world/W0/cases/C132-err-cents-2000-nested-arrays.json
