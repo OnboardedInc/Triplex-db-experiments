@@ -7737,3 +7737,23 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   option on may be gone. Gateway accepts two new row kinds.
 - **Status:** a new design in an option-on path that the reviewer has not seen. It needs the derived reviewer's ruling
   (review 7) before anything is said to be closed. Builder's remaining runs and page are in progress.
+
+## 2026-12-01 07:48 EST: test stack `s3` turn given to the SDK removal read fix; notes for two pages
+
+- **Turn.** The SDK read fix's 13 live files (`exp/DX-ACT12-sdk-removal-tx-id`, local) had waited 79 minutes for `s3`:
+  the removal reviewer's chain released and retook the slot within seconds. Pool at 18.81 of 19 GiB, so no other stack.
+  Ruling: the reviewer finishes its running save-wire step, then does not take `s3` until the marker
+  `evidence/ORCH-s3-turn/ACT12-released` exists or 08:45 EST. Read its new chain script: it waits without holding the
+  slot. The Publish builder runs plain then save-wire in one hold, takes the stack down, creates the marker.
+- **Declaration fixes review, live files on the head `670fb0bad` (reviewer's interim):** plain 18 files, 16 passed, 2
+  failed; 64 tests, 61 passed, 2 failed, 1 skipped (`record-time-peer`, needs a second gateway). Failures:
+  `history-grouping` (seed refused 400 `InvalidValue`) and `layout-differential` (900 s deadline). Save-wire running.
+  **To check in its page:** its comparison base is `9aec768ca` (the removal option fixes, which sit on `53f131393`),
+  not the one branch at `96ff4eaf9`; the page must name the base by its hash, and the two failures count as known only
+  with the same message on that base. The declaration fixes do not contain the row-text or transport merges, so they
+  need the one branch merged in and the live files rerun before they enter the queue.
+- **Notices after a removal (`exp/DX-ACT11-notices-after-removal`, builder's interim, unreviewed):** part (a) passes
+  under the per-account rule; part (b) notices runs pass under both rules and at 100 subjects; publisher's way on shown
+  (R2 answers `ReleaseSettlementStale`, R3 published, R2 answers superseded); a storm of removals starves a restarted
+  stream (to be stated with numbers). Owed: held gate, 200-form gate, page, independent review.
+- One branch unchanged at `96ff4eaf9`; test repairs merge in its save-wire live gate.
