@@ -1,0 +1,43 @@
+{
+  "name": "triplex-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A TypeScript fact store on Datomic with pinned reads, a change feed, and a local console.",
+  "type": "module",
+  "scripts": {
+    "build": "turbo run build && pnpm docs:build",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm docs:check && pnpm test && pnpm build",
+    "clean": "turbo run clean",
+    "docs:build": "vitepress build docs && node scripts/check-llms.mjs",
+    "docs:check": "node scripts/check-markdown-code.mjs && tsc --noEmit -p docs/snippets/tsconfig.json && pnpm docs:outputs --check",
+    "docs:dev": "vitepress dev docs",
+    "docs:outputs": "tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/release/outputs.ts",
+    "docs:preview": "vitepress preview docs",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "lint": "oxlint .",
+    "playground": "node --disable-warning=ExperimentalWarning examples/playground/cli.ts",
+    "test": "turbo run test && node --test examples/playground/fixture.test.ts examples/playground/snapshot.test.ts",
+    "test:e2e": "playwright test --config playwright.playground.config.ts",
+    "typecheck": "turbo run typecheck"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "effect": "catalog:",
+    "oxfmt": "catalog:",
+    "oxlint": "catalog:",
+    "tsdown": "catalog:",
+    "tsx": "catalog:",
+    "turbo": "catalog:",
+    "typescript": "catalog:",
+    "vitepress": "catalog:",
+    "vitest": "catalog:",
+    "vue": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "packageManager": "pnpm@10.11.0"
+}
