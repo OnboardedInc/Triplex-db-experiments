@@ -73,18 +73,20 @@ any unprotected attribute. The gate records it (stored, kept after the removal);
 
 ### Before and after
 
-The rule's own gate (`rt2/journal_gate.clj`), every option off; "before" is the first pass `f6f9c49dc` (the review's
-numbers on it agree).
+The rule's own gate (`rt2/journal_gate.clj`, this pass's cases), every option off. **Before:** the same gate on the
+first pass's gateway sources (`f6f9c49dc`): 8 tests, 209 passed, 223 failed. **After:** this branch. "Copies" counts
+stored datoms holding the sealed value as plain text after its removal on request (sealed cases; unsealed protection
+keeps the fact's own plain text by design).
 
 | Shape | Before (first pass) | After |
 | --- | --- | --- |
-| RT2-1: an assert record carries the sealed value in `entityType`, `assertionTxId`, `validTo`, `validFrom`, `recordedAt`, `retractedAt` or `retractionTxId` | stored; the review: 1 plain copy in the store and the feed after the removal (`entityType`, `assertionTxId`, `validTo`; the other four by reading) | **refused `400`, 28 of 28** (7 keys × sealed and unsealed × both clocks); 0 copies |
-| RT2-1 on a retract record: the secret in `assertionTxId`, `validTo` or `entityType` | stored with the copy under the client's clock | **stored with the keys replaced by the retired row's: 0 plain copies after the removal**, 6 of 6 (3 keys × both clocks) |
-| RT2-1 on a retract record: the secret in `retractedAt` or `retractionTxId` | stored | **refused, 4 of 4** |
-| RT2-2: a retract record carries the secret as its value | client clock: stored, 1 plain copy after the removal (the review) | **stored with the value replaced: 0 copies**, both clocks |
-| RT2-3: a fact with no change record; two identical records; no changed-entity row; two changed-entity rows | stored; the feed missed or double counted | **refused, 16 of 16** (4 × sealed and unsealed × both clocks) |
-| RT2-3: an update with no retract record; with two | stored | **refused, 4 of 4** |
-| RT2-4: `9007199254740993` beside `9007199254740992`, rows mode and compact | stored; the feed showed `...993` | **refused, 2 of 2** |
+| RT2-1: an assert record carries the sealed value in `entityType`, `assertionTxId`, `validTo`, `validFrom`, `recordedAt`, `retractedAt` or `retractionTxId` | **28 of 28 stored; sealed: a plain copy after the removal in 12 of 14** (the server's clock overwrote `recordedAt` and `retractedAt`) | **refused `400`, 28 of 28** (7 keys × sealed and unsealed × both clocks); 0 copies |
+| RT2-1 on a retract record: the secret in `assertionTxId`, `validTo` or `entityType` | stored, 6 of 6; a plain copy after the removal under the client's clock, 3 of 3 | **stored with the keys replaced by the retired row's: 0 plain copies after the removal**, 6 of 6 (3 keys × both clocks) |
+| RT2-1 on a retract record: the secret in `retractedAt` or `retractionTxId` | stored, 4 of 4; a plain copy in 3 (`retractionTxId` both clocks, `retractedAt` client clock) | **refused, 4 of 4** |
+| RT2-2: a retract record carries the secret as its value | stored, 2 of 2; client clock: a plain copy after the removal | **stored with the value replaced: 0 copies**, both clocks |
+| RT2-3: a fact with no change record; two identical records; no changed-entity row; two changed-entity rows | stored, 16 of 16 | **refused, 16 of 16** (4 × sealed and unsealed × both clocks) |
+| RT2-3: an update with no retract record; with two | stored, 4 of 4 | **refused, 4 of 4** |
+| RT2-4: `9007199254740993` beside `9007199254740992`, rows mode and compact | stored, 2 of 2 | **refused, 2 of 2** |
 | Controls: the save as framed; its journal rows reversed; an update; the SDK's 2^69 spelling | stored | **stored** |
 | N1: a `:_tx/memo` row carrying the secret | stored, kept | stored, kept (outside the rule) |
 | **Totals, every option off** | — | **8 tests, 432 passed, 0 failed, 94 cases**; the same on the card and with group commit |
