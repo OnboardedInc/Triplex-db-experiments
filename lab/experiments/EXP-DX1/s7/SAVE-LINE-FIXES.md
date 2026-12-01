@@ -1,18 +1,37 @@
 # The save line, seventh pass: the sixth review's open findings on the one branch (DX-S7)
 
-Branch `exp/DX-S7-save-line-fixes`, from the one branch `origin/exp/DX-INT1` at `53f131393`. The findings are the
-sixth review's (`s5/REVIEW-6.md` on `exp/DX-S5-save-line-review` `28bfa1dea`; copied unchanged onto this branch with
-its tests). R6-1 and R6-3 belong to the row-text fix (`exp/DX-RT1-row-text-equals-row`) and are not changed here.
+Branch `exp/DX-S7-save-line-fixes`. It started from the one branch `origin/exp/DX-INT1` at `53f131393` and has since
+merged its new head `0a14aa4ca` (the row-text fix, its lab repairs and the `fuzz6` commit; merge `8ef0a07d9`).
+
+The findings are the sixth review's: `s5/REVIEW-6.md` on `exp/DX-S5-save-line-review` `28bfa1dea`, copied unchanged
+onto this branch with its tests. R6-1 and R6-3 belong to the row-text fix (`exp/DX-RT1-row-text-equals-row`, now on
+the one branch) and are not changed here.
+
+**The commits, each on its own, so each can be reviewed or dropped alone:**
+
+| Finding | Commit | What it changes |
+| --- | --- | --- |
+| R6-2 | `8009ab449` | `account_claims.clj`, `storage.clj` (setting on only) |
+| R6-4 | `7bc33ca61` | `main.clj` `write-body`; **superseded at the merge**: the one branch's row-text fix refuses a JSON value that is not an object on every route, and the merge keeps that form and removes `write-body` (2) |
+| R6-5 | `d09c6e5b6` | `main.clj` `connection-view` |
+| R6-6 | `ee8d08ff7` | `s3/idents.clj` (lab) |
+
+On the merged head, the gateway differs from `0a14aa4ca` by R6-2 and R6-5 only (`account_claims.clj`, `main.clj`
+`connection-view`, `storage.clj` `submit!`).
 
 ## 0. What changes for a caller of the one branch
 
-**With every option off (every database today):**
+**With every option off (every database today), against `0a14aa4ca`:**
 
-| Request | One branch `53f131393` | This branch |
+| Request | One branch `0a14aa4ca` | This branch |
 | --- | --- | --- |
-| `POST .../transact`, `.../fence` or `.../settings` whose body is a JSON number, string, `true` or `false` | `503 OutcomeUnknown` (nothing was submitted) | `400 InvalidValue` "The request body is not a JSON object" |
-| Every other request, every other body (arrays, `null`, objects of any shape, bodies that are not JSON) | — | unchanged (the answer table in 2) |
+| Any request, any body | — | the same answer (the answer table in 5.3) |
 | The first request to a database this gateway has not opened, while another database's first open waits on the transactor | waits behind that open (the gateway-wide lock) | does not wait for it; its own open still waits for the transactor as before |
+
+**Against `53f131393`** (before the row-text fix), the R6-4 commit alone changed one answer: a transact, fence or
+settings body that is a JSON number, string, `true` or `false` was answered `400 InvalidValue` instead of
+`503 OutcomeUnknown`. The answer table found 198 changed cases, all of that kind, and 0 others (5.1). On the one branch
+the row-text fix now makes that change, and more broadly.
 
 **With the account setting on (no database yet):**
 
@@ -108,6 +127,11 @@ settings, though nothing was submitted.
 - **Every other route** is left as it is.
 - **`true` and `false`** are included; the review counted numbers and strings only. They are JSON but not an object,
   and they answered `503` too (the table in 5).
+
+**At the merge of `0a14aa4ca`.** The row-text fix's `request-json` refuses any JSON value that is not an object on
+every route. That is a superset of this commit, so the merge keeps the one branch's form and removes `write-body` and
+its three call sites. This commit therefore has no effect on the merged head; it stays in the history as the measured
+fix on `53f131393`.
 
 ## 3. R6-5: the gateway-wide lock around a first connect (`d09c6e5b6`)
 
@@ -214,9 +238,84 @@ These are the one branch's commands, run on the pinned runtime `tx2-datomic:1.0.
 **This pass adds no lazily resolved site.** Its only new `requiring-resolve` symbol would have had to be listed; there
 is none, and the static step found nothing new.
 
+### 5.3 The save line's standing gate on the merged head (`09a28a37e`, 2026-12-01 04:27 to 05:30 EST)
+
+Run as the merge runs it: `s6/image.sh`'s image of the head (`sha256:5100b4860ce2…`, by ID, removed after), the
+`s6/final.sh` steps, then the s6 modes, each with `s6/expected.sh`. Every step exited 0, and every expected-failures
+check passed.
+
+| Step | Tests / passed assertions / failed / errors, per setting |
+| --- | --- |
+| `review` | the second review's tests in 6 settings (12 tests each, 22 to 68 assertions), the stored-ID gate in 4 (6 / 109): 0 failed |
+| `review3` | attack3 in 9 settings: 116 or 118 in 6; 106 passed and 10 failed in the 3 general-writer settings, the listed `r2-2-race-on-each-writer` only; installs 5 / 123 and stored IDs 6 / 109: 0 failed |
+| `review4` | attack4 in 5 settings, 5 / 21 / 0 / 1 each: the one listed error |
+| `gates` | outcome 5 / 426 in 5 settings, race, bound and attack: 0 failed |
+| `older` | owners and creation, 5 / 145 to 262: 0 failed |
+| `accounts` | 5 / 8 to 20: 0 failed |
+| `fuzz-protected` | 4,500 + 2,700 and 5,598 + 2,700 saves (1,006 shadow saves), 0 differing, 0 unjustified refusals |
+| `fuzz-faults-4` | 18,629 + 9,000 saves, 2,113 fault steps, 0 differing, 0 unjustified refusals |
+| `sixth`, 6 settings | 8 tests, 112 to 132 assertions, 0 failed |
+| `window`, 6 settings | 7 / 107 / 0 / 0 each |
+| `attack5`, 5 settings | 7 tests, 38 to 43 assertions, 0 failed |
+| `fuzz6`, the merge's form | `accounts-on` 125,528 texts, 1,803 double-escaped copies all `400`, 0 stored; `accounts-on-general-nopred` 122,814 texts, 1,830 copies all `400`, 0 stored; 0 differing, committedTwice 0 |
+
+Every count equals the one branch's own run of these steps (the readiness page's tables) where both exist.
+
 ## 6. The proposed standing gate
 
+To be run on every later head of this line, with `ONE` the one branch's head and `H` this line's. Every command runs
+under one ordinary heavy token. A run passes only when each listed check passes, with exactly the listed failures.
+
+1. **This pass's gate, every setting:** `s7/clj-tree.sh OUT <tree> seventh "server general alloff accounts-on
+   accounts-on-general group-accounts group-accounts-general"` on `ONE` and on `H`, then `s7/answers.py`.
+   - 0 failures on `H`.
+   - The answer table equal, case for case, except changes the page lists.
+2. **The review's tests:**
+   - `s7/clj-tree.sh OUT H attack6 "accounts-on accounts-on-nopred accounts-on-general accounts-on-serial
+     group-accounts group-accounts-general"`: 0 committed twice, and no failure on a tree that carries the row-text
+     fix;
+   - `s5/rawtext6-run.sh OUT H "alloff server"`.
+3. **The save line's standing gate** (the merge's lane C):
+   - `s6/final.sh` steps `review`, `review3`, `review4`, `gates`, `older`, `accounts`, `fuzz-protected` and
+     `fuzz-faults-4`;
+   - the `sixth`, `window` and `attack5` modes, then `s6/expected.sh`;
+   - `fuzz6` in `accounts-on` and in `accounts-on-general-nopred`, each followed by `s6/expected.sh`, which fails a
+     run on any difference, any unjustified refusal or any slash violation.
+4. **Every option off, against `ONE`:**
+   - `era3/paired7.sh`;
+   - `B2_GATE_PHASES=paired b2-keys/gate.sh`;
+   - the 13-setting identities (72 keys) and `era3/idents9.sh` (81, the claim guard's 2 new);
+   - the load fix's two commands (race control `060ad0fdd`);
+   - `r9one` as two commands: the control `r9one_cmp.py` against `f3d229a76`, and `r9one_eq.py` against `ONE`;
+   - the SDK suite and `era3/sdkdiff.sh`;
+   - the 13 live files, plain (recorded) and save-wire, compared request for request against `ONE`'s recording
+     (`da01`'s rule).
+5. **R6-5 on a stack:** the review's `s5/q3.ts` (`s5/stack8-run.sh`) through `s7/stack7.sh` on `s7/image7.sh`'s image.
+   No call of S3 or S4 may wait in `d/connect` behind another database's first open.
+
 ## 7. Open, not tested, cleanup
+
+**Open:**
+- **New finding: a client without `claimAccount` is told its own command is taken** (1.2).
+  - What happens: under the setting, such a client looks up its own plain-stored command by its entities. The
+    gateway answers `taken`, and the SDK throws `DatomicCommandIdTaken`.
+  - Proposed rule: a lookup that names no account gets the plain claim of its entities' account; a lookup naming the
+    account keeps `taken`.
+  - Not changed here.
+- **A concurrent save of another party under the same command ID** (1.2). A save naming A is now refused `409` when a
+  request naming none takes A's command ID, for entities of no account or of another account, after this save was
+  planned. The plan-time rules would have stored it beside that claim.
+- **Unchanged from the sixth review:**
+  - R5-4's operations rule: an older build's window lasts until this build's next POST;
+  - the review's proposal to pre-install refusals under every earlier writer ident;
+  - R5-6's refusal of the test override outside `datomic:mem`.
+
+**Not tested:**
+- R6-2 against a real older build in its window: in process only, as in the review. An older build runs neither
+  check, and its claims carry no guard.
+- R6-2 on a PostgreSQL stack: in process only. Two gateways racing one command are not run, and neither is the HA lab
+  server.
+- Anything at server scale. Times are diagnostic Mac times.
 
 ## 8. `fuzz6` and the row-text rule (2026-12-01, pushed to `exp/DX-RT1-row-text-equals-row` as `54fda3ac2`)
 
