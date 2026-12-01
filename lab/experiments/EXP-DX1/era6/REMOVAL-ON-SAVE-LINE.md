@@ -14,8 +14,9 @@ The owner's rule of 2026-11-30: a line merges as soon as its state with every op
 option-on faults are fixed afterwards. This section is that state, complete. Sections 1 to 9 are the options and
 their history; none of them holds the merge.
 
-**The head:** this branch with the one branch's `060ad0fdd` merged (section 10), every option off: no `TX2_REMOVAL_*`,
-`TX2_PROTECTION_*` or `TX2_SUBJECT_*` setting, no database moved per account, no replay rule turned on.
+**The head:** this branch with the one branch's `b75d15488` merged (the load race fix; sections 10 and 11), every option
+off: no `TX2_REMOVAL_*`, `TX2_PROTECTION_*` or `TX2_SUBJECT_*` setting, no database moved per account, no replay rule
+turned on.
 
 **What a caller sees that differs from the one branch, with every option off: every difference, from the diff of every
 gateway and SDK file** (9.8 B). The data each request stores is identical: the paired native log, below. Each is a
@@ -23,25 +24,37 @@ correction, and the independent reviewer rules on each as part of the options-of
 
 | # | Request | One branch | This branch |
 | --- | --- | --- | --- |
-| 1 | A save or other database request that fails on the PostgreSQL removal authority (an SQL exception in its cause chain) | 400 `GatewayError` (a decided route) or 503 `OutcomeUnknown` | 503 `ErasureFrontierUnavailable`, "send the request again" |
-| 2 | The same on a route outside a database | as above | 503 `ErasureFrontierUnavailable` |
-| 3 | A delivery (`erasureSourceDatabase`) naming a source database that does not exist | 503 `OutcomeUnknown` (the connect failure) | 409 `ErasureFrontierChanged`, as a stale ticket; nothing submitted (the source is checked before the transaction) |
+| 1 | ~~A request whose failure has an SQL exception in its cause chain~~ **withdrawn** (the ninth review): with every option off it is answered as on the one branch | a save 503 `OutcomeUnknown` (before and after its commit), a read 400 | the same (`authority-fault?` holds only with the per-account option) |
+| 2 | ~~The same on a route outside a database~~ **withdrawn** with row 1 | as above | the same |
+| 3 | A delivery (`erasureSourceDatabase`) naming a source database that does not exist, or one that cannot be opened, on the PostgreSQL authority (on the file authority the lock on the source's directory fails first, and both branches answer 503 `OutcomeUnknown`: the ninth review's `SRC` case) | 503 `OutcomeUnknown` (the connect failure) | 409 `ErasureFrontierChanged`, as a stale ticket; nothing submitted (the source is checked before the transaction) |
 | 4 | A removal published on the file authority by a writer whose lock did not hold | the head on disk overwritten | 503 `ErasureFrontierUnavailable`, nothing written |
 | 5 | A typed `ErasureReplayDeclined` thrown without a message | the exception's text | a fixed text |
 
-**How a caller of the one branch's SDK handles each new answer** (`packages/datomic/test/options-off-answers.test.ts`,
-5 cases. They use only calls the one branch's SDK has, and pass on this SDK and on `060ad0fdd`'s SDK source; section
-10):
-- **Rows 1 and 2:**
-  - **Saves through the storage adapter:** every 5xx is an unknown outcome. The SDK looks the operation up and fences
-    it, never sending the save again blind; a committed one settles on its receipt (cases "answer 1-2": requests
-    transact, operation, fence; and transact, operation).
-  - **What changed:** on the one branch the 400 made the adapter take a decided refusal without a lookup. That was
-    wrong if the transaction had reached Datomic. The 503 makes the lookup decide.
-  - **Importers:** `transactResolved` looks up every 5xx too.
-  - **A claimed command:** `transactCommand` throws the 503 as it threw the 400. A resend under the same command is
-    answered with the original receipt.
-  - **Removals and declarations:** `erase` and `declareProtection` resend every 5xx.
+**Rows 1 and 2, withdrawn (the ninth review's condition, Medium).** Until `8a7d74402` an SQLException anywhere in a
+failure's cause chain was answered 503 `ErasureFrontierUnavailable` ("the removal authority failed mid-way"), whatever
+the options. My claims for it were wrong:
+- **The claim "the one branch's 400 made the adapter skip the lookup":** wrong for saves. On the one branch a save that
+  fails on an SQL exception already answers 503 `OutcomeUnknown`, before and after its commit; only a read answers 400.
+- **The claim "a claimed command throws the 503 as it threw the 400":** the one branch's `transactCommand` looks a
+  committed save up when it is answered `OutcomeUnknown` and returns its receipt. Answered `ErasureFrontierUnavailable`
+  it throws with no lookup, so a committed save was reported failed (the reviewer's `era3/row1.test.ts`, now
+  `packages/datomic/test/row1.test.ts`, unchanged: 1 claim lookup and the receipt, against 0 lookups and a throw).
+- **The classifier is too broad:** any SQLException counts, so Datomic's own PostgreSQL storage failing on an
+  unprotected database's read or save was answered "the removal authority failed mid-way" and logged at `authority`.
+- **The fix:** `authority-fault?` holds only with the per-account option. With every option off every such failure is
+  answered as on the one branch: `era6/row1-storage.sh` runs an unprotected database whose storage driver fails (an
+  SQLException in the cause chain) on a read, a save and a fence, on `b75d15488`'s gateway and this one; the answers
+  are identical. The ninth review's FAULT cases on the PostgreSQL authority, where it found the 503 on `a690a86db`, are
+  now identical on both sources too (11.4).
+- **What my case "answer 1-2" did not cover:** it drove the storage adapter only, which looks up every 5xx, so it
+  passed on both SDKs while the fault existed. It never drove `transactCommand`. A sixth case now does: a committed
+  save answered 503 `OutcomeUnknown` is looked up by its claim and its receipt returned (transact, claim).
+- **Open, option on:** per account the typed 503 stays, with the classifier's breadth and the claimed-command path's
+  throw. To fix later: tag only the authority's own calls, keep `OutcomeUnknown` on write routes.
+
+**How a caller of the one branch's SDK handles each remaining new answer** (`packages/datomic/test/options-off-answers.test.ts`,
+6 cases; they use only calls the one branch's SDK has, and pass on this SDK and on the one branch's SDK source;
+section 11):
 - **Row 3:** a decided refusal. No lookup, no fence, no resend (case "answer 3": one request, transact). On the one
   branch the 503 made the adapter look up and fence an operation that never reached Datomic, and answer
   `DatomicOperationNotApplied`; the outcome is the same (not stored), reached in one request instead of three.
@@ -93,18 +106,43 @@ decision 3 of 2026-11-25 turns on with its switch, not before.
   gains no field.
 - **The SDK's saves.** They send the one branch's requests: byte-identical in the request differential (9.8.2), on the
   merged head too.
-- **Work the one branch does not do, per database request:** one `d/entid` of `:triplex.scope/replay-rule`, an
-  attribute that does not exist until a database's rule is turned on, so nothing more is read. The gateway's suites
-  see it only through a fake peer that answers every ident (9.9, `http-route`).
+- **Reads added per request, from the reviewer's differential's call counts** (`era3/sdkdiff.sh`, `compare.txt`, head
+  minus the one branch, on `cc50b7fca`). Answers are unchanged; these are reads only:
+  - **An unprotected database:** none on reads, `basis`, the frontier, fences, `begin` or Reach (the differential's
+    phase with no declaration adds no call). A save reads the replay rule's attribute once (one `d/entid`), because the
+    save line's checks ask for the rule on every save.
+  - **A protected database:** every request reads the rule's attribute once (one `d/entid`; absent with every option
+    off, so nothing more). The rule is the database's (9.2), so a gateway without the permission still reads it:
+    another gateway may have turned it on.
+  - **A declaration or a removal:** one read of the scope entity's removal sequence, so a gateway without the option
+    refuses a database guarded per account (-1 or -2) before it writes anything. On the file authority, the removal
+    also reads `head.json` once before publishing (row 4).
+  - **A refused save** (`ErasureReplayDeclined`): the declined command's key lookup (`declined-keys`, one database
+    value; S1, 9.1).
+  - **Lazy since `89e0569a2`** (its stack overflow fixed in `cc50b7fca`, 11.3): a request reads the rule only when it
+    needs it. Before, every database request read it, which the gateway's `feed-test` `http-route` saw through its fake
+    peer (9.9); the gateway's suites now end exactly as the one branch's.
 - **Stored functions:** the one branch's 70, equal in every writer setting, plus the 2 the removal fence adds (since
-  the eighth pass).
+  the eighth pass); and after a served start (the load fix's check, 12 settings), every identity and every installed
+  function equal (section 11).
+- **The load hook:** the removal line's three namespaces load at every start, after every stored function's namespace
+  (section 11).
 
-**The gates of this state on the merged head:** section 10.
+**The gates of this state on the merged head:** section 11.
 
 **Open with every option off:**
-- **The `http-route` suites difference:** 9.9, a question for the reviewer.
 - **Option B's removal workers (9.8.4):** predates every branch, the one branch included. It is not a difference this
   branch makes.
+
+**Open with an option on, from the ninth review (neither holds the merge):**
+- **(a) Low, the replay rule on:** this line's decline check (`removal-commit/decline-check!`, in `main`) runs before
+  the save line's `account-claims/guard!` (in the writers), so a gateway that `guard!` would refuse records the
+  declined command first. The fix is to call `guard!` first. It is a line, but the rule-on gates would have to run
+  again on exactly their listed failures; not done in this step.
+- **(b) Low:** the save line's stored-ID inventory (`s6/stored_ids_gate.clj`) matches `account-claims/stored-ids` and
+  `encode`, not `account-claims/stored-command`. So `declined-keys`, which stores a declined command in that form, is
+  outside the list updated in 9.9. The save line's inventory is not changed here.
+- **Rows 1 and 2 per account:** above.
 
 ## 1. The merged rule for a save framed before a removal
 
@@ -1303,4 +1341,138 @@ and the every-option-off arm on `42db2381a`; the save line's gates on `d929312db
   settings now does too (`d929312db`), then the rerun above.
 - **What section 0 needs from the reviewer:** the options-off verdict on this head. The open items are the five
   answers of section 0 and the `http-route` difference.
+
+## 11. The merge of `b75d15488` (the load race fix) and the load hook's second commit
+
+### 11.1 The merge (`eeeecd108`)
+
+`origin/exp/DX-INT1` at `b75d15488` (read at 19:52 EST on 2026-11-30): a fast-forward from `060ad0fdd` with the load
+race fix (`f260936bb`), which changes `main.clj`, `ha_observer.clj` and `ha_shared.clj`. Git merged every file
+without a conflict.
+
+**`main.clj`, changed by all three lines, as merged:**
+- **The save line (sixth pass):** `close-window!` on every POST where a request opens its database; `guard!` first in
+  the writers' `commit!`; `accountIdsNopredForTests` on `/health`; the predecessor-lookup warning at start.
+- **The load fix:**
+  - `last-answer`, the last guard's fixed reply, around `handler`;
+  - `answer-path-namespaces` and `load-answer-path!`, called first in `serve!` and by every entry point that starts
+    Jetty without it (`ha-observer`'s fleet mode, `ha-shared`, the engine's reader, `erase1`, the seed smoke).
+- **This line:**
+  - the removal routes, inside `route-handler-routed`;
+  - the per-account read and the request's replay rule;
+  - `removalStampMissing` on `/health`;
+  - the start check in `serve!`, after the hook and `envelope/start!`.
+
+**Every route of this line is served by `main/handler`, so it sits inside the last guard.** None has a wrapper of its
+own, so the review's `throws` steps already cover them: `reply-throws.clj` (`main/handler`) and `observer-throws.clj`
+(`ha-observer`'s wrapper around it). In option B, `ha-observer`'s wrapper passes every route except `/health` and
+`/ha1/*` to `main/handler`.
+
+### 11.2 The load hook's second commit (`30e95a13b`; `lr1/REVIEW-1.md` Q8, `lr1/REVIEW-2.md`)
+
+**What resolves lazily** (`lr2c/inventory.py` on the merged source): the removal line adds 60 symbols at 185
+requiring-resolve sites in all (the review counted 57 sites on `d76b55e68`).
+- **The namespaces main does not load:** `removal-commit`, `removal-repair` and `removal-ack`.
+- **Already loaded:** `removal-scope` and `main` (main loads them) and `account-claims/encode` (the hook loads
+  `account-claims`).
+
+**Per namespace: an ordinary require where it moves no identity, else the hook.**
+| Namespace | Lazy callers | What was done |
+| --- | --- | --- |
+| `removal-commit` | early files (`erase`, `storage`, `envelope`, `subject-create`, `removal-scope`) and `main` (41 sites) | the hook, last. The early files must stay lazy (requiring it there would load it before the stored functions' namespaces and move generated names). `main`'s sites would need `main` to require it before `main`'s own body, which the hook does without touching `main`'s compiled code |
+| `removal-repair` | `envelope` (early), `main`, `removal-commit` | the hook; `removal-commit`'s one site became an ordinary require (`removal-repair` needs only what `removal-commit` needs) |
+| `removal-ack` | `main`, `erase` (early) | the hook; `removal-commit` already required it |
+| `stats` | `removal-commit` (3 sites) | ordinary require (`main` loads `stats` first on every path) |
+| `removal-scope`, `main` | early files, `removal-commit` | stay lazy, classified: both are loaded before any request (`removal-scope` by `storage`, `main` itself) |
+
+So `answer-path-namespaces` gains `removal-ack`, `removal-repair` and `removal-commit`, after the six. The review's
+list (`lr1/review1/common.clj` `lazy-syms`) gains the 60 symbols: 104 in all. `lr2c/inventory.py` OK, `plants.py` OK.
+
+**Q8's six points:**
+1. **The list:** the three namespaces in the hook. The other exceptions are named:
+   - `layout-replay`: one thread, as before;
+   - `removal-scope` and `main`: loaded by main.
+2. **`review1/inventory.clj` on the merged head:** every lazily resolved symbol bound after the hook (gates, 11.4).
+3. **Identities:**
+   - after a served start, the load fix's check in its 12 writer settings;
+   - with each removal option on (per account, the subject check, the worker's age): `era6/idents-removal.sh`;
+   - `removal-commit`'s stored function at start against at the first removal (`era6/commit-fn-order.clj`):
+     `commit-code` is a quoted literal with no generated names (no `#()`, no syntax quote), so its text and the
+     stored function's are the same in either order.
+   - Results in 11.4.
+4. **No load-time effect besides reading settings:** no `defonce`, `alter-var-root`, thread, connection or future at
+   load in the three namespaces (their threads are `future`s inside a request); atoms and lock objects only.
+   - **Three numbers parsed at load:** `TX2_REMOVAL_WAIT_MS`, `TX2_REMOVAL_TEST_PAUSE_MS`,
+     `TX2_REMOVAL_WORKER_COMPLETE_MS`. A bad value now stops the gateway at start instead of failing its first
+     removal (or the key-shred worker's first pass).
+   - **Other settings read once:** `TX2_REMOVAL_WORKER_DATABASE_WIDE`, `TX2_REMOVAL_REPLAY_RULE`,
+     `TX2_REMOVAL_STAMP_REQUIRED` and `TX2_PROTECTION_SEALED_ONLY` are switches (`"1"`, `"0"`, else the default),
+     never an error.
+   - **The host name:** `removal-ack` reads it at load (`InetAddress/getLocalHost`, inside a try).
+   - **The same value, parsed earlier:** each is read from the environment, which a running JVM cannot change, so
+     parsing at start gives the value the first removal would have read.
+   - **Values derived at load from another namespace's variable:** two, `worker-complete-ms` and `removal-ack/on`, both
+     from `removal-scope/enabled`, itself an environment switch. A test that changed it after start would change it
+     for both orders; none does (no `alter-var-root` or `with-redefs` of `removal-scope/enabled` in `lab/`). A test
+     that redefines one of these namespaces' own variables does so after their load in either order.
+5. **The paired native log after `serve!`** (the key gate's paired phase starts through `review1/serve-first.clj`),
+   with removals and without: 11.4.
+6. **The hook on the entry points of F1:** the load fix's `entries` step (7 entry points) checks none unbound at first
+   accept, with the removal namespaces in the list: 11.4.
+
+### 11.3 A request reads the replay rule only when it needs it (`89e0569a2`)
+
+- **Before:** `main.clj` read the database's replay rule for every database request (`replay-rule?`: a `d/entid` of
+  `:triplex.scope/replay-rule`, which with every option off is absent, so nothing more).
+- **The difference it made:** the gateway's `feed-test` `http-route` runs a log request on a fake peer whose `d/entid`
+  answers every ident. The read went on to the scope entity, the fake refused it, and the route answered 400 before
+  the test's body read: 3 failures where the one branch has 1 error (9.9). The key gate's suites phase requires the
+  two equal.
+- **Now:** `rule` is a delay, forced by a save that states `frameSourceK`, by an answer of a protected database (the
+  stamp header, the frontier's `removalStamp`), or by a check under the request's binding (`replay-rule?` derefs it,
+  once). A request that needs none reads none, as on the one branch.
+- **A fault in that commit, found by its own gates and fixed in `cc50b7fca`:** the delay was forced inside the binding
+  that holds it, so `replay-rule?` found the delay bound and forced it again, a stack overflow on every request that
+  asked for the rule (a protected save, a protected answer). The gates on `fcec7a51c` showed it: `row1-storage.sh`'s
+  head side printed nothing (`StackOverflowError` at `main.clj:655`), the replies phases failed with the overflow, and
+  the paired logs differed. The read now clears `*replay-rule*` for its own call. Those gates' logs stay in
+  `merge2/` under `fcec7a51c` and are not counted; 11.4 is on `cc50b7fca`.
+
+### 11.4 Gates on the final head
+
+Every gate on `cc50b7fca`, every option off unless a row says otherwise; the one branch is `b75d15488`. Mac, toy
+sizes; evidence in the lab's evidence folder `DX-ERA6/merge2/` (`q2.sh`, `p2.sh`, `race.sh`, `pg.sh` and their logs).
+
+**Mine (the options-off set and the load fix's gate):**
+| Gate | Result |
+| --- | --- |
+| Request differential against `b75d15488`'s SDK source (optimistic commit, replay, `declareProtection` left out, true, false; three runs each) | byte-identical, 9 requests each |
+| The changed answers (`options-off-answers.test.ts`, 6 cases) | 6 of 6 on this SDK and 6 of 6 on `b75d15488`'s SDK source |
+| SDK suite | 504 passed, 53 skipped, 0 failed (501 before, plus `row1.test.ts` 2 and the claimed-command case 1); `tsc --noEmit` exit 0 |
+| Unit suite | 87 of 87 |
+| The storage driver failing on an unprotected database (`era6/row1-storage.sh`: a read, a save, a fence) | identical to `b75d15488`: read 400 `GatewayError`, save 503 `OutcomeUnknown`, fence 503 `OutcomeUnknown` |
+| The load fix's gate, one command, `B2_GATE_PHASES="paired suites lines lr1"` against `b75d15488` | **exit 1, for the base only** (below). paired: native log, replies and key store after a shred pass identical, with removals and with none. suites: equal (92 tests, 236,380 assertions, 1 error; `sweep-shapes` 89). lines 10, 0 failed; replies 9 and 17 (file), 15 and 17 (PostgreSQL), 0 failed. lr1: inventory OK (104 symbols), plants OK; after the hook only `layout-replay/run!` unbound; served: 0 unbound at first accept, 64 of 64 in 2 trials; entries: 7 of 7, 0 unbound at `run-jetty`; hook2: 0 loaded twice; throws: no exception text; idents: 75 of 75 equal in 12 settings, 0 moved, 6 new (all `removal-commit`); `account-claims` loaded first against loaded by the hook: equal (5 keys) |
+| The race step against the one branch before the fix (`060ad0fdd`; `B2_GATE_PHASES=lr1 LR1_STEPS=race`) | **exit 0.** The base breaks as it must: `lost-once` planted, answered 500 `GatewayError`; `lost-always` lets the unbound call's exception reach Jetty (500); `hooked` loads `failures`, `outcome` and `reply` during requests. This head: every case the typed 409 `ProtectionPolicyMismatch`, nothing planted, no namespace loaded during requests, no exception text. `loop`: 0 wrong of 1,600 on both (a control, as REVIEW-2 says) |
+| Identities with each removal option on (`era6/idents-removal.sh`: per account, the subject check, the worker) | 75 of 75 equal in each, 6 new; stored functions lean 5 of 5, legacy 3 of 3; `commit-code` at start and at the first removal identical |
+| The removal gate (`era2/gate.sh` `paired suites lines plainonly keysoff`) | paired: every datom identical on every arm; the source-less case identical, datoms and replies; suites 76 tests, 71,174 assertions, 1 error on every arm; the every-option-off arm 280 checks, 0 failed; B2 with every option off 16 checks, 0 failed (4 runs); replies 9 (file, twice) and 15 (PostgreSQL), 0 failed |
+| The save line's gates with the setting absent (`era6/save-line-gates.sh`) | `SAVE_LINE_EXPECTED OK`: 21 logs, 7 failing test-settings, the 7 listed |
+
+**Why the one command exits 1 against `b75d15488`:** its race step requires the base to show the lost race
+(`LR1_EXPECT=broken`: `lost-once` and `lost-always` plant a half-loaded `reply` and must break the answer). A base
+that holds the fix loads `reply` before any request, so nothing is planted and the base side cannot break: `LR1 base
+lost-once did not hold`, `LR1 base lost-always did not hold`, the only two failing lines. This side passes every case.
+The merge agent's standing command takes as its base the one branch's head before the merge being checked
+(`v01/READINESS.md` at `b75d15488`: `060ad0fdd`), so the race step ran once more against `060ad0fdd` alone (row above);
+no other step was repeated.
+
+**The reviewer's standing gate** (its tools at `0df2f6672`, the one branch's SDK placed beside the head's):
+| Gate | Result |
+| --- | --- |
+| `sdkdiff.sh` against `b75d15488`'s SDK and gateway, plain and save-wire | requests, answers and step outcomes equal on both gateways and both variants (152 requests); what a caller sees: equal. The added calls per request are listed in section 0 |
+| `paired7.sh` | every datom and every reply identical (`a-off`, `b-off`); without the decline datoms identical (subject, commit); the source-less case identical |
+| `idents7.sh` | 70 of 70 equal in every setting, the 2 known new keys |
+| `idents9.sh` | 12 settings: 75 of 75 equal, 0 moved, 0 missing, 6 new (`removal-commit`); installed functions equal |
+| `run.sh s5a3 S5_ONLY=r22` | server rule off 23 of 23; rule on 22 of 23 (R4-9, listed); general rule off 13 of 23, rule on 12 of 23 (the listed `race-general-writer`: the removal runs on the save's own thread, `OverlappingFileLockException`; plus R4-9). Every failing case and every case answer the same as the reviewer's own runs on `a690a86db` (`DX-ERA3-9/r22-*`). The runner prints `EXPECTED_FAILURES MISMATCH: no ERA3_SUMMARY line` for this main (it prints `DX-S5R3_RESULT`) |
+| `run.sh r9one` on both sources (file authority, `f3 fault src cost`) | 35 oracles, 0 violations on each. FAULT and SRC identical. F3 differs as row 4 says: on the one branch the stale publication moves the head back from 3 to 2 and every route then answers 503; on the head it is refused and the routes answer 200 |
+| `run.sh r9one` on PostgreSQL (`ERA3_PG=1`), `fault src` as REVIEW-9 ran it | 9 oracles, 0 violations on each. **FAULT identical on both sources** (unsealed, sealed, unprotected: read 400 `GatewayError`, save 503 `OutcomeUnknown`, a committed save 503 `OutcomeUnknown` and stored). On `a690a86db` the head answered these 503 `ErasureFrontierUnavailable` (REVIEW-9's `r9one-pg-a690a86db`): row 1, now fixed. SRC: the one branch 503 `OutcomeUnknown`, the head 409 `ErasureFrontierChanged` (row 3), nothing stored on either. With `f3` included, both sources stop in F3 on the same error: the authority's `records` primary key refuses the stale publication (PostgreSQL was already safe, row 4) and the case does not catch it, as REVIEW-9's run on `060ad0fdd` stopped |
 
