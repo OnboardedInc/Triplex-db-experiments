@@ -7771,3 +7771,17 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Declaration fixes review, save-wire on the head:** 16 of 18 files; 64 tests, 60 passed, 3 failed, 1 skipped; same
   two files as plain plus a 5 s deadline on a cold first read in `layout-differential`. Base comparison still owed.
 - One branch unchanged at `96ff4eaf9`.
+
+## 2026-12-01 08:24 EST: SDK reads over a removed row: fix pushed, `exp/DX-ACT12-sdk-removal-tx-id` = `690cdda1b` (unreviewed)
+
+- Remote read in this step: `690cdda1b`; contains the one branch `96ff4eaf9`. Change against the one branch: 18 lines in
+  `packages/core/src/Branded.ts`, its test, a new live test `removal-transaction.test.ts`, lab files and the page
+  `act12/REMOVAL-TX-ID.md`.
+- **Builder's results (quoted lines in its report):** 13 live files on `s3` with raised caps, plain and save-wire, each
+  exit 0, `Test Files 13 passed (13)`, `Tests 53 passed (53)`, 0 skipped. Request differential against `96ff4eaf9`
+  exit 0, ten lines EQUAL. SDK suites: core 863 → 865, datomic 509 → 514; 17 files and 53 tests skipped on both heads
+  (integration files without a gateway). Type check: datomic, cli, host 0 errors; core the same 6 errors as the base.
+  With a removal: 22 of 35 SDK read routes answer on `96ff4eaf9`, 32 of 35 plus 3 typed Datalog refusals on the fix,
+  under both removal rules.
+- **Next:** independent review when a place is free (six agents working), then the merge queue.
+- `s3` turn used 08:14:21 to 08:22:50; alternation rule given for the notices fix's remaining gates.
