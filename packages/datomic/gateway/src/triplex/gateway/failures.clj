@@ -1,10 +1,10 @@
 (ns triplex.gateway.failures
-  "[DX-B2, from DX-ERA2's fifth pass] Failures the key-shred worker used to drop silently (B2 of the derived-copies
-  review was hidden by one): the shred pass, the key-pool refill and the worker's loop. Each is counted
+  "[DX-ERA2 fifth pass] Failures that the removal, key-shred and publication code used to drop silently (B2 of the
+  derived-copies review was hidden by one), and faults answered on a route: each is counted
   (`/v2/admin/scan-stats`, key `:removalFailures`) and logged as one JSON line (schema triplex.removal-failure.v1).
   Loaded lazily (requiring-resolve) by the places that report, so no early-loaded file gains a definition.
 
-  [DX-B2 review, F9] What a line may carry, and why: the place, the database name (the one every request path already
+  [DX-B2 review, F9; the same here] What a line may carry, and why: the place, the database name (the one every request path already
   carries), the failure's class, its typed code, and a description that cannot hold parameters, key bytes, protected
   values, subject or account names:
   - a database error (java.sql.SQLException): its SQL state and the server's own error text, never the driver's message
@@ -13,7 +13,7 @@
   - a file-system error: its reason and the file's own name (the authority's file names are fixed names or SHA-256);
   - anything else: no description, the class only.
   Every description then has any run of 32 or more hexadecimal or base64 characters replaced, as a last guard.
-  [DX-B2 review, F5] A failure that persists (every pass, every 500 ms) is printed the first time, then at most once a
+  [DX-B2 review, F5; the same here] A failure that persists (every pass, every 500 ms) is printed the first time, then at most once a
   minute per place, database and code, with the number of failures since the last line; every one is counted."
   (:require [clojure.data.json :as json] [clojure.string :as str] [triplex.gateway.stats :as stats]))
 

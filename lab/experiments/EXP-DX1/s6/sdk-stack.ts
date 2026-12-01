@@ -290,7 +290,7 @@ const replay: Record<string, unknown> = {};
 {
   // A scope of its own: protection is declared before its first save (a scope with saves needs a migration first).
   const R = await openProduct(targets[0]!, `${scopeName}-replay`, options); // no proxy: no dropped requests here
-  const declared = await direct.declareProtection(R.db, [":p/secret"]);
+  const declared = await direct.declareProtection(R.db, [":p/secret"], false);
   replay.declared = declared?.attributes ?? declared;
   const sent: any[] = [];
   const client = R.client;

@@ -389,7 +389,11 @@
                     r {:case label :serverClock server-clock :declared (:status declared) :save (outcome reply) :before before
                        :removal [(:status removal) (get-in removal [:body "code"])] :after after}]
                 (line r)
-                (is (zero? (:plainInStore after)) [label server-clock "no plain copy of a sealed value after its removal"])))))
+                ;; [RT2 review 2, question 5] the journal attribute the SDK does not write is outside the rule by design
+                ;; (review 1's N1): it is recorded, not asserted
+                (if (str/starts-with? label "another journal attribute")
+                  (is (= 200 (:status reply)) [label server-clock "outside the rule (N1): stored"])
+                  (is (zero? (:plainInStore after)) [label server-clock "no plain copy of a sealed value after its removal"]))))))
         ;; a retract record's value: not compared by the rule
         (doseq [server-clock [true false] sealed-retired [false true]]
           (reference/in-scope
@@ -453,13 +457,36 @@
 
 ;; ---------------------------------------------------------------- 4c'. the retirement records, the client clock, order (review 2)
 
-(defn- client-clock
-  "The save as a client clock sends it: one record time on every new row, every retirement and every claim (commit.clj
-  refuses a strict scope's commit with two clocks, untyped), above the scope maximum the earlier saves set."
+(defn- rows-clock-only
+  "Review 1's client-clock helper, kept as a named case for RT2 review 2 (question 5): it moves the rows' record times,
+  every retirement and every claim, but not the change records' `recordedAt` and `retractedAt` nor the `:_tx/instant`
+  row, a pair the SDK never sends (core recordClock.ts `assignRecordTime` moves them together)."
   [input]
   (let [t (double (+ (System/currentTimeMillis) 60000)) fresh (set (get input "newIds"))]
     (-> (rewrite-rows input (constantly true)
                       #(cond-> % (fresh (:id %)) (assoc :recorded_at t) (:retracted_at %) (assoc :retracted_at t)))
+        (update "claims" (fn [cs] (mapv #(assoc % "timestamp" t) cs)))
+        (assoc "assignRecordTime" false))))
+
+(defn- client-clock
+  "The save as the SDK's client clock sends it (datomic/src/recordClock.ts `assignRecordTime`, applied to every row of
+  the save, and the claims' timestamp): one instant t on every new row's recorded time, every retirement, the
+  `:_tx/instant` row, a new change record's `recordedAt` when it names a new row of the save, and every change record's
+  `retractedAt`; t above the scope maximum the earlier saves set. [RT2 review 2, question 5: review 1's helper moved
+  the rows only.]"
+  [input]
+  (let [t (double (+ (System/currentTimeMillis) 60000)) fresh (set (get input "newIds"))]
+    (-> (rewrite-rows input (constantly true)
+                      (fn [r]
+                        (let [journal (= "_Transaction" (:entity_type r)) new? (fresh (:id r))
+                              r (cond-> r new? (assoc :recorded_at t) (:retracted_at r) (assoc :retracted_at t))]
+                          (cond
+                            (and new? journal (= ":_tx/change" (:attribute r)) (:value_json r))
+                            (let [c (json/read-str (:value_json r))]
+                              (assoc r :value_json (json/write-str (cond-> c (fresh (get c "tripleId")) (assoc "recordedAt" t)
+                                                                           (contains? c "retractedAt") (assoc "retractedAt" t)))))
+                            (and new? journal (= ":_tx/instant" (:attribute r))) (assoc r :value_datetime t)
+                            :else r))))
         (update "claims" (fn [cs] (mapv #(assoc % "timestamp" t) cs)))
         (assoc "assignRecordTime" false))))
 
@@ -469,8 +496,9 @@
       (fn []
         ;; a retract record's value under the client's clock (the rule leaves it to the commit function, which replaces
         ;; it only under the server's clock); the unchanged retirement first, as the control
-        (doseq [[label copy?] [["a client-clock retirement, the journal unchanged (control: stored)" false]
-                               ["a client-clock retire record carries a value its row never had (a copy of the sealed value)" true]]
+        (doseq [[label copy? clocked] [["a client-clock retirement, the journal unchanged (control: stored)" false client-clock]
+                                       ["a client-clock retire record carries a value its row never had (a copy of the sealed value)" true client-clock]
+                                       ["review 1's helper: the rows' times moved, the records' not (a pair the SDK never sends)" false rows-clock-only]]
                 sealed-retired [false true]]
           (reference/in-scope
             (fn [name conn]
@@ -487,7 +515,7 @@
                     input (cond-> input copy?
                             (rewrite-rows #(and (journal-change? %) (= old-id (get (change-of %) "tripleId")))
                                           #(assoc % :value_json (json/write-str (assoc (change-of %) "value" {"type" "string" "value" (str secret " copied")})))))
-                    reply (reference/send name (compact-all (client-clock input)))
+                    reply (reference/send name (compact-all (clocked input)))
                     copies (fn [] {:plainInStore (stored-containing conn (str secret " copied"))
                                    :feedHasPlain (str/includes? (:text (feed name)) (str secret " copied"))})
                     before (copies)
@@ -498,7 +526,7 @@
                        :read (read-rows name S)}]
                 (line r)
                 (is (= 200 (:status first-reply)))
-                (when-not copy? (is (= 200 (:status reply)) [label field "a client-clock retirement is stored"]))
+                (when (and (not copy?) (= clocked client-clock)) (is (= 200 (:status reply)) [label field "a client-clock retirement is stored"]))
                 (is (zero? (:plainInStore after)) [label field "no plain copy of a sealed value after its removal"])))))
         ;; the retirement records, order and op, under the server's clock
         (doseq [[label f] [["the change records in reverse order, before the business rows"
@@ -529,6 +557,90 @@
                     reply (reference/send name (compact-all (f input S old-id)))
                     r {:case label :first (outcome first-reply) :save (outcome reply) :read (read-rows name S)}]
                 (line r)))))))))
+
+;; ---------------------------------------------------------------- 4e. every key of a change record (RT2 review 2)
+
+(def ^:private sdk-written-keys ["entityType" "validFrom" "validTo" "recordedAt" "retractedAt" "assertionTxId" "retractionTxId"])
+(def ^:private not-sdk-keys ["text" "note"])
+
+(defn- store-texts-containing
+  "The stored row texts (current datoms of :triplex.entity/row) that contain the needle, each cut to 400 characters."
+  [conn ^String needle]
+  (let [db (d/db conn)]
+    (vec (for [datom (d/datoms db :aevt :triplex.entity/row) :let [v (:v datom)]
+               :when (and (string? v) (.contains ^String v needle))]
+           (subs v 0 (min 400 (count v)))))))
+
+(deftest every-key-of-a-change-record
+  (when (run? "journal4")
+    (with-redefs-fn {(requiring-resolve 'triplex.gateway.envelope/wrapping-key) (delay (byte-array 32 (byte 7)))}
+      (fn []
+        ;; an assert record: the secret in each key the SDK writes besides op, tripleId, entityId, attribute and value,
+        ;; and in two keys it does not; the journal unchanged as the control. Sealed and unsealed declarations; the
+        ;; server's clock and the client's (the SDK's recordClock, applied before the edit).
+        (doseq [sealed [true false] server-clock [true false] [form-label form] (sort forms)
+                k (concat [nil] sdk-written-keys not-sdk-keys)]
+          (reference/in-scope
+            (fn [name conn]
+              (let [declared (reference/route name "v1" "protection" {"attributes" [":p/secret"] "sealed" sealed})
+                    S (str "acct/a7/subject/k" (swap! counter inc))
+                    secret (str "plain-key-" (swap! counter inc))
+                    input (save conn [{:owner S :field ":p/secret" :type :string :value secret :pred nil}
+                                      {:owner S :field ":a/f0" :type :string :value "v" :pred nil}])
+                    id (business-id input S ":p/secret")
+                    input (cond-> input (not server-clock) client-clock)
+                    input (if k (rewrite-rows input #(= (:id %) (:id (record-for input id)))
+                                              #(assoc % :value_json (json/write-str (assoc (change-of %) k secret))))
+                              input)
+                    reply (reference/send name (form input))
+                    before {:plainInStore (stored-containing conn secret) :feedHasPlain (str/includes? (:text (feed name)) secret)}
+                    removal (reference/route name "v1" "erase" {"commandId" (str "rm-rt1r-" (swap! counter inc)) "selectors" [{"entityId" S "attribute" ":p/secret"}]})
+                    after {:plainInStore (stored-containing conn secret) :feedHasPlain (str/includes? (:text (feed name)) secret)}
+                    r {:case "an assert record carries the secret in one key" :form form-label :key (or k "none (control)") :sealed sealed :serverClock server-clock
+                       :declared (:status declared) :save (outcome reply) :before before :removal [(:status removal) (get-in removal [:body "code"])]
+                       :after after :storedTexts (when (pos? (:plainInStore after)) (store-texts-containing conn secret))}]
+                (line r)
+                (if k
+                  (is (= 400 (:status reply)) [form-label k sealed server-clock "an assert record with a key not its row's is refused"])
+                  (is (= 200 (:status reply)) [form-label sealed server-clock "the journal unchanged is stored"]))
+                (when sealed (is (zero? (:plainInStore after)) [form-label k server-clock "no plain copy of a sealed value after its removal"]))))))
+        ;; a retract record: the secret in its value, each key the SDK writes, and two it does not; the retired row is
+        ;; :a/f0 (unprotected) or :p/secret (sealed or unsealed); the journal unchanged as the control.
+        (doseq [sealed [true false] server-clock [true false] retired-field [":a/f0" ":p/secret"]
+                [form-label form] [["compact" compact-all] ["rows" identity]]
+                k (concat [nil "value"] sdk-written-keys not-sdk-keys)]
+          (reference/in-scope
+            (fn [name conn]
+              (let [declared (reference/route name "v1" "protection" {"attributes" [":p/secret"] "sealed" sealed})
+                    S (str "acct/a7/subject/r" (swap! counter inc))
+                    secret (str "plain-retire-" (swap! counter inc))
+                    first-input (save conn [{:owner S :field ":p/secret" :type :string :value secret :pred nil}
+                                            {:owner S :field ":a/f0" :type :string :value "old" :pred nil}])
+                    first-reply (reference/send name (compact-all first-input))
+                    old-id (business-id first-input S retired-field)
+                    input (save-with conn [{:owner S :field ":a/f1" :type :string :value "new" :pred nil}]
+                                     [{:owner S :field retired-field :pred {:id old-id :value (if (= retired-field ":p/secret") secret "old") :type :string}}])
+                    input (cond-> input (not server-clock) client-clock)
+                    copy (str secret " copied")
+                    input (if k (rewrite-rows input #(and (journal-change? %) (= old-id (get (change-of %) "tripleId")))
+                                              #(assoc % :value_json (json/write-str (assoc (change-of %) k (if (= k "value") {"type" "string" "value" copy} copy)))))
+                              input)
+                    reply (reference/send name (form input))
+                    before {:copyInStore (stored-containing conn copy) :feedHasCopy (str/includes? (:text (feed name)) copy)}
+                    removal (reference/route name "v1" "erase" {"commandId" (str "rm-rt1r-" (swap! counter inc)) "selectors" [{"entityId" S "attribute" ":p/secret"}]})
+                    after {:copyInStore (stored-containing conn copy) :feedHasCopy (str/includes? (:text (feed name)) copy)
+                           :plainInStore (stored-containing conn secret)}
+                    r {:case "a retract record carries a copy of the secret in one key" :form form-label :key (or k "none (control)") :retiredField retired-field
+                       :sealed sealed :serverClock server-clock :declared (:status declared) :first (outcome first-reply) :save (outcome reply)
+                       :before before :removal [(:status removal) (get-in removal [:body "code"])] :after after
+                       :storedTexts (when (pos? (:copyInStore after)) (store-texts-containing conn copy))}]
+                (line r)
+                (is (= 200 (:status first-reply)))
+                (cond (nil? k) (is (= 200 (:status reply)) [form-label retired-field sealed server-clock "the retirement as framed is stored"])
+                      (some #{k} ["retractedAt" "retractionTxId"]) (is (= 400 (:status reply)) [form-label k retired-field sealed server-clock "a retraction key not the save's is refused"])
+                      (some #{k} not-sdk-keys) (is (= 400 (:status reply)) [form-label k retired-field sealed server-clock "a key the SDK does not write is refused"])
+                      :else (is (zero? (:copyInStore before)) [form-label k retired-field sealed server-clock "a row-derived key is replaced: no copy stored"]))
+                (is (zero? (:copyInStore after)) [form-label k retired-field sealed server-clock "no copy after the removal"])))))))))
 
 ;; ---------------------------------------------------------------- 4d. rows written by the old fixture encoder (review 2)
 

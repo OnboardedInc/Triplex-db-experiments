@@ -26,7 +26,8 @@ for log in "$dir"/*.log; do
   want=$(expected "$mode" "$setting" | sort -u | paste -sd, -)
   summary=$(grep -cE '_RESULT ' "$log")
   # The fuzzer prints no test names: any differing run or unjustified refusal fails it.
-  differing=$(grep -hoE '"(differing|unjustifiedRefusals)":[0-9]+' "$log" | grep -vE ':0$' | paste -sd, -)
+  # [DX-S7] fuzz6: any escaped-slash copy stored or answered other than 400 fails it too (slashViolations).
+  differing=$(grep -hoE '"(differing|unjustifiedRefusals|slashViolations)":[0-9]+' "$log" | grep -vE ':0$' | paste -sd, -)
   if [[ $got == "$want" && $summary -ge 1 && -z $differing ]]; then verdict=pass; else verdict=differs; status=1; fi
   echo "DX-S6_EXPECTED $verdict mode=$mode setting=$setting failed=[${got}] expected=[${want}]${differing:+ $differing}"
 done

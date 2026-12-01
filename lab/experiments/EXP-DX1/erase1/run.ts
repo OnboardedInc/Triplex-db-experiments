@@ -1040,7 +1040,7 @@ async function scale() {
       const probe = new DatomicClient(process.env.DATOMIC_URL!);
       try {
         const other = new Fixture(guarded, otherName);
-        await probe.declareProtection(other.db, [field(0)]);
+        await probe.declareProtection(other.db, [field(0)], false);
         await seedFixture(other, blocks(), false);
         assert.equal(other.facts, f.facts);
         const controlPin = f.basis(),
