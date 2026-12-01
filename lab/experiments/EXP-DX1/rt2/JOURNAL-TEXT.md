@@ -44,6 +44,7 @@ core `store/transactionMetadata.ts`:
 | `assert` | names a new business row of this save; carries no `retractedAt` or `retractionTxId`; **every other key equals the row's**: entity, attribute, value (as `commit.clj` `recorded-row` reads a row), entity type, both valid times, recorded time, assertion ID, each present exactly when the row has it | `400` |
 | `retract` | names a row this save retires, with that row's entity and attribute; **`retractedAt` and `retractionTxId` equal the save's retirement of that row** | `400` |
 | `retract`, the row-derived keys | **replaced with the retired row's own** (value, both valid times, recorded time, entity type, assertion ID), read from the store (`commit/recorded-row` on a lean scope, `storage/row` on a legacy one) or, for a born-retired row, from the save; left as sent when they already agree (every SDK-built record) | — |
+| `retract`, a row this peer does not see yet | **not refused `400`**: a row created by an earlier save of the same group batch, or committed through another gateway this peer has not caught up with, is not visible when the save is prepared, and the gateway serves such batches. Under the server's clock on a lean scope the record passes as sent and the commit function replaces it from the row it reads in the transaction (a row it does not hold conflicts there); under the client's clock or on a legacy scope nothing would replace it, so the save is answered `409 CasConflict`, which the SDK retries after reading again | `409` |
 | The journal as a whole | **exactly one `assert` record per new business row and one `retract` record per retired row; exactly one changed-entity row per entity the records name, and no other** | `400` |
 | Numbers | a spelling and a double agree when they denote the same decimal, the double read as JavaScript prints it (the shortest round-trip decimal): `590295810358705700000` matches 2^69; `9007199254740993` does not match 9007199254740992 | `400` |
 
@@ -89,7 +90,8 @@ keeps the fact's own plain text by design).
 | RT2-4: `9007199254740993` beside `9007199254740992`, rows mode and compact | stored, 2 of 2 | **refused, 2 of 2** |
 | Controls: the save as framed; its journal rows reversed; an update; the SDK's 2^69 spelling | stored | **stored** |
 | N1: a `:_tx/memo` row carrying the secret | stored, kept | stored, kept (outside the rule) |
-| **Totals, every option off** | — | **8 tests, 432 passed, 0 failed, 94 cases**; the same on the card and with group commit |
+| A retirement of a row the store does not hold, its record carrying the secret (both clocks) | — | **`409 CasConflict`, nothing stored, 0 copies**, 2 of 2 |
+| **Totals, every option off** | 8 tests, 209 passed, 223 failed (without the last case) | **9 tests, 438 passed, 0 failed, 96 cases**; the same on the card and with group commit |
 
 **The review's own cases** (`rt1r/attack.clj`, unchanged), `journal`, `journal2`, `journal3`, every option off, the
 card and group commit (9 tests, 25 passed, 4 failed in each):
@@ -106,6 +108,21 @@ card and group commit (9 tests, 25 passed, 4 failed in each):
     (and `retractedAt`, and the instant) at the frame's `1000.0`: a save no SDK writes (`recordClock.ts` moves them
     together). Refusing it is what RT2-1's fix asks for. The same case with the times moved together, as the SDK does
     (my gate's `later`), is stored, and its retract-value copy leaves 0 plain copies.
+
+### Gateway unit tests whose journals no writer produces
+
+Three gateway unit tests built journals the SDK never writes, and the rule refused them (the key gate's suites: this
+side 3 failures and 6 errors where the base has the 1 known error). Each is corrected to the SDK's shape, not exempted
+(the review ruled the first such correction right, its question 3):
+- **`selftest` `speculative-layout-pricing`:** its record now also carries the fact's own recorded time, valid times
+  and assertion ID, and the journal its changed-entity row.
+- **`group_test`:** its journals had a changed-entity row and no change record; each save now carries the assert
+  record for its fact and the retract record for its retirement. One test moves a save to another account by
+  rewriting the owner; the rewrite now reaches the owner inside the record's JSON text too.
+- **`journal_page_test`** (new with the Publish line): its journals had no change record; each now carries its fact's.
+- **What the group test showed about the rule:** a save in a group batch may retire a row an earlier save of the same
+  batch creates, which the peer cannot see when the later save is prepared. The rule first refused that `400`; it now
+  leaves it to the commit or answers `409` (the rule table above).
 
 ### The audit (the review's N2)
 

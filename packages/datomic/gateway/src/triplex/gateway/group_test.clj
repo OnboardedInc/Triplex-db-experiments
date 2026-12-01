@@ -153,7 +153,8 @@
                        ;; [DX-RT2] the owner inside the change record's JSON text too, so the journal names the row's
                        ;; entity (journal_rule.clj)
                        body (clojure.walk/postwalk (fn [x] (cond (= x root) owner
-                                                                 (and (string? x) (.startsWith ^String x "{")) (.replace ^String x ^String root ^String owner)
+                                                                 (and (string? x) (.startsWith ^String x "{"))
+                                                                 (json/write-str (clojure.walk/postwalk-replace {root owner} (json/read-str x)))
                                                                  :else x))
                                                    (input {:id id :add id}))]
                    ;; The packed text contains the same owner as its decoded wire row.
