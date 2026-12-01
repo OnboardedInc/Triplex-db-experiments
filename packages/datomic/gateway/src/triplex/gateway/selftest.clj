@@ -588,7 +588,9 @@
           (let [result (replay/apply-one db shape payload) delta (replay/logical-delta (:report result))]
             (is (pos? (get-in result [:stats :fressianBytes])))
             (is (map? (get-in result [:stats :txStats])))
-            (if (= shape "D") (is (= 1 (count delta))) (is (= expected delta)))))
+            ;; [DX-RT2 fourth pass] shape D drops the change and changed-entity rows (layout_replay.clj): it keeps the
+            ;; fact and, now that the journal has its position row, that row too (was 1: the fact alone)
+            (if (= shape "D") (is (= 2 (count delta))) (is (= expected delta)))))
         (is (= before (d/basis-t (d/db conn))))
         (is (= 0 (storage/head-position name (d/db conn))))
         (is (nil? (d/entid (d/db conn) :triplex.replay/packed))))
