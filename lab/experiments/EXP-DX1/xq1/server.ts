@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { parseArgs } from "node:util";
+import { isDeepStrictEqual, parseArgs } from "node:util";
 import { scaleHost, startScaleStack } from "../scale1/bench.ts";
 import { launchProfile } from "../jvm1/launch.mjs";
 import { stackOptions, writeDiagnostics } from "../v01/profile.ts";
@@ -222,11 +222,13 @@ try {
     console.log(JSON.stringify({ declared: declared.seq, head }));
   } else if (mode === "verify") {
     const state = ok("declaration", await get(r, `/v2/db/${database}/index-declaration`));
-    const expected = declaration ? JSON.stringify(declaration) : undefined;
     const codes = (state.declaration?.attributes ?? []).map((a: Answer) => a.code);
-    const sealed = codes.every((c: string) => state.epochs?.[c]);
-    write("verify.json", { state, sealed, matches: expected ? JSON.stringify(state.declaration) === JSON.stringify(JSON.parse(expected)) : undefined });
+    const sealed = codes.length > 0 && codes.every((c: string) => state.epochs?.[c]);
+    const matches = declaration ? isDeepStrictEqual(state.declaration, declaration) : undefined;
+    write("verify.json", { state, sealed, matches });
     assert(sealed, "The copy's declaration has a code without an epoch: run S-1 first");
+    // [DX-SRV5] Why: Q3 needs the declared treatment on its copied input. Rejected: checking only that some epochs exist.
+    assert(matches !== false, "The copied declaration differs from the pinned declaration");
     console.log("verified", JSON.stringify(state.epochs));
   } else {
     const state = ok("declaration", await get(r, `/v2/db/${database}/index-declaration`));

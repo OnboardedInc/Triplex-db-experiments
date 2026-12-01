@@ -45,12 +45,12 @@ done
 for scheduled in stage:40 q1:100 q2:130 q3:170 p1:100 frame:75 declaration:135 finish:30; do
   [[ $(step_high_minutes "${scheduled%:*}") == "${scheduled#*:}" ]]
 done
-settings new-step-stop "$(( $(date +%s) - 55_500 ))"
+settings new-step-stop "$(( $(date +%s) - 55500 ))"
 code=0
 bash "$session" q3 --dry-run --settings "$out/new-step-stop.settings" > "$out/admission.log" 2>&1 || code=$?
 [[ $code == 98 && ! -e $out/new-step-stop/toy/q3/run-record.json ]]
 grep -F 'REFUSED: step q3' "$out/admission.log"
-settings hard-stop "$(( $(date +%s) - 63_000 ))"
+settings hard-stop "$(( $(date +%s) - 63000 ))"
 code=0
 bash "$here/../srv2/run.sh" --detached q3 "$out/hard-stop.settings" --dry-run > "$out/hard-stop.log" 2>&1 || code=$?
 [[ $code == 99 && -s $out/hard-stop/toy/STOP-DELETE-NOW ]]
