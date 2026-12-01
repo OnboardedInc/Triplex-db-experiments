@@ -102,7 +102,7 @@ test.describe("Console playground", () => {
     await page.getByTestId("account-picker").click();
     await page.getByRole("option", { name: "deep-1" }).click();
     await expect(page.getByTestId("kind-picker")).toContainText("Subjects");
-    await page.getByRole("button", { name: "Count", exact: true }).click();
+    await page.getByRole("button", { name: "A count", exact: true }).click();
     const first = page.waitForResponse((r) => r.url().endsWith("/api/tools/ask_across_subjects"));
     await page.getByTestId("ask").click();
     const firstReply = await (await first).json();

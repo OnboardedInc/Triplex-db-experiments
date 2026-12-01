@@ -143,6 +143,17 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
       const nativeIds = names.map((/** @type {string[]} */ [id]) => id);
       assert.equal(names.length, 16);
       assert.deepEqual(nativeIndexed, [":person/name", ":person/status"]);
+      const reviewIds = (
+        await native(
+          `[:find ?id :in $ $rules :where [?p :triplex.entity/id ?id] [?f :f/live ?p] [?f :f/attr ?a] [?a :triplex.attr/key ":person/status"] [?f :f.v/string "Review"] [(triplex.gateway.query/visible $ ?f ${connection.playground.validAt} nil ${position})]]`,
+        )
+      )
+        .flat()
+        .filter((/** @type {string} */ id) => nativeIds.includes(id));
+      assert(
+        reviewIds.includes(root),
+        "The status written by the playground action must be visible",
+      );
 
       const kinds = await call("list_kinds", { account, basis }, (body) => {
         assert.equal(body.position, position);
@@ -186,15 +197,12 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
           basis,
           result: "count",
           route: "index",
-          where: [{ attribute: ":person/name", op: "prefix", value: "Vexari " }],
+          where: [{ attribute: ":person/status", op: "eq", value: "Review" }],
         },
         (body) => {
           assert.equal(body.position, position);
           assert.equal(body.countComplete, true);
-          assert.equal(
-            body.count,
-            names.filter((/** @type {string[]} */ [, name]) => name.startsWith("Vexari ")).length,
-          );
+          assert.equal(body.count, reviewIds.length);
         },
       );
       await writeFile(
@@ -205,7 +213,7 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
             nativeIds,
             nativeIndexed,
             nativeSampleName: names[0][1],
-            nativeCount: names.length,
+            nativeReviewCount: reviewIds.length,
             kinds: kinds.kinds,
             described: described.attributes,
             indexed: indexed.attributes,

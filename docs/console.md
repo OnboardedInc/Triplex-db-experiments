@@ -74,7 +74,7 @@ the erased marker. The receipt covers the separate protected example. [Removal o
 ## Compare a question across two accounts
 
 Open **Ask across subjects** and choose `deep-1` and **Subjects (root records)**. Choose
-**Count** and **Ask**. With no conditions the small fixture has 16 subjects. Once the count
+**A count** and **Ask**. With no conditions the small fixture has 16 subjects. Once the count
 is complete, choose `wide-2` under **Compare account** to see its 160 subjects at the
 same recorded position and valid time.
 

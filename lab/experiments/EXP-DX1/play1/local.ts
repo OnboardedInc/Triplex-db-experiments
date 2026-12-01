@@ -526,6 +526,7 @@ export async function local(
           timingClass: "laptop diagnostic",
           collection: { compare: true, timeoutMs: 90_000 },
           keepBundle: true,
+          verifyQuestions: true,
           beforeSeal: () => {
             assert.equal(git(["rev-parse", "HEAD"]), head);
             assert.equal(git(["status", "--porcelain"]), "");
