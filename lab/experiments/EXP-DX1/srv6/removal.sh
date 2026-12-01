@@ -5,7 +5,11 @@ set -euo pipefail
 describe=0
 if [[ ${1:-} == --describe ]]; then describe=1; shift; fi
 [[ $# == 2 && $2 =~ ^(on|off)$ ]] || exit 2
-if ((describe)); then printf '[srv6] parsed per-account removal, notices %s\n' "$2"; exit 0; fi
+if ((describe)); then
+  printf '[srv6] parsed per-account removal, notices %s\n' "$2"
+  if [[ $2 == on ]]; then printf '[srv6] earlier settled pages expect ErasureFrontierChanged and zero page loads\n'; fi
+  exit 0
+fi
 out=$1 notices=$2
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/../srv2/lib.sh"

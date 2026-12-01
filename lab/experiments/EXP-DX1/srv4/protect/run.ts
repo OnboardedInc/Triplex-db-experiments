@@ -287,9 +287,13 @@ if (values.removal === "on") {
   const accountKey = victim.split("/")[1]!;
   const notice = process.env.SRV6_NOTICES === "on" ? await (async () => {
     const { startNoticeProbe } = await import("../../srv6/notice-probe.ts");
+    const stack = JSON.parse(fs.readFileSync(path.join(out, "..", "input.json"), "utf8"));
+    assert(stack.source === process.env.COMMIT && stack.database === db &&
+      /^tx2-dxscale1-removal-[a-f0-9-]+$/.test(stack.slot) && /^[a-f0-9-]{36}$/.test(stack.attempt));
     process.env.DATOMIC_URL = write;
     return startNoticeProbe({ scope: JSON.parse(scope)[3], account: accountKey, before: (await basis()).head, out,
-      source: process.env.COMMIT!, agedSha256: process.env.AGE_HANDOFF_SHA256!, readHead: async () => (await basis()).head });
+      source: stack.source, agedSha256: process.env.AGE_HANDOFF_SHA256!, slot: stack.slot,
+      stackAttempt: stack.attempt, readHead: async () => (await basis()).head });
   })().catch(error => { noticeError("before-removal", error); return undefined; }) : undefined;
   const pin = (await basis()).head;
   const before: any[] = await available("victim", () => readerClient.rows(db, { entityIds: [victim], basis: { recordedPosition: pin, validAt: SEED_VALID_FROM } })) as any[];

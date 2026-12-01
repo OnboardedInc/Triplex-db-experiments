@@ -55,11 +55,12 @@ const [file, step, tag, code, source] = process.argv.slice(2);
 const record = require(file);
 assert(record.dry && record.step === step && record.tag === tag && record.end.exit === Number(code));
 assert(record.source === source && record.controller === source && /^[0-9a-f]{64}$/.test(record.settingsSha256));
+if (step === "catalogue-pair") assert.equal(record.label, "save-path cost on an unadmitted copy");
 assert.equal(record.admission.allow, code === "0");
 assert(Date.parse(record.end.at) >= Date.parse(record.startedAt));
 JS
 }
-for step in stage catalogue publish removal commits catalogue-pair q1 q2 q3 loss-order; do
+for step in stage publish removal commits catalogue-pair q1 q2 q3 loss-order; do
   check "$step" "$step" A ok 0
   check "$step" "$step-refused" A costly 98
 done
@@ -77,6 +78,11 @@ assert(extra > 10.30 && extra <= 10.35500001);
 console.log("[srv6] two-machine forecast includes both running clocks and A's final cleanup");
 JS
 
+status=0
+run catalogue removed ok > "$out/catalogue-removed.log" 2>&1 || status=$?
+[[ $status == 1 && ! -e $out/ok/toy/dispatch/A/removed ]]
+printf '[srv6] obsolete catalogue history step refused\n'
+
 cat > "$out/fixture-driver.sh" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -86,39 +92,66 @@ const fs = require("node:fs");
 const { createHash } = require("node:crypto");
 const path = require("node:path");
 const [phase, source, settings, out] = process.argv.slice(2);
+const label = "save-path cost on an unadmitted copy";
 const output = name => path.join(out, name + ".json");
 const read = name => JSON.parse(fs.readFileSync(output(name), "utf8"));
-if (phase === "approve-margin") {
-  assert.equal(read("margin").marginMs, 3);
-  assert(!fs.existsSync(output("on-off")));
-  process.exit(0);
-}
 const calibration = phase === "off-off";
-if (!calibration) assert.equal(read("margin").marginMs, 3);
+assert.equal(read("margin").marginMs, 2);
+assert.equal(process.env.SRV6_COST_LABEL, label);
+if (!calibration) assert.deepEqual(read("calibration").spreadsMs.hot, [1, 1, 1]);
 const modes = calibration ? Array(6).fill("off") : ["on", "off", "off", "on", "on", "off"];
-const p99 = calibration ? [50, 52, 50, 47, 49, 50] : [51, 50, 50, 52, 49, 49];
+const variant = process.env.SRV6_TOY_VARIANT;
+const hot = calibration ? [50, 51, 50, 49, 49, 50] :
+  variant === "wide" ? [48, 50, 50, 52, 55, 49] : [51, 50, 50, 52, 49, 49];
+const firstUse = calibration ? [52, 53, 52, 51, 51, 52] : [56, 52, 52, 57, 57, 52];
+const time = Date.now();
+const names = Array.from({ length: 10 }, (_, index) => ":fixture/base-" + index);
+const newNames = Array.from({ length: 50 }, (_, index) => ":fixture/new-" + index);
+const makeCell = (p99Ms, mode, fresh) => {
+  const start = time + (fresh ? 100 : 0);
+  const tapeFields = fresh ? [...names, ...newNames] : names;
+  return { p50Ms: 9, p99Ms, n: 500, offers: 500, quiet: { p99Ms: 25, n: 50 },
+    tapeSha256: (fresh ? "d" : "a").repeat(64), tapeFields, seenBefore: names, seenAfter: tapeFields,
+    newNameOffers: fresh ? 50 : 0, atomicFirstUses: fresh && mode === "on" ? 50 : 0,
+    setupEndedAt: new Date(start - 1).toISOString(), startedAt: new Date(start).toISOString(), endedAt: new Date(start + 10).toISOString(),
+  };
+};
 const arms = modes.map((mode, index) => ({
-  source, settingsSha256: createHash("sha256").update(fs.readFileSync(settings)).digest("hex"),
-  mode, copy: phase + "-" + index, readers: 256, facts: 10, n: 500, p50Ms: 9, p99Ms: p99[index],
-  tapeSha256: "a".repeat(64), sealSha256: "b".repeat(64),
+  label, runId: process.env.SRV6_COST_RUN, source,
+  settingsSha256: createHash("sha256").update(fs.readFileSync(settings)).digest("hex"),
+  mode, copy: phase + "-" + index, slot: phase + "-" + index, readers: 256, facts: 10,
+  perAccount: true, synchronous: true, declarations: 0, readinessStart: "NOT READY", readinessEnd: "NOT READY",
+  sealSha256: "b".repeat(64), cut: 42, hot: makeCell(hot[index], mode, false),
+  firstUse: makeCell(firstUse[index], mode, true),
 }));
-if (process.env.SRV6_TOY_MISMATCH && !calibration) arms[0].tapeSha256 = "c".repeat(64);
+if (!calibration && variant === "tape") arms[0].hot.tapeSha256 = "c".repeat(64);
+if (!calibration && variant === "name") arms[0].hot.seenBefore = names.slice(1);
+if (!calibration && variant === "ready") arms[0].readinessEnd = "READY";
 fs.writeFileSync(output(phase), JSON.stringify(arms), { flag: "wx" });
 JS
 SH
-mkdir "$out/repeat" "$out/repeat-mismatch"
-node "$here/catalogue.mjs" catalogue-pair "$source" "$out/ok.settings" "$out/repeat" "$out/fixture-driver.sh" > "$out/catalogue-repeat.log"
+for variant in repeat wide tape name ready; do
+  mkdir "$out/$variant"
+  status=0
+  SRV6_TOY_VARIANT=$variant node "$here/catalogue.mjs" "$source" "$out/ok.settings" "$out/$variant" "$out/fixture-driver.sh" \
+    > "$out/catalogue-$variant.log" 2>&1 || status=$?
+  case $variant in
+    repeat|wide) [[ $status == 0 && -s $out/$variant/comparison.json ]];;
+    *) [[ $status == 1 && ! -e $out/$variant/comparison.json ]];;
+  esac
+done
 cat "$out/catalogue-repeat.log"
-status=0
-SRV6_TOY_MISMATCH=1 node "$here/catalogue.mjs" catalogue-pair "$source" "$out/ok.settings" "$out/repeat-mismatch" "$out/fixture-driver.sh" \
-  > "$out/catalogue-mismatch.log" 2>&1 || status=$?
-[[ $status == 1 && ! -e $out/repeat-mismatch/comparison.json ]]
-node - "$out/repeat/comparison.json" <<'JS'
+node - "$out/repeat/comparison.json" "$out/wide/comparison.json" <<'JS'
 const assert = require("node:assert/strict");
-const record = require(process.argv[2]);
-assert.equal(record.marginMs, 3);
-assert.deepEqual(record.deltasMs, [1, 2, 0]);
-assert.deepEqual(record.intervalMs, [0, 2]);
-assert.equal(record.meanDeltaMs, 1);
-console.log("[srv6] toy catalogue: 3 ms frozen, deltas 1/2/0 ms, mismatched tape refused");
+const record = require(process.argv[2]), wide = require(process.argv[3]);
+assert.equal(record.marginMs, 2);
+assert.deepEqual(record.hot.deltasMs, [1, 2, 0]);
+assert.deepEqual(record.hot.intervalMs, [0, 2]);
+assert.equal(record.hot.offOffSpreadMs, 1);
+assert.equal(record.hot.reading, "within margin");
+assert.deepEqual(record.firstUse.deltasMs, [4, 5, 5]);
+assert.equal(record.firstUse.reading, "meaningful cost observed");
+assert.equal(wide.hot.reading, "inconclusive");
+console.log("[srv6] toy save-path cost on an unadmitted copy: fixed 2 ms, off/off spread 1 ms, wide interval inconclusive");
+console.log("[srv6] toy save-path cost on an unadmitted copy: changed tape, missing seeded name and READY state refused");
 JS

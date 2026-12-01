@@ -15,7 +15,6 @@ const booking = 36;
 const reserveMinutes = 30;
 const rows = {
   stage: [40, 1, "stage"],
-  catalogue: [145, 1, "catalogue"],
   publish: [100, 1, "p1"],
   removal: [100, 1, "removal"],
   commits: [120, 1, "commits"],
@@ -124,6 +123,7 @@ fs.mkdirSync(path.dirname(out), { recursive: true, mode: 0o700 });
 fs.mkdirSync(out, { mode: 0o700 });
 const record = {
   step, tag, source: settings.COMMIT, controller: git("rev-parse", "HEAD"),
+  ...(step === "catalogue-pair" ? { label: "save-path cost on an unadmitted copy" } : {}),
   settingsSha256: sha(settingsBytes), machine: settings.MACHINE, dry,
   stepMinutes: minutes, billedMachines: machines, reserveMinutes,
   startedAt: new Date().toISOString(), admission: fit,

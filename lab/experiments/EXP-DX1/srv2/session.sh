@@ -41,7 +41,8 @@ allowed=" SESSION MACHINE COMMIT BUILD OUT_ROOT SCRATCH WAL_ROOT PRICE_PER_HOUR 
   MACHINE1_PRIVATE DRY_ROOT DRY_IMAGE DRY_CHECKOUT EVIDENCE_HOST_DIR
   WAL_DEVICE STAGE_CARD_DRY CARD_PERMITS CARD_PARTS VERIFY_SAMPLES REBUILD_DRY_RUN DEMO_TRACE A1_VARIANTS A1_PINS
   A1_SEATS PERMITS_LINE PUBLISH_BESIDE DEMO_TRACE_COMPONENTS READ_OPTIONS_REF STAGED_ROW_LIMIT
-  SRV6_LEDGER SRV6_LOSS_CONFIG SRV6_NOTICES_REF SRV6_CATALOGUE SRV6_CATALOGUE_DRIVER SRV6_CATALOGUE_DRIVER_SHA256 "
+  SRV6_LEDGER SRV6_LOSS_CONFIG SRV6_NOTICES_REF SRV6_CATALOGUE_REF SRV6_CATALOGUE_DRIVER SRV6_CATALOGUE_DRIVER_SHA256
+  SRV6_CATALOGUE_MARGIN_MS "
 allowed=" $(echo $allowed) "
 settings_sha256=$( (command -v sha256sum >/dev/null && sha256sum "$settings" || shasum -a 256 "$settings") | cut -d' ' -f1)
 while IFS= read -r line || [[ -n $line ]]; do
@@ -74,7 +75,7 @@ if [[ $SESSION == srv6 && $action == srv6-describe ]]; then
     removal) target=srv6/removal.sh;;
     commits) target=v01/run.ts;;
     loss) target=srv6/loss.sh;;
-    catalogue|catalogue-pair) target=srv6/catalogue.mjs;;
+    catalogue-pair) target=srv6/catalogue.mjs;;
     *) exit 2;;
   esac
   [[ -f "$here/../$target" ]] || { echo "[srv6] missing driver $target" >&2; exit 2; }
@@ -82,6 +83,7 @@ if [[ $SESSION == srv6 && $action == srv6-describe ]]; then
   case $step in
     removal) bash "$here/../$target" --describe "$OUT_ROOT" off
              bash "$here/../$target" --describe "$OUT_ROOT" on;;
+    catalogue-pair) node "$here/../$target" --describe;;
     loss) role=a; [[ $MACHINE == A ]] || role=b
           printf -v toy_pin '%064d' 0
           bash "$here/../$target" --describe "$role" /toy/pair.json /toy/handoff.json "$toy_pin";;
@@ -109,21 +111,16 @@ if [[ $SESSION == srv6 && $step != finish ]]; then
   require_srv4_timer
   [[ ${SRV6_DISPATCH:-} == "$step" && $(git -C "$repo" rev-parse HEAD) == "$COMMIT" &&
      $(git -C "$repo" rev-parse 'refs/tags/v0.1.0-rc1^{commit}') == "$COMMIT" ]] || exit 2
-  : "${SRV6_CATALOGUE:=0}"
-  [[ $SRV6_CATALOGUE =~ ^[01]$ && $CARD_PARTS == 2 && $PUBLISH_BESIDE == 1 &&
+  [[ $CARD_PARTS == 2 && $PUBLISH_BESIDE == 1 &&
      $STAGE_CARD_DRY == 0 && $REBUILD_DRY_RUN == on ]] || exit 2
   export TRIPLEX_DATOMIC_FAST_PATHS=save-wire DX_REMOVAL_PER_ACCOUNT=1 DX_REMOVAL_SUBJECT_CHECK=1 DX_REMOVAL_COMMIT_BOUNDARY=1
   export DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 DX_RD1_READ_FILTER=1
   export SRV6_PROFILE=1
-  if [[ $SRV6_CATALOGUE == 1 && $step != stage ]]; then
-    need SRV6_CATALOGUE_DRIVER SRV6_CATALOGUE_DRIVER_SHA256
-    [[ $SRV6_CATALOGUE_DRIVER == /* && $SRV6_CATALOGUE_DRIVER_SHA256 =~ ^[a-f0-9]{64}$ &&
-       $(sha256sum "$SRV6_CATALOGUE_DRIVER" | cut -d' ' -f1) == "$SRV6_CATALOGUE_DRIVER_SHA256" ]] || exit 2
-  fi
-  if [[ $SRV6_CATALOGUE == 1 && $step != stage && $step != catalogue && $step != catalogue-pair ]]; then
-    bash "$SRV6_CATALOGUE_DRIVER" preflight "$step" "$COMMIT" "$settings"
-    export DX_GATEWAY_ENV_READ="${DX_GATEWAY_ENV_READ:-} TX2_ATTRIBUTE_CATALOGUE=1"
-    export DX_GATEWAY_ENV_WRITE="${DX_GATEWAY_ENV_WRITE:-} TX2_ATTRIBUTE_CATALOGUE=1"
+  if [[ $step != catalogue-pair ]]; then
+    # [DX-SRV6] Why: the aged seal uses the legacy declaration path in R.
+    # Rejected: inheriting fresh-database catalogue defaults on a restored copy.
+    export DX_GATEWAY_ENV_READ="${DX_GATEWAY_ENV_READ:-} TX2_ATTRIBUTE_CATALOGUE=0"
+    export DX_GATEWAY_ENV_WRITE="${DX_GATEWAY_ENV_WRITE:-} TX2_ATTRIBUTE_CATALOGUE=0"
   fi
 fi
 if [[ $SESSION == srv4 ]]; then
@@ -686,7 +683,7 @@ b8)  # optional: the card on the fresh database (430 million records), as A4
   else server_env; need FRESH_PGDATA_SOURCE; run_step "EXTRA=$product_opts $(read_opts)" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
       PART_SOURCE=$FRESH_PGDATA_SOURCE EXTRA='$product_opts $(read_opts)' card_parts $OUT_ROOT/b8/card '1 2 3' fresh production-S-noburst server-32 300 tuned
       env PATH=$BUILD/tools/bin:\$PATH $BUILD/tools/bin/node lab/bin/scorecard.mjs --assemble --commit $COMMIT --out $OUT_ROOT/b8/card"; fi;;
-commits|removal|loss|catalogue|catalogue-pair)
+commits|removal|loss|catalogue-pair)
   [[ $SESSION == srv6 && $dry == 0 ]] || exit 2
   server_env
   case $step in
@@ -704,10 +701,13 @@ commits|removal|loss|catalogue|catalogue-pair)
       need SRV6_LOSS_CONFIG
       role=a; [[ $MACHINE == A ]] || role=b
       run_step "role=$role" policy=B -- bash "$here/../srv6/loss.sh" "$role" "$SRV6_LOSS_CONFIG" "$AGE_HANDOFF_JSON" "$AGE_HANDOFF_SHA256";;
-    catalogue|catalogue-pair)
-      [[ $SRV6_CATALOGUE == 1 ]] || { echo '[srv6] catalogue not measured: absent from the approved profile'; exit 2; }
-      need SRV6_CATALOGUE_DRIVER
-      run_step "catalogue=on" -- node "$here/../srv6/catalogue.mjs" "$step" "$COMMIT" "$settings" "$EVID" "$SRV6_CATALOGUE_DRIVER";;
+    catalogue-pair)
+      [[ ${SRV6_CATALOGUE_REF:-} =~ ^[a-f0-9]{40}$ ]] && git merge-base --is-ancestor "$SRV6_CATALOGUE_REF" "$COMMIT" ||
+        { echo '[srv6] save-path cost on an unadmitted copy: not measured; catalogue merge pin absent'; exit 2; }
+      need SRV6_CATALOGUE_DRIVER SRV6_CATALOGUE_DRIVER_SHA256
+      [[ $SRV6_CATALOGUE_DRIVER == /* && $SRV6_CATALOGUE_DRIVER_SHA256 =~ ^[a-f0-9]{64}$ &&
+         $(sha256sum "$SRV6_CATALOGUE_DRIVER" | cut -d' ' -f1) == "$SRV6_CATALOGUE_DRIVER_SHA256" ]] || exit 2
+      run_step 'label=save-path cost on an unadmitted copy' -- node "$here/../srv6/catalogue.mjs" "$COMMIT" "$settings" "$EVID" "$SRV6_CATALOGUE_DRIVER";;
   esac;;
 finish)  # A10 / B10: evidence archives with checksums for the copy to the Mac, then hand the delete to the driver
   run_step -- bash -c "set -e

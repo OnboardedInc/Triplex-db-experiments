@@ -728,7 +728,7 @@ export class SyncPair {
                 "TX2_PINNED_SHORTCUT=1", "TX2_PINNED_CUT_LOOKUP=1", "TX2_READ_FILTER_EARLY=1",
                 ...(role === "read" ? ["TX2_READ_PERMITS=12", "TX2_READ_PREFETCH=1"] : []),
                 "TX2_REMOVAL_PER_ACCOUNT=1", "TX2_REMOVAL_SUBJECT_CHECK=1", "TX2_REMOVAL_COMMIT_BOUNDARY=1",
-                ...(process.env.SRV6_CATALOGUE === "1" ? ["TX2_ATTRIBUTE_CATALOGUE=1"] : []),
+                "TX2_ATTRIBUTE_CATALOGUE=0",
               ] : []),
             ].flatMap((setting) => ["-e", setting])
           : ["-e", "TX2_GROUP_COMMIT=" + Number(grouped)]),

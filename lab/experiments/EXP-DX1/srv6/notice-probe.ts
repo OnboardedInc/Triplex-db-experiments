@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { W0, canonical, sha256 } from "../../../bench/lib/w0-world.ts";
+import { ErasureChanged } from "../../../bench/lib/datomic-erasure.ts";
 import { Documents, hash } from "../notify1/store.ts";
 import { openStore } from "../actv-lazy/store.ts";
 import { JoinedAccount } from "../actv-lazy/join/account.ts";
@@ -16,14 +17,16 @@ type Removal = { command: string; position: number; sequence: number };
 type Cursor = { event: number; batch: number; restart?: number; since?: number };
 
 export async function startNoticeProbe(input: {
-  scope: string; account: string; before: number; out: string; source: string; agedSha256: string; readHead: () => Promise<number>;
+  scope: string; account: string; before: number; out: string; source: string; agedSha256: string;
+  slot: string; stackAttempt: string; readHead: () => Promise<number>;
 }) {
   // [DX-SRV6] Why: an owed release and delivery run through the very same removal,
   // on the restored database. Rejected: quoting the detached ACT11 toy run for this row.
-  const { scope, account, before, out, source, agedSha256, readHead } = input;
+  const { scope, account, before, out, source, agedSha256, slot, stackAttempt, readHead } = input;
   const people = 20, run = randomUUID();
   const roster = Array.from({ length: people }, (_, i) => W0.placementId(i));
   const heldSeal = sha256(canonical([scope, account, before, source, agedSha256, roster]));
+  const binding = { source, agedSha256, scope, account, slot, stackAttempt, heldSeal, run };
   const store = await openStore(scope, "act2-deep", "write", {
     account, prefix: "acct/" + account + "/", people, cut: before, seal: heldSeal, namespace: true,
     verifyThrough: async (position) => assert(position >= before && position <= await readHead()),
@@ -31,7 +34,7 @@ export async function startNoticeProbe(input: {
   });
   const sinkStore = await openStore("lazy-srv6-notice-" + run);
   const a = new JoinedAccount(store), sink = new Documents(sinkStore.comp, "sink");
-  const values = await Archive.open(a, new BulkQueue(1));
+  const values = await Archive.open(a, new BulkQueue(1), "values", "bytes");
   const noticeArchive = await Archive.open(a, new BulkQueue(1), "notices");
   const notices = new RecordedNotices(noticeArchive);
   const validTime = W0.POPULATION_VALID_TIME;
@@ -42,12 +45,31 @@ export async function startNoticeProbe(input: {
     const observed = await a.notices.observe();
     return observed.value.sequence;
   };
-  const close = () => Promise.allSettled([values.close(), noticeArchive.close(), store.close(), sinkStore.close()]);
+  let openReader: ReturnType<Archive["storedStream"]> | undefined;
+  const close = async () => {
+    try {
+      await openReader?.return();
+    } finally {
+      await Promise.allSettled([values.close(), noticeArchive.close(), store.close(), sinkStore.close()]);
+    }
+  };
   let baseline: number, owed: number;
+  let pagesLoaded = 0;
+  let controlPageLoads: number;
   try {
     await a.installHeld(validTime);
     baseline = await publish(2);
     assert.equal((await values.runValues(baseline)).status, "stored");
+    // [DX-SRV6] Why: count page loads from the bound earlier release across removal.
+    // Rejected: treating a later refusal as proof that no settled page was loaded.
+    const rows = values.db.rows.bind(values.db);
+    values.db.rows = (keys, at) => {
+      pagesLoaded += keys.filter(key => key.startsWith(`answer:${baseline}:`)).length;
+      return rows(keys, at);
+    };
+    openReader = values.storedStream(baseline);
+    assert(!(await openReader.next()).done && pagesLoaded > 0, "Earlier release must serve a settled page before removal");
+    controlPageLoads = pagesLoaded;
     await notices.record(baseline);
     assert(await notices.deliver(sink, await noticeArchive.store.head()) > 0);
     owed = await publish(3);
@@ -61,6 +83,22 @@ export async function startNoticeProbe(input: {
     close,
     async finish(removal: Removal, removedValues: Set<string>) {
       assert(removal.position > before && Number.isSafeInteger(removal.sequence));
+      assert(openReader);
+      const freshReader = values.storedStream(baseline);
+      const beforeReads = pagesLoaded;
+      const refusals = await Promise.allSettled([
+        freshReader.next(), openReader.next(), values.stored(baseline),
+      ]);
+      await freshReader.return();
+      const pageLoadsAfterRemoval = pagesLoaded - beforeReads;
+      const settledRead = { earlierRelease: baseline, controlPageLoads, pageLoadsAfterRemoval,
+        outcomes: refusals.map(value => value.status === "rejected" && value.reason instanceof ErasureChanged
+          ? value.reason.name : value.status === "fulfilled" ? "returned" : String(value.reason)) };
+      fs.writeFileSync(path.join(out, "settled-read.json"), JSON.stringify({
+        ...binding, removal, ...settledRead,
+      }, null, 2) + "\n", { flag: "wx" });
+      assert.deepEqual(settledRead.outcomes, Array(3).fill("ErasureFrontierChanged"));
+      assert.equal(pageLoadsAfterRemoval, 0, "The earlier settled pages must be refused before loading");
       let settled: string;
       try {
         settled = (await values.runValues(owed)).status;
@@ -111,7 +149,7 @@ export async function startNoticeProbe(input: {
       const clean = canonical([observed, [...ledgers]]);
       for (const value of removedValues) assert(!clean.includes(value), "Notice output included a removed value");
       fs.writeFileSync(path.join(out, "notices.json"), JSON.stringify({
-        source, agedSha256, scope, account, heldSeal, run, removal, baseline, owed, settled, next, at, cursor, checkpoint,
+        ...binding, removal, baseline, owed, settled, next, at, cursor, checkpoint, settledRead,
         packets: packets.length, effects, replayEffects: 0, expectedSha256: sha256(canonical(expected)),
         observedSha256: sha256(canonical(observed)),
       }, null, 2) + "\n", { flag: "wx" });
