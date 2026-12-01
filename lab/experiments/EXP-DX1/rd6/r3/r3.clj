@@ -108,7 +108,9 @@
                 ids (cond-> [S T F] (= kind "born-rename") (conj S2) (#{"born-pre-datom" "birth-raw"} kind) (conj N))
                 [stale first-stale] (stale-pins name ids (range 1 (inc top)))
                 x (audit/audit conn)]
-            (emit "DX-RD6R3_PLANT" {:plant kind :planted (boolean planted) :revisionBefore rev-s :head top
+            ;; [DX-TH3] Why: bind the gate to this database and log length. Rejected: an aggregate count can describe another database.
+            (emit "DX-RD6R3_PLANT" {:plant kind :planted (boolean planted) :database name :transactions (:transactions x)
+                                    :revisionBefore rev-s :head top
                                     :reachCacheStale stale :firstStale first-stale
                                     :rules (audit/failures x) :revisionless (:revisionlessChanges x)
                                     :folds (:revisionlessFolds x) :revisionRegressions (:revisionRegressions x)
@@ -221,7 +223,8 @@
             (when (and p2 p3) (a/save! name conn {:set [[p2 ":fz/f9" "both-2"] [p3 ":fz/f9" "both-3"]]}))
             (doseq [o (drop 3 rooted)] (fold! conn (d/db conn) (eid o)))
             (let [x (audit/audit conn) db1 (d/db conn)]
-              (emit "DX-RD6R3_FOLD_GATE" {:fieldsPerSubject n :rooted (count rooted) :rootsGone (count (remove #(root? db1 %) rooted))
+              (emit "DX-RD6R3_FOLD_GATE" {:database name :transactions (:transactions x)
+                                          :fieldsPerSubject n :rooted (count rooted) :rootsGone (count (remove #(root? db1 %) rooted))
                                           :liveRowsPerSubject (into {} (for [o os] [o (count ((requiring-resolve 'triplex.gateway.owner-root/live) db1 (eid o) nil))]))
                                           :folds (:revisionlessFolds x) :revisionless (:revisionlessChanges x) :rules (audit/failures x)})
               (audit/uri-main "datomic:mem://{db}" "rd6-r3 fold-many"))))))))
@@ -277,7 +280,8 @@
                 top (a/head conn)
                 [stale first-stale] (stale-pins name [S T F] (range 1 (inc top)))
                 x (audit/audit conn)]
-            (emit "DX-RD6R3_PLANT" {:plant kind :planted (boolean planted) :inlineTexts (count (:texts cover))
+            (emit "DX-RD6R3_PLANT" {:plant kind :planted (boolean planted) :database name :transactions (:transactions x)
+                                    :inlineTexts (count (:texts cover))
                                     :liveListUnchanged (= live-before live-after) :head top
                                     :reachCacheStale stale :firstStale first-stale
                                     :rules (audit/failures x) :revisionless (:revisionlessChanges x)

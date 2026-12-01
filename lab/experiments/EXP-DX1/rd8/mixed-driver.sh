@@ -20,11 +20,10 @@ if [[ $phase == fleet ]]; then
     java -Xmx1g -XX:+UseSerialGC -Dtriplex.codec.spec=/opt/gateway/codec-spec.json -cp "$cp" clojure.main \
     "${load[@]}" -e '(rd6-fleet/main)' > /out/driver.log 2>&1 || status=1
   grep -E '^DX-RD6_FLEET(_START)? ' /out/driver.log | cut -c1-1500
-  # [R8-1, the same weakness] rd6/fleet.clj exits 0 on zero differences, which a fleet that compared nothing also has:
-  # the phase passes only with its own result line, pass true and at least one comparison
-  grep '^DX-RD6_FLEET ' /out/driver.log | tail -1 | cut -d' ' -f2- > /out/fleet.json
-  node -e 'const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); process.exit(d.pass === true && d.compared > 0 ? 0 : 1)' /out/fleet.json 2>/dev/null \
-    || { echo "fleet phase: no result line, or nothing compared" >&2; status=1; }
+  # [DX-TH3] Why: the fleet's total includes refusals. Rejected: accepting pass:true with no answered comparison.
+  # Keep every result line so the parser rejects a missing or duplicate summary.
+  sed -n 's/^DX-RD6_FLEET //p' /out/driver.log > /out/fleet.json
+  node /rd8/fleet-verdict.mjs /out/fleet.json || status=1
 else
   java -Xmx1g -XX:+UseSerialGC -cp "$cp" clojure.main -i /rd8/sweep.clj -e '(rd8-sweep/main)' > /out/sweep.log 2>&1 || status=1
   grep '^DX-RD8_SWEEP' /out/sweep.log | cut -c1-4000

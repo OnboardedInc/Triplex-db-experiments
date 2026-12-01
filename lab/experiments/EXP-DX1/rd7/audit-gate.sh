@@ -55,6 +55,17 @@ def audit_lines(paths):
                     verdict, _, body = line[len("DX-RD7_AUDIT "):].partition(" ")
                     found.append((verdict, json.loads(body)))
     return found
+def database_audits(paths):
+    # [DX-TH3] Why: retain the database and count the audit actually read.
+    # Rejected: using the aggregate count to bind the audit to a particular database.
+    audits = []
+    for p in paths:
+        with open(p, errors="replace") as f:
+            for line in f:
+                if line.startswith("DX-RD7_AUDIT_DB "):
+                    body = json.loads(line.split(" ", 1)[1])
+                    audits.append({k: body.get(k) for k in ("database", "transactions", "rules")})
+    return audits
 keys = ["databases", "transactions", "violations", "indexOnlyRetractions", "groupPositionRetractions",
         "groupPositionDuplicates", "groupPositionAssertions", "removalTransactions", "removalSubjectRetractions",
         "revisionless", "folds", "revisionRegressions", "failing"]
@@ -86,6 +97,8 @@ found = audit_lines(paths)
 if len(found) == 1:
     verdict, body = found[0]
     stack = dict({k: body.get(k) for k in keys}, pass_=verdict == "pass", where=body.get("where"))
+    if (os.environ.get("RD7_PLANT") or "").startswith("r3-"):
+        stack["databaseAudits"] = database_audits(paths)
     ok = ok and verdict == "pass"
 else:
     stack = {"pass_": False, "why": f"{len(found)} audit lines in {production}"}; ok = False
