@@ -36,7 +36,7 @@ export function port(value: string): number {
     !/^\d+$/.test(value) ||
     n > 65535 ||
     (n !== 0 && n < 1024) ||
-    [5432, 6379, 4222, 4566, 16686, 15442, 17019].includes(n)
+    [5432, 6379, 4222, 4566, 16686, 15442, 17019, 28492, 28580].includes(n)
   )
     throw new Error("Choose port 0 or an unreserved port between 1024 and 65535");
   return n;

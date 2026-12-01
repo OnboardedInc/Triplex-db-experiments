@@ -146,8 +146,17 @@ async function playgroundReservation(dockerHost: string, context?: string) {
     };
     return labPrefix(repo, dockerHost, context);
   }
-  if (dockerHost.includes("/.colima/triplex2/"))
-    throw new Error("The private lab daemon requires the engine.mjs play1 gate");
+  if (dockerHost.includes("/.colima/triplex2/")) {
+    // [DX-BLD1] Why: the exported release can use an explicitly selected local daemon.
+    // Rejected: allowing an unreserved run from a lab checkout, or requiring lab files in the release.
+    const source = join(repo, "SOURCE");
+    if (
+      existsSync(join(repo, "lab")) ||
+      !existsSync(source) ||
+      !/^[a-f0-9]{40}$/.test((await readFile(source, "utf8")).trim())
+    )
+      throw new Error("The private lab daemon requires the engine.mjs play1 gate");
+  }
   return undefined;
 }
 
@@ -188,8 +197,6 @@ async function start() {
     read: port(values["read-port"]),
   };
   const consolePort = port(values["console-port"]);
-  if ([...Object.values(ports), consolePort].includes(28580))
-    throw new Error("Choose a playground port outside the lab console");
   const explicit = [...Object.values(ports), consolePort].filter(Boolean);
   if (new Set(explicit).size !== explicit.length)
     throw new Error("Use a different port for each listener");
@@ -412,10 +419,28 @@ async function consoleMcp() {
   await import("../demo-mcp/src/mcp.ts");
 }
 
+async function startWithDiagnostics() {
+  try {
+    await start();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(message);
+    if (
+      /address already in use|port is already allocated|ports are not available|EADDRINUSE/i.test(
+        message,
+      )
+    )
+      console.error(
+        "A playground port is in use. Pass 0 to the relevant option: --port (API), --console-port, --write-port, or --read-port.",
+      );
+    process.exitCode = 1;
+  }
+}
+
 if (values.help || cmd === undefined) console.log(usage);
 else {
   if (positionals.length !== 1) throw new Error(usage);
-  if (cmd === "start") await start();
+  if (cmd === "start") await startWithDiagnostics();
   else if (cmd === "stop") await stop();
   else if (cmd === "snapshot") await makeSnapshot();
   else if (cmd === "mcp") await mcp();
