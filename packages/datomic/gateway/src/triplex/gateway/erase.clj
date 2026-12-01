@@ -64,6 +64,9 @@
     (when (contains? #{-1 -2} (scope/value db (scope/entity db) :triplex.scope/erasure-seq)) (privacy/unavailable!))
     (when-not (and (lean/enabled? db) (or (privacy/enabled? db) (= (or staged-position 0) (scope/head-position db (scope/entity db)))))
       (privacy/failure! 409 "ProtectedScopeNeedsMigration" "Declare protection before saving into the scope"))
+    ;; [DX-ERA10, fix 2] Why: a staged declaration over an attribute the copy already holds values of left them in clear,
+    ;; and every read of those rows answered 503. Rejected: a check here (this file's generated names are the base's).
+    (when staged-position ((requiring-resolve 'triplex.gateway.removal-commit/staged-check!) name db attrs))
     (privacy/register! name attrs sealed?
       (fn []
         (let [current (sync! conn) ident :triplex.privacy/declare-v2]

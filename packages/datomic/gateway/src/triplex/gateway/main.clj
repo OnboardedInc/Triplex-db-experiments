@@ -705,7 +705,9 @@
                                                        ;; [DX-ERA2 fifth pass, B5] what a cache keys on; [seventh pass, (a)] only
                                                        ;; where the replay rule runs (every
                                                        ;; option off: the frontier as on the merged line)
-                                                       (or (:per-account cut) @rule)
+                                                       ;; [DX-ERA7, the ninth review's V8] an unprotected database (no
+                                                       ;; cut) reads no rule: it has none
+                                                       (and cut (or (:per-account cut) @rule))
                                                        (assoc :removalStamp (or (:stamp cut) (:seq cut) 0))
                                                        (:per-account cut)
                                                        (merge (removal-scope/frontier-fields cut query-string))
@@ -730,6 +732,10 @@
               ;; [DX-ERA2] Per account the cut was checked by request-cut; the fence decides at the serial point.
               (do (when-not per-account (privacy/verify-data! independent db))
                   ;; [DX-ERA2 fifth pass, R2-2] a save framed before a removal of its subject, or under a declined command
+                  ;; [DX-ERA7, the ninth review's V3] with the replay rule on the decline check refuses (and records) here,
+                  ;; before the writers, so the save line's guard! (S5 R4-1, R4-4: first, before any check that can refuse)
+                  ;; runs first here too; with the rule off the check does nothing and guard! stays first in the writers
+                  (when @rule ((requiring-resolve 'triplex.gateway.account-claims/guard!) conn))
                   ((requiring-resolve 'triplex.gateway.removal-commit/decline-check!) name conn db input)
                   ((requiring-resolve 'triplex.gateway.removal-commit/after-refusal) name conn input
                    (let [answer (run independent)]
@@ -777,7 +783,9 @@
                         (removal-scope/ensure-ticket! next input)))
                     ;; [DX-ERA2 fifth pass, R2-2] the same on the general writer's path
                     (if managed-write?
-                      (do ((requiring-resolve 'triplex.gateway.removal-commit/decline-check!) name conn current input)
+                      (do ;; [DX-ERA7, V3] guard! before the decline check, as on the unlocked path above
+                          (when @rule ((requiring-resolve 'triplex.gateway.account-claims/guard!) conn))
+                          ((requiring-resolve 'triplex.gateway.removal-commit/decline-check!) name conn current input)
                           ((requiring-resolve 'triplex.gateway.removal-commit/after-refusal) name conn input
                            (let [answer (run next)]
                              ;; [DX-ERA2 sixth pass, V9] the same on this path (its locks are still held): planned once
@@ -899,6 +907,26 @@
   (locking clojure.lang.RT/REQUIRE_LOCK
     (doseq [n answer-path-namespaces] (require n))))
 
+(defn removal-start-check!
+  "[DX-ERA3 N5, DX-ERA6 eighth pass R5 and (iii)] The removal's start check, over the databases `names` returns: every
+  database guarded per account whose data and removal log disagree; with an acknowledgement journal, every protected
+  database's lost removals; with protection-sealed-only, every database protecting attributes unsealed. Runs only
+  where one of those is on."
+  [names]
+  (when (or removal-scope/enabled @(requiring-resolve 'triplex.gateway.removal-ack/journal)
+            @(requiring-resolve 'triplex.gateway.removal-commit/protection-sealed-only))
+    ((requiring-resolve 'triplex.gateway.removal-commit/start-check!) (names) (fn [name] (connection (db-uri name))))))
+
+(defn start-fleet-removal-work!
+  "[DX-ERA7, the ninth review's V5] Failover option B's fleet gateway (ha-observer with HA1_FLEET_HTTP=1) starts Jetty
+  without serve!, so the removal's background work starts here, as serve! starts it: the key-shred worker (it deletes
+  each published removal's keys after the grace, and completes removals left pending where that is on) and the start
+  check. A fleet gateway's URI cannot list every database, so the check reads the databases the removal authority
+  holds: every protected database has its log there. Called after the answer path is loaded, before Jetty."
+  []
+  (envelope/start!)
+  (removal-start-check! #(if (or privacy/root (envelope/shared?)) (#'envelope/authority-scopes) [])))
+
 (defn serve! [serve-handler port]
   ;; [DX-LR1] before the key-shred worker starts and before Jetty accepts a request
   (load-answer-path!)
@@ -912,14 +940,8 @@
     (try (sync-db (db-uri name))
          (catch Exception e
            (when (some #{name} (d/get-database-names (db-uri "*"))) (throw e)))))
-  ;; [DX-ERA3 N5] report every database guarded per account whose data and removal log disagree
-  ;; [DX-ERA6 eighth pass, R5] and, with an acknowledgement journal, every protected database's lost removals
-  ;; [DX-ERA6 eighth pass, the owner's decision (iii)] and, with protection-sealed-only, every database protecting
-  ;; attributes unsealed
-  (when (or removal-scope/enabled @(requiring-resolve 'triplex.gateway.removal-ack/journal)
-            @(requiring-resolve 'triplex.gateway.removal-commit/protection-sealed-only))
-    ((requiring-resolve 'triplex.gateway.removal-commit/start-check!) (d/get-database-names (db-uri "*"))
-                                                                      (fn [name] (connection (db-uri name)))))
+  ;; [DX-ERA3 N5, DX-ERA6 eighth pass] the removal's start check, over every database Datomic lists
+  (removal-start-check! #(d/get-database-names (db-uri "*")))
   (start-thread-sampler!)
   (jetty/run-jetty serve-handler {:port port
                            :host "0.0.0.0" :join? true :min-threads 8 :max-threads http-max-threads

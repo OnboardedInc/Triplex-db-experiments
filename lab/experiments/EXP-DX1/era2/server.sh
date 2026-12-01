@@ -46,6 +46,7 @@ for arm in "${arms[@]}"; do
   per=$([[ $arm == 0 ]] && echo 0 || echo 1); subject=$([[ $arm == 2 ]] && echo 1 || echo 0)
   env "${envs[@]}" "${gateway[@]}" DX_REMOVAL_PER_ACCOUNT="$per" DX_REMOVAL_SUBJECT_CHECK="$subject" DX_REMOVAL_TRIES_LOG=1 \
     DX_ERASE2_SCOPE="$ERA2_SCOPE" DX_ERASE2_FIELD="$field" \
+    TX2_PROTECTION_CHECK_STAGED_ROWS="${TX2_PROTECTION_CHECK_STAGED_ROWS:-4000000000}" \
     DX_ERASE_TOKEN="$token" TRIPLEX_ERASURE_WRAPPING_KEY="$(openssl rand -base64 32)" DX_STACK_EVIDENCE="$a/stack" \
     DX_STACK_WAIT_FOR_TRANSACTOR=1 DX_QUIET_LOGS=1 TRIPLEX_TRACE_LEVEL=off \
     bash lab/experiments/EXP-DX1/stack/up.sh "$prefix" --pg-data "$copy" --port-write 18951 --port-read 18955 "${args[@]}" \

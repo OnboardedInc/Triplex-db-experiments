@@ -39,6 +39,9 @@
       (catch Throwable t (main/last-answer "ha1-observer" t))))]
       ;; [DX-HASYNC1] Why: fleet URIs each have their own SQL account, and each cell proves data readiness separately.
       ;; Rejected: creating a health database and listing every database through one nonexistent SQL account.
+      ;; [DX-ERA7, the ninth review's V5] a fleet gateway starts the removal's background work itself (serve! does it
+      ;; for every other entry): without it a removed value's key was never deleted on option B's gateways
       (if fleet?
-        (jetty/run-jetty main/handler {:port 8080 :host "0.0.0.0" :join? true :min-threads 8 :max-threads 512})
+        (do (main/start-fleet-removal-work!)
+            (jetty/run-jetty main/handler {:port 8080 :host "0.0.0.0" :join? true :min-threads 8 :max-threads 512}))
         (main/-main)))))

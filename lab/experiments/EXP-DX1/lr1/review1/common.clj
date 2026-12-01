@@ -5,7 +5,8 @@
 
 (def lazy-syms
   "The 44 distinct symbols of the gateway's 75 requiring-resolve sites (grep on the pinned source; 34 and 62 before
-  the save line's sixth pass joined the one branch), and the removal line's 60 (104 symbols in all)."
+  the save line's sixth pass joined the one branch), and the removal line's 61 (105 symbols in all; DX-ERA10's fix 2
+  added the staging route's check)."
   '[datomic.config/prefetch-enabled? triplex.gateway.account-claims/account-for triplex.gateway.account-claims/apply-ids
     triplex.gateway.account-claims/check-ids! triplex.gateway.account-claims/find-claim triplex.gateway.account-claims/installing
     triplex.gateway.account-claims/on? triplex.gateway.account-claims/plain triplex.gateway.account-claims/route-data
@@ -46,6 +47,7 @@
     triplex.gateway.removal-commit/refuse-pending! triplex.gateway.removal-commit/replay-rule
     triplex.gateway.removal-commit/replay-rule-route! triplex.gateway.removal-commit/replay-rule?
     triplex.gateway.removal-commit/served triplex.gateway.removal-commit/stale-counter-ops
+    triplex.gateway.removal-commit/staged-check!
     triplex.gateway.removal-commit/stamp-required! triplex.gateway.removal-commit/stamp-required-permitted
     triplex.gateway.removal-commit/start-check! triplex.gateway.removal-commit/ticket-intent-ops
     triplex.gateway.removal-commit/turn-on! triplex.gateway.removal-commit/turn-on-replay-rule!

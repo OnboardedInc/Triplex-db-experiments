@@ -25,7 +25,7 @@
 (deftest every-stored-id-site-is-listed
   (let [dir (io/file "/opt/gateway/src/triplex/gateway")
         skip #{"selftest.clj" "feed_live.clj"}
-        pattern #":triplex.tx/operation-id|:triplex.claim/command-id|account-claims/apply-ids|account-claims/stored-ids|account-claims/encode|\(encode account"
+        pattern #":triplex.tx/operation-id|:triplex.claim/command-id|account-claims/apply-ids|account-claims/stored-ids|account-claims/stored-command|account-claims/encode|\(encode account"
         found (sort (for [f (.listFiles dir) :let [n (.getName f)]
                           :when (and (str/ends-with? n ".clj") (not (str/ends-with? n "_test.clj")) (not (skip n)))
                           l (str/split-lines (slurp f))

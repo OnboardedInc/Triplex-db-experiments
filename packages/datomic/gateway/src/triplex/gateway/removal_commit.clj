@@ -26,7 +26,7 @@
             [triplex.gateway.authority-sql :as sql]
             [triplex.gateway.erase :as erase] [triplex.gateway.privacy :as privacy] [triplex.gateway.envelope :as envelope]
             [triplex.gateway.removal-scope :as removal-scope] [triplex.gateway.scope :as scope]
-            [triplex.gateway.storage :as storage] [triplex.gateway.lean :as lean]
+            [triplex.gateway.storage :as storage] [triplex.gateway.lean :as lean] [triplex.gateway.slim :as slim]
             [triplex.gateway.removal-ack :as removal-ack] [triplex.gateway.owner-root :as owner-root]
             ;; [DX-ERA6, the load hook's second commit] ordinary requires in place of four lazy lookups: both load
             ;; before this namespace on every path (stats with main; removal-repair needs only what this file needs)
@@ -39,10 +39,21 @@
 ;; fail a try (an owner-root fold, once per subject); none was observed.
 (def narrow-tries 2)
 (def guarded-tries 2)
+(defn- setting-ms
+  "[DX-ERA7, the ninth review's V10] The whole number of milliseconds setting `k` holds, or `default` when it is unset.
+  Any other text stops the gateway at start with a message that names the setting (read at load, by the load hook)."
+  [k default]
+  (let [v (System/getenv k)]
+    (if (nil? v)
+      default
+      (try (Long/parseLong v)
+           (catch NumberFormatException _
+             (throw (IllegalArgumentException. (str k " must be a whole number of milliseconds; it is \"" v "\""))))))))
+
 ;; [DX-ERA3] How long the gateway waits for each of the removal's native transactions before it answers 503 (the
 ;; transaction may still land: the removal is then pending, declared and possibly committed). A var so a test can force
 ;; the wait to expire.
-(def wait-ms (Long/parseLong (or (System/getenv "TX2_REMOVAL_WAIT_MS") "5000")))
+(def wait-ms (setting-ms "TX2_REMOVAL_WAIT_MS" 5000))
 
 (defn transact!
   "One native transaction of the removal, waited for at most `wait-ms`. A refused step (a compare-and-set that lost a
@@ -65,7 +76,7 @@
 ;; and waits there until it is killed, or for TX2_REMOVAL_TEST_PAUSE_MS when that is set (the lock-lost run). Unset
 ;; (the default): nothing happens.
 (def pause-at (System/getenv "TX2_REMOVAL_TEST_PAUSE_AT"))
-(def pause-ms (some-> (System/getenv "TX2_REMOVAL_TEST_PAUSE_MS") Long/parseLong))
+(def pause-ms (setting-ms "TX2_REMOVAL_TEST_PAUSE_MS" nil))
 (defn- step! [k]
   (when (= pause-at k)
     (println "TRIPLEX_REMOVAL_PAUSED" k)
@@ -236,7 +247,9 @@
   A database with no stored policy keeps its verified head's (an earlier build's move, until adopted)."
   [state db]
   (if-let [p (when state (stored-policy db))]
-    (assoc state :attrs (set (get p "attributes")) :sealed (true? (get p "sealed")) :added (set (get p "added")))
+    (cond-> (assoc state :attrs (set (get p "attributes")) :sealed (true? (get p "sealed")) :added (set (get p "added")))
+      ;; [DX-ERA10, fix 2] attributes a declaration is checking (`check-and-add!`): their saves wait (`check-writes!`)
+      (seq (get p "pending")) (assoc :policy-pending (set (get p "pending"))))
     state))
 
 (defn served
@@ -257,6 +270,10 @@
                (assoc :committed-pending true))))
          ;; [DX-ERA2 sixth pass] the database's own policy, not the log's copy
          :attrs (:attrs policy) :sealed (:sealed policy) :added (:added policy)
+         ;; [DX-ERA10, finding 5] the policy counter, read from the same database value as the policy: every write
+         ;; planned with this policy fences on it (removal-scope/fence-op), so an addition committed after the plan
+         ;; refuses the write at the serial point
+         :policy-seq (removal-scope/native-account-seq db removal-scope/policy-account)
          :per-account true
          ;; [DX-ERA2 fifth pass] the value every write of this request fences on (-1, or -2 with the commit boundary)
          :erasure-sentinel (scope/value db (scope/entity db) :triplex.scope/erasure-seq)
@@ -269,7 +286,9 @@
                   (:seq state)))
     ;; [DX-ERA6 eighth pass, R3] only a save that writes one of these attributes waits (`check-writes!` with its
     ;; input): every other save is served, as reads are
-    behind (assoc :policy-behind behind))))
+    behind (assoc :policy-behind behind)
+    ;; [DX-ERA10, fix 2] the same for an attribute a declaration is checking
+    (:policy-pending policy) (assoc :policy-pending (:policy-pending policy)))))
 
 (def ^:private read-publications (atom {}))
 (defn publish-for-read!
@@ -348,7 +367,18 @@
                                 "protection policy lists and the database's stored policy lacks (data restored from before "
                                 "an addition, or a name only the copy holds): it waits. The restore route adds them back; "
                                 "removal-policy-copy-drop removes a name nobody added. Other saves and reads are served.")
-                           {:status 503 :code "RemovalPolicyBehind"}))))))))
+                           {:status 503 :code "RemovalPolicyBehind"}))))))
+   ;; [DX-ERA10, fix 2] a save of an attribute a declaration is checking waits until the declaration adds it or drops
+   ;; it: answered 409 with a Retry-After header (seconds), nothing written. Its value then cannot land after the check
+   ;; read the history and before the attribute is protected
+   (when-let [pending (seq (:policy-pending state))]
+     (when (and (map? input) db)
+       (let [hit (into (sorted-set) (map second) (written-protected db input (set pending)))]
+         (when (seq hit)
+           (throw (ex-info (str "This save writes " (clojure.string/join ", " hit) ", which a declaration is adding to the "
+                                "protection policy (it is checking that no value of it is stored yet): retry the save "
+                                "shortly. Other saves and reads are served.")
+                           {:status 409 :code "ProtectedAttributePending" :headers {"Retry-After" "1"}}))))))))
 
 (defn- behind-cache?
   "This gateway verified a newer head than the log now shows, and the data still holds every removal it verified."
@@ -1220,13 +1250,16 @@
 (def ^:private stamp-lines (atom {}))
 
 (defn stamp-check!
-  "With the replay rule on, before the merged rule: a save that writes a protected value, states no `removalSeen` and
-  is not fenced (`fenced?`) is counted (`removalStampMissing`, on /health) and logged, one
-  `triplex.removal-stamp-missing.v1` line a minute per database carrying the count. With the database's
+  "With the replay rule on, before the merged rule: a save that writes a protected value, states neither
+  `removalSeen` nor `frameSourceK` and is not fenced (`fenced?`) is counted (`removalStampMissing`, on /health) and
+  logged, one `triplex.removal-stamp-missing.v1` line a minute per database carrying the count. With the database's
   `stamp-required?` on it is then refused 409 RemovalStampRequired, carrying the current removal stamp (a client that
-  frames its save again after this answer states it)."
+  frames its save again after this answer states it).
+  [DX-ERA7, the ninth review's V2] A save stating `frameSourceK` (this SDK's and the one branch's, on every optimistic
+  first attempt and replay, a fresh process's first save included) is judged by the merged rule at its earliest point,
+  so it is neither counted nor refused; only an SDK older than the save line states neither."
   [name db input]
-  (when (and (not (integer? (get input "removalSeen"))) (not (fenced? input)))
+  (when (and (not (integer? (get input "removalSeen"))) (not (contains? input "frameSourceK")) (not (fenced? input)))
     (when (seq (protected-writes name db input))
       (stats/bump! [:removalStampMissing] 1)
       (let [now (System/currentTimeMillis)
@@ -1345,7 +1378,7 @@
   away. Part of the per-account rule: on with TX2_REMOVAL_PER_ACCOUNT=1 (30 s unless TX2_REMOVAL_WORKER_COMPLETE_MS
   says otherwise; 0 turns it off). Under the database-wide rule only when TX2_REMOVAL_WORKER_COMPLETE_MS is set, or
   with `worker-database-wide` (30 s)."
-  (let [v (some-> (System/getenv "TX2_REMOVAL_WORKER_COMPLETE_MS") Long/parseLong)]
+  (let [v (setting-ms "TX2_REMOVAL_WORKER_COMPLETE_MS" nil)]
     (cond (some? v) (when (pos? v) v)
           removal-scope/enabled 30000
           ;; [DX-ERA6 eighth pass, the owner's decision (ii)] and under the database-wide rule, with the switch on
@@ -1607,21 +1640,29 @@
     (privacy/failure! 400 "InvalidValue" "Expected {}: the policy is the database's own"))
   (privacy/guard name #(rebuild-locked! name conn true)))
 
+(defn- copy-follows!
+  "The log's copy rewritten from the stored policy at `db` (after an addition). Returns `db`."
+  [name db]
+  ;; [DX-ERA2 seventh pass] the copy follows the stored policy even when another writer changed the head between
+  ;; this step's read and its write (the removal lock lost): read again and write again, at most three times
+  (loop [k 0]
+    (let [r (try (swap! privacy/cache dissoc name) (sync-policy-copy! name db (privacy/cut name db true)) nil
+                 (catch clojure.lang.ExceptionInfo e (if (< k 2) ::again (throw e))))]
+      (when (= ::again r) (recur (inc k)))))
+  db)
+
 (defn- add-attributes!
   "One compare-and-set of the stored policy: `extra` appended to its attributes and to its added list. Then the log's
   copy is rewritten from it. Returns the database value after it."
   [name conn db p extra]
   (let [next (assoc p "attributes" (into (vec (get p "attributes")) extra) "added" (into (vec (get p "added")) extra))]
-    (transact! conn [[:db/cas (scope/entity db) :triplex.scope/protection-policy (stored-text db) (json/write-str next)]])
+    ;; [DX-ERA10, finding 5] the policy counter moves in the same transaction: a write planned with the policy before
+    ;; this one is refused at the serial point (removal-scope/fence-op) and planned again under this one
+    (transact! conn (into [[:db/cas (scope/entity db) :triplex.scope/protection-policy (stored-text db) (json/write-str next)]]
+                          (removal-scope/counter-ops nil [[removal-scope/policy-account
+                                                           (inc (removal-scope/native-account-seq db removal-scope/policy-account))]])))
     (println (json/write-str {"schema" "triplex.protection-policy-added.v1" "database" name "added" (count extra)}))
-    (let [db (erase/sync! conn)]
-      ;; [DX-ERA2 seventh pass] the copy follows the stored policy even when another writer changed the head between
-      ;; this step's read and its write (the removal lock lost): read again and write again, at most three times
-      (loop [k 0]
-        (let [r (try (swap! privacy/cache dissoc name) (sync-policy-copy! name db (privacy/cut name db true)) nil
-                     (catch clojure.lang.ExceptionInfo e (if (< k 2) ::again (throw e))))]
-          (when (= ::again r) (recur (inc k)))))
-      db)))
+    (copy-follows! name (erase/sync! conn))))
 
 (defn non-string-value
   "[DX-ERA6 eighth pass, R2 of the seventh review] The value type of a live value of `attr` in this database that is
@@ -1661,6 +1702,178 @@
   (privacy/failure! 409 "ProtectedTypeUnsupported"
                     (str a " already holds " t " values; only an attribute whose values are strings can be protected. "
                          "Nothing was added")))
+
+;; ---- [DX-ERA10, fix 2] a declaration over an attribute that already holds values is refused ----------------------
+;; Declaring protection over an attribute whose values are already stored left them stored as they were (in clear):
+;; with the database-wide rule every read of such a row answered 503 (envelope/decode! refuses a stored value that is
+;; not a sealed token: the server session's preparation, fault 26); per account they stayed readable but unprotected
+;; (a removal masks them, with no key to delete). Every route that can declare now refuses such a declaration with
+;; 409 ProtectedAttributeHoldsValues, before the attribute is protected: the trusted staging route (`staged-check!`)
+;; and a per-account addition (`check-and-add!`). The public declaration route already refuses any scope that holds a
+;; save (409 ProtectedScopeNeedsMigration, at the gateway and at Datomic's serial point), so it needs no check.
+
+(defn- setting-rows
+  "The positive whole number of row records setting `k` holds, or `default` when it is unset. Any other text stops
+  the gateway at start with a message that names the setting (read at load, by the load hook)."
+  [k default]
+  (let [v (System/getenv k)
+        n (when v (try (Long/parseLong (clojure.string/trim v)) (catch NumberFormatException _ 0)))]
+    (cond (nil? v) default
+          (pos? n) n
+          :else (throw (IllegalArgumentException. (str k " must be a positive whole number of row records; it is \"" v "\""))))))
+
+;; How many row datoms (assertions and retractions, in the history) one check may read before it refuses
+;; (409 ProtectionCheckTooLarge, nothing declared): a per-account addition reads TX2_PROTECTION_CHECK_ROWS, the trusted
+;; staging route TX2_PROTECTION_CHECK_STAGED_ROWS (the operator's, over a closed copy: set it to the copy's size to
+;; check a large copy). Both default to `check-rows-default`, about two seconds of reading at the rate measured on the
+;; toy (era10/DECLARATION-FIXES.md section 2.4); vars so a test can lower them.
+(def check-rows-default 2000000)
+(def check-rows (setting-rows "TX2_PROTECTION_CHECK_ROWS" check-rows-default))
+(def check-rows-staged (setting-rows "TX2_PROTECTION_CHECK_STAGED_ROWS" check-rows-default))
+
+(defn- string-end
+  "The index just after the JSON string that starts at `i` (a quote) of `s`, or -1."
+  ^long [^String s ^long i]
+  (let [n (.length s)]
+    (loop [j (inc i)]
+      (cond (>= j n) -1
+            (= \\ (.charAt s j)) (recur (+ j 2))
+            (= \" (.charAt s j)) (inc j)
+            :else (recur (inc j))))))
+
+(defn row-attribute
+  "Column 3 of a lean row text (its attribute), exactly as `slim/row-columns` reads it. A plain row's body is a JSON
+  array: when its first four values are strings, column 3 is read there and the rest is not decoded. Any other row
+  (packed, compressed, or another first value) is decoded whole."
+  [^String text]
+  (let [start (+ 5 (Integer/parseInt text 1 5 16)) ref-start (+ start 36)
+        size (Integer/parseInt text (int (+ start 32)) (int ref-start) 16)
+        b (+ ref-start size 1)
+        n (.length text)
+        fast (when (and (< b n) (= \[ (.charAt text b)) (not (.startsWith text "!1" (int (+ b 19)))))
+               (loop [i (inc b) k 0]
+                 (when (and (< i n) (= \" (.charAt text i)))
+                   (let [e (string-end text i)]
+                     (cond (neg? e) nil
+                           (= k 3) (let [raw (subs text (inc i) (dec e))]
+                                     (if (neg? (.indexOf raw "\\")) raw (json/read-str (subs text i e))))
+                           (and (< e n) (= \, (.charAt text e))) (recur (inc e) (inc k))
+                           :else nil)))))]
+    (if (string? fast) fast (nth (slim/row-columns text) 3 nil))))
+
+(defn holding-values
+  "Which of `attrs` a row in `db`'s history holds: a value stored at any time, live or retracted. One pass over every
+  row datom of the database's history (`:triplex.entity/row` in the AEVT index of the history view): an assertion is
+  read for its attribute (column 3 of the row text, `row-attribute`), a retraction is counted and skipped. Lean rows have no index by
+  attribute (row texts are indexed by their assertion ID; `:triplex.attr/key` is written for legacy rows only), so no
+  narrower read is exact. Stops when every attribute is found, or when `limit` datoms are read and more are left.
+  Returns {:rows n :holding #{..} :tooLarge bool :ms ..}."
+  [db attrs limit]
+  (let [want (set attrs) started (System/nanoTime)
+        ^Iterable datoms (if (d/entid db :triplex.entity/row) (d/datoms (d/history db) :aevt :triplex.entity/row) [])
+        it (.iterator datoms)
+        r (loop [n 0 found (sorted-set)]
+            (cond
+              (= (count found) (count want)) {:rows n :holding found :tooLarge false}
+              (not (.hasNext it)) {:rows n :holding found :tooLarge false}
+              (>= n (long limit)) {:rows n :holding found :tooLarge true}
+              :else (let [x (.next it)
+                          a (when (:added x) (row-attribute (:v x)))]
+                      (recur (inc n) (if (contains? want a) (conj found a) found)))))]
+    (assoc r :ms (/ (- (System/nanoTime) started) 1.0e6))))
+
+(defn- check-line! [name route attrs r]
+  (println (json/write-str {"schema" "triplex.protection-check.v1" "database" name "route" route
+                            "attributes" (count attrs) "rows" (:rows r) "ms" (:ms r)
+                            "holding" (count (:holding r)) "tooLarge" (:tooLarge r)})))
+
+(defn- refuse-holding!
+  "409 for the attributes `bad` of a declaration: ProtectionCheckTooLarge when the check stopped at its bound, else
+  ProtectedAttributeHoldsValues, naming them and the supported way."
+  [bad too-large? setting limit]
+  (let [names (clojure.string/join ", " bad)]
+    (if too-large?
+      (privacy/failure! 409 "ProtectionCheckTooLarge"
+                        (str "Checking that " names " holds no stored value reads every row this database ever stored, "
+                             "and it holds more than " limit " (" setting "): too many to check in a request. Nothing "
+                             "was declared"))
+      (privacy/failure! 409 "ProtectedAttributeHoldsValues"
+                        (str names (if (next bad) " already hold" " already holds") " stored values, which a declaration "
+                             "cannot seal: protecting it would leave them stored in clear. Protect a new attribute "
+                             "instead and move the values to it (save each value under the new attribute, then retract "
+                             "it from this one). Nothing was declared")))))
+
+(defn staged-check!
+  "erase/declare!'s call on the trusted staging route (a staged position), before anything is written: a database not
+  yet protected whose history holds a value of a declared attribute is refused, 409 ProtectedAttributeHoldsValues;
+  past `check-rows-staged` row datoms, 409 ProtectionCheckTooLarge. `db` is the value whose head position declare!
+  compared with the staged position. The installed declaration refuses at Datomic's serial point when that position
+  moved (erase/declare-code: 409 ProtectedScopeNeedsMigration), so a save that lands during this check refuses the
+  declaration; a save planned before the declaration that lands after it is refused at the serial point by its own
+  writer (TRIPLEX_ERASURE_FRONTIER: it carries no removal fence). An already protected database, or a list the route
+  refuses anyway (400), reads nothing here."
+  [name db attrs]
+  (when (and (not (privacy/enabled? db)) (vector? attrs) (seq attrs) (every? string? attrs))
+    (let [r (holding-values db attrs check-rows-staged)]
+      (check-line! name "staged" attrs r)
+      (cond
+        (:tooLarge r) (refuse-holding! attrs true "TX2_PROTECTION_CHECK_STAGED_ROWS" check-rows-staged)
+        (seq (:holding r)) (refuse-holding! (vec (:holding r)) false nil nil)))))
+
+(defn- pending-add!
+  "The first compare-and-set of a per-account addition: the attributes to check join the stored policy's \"pending\"
+  list, and the policy counter (removal-scope/policy-account) moves in the same transaction. From this transaction on,
+  every save of a pending attribute is refused before it is planned (`check-writes!`), and every save planned before
+  it fails its fence at the serial point. Returns the database value after it: every value of a pending attribute
+  that will ever be stored before the attribute is added is in it."
+  [conn db p attrs]
+  (let [next (assoc p "pending" (into (vec (get p "pending")) (remove (set (get p "pending")) attrs)))]
+    (:db-after (transact! conn (into [[:db/cas (scope/entity db) :triplex.scope/protection-policy (stored-text db) (json/write-str next)]]
+                                     (removal-scope/counter-ops nil [[removal-scope/policy-account
+                                                                      (inc (removal-scope/native-account-seq db removal-scope/policy-account))]]))))))
+
+(defn- pending-finish!
+  "The second compare-and-set: `checked` leave the pending list, `add` join the attributes (and the added list). The
+  policy counter does not move: a save planned while they were pending that writes one of them was refused, so no save
+  planned since the first compare-and-set can store a value of an added attribute in clear. Returns [db added] (an
+  attribute the policy already lists is not added twice)."
+  [name conn db checked add]
+  (let [p (stored-policy db)
+        add (vec (remove (set (get p "attributes")) add))
+        left (vec (remove (set checked) (get p "pending")))
+        next (cond-> (dissoc p "pending")
+               (seq left) (assoc "pending" left)
+               (seq add) (assoc "attributes" (into (vec (get p "attributes")) add) "added" (into (vec (get p "added")) add)))]
+    (transact! conn [[:db/cas (scope/entity db) :triplex.scope/protection-policy (stored-text db) (json/write-str next)]])
+    (let [db (erase/sync! conn)]
+      (when (seq add)
+        (println (json/write-str {"schema" "triplex.protection-policy-added.v1" "database" name "added" (count add)})))
+      [(if (seq add) (copy-follows! name db) db) add])))
+
+(defn- check-and-add!
+  "Under the removal lock, a per-account addition of `extra` (the attributes the request names that the policy lacks),
+  finishing `stale` (attributes a stopped declaration left pending) with it: the first compare-and-set marks them all
+  pending; the history at that transaction is read (`holding-values`, bound `check-rows`); the second compare-and-set
+  adds the clean ones and drops the rest. The request's own attributes are added all or none: when one holds a value,
+  or the check stopped at its bound, none is added and the request is refused (409) after the second compare-and-set.
+  A stale attribute is added when clean and dropped otherwise (it was never protected); dropping it never refuses this
+  request. A stop between the two compare-and-sets leaves them pending: their saves wait (409, retryable) until the
+  next declaration of this database, which finishes them. Returns [db added]."
+  [name conn db p extra stale]
+  (let [check (into (vec extra) stale)
+        db1 (pending-add! conn db p check)
+        r (holding-values db1 check check-rows)
+        _ (check-line! name "addition" check r)
+        holding (:holding r)
+        bad (if (:tooLarge r) (vec extra) (filterv holding extra))
+        add (if (:tooLarge r) [] (into (if (seq bad) [] (vec extra)) (remove holding stale)))
+        [db2 added] (pending-finish! name conn db1 check add)]
+    (when (seq stale)
+      (println (json/write-str {"schema" "triplex.protection-pending-finished.v1" "database" name
+                                "finished" (count stale) "added" (count (filter (set added) stale))
+                                "tooLarge" (:tooLarge r)})))
+    (when (seq bad) (refuse-holding! bad (:tooLarge r) "TX2_PROTECTION_CHECK_ROWS" check-rows))
+    [db2 added]))
 
 ;; [The owner's decision (iii) of 2026-11-25: protected attributes on an unsealed database are refused outside tests]
 ;; false in this pass, true once reviewed (approved; this one line, tested by era2/gate.sh's `flip-iii` arms).
@@ -1737,10 +1950,11 @@
   "[DX-ERA2 sixth pass, V1] POST /v2/db/{db}/protection on a database guarded per account. The policy is the one stored
   in Datomic, and the request is compared with it, never with the log:
   - the same attributes and seal: 200, nothing written (a service declares its policy at every start);
-  - more attributes and the same seal: the new ones are added (one compare-and-set of the stored policy), then the
-    log's copy is rewritten from it. Adding is one-way. New values of an added attribute are protected from the
-    addition on; its values stored before it stay as stored (in clear when the database is sealed): a removal selects
-    and masks them by identity, but has no key to delete for them;
+  - more attributes and the same seal: the new ones are added, then the log's copy is rewritten from it. Adding is
+    one-way. [DX-ERA10, fix 2] An attribute that already holds a stored value (live or retracted) is refused, 409
+    ProtectedAttributeHoldsValues, nothing added: the history is checked between two compare-and-sets of the stored
+    policy (`check-and-add!`), saves of the attribute waiting meanwhile. Until this pass the values stored before an
+    addition stayed as stored (in clear when the database is sealed), masked by a removal with no key to delete;
   - [seventh pass, X6] any other list: its new attributes are added (the union), and the ones it leaves out stay
     protected (an attribute is never dropped; the answer names them, `notDeclared`), so two callers adding different
     attributes both succeed and an older service whose list lacks an addition still starts;
@@ -1796,10 +2010,14 @@
                                          (or (get scanned a) (non-string-value-since conn db t0 a))
                                          (non-string-value db a))]
                             (refuse-type! a t)))
-                      db (if (seq extra) (add-attributes! name conn db p extra) db)
+                      ;; [DX-ERA10, fix 2] an attribute that already holds a value (any type, live or retracted) is
+                      ;; refused, 409 ProtectedAttributeHoldsValues, by a check of the history in two compare-and-sets
+                      ;; (`check-and-add!`), which also finishes what a stopped declaration left pending
+                      stale (vec (remove (set extra) (get p "pending")))
+                      [db added] (if (or (seq extra) (seq stale)) (check-and-add! name conn db p extra stale) [db []])
                       p (stored-policy db)]
                   (cond-> {:database name :attributes (vec (get p "attributes")) :sealed (true? (get p "sealed"))
-                           :added extra :notDeclared (vec (remove (set attrs) (get p "attributes")))
+                           :added added :notDeclared (vec (remove (set attrs) (get p "attributes")))
                            :erasure {:seq (:seq (privacy/cut name db true))}}
                     warning (assoc :warning warning))))))]
       (envelope/provision! name sealed?)
@@ -1938,7 +2156,9 @@
     (let [ents (or (:entities state) {}) bks (or (:buckets state) {})
           native (fn [attr] (d/q '[:find ?k ?s :in $ ?a :where [?e ?a ?k] [?e :triplex.removal/seq ?s]] db attr))]
       (concat (removal-scope/counter-ops (for [[k v] (native :triplex.removal/entity) :when (and (not= 0 v) (not (contains? ents k)))] [k 0]) nil)
-              (removal-scope/counter-ops nil (for [[k v] (native :triplex.removal/account) :when (and (not= 0 v) (not (contains? bks k)))] [k 0]))))
+              ;; [DX-ERA10] the policy counter is not derived from the log and never goes back (finding 5)
+              (removal-scope/counter-ops nil (for [[k v] (native :triplex.removal/account) :when (and (not= 0 v) (not (contains? bks k))
+                                                                                                    (not= k removal-scope/policy-account))] [k 0]))))
     []))
 
 (defn rebuild!
