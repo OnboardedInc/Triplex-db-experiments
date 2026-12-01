@@ -115,14 +115,16 @@ try {
   const published = await account.publish("catalogue-publish", W0.R1.doc, valid, "owed");
   assert(published.position > beforePublish);
   assert.equal(await capture("Publish", publishDb), published.position);
-  await withDatomicErasureSequence(0, async () => {
+  const frontier = await writer.erasureFrontier(publishDb);
+  assert(frontier.protected);
+  await withDatomicErasureSequence(frontier.seq, async () => {
     const head = await store.head();
     const receipt = await store.commit("derived-catalogue", "catalogue", [{
       op: "assert", entityId: "acct/test/derived", attribute: ":fixture/derived",
       value: { type: "string", value: "fixture" }, validFrom: 0,
     }], head);
     assert(receipt.position > head);
-  });
+  }, false, frontier.database);
   const beforeSettlement = await capture("ticketed derived write", publishDb);
   // [DX-CAT2] Why: the worker writes real archive frames through the SDK.
   // Rejected: using a settlement-control update as a stand-in for a worker frame.

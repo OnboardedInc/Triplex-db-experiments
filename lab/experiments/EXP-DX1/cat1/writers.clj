@@ -176,6 +176,19 @@
 (defn cost-delta [before after]
   (into (sorted-map) (map (fn [k] [k (- (get after k) (get before k))])) [:lookups :ops :facts :general :hits]))
 
+(defn restart-cut! []
+  (let [name (main/scope-name (http/scope "race"))
+        conn (http/connect name)
+        stats (fn [] (get (http/ok "restarted peer counters" (http/get-route 8082 "/v2/admin/scan-stats")) "attributeCatalogue"))]
+    (oracle/compare-cut! "catalogue after peer restart" (erase/sync! conn) #{} #{":v"})
+    (let [before (stats)]
+      (accepted! 8082 name (write-one "after-restart" "acct/b/person" ":v"))
+      (let [after (stats)]
+        (oracle/same! "first post-restart write does an exact lookup" 1 (- (get after "lookups") (get before "lookups")))
+        (doseq [key ["ops" "facts" "general"]]
+          (oracle/same! (str "first post-restart write kept " key) (get before key) (get after key)))))
+    (oracle/compare-cut! "post-restart save" (erase/sync! conn) #{} #{":v"})))
+
 (defn cost-arm! [enabled?]
   (with-redefs [privacy/catalogue-enabled? enabled?]
     (let [[scope name conn] (local-db (if enabled? "cost-on" "cost-off"))
@@ -198,10 +211,12 @@
             (println "DX-CAT2 diagnostic cost" enabled? "first" first-save "repeats" repeats)))
         (finally (main/delete-scope! nil scope))))))
 
-(case (System/getenv "DX_CAT2_WRITER_PHASE")
-  "cuts" (do (durable-cuts) (group-split!) (cap-case! "entry-cap" 1 100) (cap-case! "byte-cap" 10 10))
-  "local" (do (group-split!) (cap-case! "entry-cap" 1 100) (cap-case! "byte-cap" 10 10))
-  "cost" (do (cost-arm! false) (cost-arm! true))
-  (throw (ex-info "Unknown writer phase" {})))
+(let [phase (System/getenv "DX_CAT2_WRITER_PHASE")]
+  (case phase
+    ("cuts" "restart-cuts") (do (when (= "restart-cuts" phase) (restart-cut!))
+                             (durable-cuts) (group-split!) (cap-case! "entry-cap" 1 100) (cap-case! "byte-cap" 10 10))
+    "local" (do (group-split!) (cap-case! "entry-cap" 1 100) (cap-case! "byte-cap" 10 10))
+    "cost" (do (cost-arm! false) (cost-arm! true))
+    (throw (ex-info "Unknown writer phase" {}))))
 (shutdown-agents)
 (System/exit 0)

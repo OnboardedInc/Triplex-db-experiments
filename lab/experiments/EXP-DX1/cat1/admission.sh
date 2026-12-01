@@ -57,11 +57,20 @@ if [[ $mode != admission ]]; then
   status=0
   phase=cuts
   if [[ $mode == cost ]]; then phase=cost; fi
+  if [[ $mode == both ]]; then phase=restart-cuts; fi
   docker exec -w /run -e "DX_CAT2_WRITER_PHASE=$phase" "$container" /opt/datomic/bin/run \
     -Xms128m -Xmx400m -XX:MaxMetaspaceSize=512m -XX:MaxDirectMemorySize=128m -XX:+UseSerialGC -Dclojure.main.report=stderr \
     -i /run/catalogue-fixture.clj -i /run/catalogue-admission.clj -i /run/catalogue-oracle.clj \
     /run/catalogue-writers.clj > "$out/writers.log" 2>&1 || status=$?
   docker cp "$container:/run/catalogue-second-$peer_phase.log" "$out/peer.log"
   printf '%s\n' "$status" > "$out/writers.exit"
+  if [[ $status != 0 ]]; then exit "$status"; fi
+fi
+if [[ ${5:-} == workflows ]]; then
+  port=$(jq -er --arg slot "$slot" '.slots.datomic[$slot].port' "$TX2_SLOTS_FILE")
+  source lab/experiments/EXP-DX1/cat1/sdk-write-cuts.sh
+  status=0
+  run_sdk_write_cuts "$out/workflows" "$container" "http://127.0.0.1:$port" "$trial" || status=$?
+  printf '%s\n' "$status" > "$out/workflows.exit"
   exit "$status"
 fi
