@@ -66,4 +66,9 @@ docker logs "$name" > "$out/run.log" 2>&1
 echo "$(( $(date +%s) - started ))" > "$out/seconds"
 [[ $(cat "$out/image-ran") == "$image" ]] || { echo "cost.sh: the container ran $(cat "$out/image-ran"), not $image" >&2; status=3; }
 grep -E "^ERA5_(COST|SUMMARY|CASE|VIOLATIONS)|ERA3_VIOLATION|Exception in|CompilerException|Syntax error" "$out/run.log" | cut -c1-2500 | tail -20
+# [DX-ERA5, sixth review] The exit status carries the verdict: 1 unless the run printed an ERA5_SUMMARY line (each
+# main, cost5.clj and pending5.clj, prints one) and every one says 0 violations.
+summaries=$(grep -E '^ERA5_SUMMARY ' "$out/run.log")
+failed=$(grep -E '^ERA5_SUMMARY ' "$out/run.log" | grep -vE ':violations 0\}')
+if [[ $status == 0 && ( -z $summaries || -n $failed ) ]]; then status=1; echo "cost.sh: verdict FAILED (${failed:-no ERA5_SUMMARY line})" >&2; fi
 exit "$status"

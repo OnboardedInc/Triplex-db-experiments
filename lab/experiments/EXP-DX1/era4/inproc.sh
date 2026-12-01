@@ -44,5 +44,10 @@ docker rm "$name" > /dev/null
 echo "$(( $(date +%s) - started ))" > "$out/seconds"
 [[ $(cat "$out/image-ran") == "$image" ]] || { echo "inproc.sh: the container ran $(cat "$out/image-ran"), not $image" >&2; status=3; }
 grep -E "^ERA4_(SUMMARY|TALLY|PROGRESS|VIOLATIONS|VIOLATION)|ERA3_VIOLATION|Exception in|CompilerException|Syntax error" "$out/run.log" | cut -c1-1500 | tail -40
+# [DX-ERA5, sixth review] The exit status carries the verdict: 1 unless the run printed an ERA4_SUMMARY line and every
+# one says 0 violations (the `off` arm, the control, exits 1: its copies in clear are what the oracles must catch).
+summaries=$(grep -E '^ERA4_SUMMARY ' "$out/run.log")
+failed=$(grep -E '^ERA4_SUMMARY ' "$out/run.log" | grep -vE ':violations 0\}')
+if [[ $status == 0 && ( -z $summaries || -n $failed ) ]]; then status=1; echo "inproc.sh: verdict FAILED (${failed:-no ERA4_SUMMARY line})" >&2; fi
 rm -rf "$out/src"
 exit "$status"
