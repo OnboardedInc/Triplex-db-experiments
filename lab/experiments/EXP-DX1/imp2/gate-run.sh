@@ -20,7 +20,9 @@ gate() {  # $1 label, $2 uri template ("" for memory)
 }
 off() {  # $1 label, $2 source tree, $3 env set (defaults | v01)
   local extra=""; [[ $3 == v01 ]] && extra=$v01_env
-  env -i PATH="$PATH" HOME=/tmp $extra DATOMIC_EXT_CLASSPATH="$2" java $java_opts -cp "$(DATOMIC_EXT_CLASSPATH=$2 bin/classpath)" clojure.main \
+  # [DX-RD7] The option-off digest sets both pinned-read options off itself: the gateway's default is on since the
+  # flip, and with nothing set the write-options record would differ from a base where they were off by default.
+  env -i PATH="$PATH" HOME=/tmp $extra TX2_PINNED_SHORTCUT=0 TX2_PINNED_CUT_LOOKUP=0 DATOMIC_EXT_CLASSPATH="$2" java $java_opts -cp "$(DATOMIC_EXT_CLASSPATH=$2 bin/classpath)" clojure.main \
     -i /exp/wfix1/regression.clj -i /exp/imp2/imp2_frames.clj -i /exp/imp2/off_digest.clj -e "(imp2-off-digest/-main)" 2>&1 \
     | grep -E '^DX-IMP2_OFF|Exception|Error' | sed "s/^DX-IMP2_OFF/DX-IMP2_OFF $1 $3/" || true
 }

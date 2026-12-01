@@ -233,7 +233,9 @@ done_step
 # [DX-CON1] G7: record the pinned-read options the running read gateway was started with, read from the container
 # itself, so the ready file states what is on rather than what was asked for.
 pinned=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$prefix-gw-r" |
-  node -e 'const e = require("fs").readFileSync(0, "utf8").split("\n"); const on = (k) => e.includes(k + "=1");
+  node -e 'const e = require("fs").readFileSync(0, "utf8").split("\n");
+    // [DX-RD8] The gateway rule with both options off by default: only 1 is on (unset and 0 are off).
+    const on = (k) => e.includes(k + "=1");
     console.log(JSON.stringify({ shortcut: on("TX2_PINNED_SHORTCUT"), cutLookup: on("TX2_PINNED_CUT_LOOKUP") }))')
 [[ $pinned == '{"shortcut":true,"cutLookup":true}' ]] || { echo "The read gateway's pinned-read options are not both on: $pinned" >&2; exit 1; }
 # [DX-XQ8] The same for the two question routes (ID list and slow exact route).

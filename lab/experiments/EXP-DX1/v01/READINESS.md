@@ -329,6 +329,43 @@ answer outside its own route. It is not a proposal to make it a default (that is
 | `exp/DX-XQ2-index-cost` | a measurement, not a build |
 | every review branch (`exp/DX-ACT10-publish-review`, `exp/DX-S5-save-line-review`, …) | reviews, not builds |
 
+## The pinned-read options are on by default (DX-RD7, with the hardened cut lookup and the writers' audit gate)
+
+**[DX-RD8] On `exp/DX-RD8-pinned-read-default-off` both options are off unless set to `1`** (unset and `0` off,
+any other value refuses to start); the rest of this section describes `exp/DX-RD7-pinned-read-hardening`. Which of the
+two merges is the owner's decision; `rd8/DEFAULT-OFF.md` has the rule table and the checks.
+
+From the merge of `exp/DX-RD7-pinned-read-hardening`, a gateway started without the two settings runs both pinned-read
+options (rd6/REVIEW-2.md said yes to the flip with the hardening and the audit gate, under four standing gates).
+
+**What a caller sees change: no answer.** Pinned reads (`/v1/.../read`, the batch and sweep routes, `/v2/.../reach`
+and `reach-many` with a `recordedPosition` or `recordedAt` basis) answer the same rows; they get faster: an unchanged
+subject is answered from the current database, and a grouped-save position is found with one seek instead of a walk.
+`/v1/db/<db>/write-options` reports `pinnedShortcut: true` and `pinnedCutLookup: true`.
+
+**What an operator sees change:**
+
+| Setting | Before | Now |
+| --- | --- | --- |
+| `TX2_PINNED_SHORTCUT`, `TX2_PINNED_CUT_LOOKUP` unset | off | **on**, the cut lookup with its guard |
+| `=1` | on (the cut lookup without the guard) | on, with the guard |
+| `=0` | off | off: the gateway is the one branch's before the flip, byte for byte (standing gate G3) |
+| any other value (`true`, `on`, empty) | silently off (only `1` turned them on) | **the gateway refuses to start** and names the variable |
+| `/v2/admin/scan-stats`, `pinnedShortcut` | `enabled`, `currentAnswers`, `asOfAnswers` | the same, plus `cutLookupGuard` (`installed`, `accepted`, `neverWritten`, `fallbacks`) when the cut lookup is on: a run shows the guard was active and how often it fell back |
+| `stack/up.sh` (`DX_PINNED_SHORTCUT`, `DX_PINNED_CUT_LOOKUP`, default `0`) | passes 0 unless asked | unchanged: its stacks, the scorecard's included, stay off unless asked; changing its default is a separate decision |
+| The lab launchers that left the settings out when they meant off | — | now pass `0`: `ha1/stack.ts`, `erase1/local.mjs`, `thin1/slot.ts` (the review's fixes), `xq4/container.sh` (the cut lookup followed nothing), `imp2/gate-run.sh` (the option-off digest), and `demo/server-up.sh`'s G7 check now reads unset as on |
+
+**How to turn each option off:** start the gateway with `TX2_PINNED_SHORTCUT=0` (the short-cut: every pinned subject
+read through the past view) and `TX2_PINNED_CUT_LOOKUP=0` (the cut lookup and its guard: a grouped position resolved on
+the past view). The two are independent. Through `stack/up.sh`: `DX_PINNED_SHORTCUT=0 DX_PINNED_CUT_LOOKUP=0` (its
+default today).
+
+**Standing gates from this merge** (each one command, one exit code, one summary line; `rd7/HARDENING.md` section 7):
+G1 the writers' audit (`rd7/audit-gate.sh`, rules (a) to (e), and its production half inside every production gate);
+G2 stored-function identities with the settings unset, 1 and 0 (`rd7/g2-idents.sh`); G3 the option-off stored log
+against the merge base (`rd7/g3-paired.sh`); G4 the review's attacks under the default (`rd7/g4-attacks.sh`) on any
+change to the pinned code.
+
 ## What the night's merges put on the branch
 
 | Merge | Commit | What it brings |
