@@ -1158,3 +1158,11 @@ The orchestrator's reading of the rest, for Sam to correct: a server session of 
 
 - **Action (orchestrator):** answered in the session against the nine priorities (numbers from the full scorecard at 1 billion of 2026-11-26 and the readiness page), the four parts of version 0.1, his direction of 2026-11-24, and blockers ranked.
 - **Reading (orchestrator's):** a question, not a change of direction.
+
+## 2026-12-01 11:18 local, Sam, verbatim
+
+> ok so is this good enough to call it an 0.1 release? I want to stop of spending now on the cloud machines, but let things finish if they are in flight though.
+
+- **Decision:** spending on cloud machines stops now. Nothing was in flight at the provider: its list shows 0 servers at 11:17 EST. The server session approved on 2026-11-30 (about 20 US dollars) is not run; no key is created. No machine is rented again unless he re-opens it.
+- **Question:** whether the present state can be called version 0.1. Answered in the session against `lab/V0.1.md`'s own finish line (scorecard run at both ages with a cause and next step for every failing line; playground from a clean clone with one command; not every line must pass).
+- **Reading (orchestrator's):** "let things finish if they are in flight" covers agents and gates already running on the Mac; it does not ask for new cloud work. What still bills at the provider without a machine (the object storage that holds the 1 billion archive, about 1.36 US dollars a month by the bill) is put to him as a question, not deleted.
