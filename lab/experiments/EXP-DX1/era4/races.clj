@@ -128,7 +128,20 @@
         ;; branch's rule, not this option's: such a delivery is counted (:other-account-delivery and its outcome), not an
         ;; oracle, unless ERA4_TICKETS=1 (a branch with the ticket line). Every other kind of B's writes stays an oracle.
         (if (if (= :delivery (:kind w)) (not= "1" (System/getenv "ERA4_TICKETS")) false)
-          (bump! :other-account-delivery (get outcomes (:cmd w)))
+          ;; [DX-ERA5, sixth review] counted, and still an oracle on HOW it may be refused: only for its source's removal
+          ;; sequence (409 ErasureFrontierChanged, or 503 ErasureFrontierUnavailable while the removal is in flight);
+          ;; and a refused one, sent again once the removal is complete with the source's sequence read again, lands
+          (let [o (get outcomes (:cmd w))]
+            (bump! :other-account-delivery o)
+            (x/oracle! label (contains? #{[200 nil] [409 "ErasureFrontierChanged"] [503 "ErasureFrontierUnavailable"]} o)
+                       "another account's delivery is landed, or refused only for its source's removal sequence"
+                       {:kind (:kind w) :at (:at w) :outcome o})
+            (when (and ok (not= [200 nil] o))
+              (let [again (offers/outcome (offers/send rcp (body src (assoc w :cmd (str (:cmd w) "-again")) (g/seq-now src conn) (:content w))))]
+                (bump! :other-account-delivery-again again)
+                (x/oracle! label (= [200 nil] again)
+                           "another account's refused delivery lands when sent again with its source's sequence read after the removal"
+                           {:kind (:kind w) :at (:at w) :first o :again again}))))
           (x/oracle! label (= [200 nil] (get outcomes (:cmd w))) "a derived write of another account is never refused by this removal"
                      {:kind (:kind w) :at (:at w) :outcome (get outcomes (:cmd w))
                       :message (some-> (deref (get @replies (:cmd w)) 1000 nil) :body (get "message") str (subs 0) (as-> m (subs m 0 (min 300 (count m)))))}))))
