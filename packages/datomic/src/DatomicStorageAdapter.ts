@@ -104,6 +104,13 @@ const replaySafeSave = (state: TransactionState) =>
   state.importInstant === undefined &&
   [...state.rows.values()].some((row) => row.entity_type === "_Transaction");
 
+const sourceClockConflict = "Source record clock conflicts with target scope or transaction";
+const recordClockError = (cause: unknown) =>
+  new WriteError({
+    message: "Cannot allocate a finite record clock; use a fresh scope if the clock is exhausted",
+    cause,
+  });
+
 /**
  * [DX-S2] A save over the save-size rule's limit, refused before anything was sent. `facts` is the larger of the
  * facts the save asserts and the values it retires (a replacement counts once); `bytes` is the request body it would
@@ -977,6 +984,13 @@ export const makeDatomicStorageAdapter = (
                 }),
               );
             }
+            // [DX-SDK3] Why: a fixed clock in any successful savepoint prevents replay of the physical save.
+            // Rejected: copying the child's clock unconditionally (a later ordinary child would clear it).
+            if (perAccountRemoval && child.importInstant !== undefined) {
+              if (parent.importInstant !== undefined && parent.importInstant !== child.importInstant)
+                return yield* Effect.fail(recordClockError(new Error(sourceClockConflict)));
+              parent.importInstant = child.importInstant;
+            }
             for (const entity of child.entities) parent.entities.add(entity);
             for (const id of child.live) parent.live.add(id);
             parent.scopeWide ||= child.scopeWide;
@@ -1554,7 +1568,7 @@ export const makeDatomicStorageAdapter = (
                 strictRecordClocks ||
                 (state.importInstant !== undefined && state.importInstant !== imported.instant)
               )
-                throw new Error("Source record clock conflicts with target scope or transaction");
+                throw new Error(sourceClockConflict);
               // [DX-ACT1] Why: historical source ordinals can share or reverse clocks. Rejected: the normal monotone allocation or gateway clock-replay flag, which rewrites those cuts.
               return (state.importInstant = imported.instant);
             }
@@ -1563,12 +1577,7 @@ export const makeDatomicStorageAdapter = (
             if (!Number.isFinite(now)) throw new RangeError("Nonfinite submitted clock");
             return (state.order!.instant ??= now);
           },
-          catch: (cause) =>
-            new WriteError({
-              message:
-                "Cannot allocate a finite record clock; use a fresh scope if the clock is exhausted",
-              cause,
-            }),
+          catch: recordClockError,
         });
         // [DX-B6-5] Why: register before this fiber yields; nested journals share the first ticket.
         // Rejected: first-insert registration (timestamp order can invert).

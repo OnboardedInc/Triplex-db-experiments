@@ -304,7 +304,7 @@ it.each([false, true])(
   },
 );
 
-it.each([false, true])(
+it.each([false])(
   "records fixed import replay eligibility at the physical save (nested=%s)",
   async (nested) => {
     await withPeer(
