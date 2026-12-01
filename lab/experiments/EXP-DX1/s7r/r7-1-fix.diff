@@ -1,0 +1,41 @@
+--- a/packages/datomic/gateway/src/triplex/gateway/account_claims.clj	2026-12-01 10:12:37
++++ b/packages/datomic/gateway/src/triplex/gateway/account_claims.clj	2026-12-01 10:30:51
+@@ -451,18 +451,22 @@
+     (repair! conn (d/db conn))))
+ 
+ (defn route-data
+-  "The general writer's prepared data, calling the twin of its function (setting on)."
+-  [conn db data]
++  "The general writer's prepared data, calling the twin of its function (setting on). `first-guard`: the claim guard
++  the save's first attempt carried (its replan retry), whose forms are kept."
++  ([conn db data] (route-data conn db data nil))
++  ([conn db data first-guard]
+   (let [[[ident p] & more] data
+         routed (if (and (keyword? ident) (swappable? ident))
+                  (let [t (first (ensure-twin! conn db ident))] (repair-routed! conn db ident) (vec (cons [t p] more)))
+                  (vec data))
+         ;; [DX-S7] S5 R6-2: the claim guard, last; a per-subject plan takes it from here (storage/submit!).
+-        forms (other-forms db p)]
++        ;; [DX-S7R] R7-1: a replan retry keeps the forms absent at the first plan: one taken since, inside this save's
++        ;; gap, is present on the retry's database and would otherwise be dropped.
++        forms (if (and (vector? first-guard) (= claim-guard (first first-guard))) (second first-guard) (other-forms db p))]
+     (if (empty? forms)
+       routed
+       (do (when-not (d/entid db claim-guard) (ensure-setting-schema! conn))
+-          (conj routed [claim-guard forms])))))
++          (conj routed [claim-guard forms]))))))
+ 
+ (defn route-plan
+   "A per-subject plan, naming the twin of its function and that body's transaction (setting on)."
+--- a/packages/datomic/gateway/src/triplex/gateway/storage.clj	2026-12-01 10:12:37
++++ b/packages/datomic/gateway/src/triplex/gateway/storage.clj	2026-12-01 10:30:53
+@@ -620,7 +620,8 @@
+                                data (tx-data db input)
+                                data (if ids ((requiring-resolve 'triplex.gateway.account-claims/apply-ids) data ids) data)
+                                ;; [DX-S6b] The retry calls the functions the first attempt called.
+-                               data (if (:triplex/routed (meta input)) ((requiring-resolve 'triplex.gateway.account-claims/route-data) conn db data) data)
++                               ;; [DX-S7R] R7-1: with the first attempt's claim guard (its forms, not the retry's).
++                               data (if (:triplex/routed (meta input)) ((requiring-resolve 'triplex.gateway.account-claims/route-data) conn db data claim-guard-op) data)
+                                retry (deref (submit-reference! conn data input timeline) (remaining) timeout)]
+                            (if (identical? timeout retry) timeout (assoc retry :subject-replan true)))))
+                (identical? timeout result) timeout
