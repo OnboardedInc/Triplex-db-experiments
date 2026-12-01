@@ -26,6 +26,13 @@ if [[ -n $reader ]]; then export DATOMIC_READ_URLS=http://127.0.0.1:$reader; els
 git grep -l 'DATOMIC_INTEGRATION' -- packages/datomic/test | sort > "$out/files"
 [[ -s $out/files ]]
 status=0
+if [[ ${5:-} == workflows ]]; then
+  source lab/experiments/EXP-DX1/cat1/sdk-write-cuts.sh
+  workflow_status=0
+  run_sdk_write_cuts "$out/workflows" "$container" "$DATOMIC_GATEWAY_URL" "$trial" || workflow_status=$?
+  printf '%s\n' "$workflow_status" > "$out/workflows.exit"
+  if [[ $workflow_status != 0 ]]; then status=1; fi
+fi
 modes=("$wire")
 if [[ $wire == both ]]; then modes=(plain wire); fi
 for mode in "${modes[@]}"; do

@@ -8,7 +8,7 @@
 
 ;; [DX-CAT2] Why: bind each application phase to its recorded native cut. Rejected: comparing only the last state.
 (let [cuts (json/read-str (slurp "/run/cat2-sdk-cuts.json"))
-      labels ["SDK import clock" "plain SDK" "nested SDK" "SPI beside journaled command" "SDK aborted stage"
+      labels ["SDK import clock" "plain SDK" "previous assertion retired" "nested SDK" "SPI beside journaled command" "claim only" "SDK aborted stage"
               "installed account" "Publish" "ticketed derived write" "settlement frame"]]
   (oracle/same! "SDK phases" labels (mapv (fn [cut] (get cut "label")) cuts))
   (doseq [{:strs [label db t position expected]} cuts]

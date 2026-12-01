@@ -36,11 +36,12 @@ Unchecked additions to an unenrolled database return `409 ProtectionCatalogueNot
 | Admission, final image | First phase exit 0 and restart phase exit 0 on `55e659f9c`. | `writers/final-1/first.exit`, `restart.exit`, `source`, `final-image.json` |
 | Lazy-load inventory | Exit 0, `LR2C_INVENTORY OK`. All 121 symbols registered across 212 sites. | `static-3/lazy-inventory.log`, `static-3/lazy-inventory.exit` |
 | Stored-function inventory, single setting | Exit 0 on `55e659f9c` in `off`. All 80 earlier keys match with the option off and on. Four existing removal-helper keys become visible to the collector when the enabled namespace loads. The remaining 13 settings are pending. | `identities/probe-3/refs`, `identity-probe-3.log` |
-| Option-off byte comparison and SDK request differential | Pending | |
+| Option-off paired comparison | Exit 0, `DX-CAT2 paired option-off: both native log summaries and reply streams byte-equal`. Two base runs and the head run used the same sealed and unsealed tape. The comparator checks exact normalized native-log digests and reply stream bytes. | `paired-off.exit`, `paired-off.log`, `paired-off/host-1/refs` |
+| SDK request differential | Exit 0, `DX-CAT2 SDK request differential: 26 equal comparisons and four equal native call totals`. Both gateway sources ran in separate JVMs, with catalogue off and the same SDK source. | `sdk-differential.exit`, `sdk-differential.log`, `sdk-differential/host-1/compare.txt` |
 | SDK live, option on, plain and save-wire | Pending | |
 | Atomic writers, first run | Exit 1 after exact comparisons passed for the excluded sealed field, plain frame, both compact wire forms and born-retired row. The fixture then tried a preview on a sealed scope, which the existing gateway refuses. The staged case now uses a separate unprotected catalogue-born scope. | `admission/attempt-7/writers.exit`, `writers.log` |
 | Atomic writers, final native image | Exit 0, `DX-CAT2 writer cuts matched`. The later group split and both eviction caps also matched the independent row-history decoder. This arm covers the two-peer race and refusal cases, both compact forms, staging, duplicate receipt, ordinary reads, feed and journal. The SDK workflow cuts are a separate arm. | `writers/final-1/writers.exit`, `writers.log`, `source.sha256` |
-| 1,000-save cost reading | Pending | |
+| 1,000-save cost reading | Exit 0. With the option enabled, the first save used 10 lookups, 10 ops and 10 durable membership facts, and selected general submission once. The 1,000 repeats used zero lookups, ops, durable facts or first-use general submissions and hit the cache 10,000 times. All counters stayed at zero with the option disabled. This uses a toy in-memory Datomic database and records counts only. | `memory-cost.exit`, `memory-cost.log`, `cost/memory-1/tape.sha256` |
 
 The admission comparator exits on the first mismatch. The first-open check compares the two actual HTTP replies and requires both save receipts and row values on the native database. The refusal cases compare exact native policy and row-history bytes before and after the request. The restart phase compares the original generation read from the fresh attempt with the generation observed after replacing the second gateway JVM. The runner uses a unique private slot volume, a gateway source manifest checked by the engine, and records the running container/image and mounts. The copy fixture transplants the exact marker into a different populated database lifetime. Whole-store offline restore remains unverified.
 
@@ -54,7 +55,12 @@ Nonempty additions select the existing solo general writer. Cached or durable po
 
 The peer cache retains 4,096 names and 1 MiB of UTF-8 name payload across open connections. It keys positives by connection session and generation and records the minimum confirmed basis. It learns from an exact lookup against `d/db` or a bounded as-of value derived from it, and from matching membership assertions in a physical commit report. Closing a connection evicts its entries. The existing scan-stats route exposes counters in the enabled profile.
 
-Step 3 still owns the declaration lookup and exact pending-batch recovery. Step 4 owns SDK retry. No changes to the acceptance contract were made.
+## Handoff for steps 3 and 4
+
+- Step 3 can use `attribute-catalogue/ready` to bind the generation entity and look up exact names with `:triplex.catalog/seen` at the pending transaction's durable cut. It still needs the guarded finish, all-or-none batch recovery, startup and maintenance completion, and removal of the two enabled-path type scans. The peer cache supplies writer routing hints only.
+- Step 4 owns the bounded replay-safe SDK retry and must retain the existing lost-reply resolution. The fixture tapes cover the recurring SDK entry points through the current gateway and the actual Publish store.
+
+The acceptance contract and its pins remain unchanged.
 
 ## Evidence checks
 

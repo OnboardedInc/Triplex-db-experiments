@@ -62,8 +62,12 @@ try {
 
   await runtime.runPromise(withDatomicImportClock(scope, 1_750_000_000_000, triples.transact([write(":fixture/import")])));
   await landed("SDK import clock", ":fixture/import");
-  await runtime.runPromise(triples.transact([write(":fixture/plain")]));
+  const first = await runtime.runPromise(triples.transact([write(":fixture/plain")]));
   await landed("plain SDK", ":fixture/plain");
+  const assertion = first.triples[0];
+  assert(assertion);
+  await runtime.runPromise(triples.transact([{ op: "retract", id: assertion.id }]));
+  await landed("previous assertion retired");
   await runtime.runPromise(storage.withTransaction(Effect.gen(function* () {
     yield* triples.transact([write(":fixture/outer")]);
     yield* storage.withTransaction(triples.transact([write(":fixture/nested")]));
@@ -76,12 +80,20 @@ try {
   })));
   await landed("SPI beside journaled command", ":fixture/spi", ":fixture/journal");
 
+  await runtime.runPromise(storage.withTransaction(Effect.gen(function* () {
+    const position = yield* storage.nextCommitPosition();
+    const instant = yield* storage.transactionInstant!(5_000);
+    assert(position > 0);
+    assert.equal(yield* storage.claimCommand("catalogue-claim-only", "claim-only", instant), true);
+  })));
+  await landed("claim only");
+
   const beforeStage = cuts.at(-1)!.position;
   await assert.rejects(runtime.runPromise(storage.withTransaction(Effect.gen(function* () {
     yield* spi(":fixture/aborted", "aborted-spi");
     assert((yield* storage.getByEntity(owner)).some((row) => row.attribute === ":fixture/aborted"));
     return yield* Effect.fail(new Error("discard the staged read"));
-  }))));
+  }))), /discard the staged read/);
   assert.equal(await capture("SDK aborted stage", db, expected), beforeStage);
 
 } finally {
