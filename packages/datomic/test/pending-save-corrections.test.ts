@@ -531,3 +531,30 @@ it("preserves the sequence of three option-off saves when a clocked grandchild i
     { perAccountRemoval: false },
   );
 });
+
+// [DX-SDK3] Why: a fixed-clock save with a command still needs cleanup for its final refusal.
+// Rejected: counting only release calls (the caller must wait for a reply that fits the budget).
+it("releases a fixed-clock command cut before returning the final pending refusal", async () => {
+  const fixedScope = DatabaseScope.test("import-history-refused-cut");
+  let releaseReplied = false;
+  await withPeer(
+    (_request, res) => pending(res),
+    async (client, requests) => {
+      const adapter = makeDatomicStorageAdapter(client, fixedScope, { optimisticCommits: false });
+      const result = await Effect.runPromiseExit(
+        withDatomicImportClock(fixedScope, 42, save(adapter)),
+      );
+      expect(failureOf(result)).toMatchObject({ cause: { status: 409, code: refused.code } });
+      expect(requestsTo(requests, "transact").map(({ body }) => body.handle)).toEqual(["cut-1"]);
+      expect(requestsTo(requests, "release").map(({ body }) => body.handle)).toEqual(["cut-1"]);
+      expect(releaseReplied).toBe(true);
+      expect(requestsTo(requests, "operation")).toHaveLength(0);
+    },
+    {
+      releaseMs: 30,
+      onReleaseReply: () => {
+        releaseReplied = true;
+      },
+    },
+  );
+});

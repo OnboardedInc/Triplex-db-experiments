@@ -59,3 +59,11 @@ A successful merge transfers the child's reservation to a parent that has none.
 Rollback withdraws a child-owned reservation before the parent resumes, so later saves use their own sequence.
 
 - Reviewer case `a rolled-back clock must not move its parent ahead of an earlier save` and builder case `preserves the sequence of three option-off saves when a clocked grandchild is rolled back`. Both showed the later save first in `rollback-order-base.log` (exit 1, `Tests  2 failed | 27 skipped (29)`). Both passed in `rollback-order-head.log` (exit 0, `Tests  5 passed | 30 skipped (35)`). With the option off, the three requests carried sequence numbers 1, 2 and 3 and clocks 100, 200 and 300.
+
+### 3. Release cuts on final pending refusals
+
+The opt-in client releases a held cut when the dispatched save receives the typed pending refusal.
+Release uses the original deadline and can finish asynchronously at the cutoff.
+The SDK returns the typed 409 when the frame cannot be retried, including saves without a command identity.
+
+- Reviewer case `a refused save without a command releases its snapshot` and builder case `releases a fixed-clock command cut before returning the final pending refusal`. Before the fix neither released its cut (`refused-cut-base.log`, exit 1, `Tests  2 failed | 28 skipped (30)`). Both passed with one send and one release for the same cut (`refused-cut-head.log`, exit 0, `Tests  48 passed (48)`). The existing terminal-refusal fixture also checks that a non-replayable save releases its held cut.

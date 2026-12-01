@@ -201,7 +201,8 @@ it.each([
   await withGateway({ refusals: 1, delay: "0" }, true, async (client, requests, stored) => {
     const error = await Effect.runPromise(Effect.flip(save(client, claimed, replaySafe)));
     expect(error.cause).toMatchObject({ status: 409, code: rejected.code });
-    expect(routes(requests)).toEqual(replaySafe ? ["transact"] : ["begin", "transact"]);
+    expect(routes(requests)).toEqual(replaySafe ? ["transact"] : ["begin", "transact", "release"]);
+    if (!replaySafe) expect(requests.at(-1)?.body).toEqual({ handle: "source-1" });
     expect(stored).toHaveLength(0);
   });
 });

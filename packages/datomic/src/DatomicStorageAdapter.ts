@@ -838,6 +838,13 @@ export const makeDatomicStorageAdapter = (
                 // The caller's next save then begins from a fresh read instead.
               }
             }
+            // [DX-SDK3] Why: the pending response can precede gateway cleanup, even for a final refusal.
+            // Rejected: releasing only in the retry branch (skips non-replayable or interrupted saves).
+            if (perAccountRemoval && state.submitted && error.status === 409 && error.code === "ProtectedAttributePending") {
+              const deadline = pendingProtection?.deadline ?? performance.now() + PENDING_PROTECTION_RETRY_MS;
+              state.pendingRefusalDeadline = deadline;
+              if (!state.optimistic) await releasePendingCut(state, deadline);
+            }
             // [DX-ACT8, second review R6] The gateway's refusal code and status stay in the message, so a refused try
             // names what refused it (the cause keeps the whole error, as before).
             throw new WriteError({ message: "Datomic transaction was rejected (" + error.code + ", " + error.status + ")", cause: error });
@@ -1194,18 +1201,9 @@ export const makeDatomicStorageAdapter = (
                 let wait: number;
                 let nextRetry = retry;
                 const cause = error.cause;
-                if (
-                  perAccountRemoval && state.submitted && cause instanceof DatomicHttpError &&
-                  cause.status === 409 && cause.code === "ProtectedAttributePending" &&
-                  state.claims.size > 0 && replaySafeSave(state)
-                ) {
-                  // [DX-SDK2] Why: the refusal precedes the writer and can leave its source handle open.
-                  // Rejected: keeping each refused cut while polling for the declaration.
-                  pendingProtection ??= { deadline: performance.now() + PENDING_PROTECTION_RETRY_MS, refusal: error };
-                  if (!optimistic) {
-                    const { deadline } = pendingProtection;
-                    yield* Effect.promise(() => releasePendingCut(state, deadline));
-                  }
+                if (state.pendingRefusalDeadline !== undefined && cause instanceof DatomicHttpError) {
+                  if (state.claims.size === 0 || !replaySafeSave(state)) return yield* Effect.fail(error);
+                  pendingProtection ??= { deadline: state.pendingRefusalDeadline, refusal: error };
                   wait = Math.max(1, Math.min(1000, cause.retryAfterMs ?? 1000));
                 } else {
                   const clockConflict = cause instanceof DatomicHttpError && cause.code === "ClockConflict";

@@ -36,6 +36,7 @@ export interface TransactionState {
   live: Set<string>;
   scopeWide: boolean;
   submitted?: boolean;
+  pendingRefusalDeadline?: number;
   position: number;
   rows: Map<string, TripleRow>;
   claims: Map<string, DatomicClaim>;
