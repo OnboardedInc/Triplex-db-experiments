@@ -3,8 +3,9 @@ import { createServer, type ServerResponse } from "node:http";
 import { SocketAddress } from "node:net";
 import { EntityId } from "@triplex-build/triplex";
 import { DatabaseScope, WriteError } from "@triplex-build/triplex/runtime";
-import { Cause, Effect, Exit, Option } from "effect";
-import { expect, it } from "vitest";
+import { Cause, Effect, Exit, Fiber, Option } from "effect";
+import { expect, it, vi } from "vitest";
+import * as CommitOrder from "../src/CommitOrder.js";
 import { DatomicClient, makeDatomicStorageAdapter, withDatomicImportClock } from "../src/index.js";
 import { CurrentTransactions, ImportClock } from "../src/TransactionContext.js";
 
@@ -229,4 +230,232 @@ it("records that a fixed frame still takes the separate serialization retry", as
     if (index === 1) json(res, { code: "CasConflict", message: "Source changed" }, 409);
     else committed(res, wire);
   } });
+});
+
+const rollback = new WriteError({ message: "Rollback case" });
+const base = process.env["DX_SDK5R_BASE"] === "1";
+const sentCommands = (sends: Wire[]) => sends.map(({ claims }) => claims[0]?.commandId);
+const sequences = (sends: Wire[]) => sends.map(({ sendSequence }) => sendSequence);
+const waitFor = (gate: PromiseWithResolvers<void>) => Effect.promise(() => gate.promise);
+const signal = (gate: PromiseWithResolvers<void>) => Effect.sync(() => gate.resolve());
+const latch = () => Promise.withResolvers<void>();
+const queueEmpty = ({ client }: Peer, nextSequence: number) =>
+  expect(() => CommitOrder.resumeCommitOrder(client, nextSequence)).not.toThrow();
+
+async function stagedSave(peer: Peer, command: string, instant: number, proceed: PromiseWithResolvers<void>) {
+  const ready = latch();
+  const outcome = Effect.runPromiseExit(frame(peer.adapter, Effect.gen(function* () {
+    yield* stage(peer.adapter, command, instant);
+    yield* signal(ready);
+    yield* waitFor(proceed);
+  })));
+  await ready.promise;
+  return { outcome };
+}
+
+// [DX-SDK5R] Why: give each save an allocated clock before any request can be sent.
+// Rejected: starting saves with timers (a scheduler delay can change the intended order).
+it("orders three option-off saves after the middle child rolls back", async () => {
+  await withPeer(async (peer) => {
+    const { adapter, sends } = peer;
+    const firstGo = latch();
+    const middleReady = latch();
+    const middleGo = latch();
+    const lastGo = latch();
+    const first = await stagedSave(peer, "first", 100, firstGo);
+    const middle = Effect.runPromiseExit(frame(adapter, Effect.gen(function* () {
+      const child = frame(adapter, stage(adapter, "discarded", 50).pipe(Effect.andThen(Effect.fail(rollback))));
+      expect(failure(yield* Effect.exit(clocked(peer, 50, child)))).toBe(rollback);
+      yield* stage(adapter, "middle", 200);
+      yield* signal(middleReady);
+      yield* waitFor(middleGo);
+    })));
+    await middleReady.promise;
+    const last = await stagedSave(peer, "last", 300, lastGo);
+    try {
+      lastGo.resolve();
+      middleGo.resolve();
+      if (base) await middle;
+    } finally {
+      firstGo.resolve();
+    }
+    expect((await Promise.all([first.outcome, middle, last.outcome])).map(({ _tag }) => _tag)).toEqual([
+      "Success", "Success", "Success",
+    ]);
+    expect(sentCommands(sends)).toEqual(base ? ["middle", "first", "last"] : ["first", "middle", "last"]);
+    expect(sequences(sends)).toEqual([1, 2, 3]);
+    queueEmpty(peer, 4);
+  }, { removal: false });
+});
+
+it.each(["rollback", "exception"] as const)("wakes a waiting save once after child %s", async (mode) => {
+  await withPeer(async (peer) => {
+    const { adapter, sends, client } = peer;
+    const held = latch();
+    const failChild = latch();
+    const parentPaused = latch();
+    const finishParent = latch();
+    const sendCommit = vi.spyOn(CommitOrder, "sendCommit");
+    const exception = new Error("Child callback threw");
+    const holder = Effect.runPromiseExit(frame(adapter, Effect.gen(function* () {
+      const outcome = yield* Effect.exit(frame(adapter, Effect.gen(function* () {
+        yield* stage(adapter, "discarded", 100);
+        yield* signal(held);
+        yield* waitFor(failChild);
+        if (mode === "exception") return yield* Effect.sync(() => { throw exception; });
+        return yield* Effect.fail(rollback);
+      })));
+      if (mode === "exception") {
+        expect(Exit.isFailure(outcome) && Cause.hasDies(outcome.cause)).toBe(true);
+      } else {
+        expect(failure(outcome)).toBe(rollback);
+      }
+      yield* signal(parentPaused);
+      yield* waitFor(finishParent);
+    })));
+    let waiter: Promise<Exit.Exit<void, WriteError>> | undefined;
+    try {
+      await held.promise;
+      waiter = Effect.runPromiseExit(frame(adapter, stage(adapter, "waiter", 200)));
+      await vi.waitFor(() => expect(sendCommit).toHaveBeenCalledTimes(1));
+      expect(() => CommitOrder.resumeCommitOrder(client, 1)).toThrow("Settle the client suffix");
+      expect(sends).toEqual([]);
+      failChild.resolve();
+      await parentPaused.promise;
+      expect(Exit.isSuccess(await waiter)).toBe(true);
+      expect(sentCommands(sends)).toEqual(["waiter"]);
+      queueEmpty(peer, 2);
+    } finally {
+      failChild.resolve();
+      finishParent.resolve();
+      sendCommit.mockRestore();
+      await Promise.all([holder, waiter]);
+    }
+    expect(Exit.isSuccess(await holder)).toBe(true);
+    expect(sequences(sends)).toEqual([1]);
+    queueEmpty(peer, 2);
+  }, { removal: false });
+});
+
+it("clears a merged ticket when its parent is interrupted, then lets a later save send", async () => {
+  await withPeer(async (peer) => {
+    const { adapter, sends, client } = peer;
+    const merged = latch();
+    const controller = new AbortController();
+    const holder = Effect.runPromiseExit(frame(adapter, Effect.gen(function* () {
+      yield* frame(adapter, stage(adapter, "discarded", 100));
+      yield* signal(merged);
+      yield* Effect.never;
+    })), { signal: controller.signal });
+    await merged.promise;
+    try {
+      expect(() => CommitOrder.resumeCommitOrder(client, 1)).toThrow("Settle the client suffix");
+    } finally {
+      controller.abort();
+    }
+    const outcome = await holder;
+    expect(Exit.isFailure(outcome) && Cause.hasInterrupts(outcome.cause)).toBe(true);
+    expect(sends).toEqual([]);
+    queueEmpty(peer, 1);
+    await Effect.runPromise(frame(adapter, stage(adapter, "later", 200)));
+    expect(sentCommands(sends)).toEqual(["later"]);
+    expect(sequences(sends)).toEqual([1]);
+    queueEmpty(peer, 2);
+  }, { removal: false });
+});
+
+it("preserves option-off order when a merged child owns the only early ticket", async () => {
+  await withPeer(async (peer) => {
+    const { adapter, sends } = peer;
+    const merged = latch();
+    const proceed = latch();
+    const sendCommit = vi.spyOn(CommitOrder, "sendCommit");
+    const first = Effect.runPromiseExit(frame(adapter, Effect.gen(function* () {
+      yield* frame(adapter, stage(adapter, "first", 100));
+      yield* signal(merged);
+      yield* waitFor(proceed);
+    })));
+    await merged.promise;
+    const second = Effect.runPromiseExit(frame(adapter, stage(adapter, "second", 200)));
+    try {
+      await vi.waitFor(() => expect(sendCommit).toHaveBeenCalledTimes(1));
+      expect(sends).toEqual([]);
+    } finally {
+      proceed.resolve();
+      sendCommit.mockRestore();
+    }
+    expect((await Promise.all([first, second])).map(({ _tag }) => _tag)).toEqual(["Success", "Success"]);
+    expect(sentCommands(sends)).toEqual(["first", "second"]);
+    expect(sequences(sends)).toEqual([1, 2]);
+    queueEmpty(peer, 3);
+  }, { removal: false });
+});
+
+it("compares option-off order when the parent allocates a later ticket before its child merges", async () => {
+  await withPeer(async (peer) => {
+    const { adapter, sends } = peer;
+    const childStaged = latch();
+    const allocateParent = latch();
+    const parentClocked = latch();
+    const merge = latch();
+    const sendCommit = vi.spyOn(CommitOrder, "sendCommit");
+    const first = Effect.runPromiseExit(frame(adapter, Effect.gen(function* () {
+      const child = yield* Effect.forkChild(frame(adapter, Effect.gen(function* () {
+        yield* stage(adapter, "child", 100);
+        yield* signal(childStaged);
+        yield* waitFor(merge);
+      })));
+      yield* waitFor(allocateParent);
+      yield* adapter.transactionInstant!(300);
+      yield* signal(parentClocked);
+      yield* Fiber.join(child);
+    })));
+    await childStaged.promise;
+    const other = Effect.runPromiseExit(frame(adapter, stage(adapter, "other", 200)));
+    try {
+      await vi.waitFor(() => expect(sendCommit).toHaveBeenCalledTimes(1));
+      expect(sends).toEqual([]);
+      allocateParent.resolve();
+      await parentClocked.promise;
+    } finally {
+      allocateParent.resolve();
+      merge.resolve();
+      sendCommit.mockRestore();
+    }
+    expect((await Promise.all([first, other])).map(({ _tag }) => _tag)).toEqual(["Success", "Success"]);
+    expect(sentCommands(sends)).toEqual(base ? ["child", "other"] : ["other", "child"]);
+    expect(sequences(sends)).toEqual([1, 2]);
+    queueEmpty(peer, 3);
+  }, { removal: false });
+});
+
+it("compares option-off strict clock allocation while a child is still staging", async () => {
+  await withPeer(async (peer) => {
+    const { adapter, sends } = peer;
+    await Effect.runPromise(adapter.initialize());
+    const childStaged = latch();
+    const merge = latch();
+    const outcome = await Effect.runPromiseExit(frame(adapter, Effect.gen(function* () {
+      const child = yield* Effect.forkChild(frame(adapter, Effect.gen(function* () {
+        yield* stage(adapter, "child", 100);
+        yield* signal(childStaged);
+        yield* waitFor(merge);
+      })));
+      yield* waitFor(childStaged);
+      const clock = yield* adapter.transactionInstant!(300);
+      yield* signal(merge);
+      yield* Fiber.join(child);
+      return clock;
+    })));
+    if (base) {
+      expect(outcome).toMatchObject({ _tag: "Success", value: 100 });
+      expect(sends.map(clocks)).toEqual([[100]]);
+    } else {
+      expect(failure(outcome)).toMatchObject({
+        message: "Concurrent nested Datomic callbacks changed the savepoint; callback was not replayed",
+      });
+      expect(sends).toEqual([]);
+    }
+    queueEmpty(peer, base ? 2 : 1);
+  }, { removal: false, strict: true });
 });

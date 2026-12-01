@@ -17,3 +17,25 @@ North star P2. One atomic save must keep its clocks, ordering and typed outcome.
   Minimum change: when removal mode is on, return the serialization conflict if the frame has a fixed
   clock, including a clock merged from a child.
 - `case1-confirmed.log` in private evidence DX-SDK5R: exit 0, `Tests  6 passed (6)`.
+
+## 2. Queue reservations
+
+- Rolling back the middle child gives sends first, middle, last at sequences 1–3. The legacy order was
+  middle, first, last for this known faulty case. A ready waiter sends once while its holder's parent
+  remains suspended, for both typed rollback and a thrown exception. Interrupting a parent after a
+  successful child merge clears the ticket before a subsequent save sends.
+- Queue check after each case uses `resumeCommitOrder(client, lastSequence + 1)`. It explicitly rejects
+  pending and in-flight entries for that client. The waiter and interruption cases first prove this probe
+  rejects a held ticket. When only a merged child owned the early ticket, both heads send first, second.
+- **High — `DatomicStorageAdapter.ts:1059–1071`.** When a child holds clock 100, another save queues at
+  200 and the parent then allocates 300, a successful merge discards the child's ticket. Sends change
+  from child, other on the base to other, child on the head, with removal off. Case “compares option-off
+  order when the parent allocates a later ticket before its child merges.” Keep the first registered
+  reservation across successful merges and explicitly retire the displaced ticket.
+- **High — `DatomicStorageAdapter.ts:995,1028–1045`.** On a strict client-clock scope, an overlapping
+  child's first clock 100 and a parent's clock-only call at 300 now conflict before sending, even though
+  only the child staged rows. The base returned 100 for the parent and sent one frame. Case “compares
+  option-off strict clock allocation while a child is still staging.” Preserve the shared strict
+  physical instant across overlapping savepoints while tracking ticket ownership separately.
+- `case2-confirmed.log`: exit 0, `Tests  13 passed (13)`. `base-queue.log`: exit 0,
+  `Tests  5 passed | 8 skipped (13)` (filtered to the specified comparisons).
