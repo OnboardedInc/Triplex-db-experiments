@@ -49,7 +49,7 @@ import { inflateRawSync } from "node:zlib";
 import { DatomicClient } from "../../../../packages/datomic/dist/index.js";
 import { runtimeApi } from "../../../bench/lib/triplex.ts";
 import { W0, canonical, sha256, triplexValue } from "../../../bench/lib/w0-world.ts";
-import { readErasure } from "../../../bench/lib/datomic-erasure.ts";
+import { ErasureChanged, readErasure } from "../../../bench/lib/datomic-erasure.ts";
 import { Documents, hash, unpack } from "../notify1/store.ts";
 import { openStore, fact, namesOf, value, type HeldSource, type Store } from "../actv-lazy/store.ts";
 import { JoinedAccount } from "../actv-lazy/join/account.ts";
@@ -242,6 +242,89 @@ const removeOne = async (db: string, entity: string, attribute: string, tag: str
   const erased = await peer.erase(db, "act11-remove-" + tag + "-" + RUN, ids.map((id) => ({ id })));
   return { entity, attribute, assertion: ids[0], seq: erased.seq, position: erased.position, t: Number(erased.t) };
 };
+
+// [DX-ACT11D] Why: reproduce the review's first-next schedule with a real settled protected value and published
+// removal. Rejected: draining the iterator (its final check can fail after an earlier row has already escaped).
+async function settledReadCase(scope: "same-account" | "unscoped") {
+  const name = "dx-scale-decision-" + randomUUID() + "-0";
+  const { db } = await peer.create(String(runtimeApi.DatabaseScope.test(name)), "lean", true, 35_000);
+  const attribute = ":file/expiresOn", expiry = "2023-07-21";
+  const initial = await protect(db, [attribute]);
+  const acct: Account = { index: 22, key: keyFor(22), kind: "publish", people: 2 };
+  const prefix = `acct/${acct.key}/`;
+  const first = heldFacts(acct, 0);
+  const file = first.find((r) => r.a === attribute)!;
+  file.v = { type: "string", value: expiry };
+  await peer.transact(db, { ...command("act11/stream/seed", [...first, ...heldFacts(acct, 1)] as never, [], false), groupAccount: acct.key } as never);
+  const entity = scope === "same-account" ? file.e : "act11-unscoped-expiry";
+  if (scope === "unscoped") {
+    // The held world's inputs are namespaced. Store the same expiry separately to advance the unscoped frontier.
+    await peer.transact(db, command("act11/stream/unscoped", [{ ...file, e: entity }] as never, [], false));
+  }
+  const pin = await peer.begin(db);
+  await peer.release(db, pin.handle);
+  const store = await openStore(name, "act2-deep", "write", {
+    account: acct.key, prefix, people: acct.people, cut: pin.position, namespace: true,
+    seal: sha256(canonical(["act11-stream", RUN, scope])), verifyThrough: async () => {}, committed: () => {},
+  });
+  const account = new JoinedAccount(store);
+  await account.installHeld(valid);
+  await account.publish("act11-stream-publish", release(2), valid, "owed");
+  const sequence = (await account.notices.observe()).value.sequence;
+  assert.equal((await account.receipt(sequence)).marker.storage, "owed");
+  const archive = await Archive.open(account, new BulkQueue(1), "values", "bytes");
+  assert.equal((await archive.runValues(sequence)).status, "stored");
+  const recorded = new RecordedNotices(await Archive.open(account, new BulkQueue(1), "notices"));
+  const { at: packetAt } = await recorded.record(sequence);
+  const packets = await recorded.packets(packetAt);
+  assert(text(packets).includes(expiry), "the recorded packets must contain the protected expiry");
+  const inFlight = archive.storedStream(sequence);
+  const firstRow = await inFlight.next();
+  assert(!firstRow.done && text(firstRow.value.changes).includes(expiry), "the first settled change must contain the protected expiry");
+
+  const removal = await removeOne(db, entity, attribute, scope);
+  const frontier = await peer.request<{ seq: number; accountSeq?: number; unscopedSeq?: number }>(
+    "GET", `/v2/db/${db}/erasure-frontier?account=${encodeURIComponent(acct.key)}`,
+  );
+  assert(removal.seq > initial.seq);
+  assert.equal(frontier.seq, removal.seq);
+  if (RULE === "account") assert.equal(scope === "same-account" ? frontier.accountSeq : frontier.unscopedSeq, removal.seq);
+
+  let pageReads = 0, packetReads = 0;
+  const pages = archive.db.rows.bind(archive.db), packetRows = recorded.archive.db.rows.bind(recorded.archive.db);
+  archive.db.rows = (keys, at) => {
+    if (keys.some((key) => key.startsWith("answer:"))) pageReads++;
+    return pages(keys, at);
+  };
+  recorded.archive.db.rows = (keys, at) => {
+    if (keys.some((key) => key.startsWith("recorded-notices:"))) packetReads++;
+    return packetRows(keys, at);
+  };
+  const classify = async (read: () => Promise<unknown>) => {
+    try {
+      const result = await read();
+      return { result: "returned", containsExpiry: text(result)?.includes(expiry) ?? false };
+    } catch (err) {
+      if (!(err instanceof ErasureChanged)) throw err;
+      return { result: err.name };
+    }
+  };
+  const stream = archive.storedStream(sequence);
+  const firstAfter = await classify(() => stream.next());
+  const nextInFlight = await classify(() => inFlight.next());
+  await stream.return();
+  await inFlight.return();
+  const materialized = await classify(() => archive.stored(sequence));
+  const oldPackets = await classify(() => recorded.packets(packetAt));
+  const refused = (x: { result: string }) => x.result === "ErasureFrontierChanged";
+  const pass = [firstAfter, nextInFlight, materialized, oldPackets].every(refused) && pageReads === 0 && packetReads === 0;
+  console.log(`ACT11_SETTLED_READ ${RULE} ${scope} ${pass ? "PASS" : "FAIL"} ${text({ firstAfter, nextInFlight, materialized, oldPackets, pageReads, packetReads, sequence, removal, frontier })}`);
+  return pass;
+}
+
+const settledReadCases = [await settledReadCase("same-account")];
+if (RULE === "account") settledReadCases.push(await settledReadCase("unscoped"));
+
 const removals = [
   await removeOne(w0db, OTHER + "/doc:a", "expiresOn", "w0"),
   await removeOne(heldDb, NOTE, ":person/note", "held"),
@@ -507,4 +590,4 @@ console.log("ACT11_COST " + text(cost));
 peer.close();
 // The exit status carries the verdict: 0 exactly when the fault is absent, every lane goes on (ACT11_WAYON PASS) and,
 // under `account`, B is untouched (ACT11_ISOLATION PASS). On the base it is 1, by design.
-process.exit(!fault && wayon && isolation !== "FAIL" ? 0 : 1);
+process.exit(!fault && wayon && isolation !== "FAIL" && settledReadCases.every(Boolean) ? 0 : 1);
