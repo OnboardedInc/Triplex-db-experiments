@@ -202,9 +202,12 @@
           (is (not-any? #(get % "subjectReplan") ack))
           (is (= (set (range 2 98)) (into #{} (map #(parse-long (get-in % ["position" "v"]))) ack)))
           (is (= 97 (storage/head-position (d/db conn))))
-          (doseq [[i response] (map vector ids ack)]
+          (doseq [[i response offer] (map vector ids ack offers)]
             (let [receipt (reference/operation name (op i))]
-              (is (= (select-keys response ["operationId" "position" "recordedAt" "t"])
+              ;; [DX-TH3] Why: the ACK's coordinates and the offered claim's transaction ID must both match.
+              ;; Rejected: removing txId from the operation receipt (misses a receipt for another save).
+              (is (= (assoc (select-keys response ["operationId" "position" "recordedAt" "t"])
+                            "txId" (get-in offer ["claims" 0 "txId"]))
                      (dissoc receipt "status")))))
           (let [by-op (into {} (map (juxt #(str "_tx/" (get % "operationId")) identity)) ack)
                 journals (reference/feed name 1 100)]

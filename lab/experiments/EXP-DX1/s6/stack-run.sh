@@ -67,7 +67,8 @@ node /out/sdk-stack.mjs "http://127.0.0.1:18081,http://127.0.0.1:18082" "$work" 
 driver=$!; children+=($driver)
 for ((i=0; i<600; i++)); do [[ -f $work/faulting ]] && break; kill -0 $driver 2>/dev/null || break; sleep .5; done
 RANDOM=${S6_SEED:-31}
-while [[ ! -f $work/faults-done ]] && kill -0 $driver 2>/dev/null; do
+# [DX-TH3] Why: check grouped receipts on an uninterrupted stack. Rejected: depending on the random schedule to leave it alone.
+while [[ ${S6_FAULTS:-1} != 0 && ! -f $work/faults-done ]] && kill -0 $driver 2>/dev/null; do
   sleep $((${S6_FAULT_MIN:-4} + RANDOM % ${S6_FAULT_SPREAD:-6}))
   [[ -f $work/faults-done ]] && break
   case $((RANDOM % 6)) in

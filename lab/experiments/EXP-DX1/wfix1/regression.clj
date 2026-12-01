@@ -72,7 +72,9 @@
 (defn expect-receipt [name command tx id position clock]
   (let [found (claim name command) saved (get found "receipt")]
     (is (= {"commandId" command "txId" tx "receipt" (operation name id)} found))
-    (is (= {"status" "committed" "operationId" id
+    ;; [DX-TH3] Why: the operation receipt stores the submitted logical transaction ID, even in a group.
+    ;; Rejected: copying the observed ID into the expected receipt (accepts another member's ID).
+    (is (= {"status" "committed" "operationId" id "txId" tx
             "position" {"t" "long" "v" (str position)} "recordedAt" {"t" "double" "v" clock}
             "t" {"t" "long" "v" (get-in saved ["t" "v"])}}
            saved))
@@ -127,7 +129,8 @@
              (is (= (if (= :singleton mode) [[200 nil] [409 "OperationDuplicate"]]
                         [[200 nil] [409 "OperationDuplicate"] [200 nil]]) (mapv outcome result)))
              (is (= (if (= :singleton mode) 0 1) @grouped))
-             (is (= (select-keys (get-in result [0 :body]) ["operationId" "position" "recordedAt" "t"])
+             (is (= (assoc (select-keys (get-in result [0 :body]) ["operationId" "position" "recordedAt" "t"])
+                           "txId" (get-in edit ["claims" 0 "txId"]))
                     (dissoc original "status")))
              (is (= (cond-> [["_tx/seed" 1] ["_tx/edit" 2]] (not= :singleton mode) (conj ["_tx/peer" 3]))
                     (mapv #(subvec % 0 2) (feed name 0 10))))

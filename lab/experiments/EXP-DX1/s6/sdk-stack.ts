@@ -13,6 +13,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, writeFileSync, appendFileSync } from "node:fs";
 import http from "node:http";
 import { core, datomic, Effect, openProduct, type ProductStore } from "../s2/product.ts";
+import { indexStoredCommit, receiptDifferences, type Receipt } from "./stack-receipts.ts";
 
 const [targetsArg, work, secondsArg, savesArg] = process.argv.slice(2);
 assert(targetsArg && work && secondsArg && savesArg, "usage: sdk-stack <urls> <work> <seconds> <saves>");
@@ -171,27 +172,30 @@ function count(xs: readonly string[]) { const m: Record<string, number> = {}; fo
 // ---------------------------------------------------------------- wait for the stack to be quiet, then verify
 for (let i = 0; !existsSync(`${work}/quiet`); i++) { if (i > 1200) throw new Error("stack never quiet"); await sleep(250); }
 await sleep(2000);
-const stored = new Map<string, { position: number; txId: string }>();
+const stored = new Map<string, Receipt>();
 const positions: number[] = [];
 let fences = 0;
+let groupedPhysicalCommits = 0;
 for (let from = "0"; ;) {
   const page = await direct.log(db, from, 1000);
   for (const row of page.rows) {
     if (row.kind !== "commit") { fences++; continue; }
-    const tx = row.transaction as any;
+    const tx = row.transaction;
     for (const p of tx.positions) positions.push(Number(p));
-    for (const c of tx.commandIds) stored.set(c, { position: Number(tx.positions[0]), txId: tx.txIds[0] });
+    if (tx.commandIds.length > 1 && tx.positions.length > 1) groupedPhysicalCommits++;
+    await indexStoredCommit(stored, row.t, tx, (commandId) =>
+      direct.request("POST", `/v1/db/${db}/claim`, { commandId, receipt: true }));
   }
   if (page.rows.length === 0 || page.nextT === from) break;
   from = page.nextT;
 }
 const sorted = [...positions].sort((a, b) => a - b);
 const contiguous = sorted.every((p, i) => p === i + 1);
+const groupCoverageOk = process.env.TX2_GROUP_COMMIT !== "1" || groupedPhysicalCommits > 0;
 const ours = new Set(results.map((r) => r.command));
 const violations = {
   reportedStoredButAbsent: results.filter((r) => r.outcome === "ok" && !stored.has(r.command)).map((r) => r.command),
-  receiptDiffers: results.filter((r) => r.outcome === "ok" && stored.has(r.command)
-    && (stored.get(r.command)!.position !== r.position || stored.get(r.command)!.txId !== r.txId)).map((r) => r.command),
+  receiptDiffers: receiptDifferences(results, stored),
   reportedFailedButStored: results.filter((r) => r.outcome === "failed" && stored.has(r.command)).map((r) => `${r.command} ${r.error}`),
   storedUnknownCommand: [...stored.keys()].filter((c) => !ours.has(c) && /^(one-owner|wide|two-owner|creation|general)-/.test(c)),
 };
@@ -206,7 +210,8 @@ for (const [owner, attrs] of model) {
   for (const a of live.keys()) if (!attrs.has(a)) readbackDiffs.push(`${owner} ${a} (extra)`);
 }
 const verdict = {
-  attempted: results.length, storedCommits: stored.size, skippedLogEntries: fences, positions: positions.length, contiguous,
+  attempted: results.length, storedCommits: stored.size, groupedPhysicalCommits, groupCoverageOk,
+  skippedLogEntries: fences, positions: positions.length, contiguous,
   outcomes: count(results.map((r) => r.outcome)), unknownStored: results.filter((r) => r.outcome === "unknown" && stored.has(r.command)).length,
   violations: Object.fromEntries(Object.entries(violations).map(([k, v]) => [k, { count: v.length, first: v.slice(0, 5) }])),
   readbackOwners, readbackDiffs: readbackDiffs.slice(0, 10), readbackDiffCount: readbackDiffs.length,
@@ -215,8 +220,8 @@ const verdict = {
 };
 function quantile(xs: number[], q: number) { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; }
 log("VERIFY", verdict);
-writeFileSync(`${work}/results.json`, JSON.stringify({ verdict, results }, null, 0) + "\n");
-const faultOk = contiguous && Object.values(violations).every((v) => v.length === 0) && readbackDiffs.length === 0;
+writeFileSync(`${work}/results.json`, JSON.stringify({ verdict, results, storedReceipts: Object.fromEntries(stored) }) + "\n");
+const faultOk = groupCoverageOk && contiguous && Object.values(violations).every((v) => v.length === 0) && readbackDiffs.length === 0;
 
 // ---------------------------------------------------------------- constraint attacks, quiet
 const [A, B] = [stores[0]!, stores[stores.length - 1]!];

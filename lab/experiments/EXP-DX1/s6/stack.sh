@@ -3,6 +3,7 @@
 # the committed head; only the bundled driver and the output directory are mounted. One ordinary heavy token:
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label DX-S6-stack -- bash lab/experiments/EXP-DX1/s6/stack.sh OUT [SETTING]
 # SETTING: server (every per-subject writer on, as the S5 stack) or general (every per-subject writer off).
+# TX2_GROUP_COMMIT=1 enables group commit. S6_FAULTS=0 S6_DROP=0 runs without stack faults or proxy drops.
 # [DX-INT7] TRIPLEX_DATOMIC_FAST_PATHS reaches the SDK driver when set (the version 0.1 profile sets save-wire).
 set -uo pipefail
 out=${1:?absolute new output directory under /Users (the lab VM shares only that tree)}
@@ -27,10 +28,13 @@ case $setting in
   general) line="TX2_SUBJECT_SAVE=0 TX2_PREDECESSOR_LOOKUP=1 TX2_LEAN_NATIVE_QUERY=1 TX2_LEAN_NATIVE_LOG=1 TX2_GROUP_COMMIT=0 TX2_LIVE_PRIORITY=0 TRIPLEX_TRACE_LEVEL=off" ;;
   *) echo "setting $setting?" >&2; exit 2 ;;
 esac
+case ${TX2_GROUP_COMMIT:-0} in 0|1) ;; *) echo "TX2_GROUP_COMMIT must be 0 or 1" >&2; exit 2 ;; esac
+# [DX-TH3] Why: run the same verifier with group commit enabled. Rejected: editing the shipped setting for every run.
+line=${line/TX2_GROUP_COMMIT=0/TX2_GROUP_COMMIT=${TX2_GROUP_COMMIT:-0}}
 envs=(); for kv in $line; do envs+=(-e "$kv"); done
 name=tx2-dxs6-stack-$$
 docker run --rm --name "$name" --label dx-s6=stack --pull never --memory 3500m --entrypoint /bin/bash "${envs[@]}" \
-  -e S6_SEED -e S6_SECONDS -e S6_SAVES -e S6_DROP -e S6_WORKERS -e S6_FAULT_MIN -e S6_FAULT_SPREAD -e TRIPLEX_DATOMIC_FAST_PATHS \
+  -e S6_SEED -e S6_SECONDS -e S6_SAVES -e S6_DROP -e S6_WORKERS -e S6_FAULTS -e S6_FAULT_MIN -e S6_FAULT_SPREAD -e TRIPLEX_DATOMIC_FAST_PATHS \
   -v "$here/stack-run.sh:/opt/s6/stack-run.sh:ro" -v "$out:/out" "$image_id" /opt/s6/stack-run.sh > "$out/stack.log" 2>&1
 status=$?
 grep -E '^DX-S6_(SQL|TX|GATEWAYS|QUIET|FAULTS|READY|FAULTED_PHASE|VERIFY|CONSTRAINTS|DONE|STACK)' "$out/stack.log" | cut -c1-4000
