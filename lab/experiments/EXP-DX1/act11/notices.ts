@@ -1,30 +1,45 @@
 // [DX-ACT11] The Publish line's writers after one removal on request, every option and switch off (NOTICES-AFTER-REMOVAL.md).
 // Starts from the sixth review's era9/offseq.ts (exp/DX-ERA5-derived-copies-review-6 64d656ad4) and adds: two held,
 // namespaced accounts A and B in ONE database beside the review's W0 account; the settlement of a release published before
-// the removal; both removal rules (run.sh's RULE: `wide`, or `account` with TX2_REMOVAL_PER_ACCOUNT=1 on the gateway); a
-// restart in the middle (fresh writer objects, and the recorder stopped after its first frame after the removal); the
-// recorded notices checked against a fold of the line's own evaluations; and every value written after the removal checked
-// for the removed values (the gateway's dump, packed values opened).
-//   Lanes: `w0` (the review's W0 account: subjects 0 to 9, subject 0 holds a document whose protected expiry is the value
-//   removed; OTHER, outside the roster, holds another protected expiry) in its own database; `A` and `B` (held accounts of
-//   9 subjects each) in one held database whose `:person/note` is protected; the value removed there is a note under A's
-//   names (A's bucket under the per-account rule), read by no release.
-//   1. Every lane publishes R1 (owed), settles and records it, a recipient takes its packets; publishes R2 (left owed).
-//   2. Two removals on request: subject 0's expiry in the W0 database, A's note in the held database.
-//   3. Every lane, at once: reads its packets, delivers, settles R2, records R2 (stopped after its first frame); then
-//      with every writer opened afresh (the restart): the same four, recording to the end; then R3 published, settled,
-//      recorded and delivered.
-//   4. Checks: the notices of each lane (the current packet chain's deliveries in order, and every subject's ledger)
-//      against a fold of `notices.work` (W0.publish from empty; after a way-on, from the generation's snapshot); a second
-//      delivery takes nothing; no read after the removal and no datom written after it holds a removed value.
-// Printed: `ACT11 <step> <json>` lines and three verdicts:
-//   ACT11_FAULT REPRODUCED|ABSENT      B (untouched by any removal) refused, by ErasureFrontierChanged, in all four at once
-//                                      and after the restart (the filed fault; under `wide` also every lane);
-//   ACT11_ISOLATION PASS|FAIL|N/A      under `account`: B's four and R3 all succeed, and B's notices exact (N/A: `wide`);
-//   ACT11_WAYON PASS|FAIL              every lane's four and R3 succeed after the removal, its notices exact, a second
-//                                      delivery takes nothing, and no removed value is read or written after the removal.
-// Run by act11/run.sh (one container, one heavy token). Exit status 0 exactly when ACT11_FAULT is ABSENT and
-// ACT11_ISOLATION is not FAIL.
+// the removal, both interrupted and not started; both removal rules (run.sh's RULE: `wide`, or `account` with
+// TX2_REMOVAL_PER_ACCOUNT=1 on the gateway); a restart in the middle (the recorder stopped after its first frame after
+// the removal, then every writer opened afresh); the recorded notices checked against a fold of the line's own
+// evaluations; every datom written after the removal checked for the removed values (the gateway's dump, packed values
+// opened); every release record checked for a protected value; and what the restart cost (frames, requests,
+// re-delivered items).
+//   Lanes: w0 has ACT11_SUBJECTS subjects (default 20: two settlement frames of 16 and five notice frames of 4 a
+//   release); A and B have 20 each, so R2's values are interrupted after their first frame of 16. Releases R1, R2, R3
+//   have 2, 3, 4 forms and at most 3 policies (a count frame of 16 held subjects under 4 policies is refused by the
+//   archive's own estimate, "Bulk batch exceeds W1 service estimate"; a frame this branch does not change):
+//   `w0`, the review's W0 account in its own database, document type and expiry protected (plain); the value removed is
+//   OTHER's document expiry (OTHER, outside the roster, in the same database); subject 0 also has an expired
+//   document whose protected expiry reaches its notice payloads; OTHER, outside the roster, holds another expiry.
+//   `A` and `B`, held namespaced accounts in ONE held database, `:person/note` protected (plain); the value removed is a
+//   note under A's names (A's bucket under the per-account rule), read by no release.
+//   1. Every lane publishes R1 (owed), settles, records and delivers it; publishes R2 (owed). A and B settle R2's first
+//      frame (values interrupted by the removal); w0 leaves R2's values unstarted.
+//   2. Two removals on request: OTHER's document expiry (W0 database), A's note (held database).
+//   3. Every lane, at once: reads its packets, delivers, settles R2, records R2 stopped after its first frame. Then every
+//      writer opened afresh (the restart): the four again, recording to the end; a delivery, a second delivery (takes
+//      nothing); R3 published, settled, recorded, delivered twice; R2 settled again.
+//   4. Checks: notices against the fold; R2's settled values; the release records; the dump.
+// Printed: `ACT11 <step> <json>` lines and the verdicts:
+//   ACT11_FAULT REPRODUCED|ABSENT    B refused by ErasureFrontierChanged in all four, at once and after the restart (the
+//                                    filed fault: under `account` B is untouched by the removals);
+//   ACT11_ISOLATION PASS|FAIL|N/A    `account` only: B's four, the deliveries and R3 succeed, a second delivery takes
+//                                    nothing, B's notices exact;
+//   ACT11_WAYON PASS|FAIL <lanes>    every lane after the restart: packets read, delivered, a second delivery takes
+//                                    nothing, R2 recorded and exact; R2's values stored, or (interrupted) refused with
+//                                    ReleaseSettlementStale and superseded once R3 displaced it; no removed value read
+//                                    or written after the removal; no protected value in a release record;
+//   ACT11_R3 <lanes>                 the Publish after the removal and what follows it (reported);
+//   ACT11_RECORDS CLEAN|NOT-CLEAN    every release record owed, no protected value and no other subject value in it
+//                                    (a constant of the releases' own definitions set apart); part of ACT11_WAYON;
+//   ACT11_COST <lanes>               the restart's frames, requests and re-delivered items, with the census size;
+//   ACT11_W0_ROSTER_REMOVAL ...      reported: after everything above, subject 0's document expiry removed; what the
+//                                    W0 recorder and a Publish answer, and whether anything written after it holds it.
+// Run by act11/run.sh (one container, one heavy token). Exit status 0 exactly when ACT11_FAULT is ABSENT, ACT11_WAYON is
+// PASS and ACT11_ISOLATION is not FAIL.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -36,7 +51,7 @@ import { runtimeApi } from "../../../bench/lib/triplex.ts";
 import { W0, canonical, sha256, triplexValue } from "../../../bench/lib/w0-world.ts";
 import { readErasure } from "../../../bench/lib/datomic-erasure.ts";
 import { Documents, hash, unpack } from "../notify1/store.ts";
-import { openStore, fact, type HeldSource, type Store } from "../actv-lazy/store.ts";
+import { openStore, fact, namesOf, value, type HeldSource, type Store } from "../actv-lazy/store.ts";
 import { JoinedAccount } from "../actv-lazy/join/account.ts";
 import { worldsAt } from "../actv-lazy/decision.ts";
 import { Archive } from "../actv-lazy/join/archive.ts";
@@ -46,6 +61,7 @@ import { readLedgers } from "../actv-lazy/join/ledger-parts.ts";
 import { largeRelease, parseShape } from "../actv-lazy/join/large-release.ts";
 import { valid } from "../actv-lazy/fixture.ts";
 import { rosterRoot, rosterSeal } from "../actv-lazy/read.ts";
+import { width } from "../notify1/census.ts";
 import { keyFor } from "../scale1/decision/plan.ts";
 import { facts as heldFacts, type Account } from "../scale2/population.ts";
 import { command } from "../w1/group/workload.ts";
@@ -56,6 +72,15 @@ const switches = Object.fromEntries(Object.entries(process.env).filter(([k]) => 
 assert(out && dumpDir && (RULE === "wide" || RULE === "account"));
 assert(Object.values(switches).every((v) => v === ""), "notices.ts runs with every TX2_ option and switch off");
 const RUN = randomUUID().slice(0, 8);
+// Every request this process sends to the gateway, counted (the restart's cost).
+let requests = 0;
+{
+  const original = DatomicClient.prototype.request;
+  DatomicClient.prototype.request = function (this: DatomicClient, ...args: Parameters<DatomicClient["request"]>) {
+    requests++;
+    return original.apply(this, args) as never;
+  } as DatomicClient["request"];
+}
 const peer = new DatomicClient(process.env.DATOMIC_URL!, 600_000);
 const text = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x));
 const print = (step: string, data: object) => {
@@ -87,7 +112,8 @@ const attempt = async (f: () => Promise<unknown>): Promise<Outcome> =>
   });
 const bySequence = (x: Outcome) => !x.ok && x.error.startsWith("ErasureFrontierChanged");
 class Stop extends Error {}
-const release = (forms: number) => largeRelease(W0.R1.doc, parseShape(`forms=${forms},policies=${forms},permille=1000`));
+const release = (forms: number) =>
+  largeRelease(W0.R1.doc, parseShape(`forms=${forms},policies=${Math.min(forms, 3)},permille=1000`));
 async function protect(db: string, attributes: string[]) {
   await peer.declareProtection(db, attributes, false);
   if (RULE === "account") await peer.request("POST", `/v2/db/${db}/removal-per-account`, {});
@@ -116,12 +142,21 @@ const writers = async (a: JoinedAccount) => {
 const sink = await openStore(`lazy-act11-sink-${RUN}`);
 const sinkDocs = new Documents(sink.comp, "sink");
 
-// The W0 lane (the review's): subjects 0 to 9; subject 0's document expiry is the value removed.
-const W0_REMOVED = "2023-07-19";
+// The W0 lane (the review's): subjects 0 to N-1. The value removed is OTHER's document expiry: OTHER is outside the
+// roster, so the removal moves the database's sequence (every W0 stamp goes stale under either rule: OTHER is outside
+// every account) without changing any roster subject's world. A roster subject's read value cannot be the one: W0 admits
+// a removed value only on `ssn` (schema.ts: an erased marker elsewhere is W0.E_VALUE), and an account's install refuses
+// `ssn` input ("Protected input requires a retention ruling"); the last step (`w0-roster-removal`) shows what a removal
+// of a read value does instead (NOTICES-AFTER-REMOVAL.md section 0). Subject 0 keeps an expired document whose
+// protected expiry reaches its notice payloads.
+const W0_REMOVED = "2019-02-13";
+const W0_EXPIRY = "2023-07-19";
 const wStore = await openStore(`lazy-act11-w0-${RUN}`);
 const w0db = dbOf(wStore);
 print("protect-w0", await protect(w0db, ["docType", "expiresOn"]));
-const SUBJECTS = Array.from({ length: 10 }, (_, i) => W0.placementId(i)), OTHER = W0.placementId(12);
+const N = Number(process.env.ACT11_SUBJECTS ?? 20);
+assert(Number.isSafeInteger(N) && N >= 4 && N <= 2000);
+const SUBJECTS = Array.from({ length: N }, (_, i) => W0.placementId(i)), OTHER = W0.placementId(N + 10);
 const seed = (e: string, a: string, v: string | number) => ({ op: "assert" as const, entityId: e, attribute: a, value: triplexValue(a, v), validFrom: 0 });
 const w0Facts = (s: string, expires?: string) => [
   seed(s, "startDate", "2026-10-01"), seed(s, "bgcStatus", "clear"), seed(s, "weeklyMinutes", 2400), seed(s, "location", "loc:a11"),
@@ -129,9 +164,12 @@ const w0Facts = (s: string, expires?: string) => [
   ...(expires ? [seed(s, "documents", s + "/doc:a"), seed(s + "/doc:a", "docType", "ead"), seed(s + "/doc:a", "expiresOn", expires)] : []),
 ];
 await wStore.input("act11-seed", { kind: "baseline", at: valid }, [
-  fact(rosterRoot(0), "lazy/members", SUBJECTS), fact("members/seal", "lazy/roster-seal", rosterSeal(SUBJECTS)),
+  // the roster in pages of the census width (64), as the account's install reads it
+  ...Array.from({ length: Math.ceil(SUBJECTS.length / width) }, (_, j) =>
+    fact(rosterRoot(j), "lazy/members", SUBJECTS.slice(j * width, j * width + width))),
+  fact("members/seal", "lazy/roster-seal", rosterSeal(SUBJECTS)),
   seed("loc:a11", "jurisdiction", "jur:a11"), seed("loc:a11", "localMinWageCents", 1700), seed("jur:a11", "stateMinWageCents", 1650),
-  ...SUBJECTS.flatMap((s, i) => w0Facts(s, i === 0 ? W0_REMOVED : i === 3 ? "2031-01-01" : undefined)), ...w0Facts(OTHER, "2025-11-30"),
+  ...SUBJECTS.flatMap((s, i) => w0Facts(s, i === 0 ? W0_EXPIRY : i === 3 ? "2031-01-01" : undefined)), ...w0Facts(OTHER, W0_REMOVED),
 ]);
 const wA = new JoinedAccount(wStore);
 await wA.install(SUBJECTS, valid);
@@ -142,7 +180,8 @@ const heldName = "dx-scale-decision-" + randomUUID() + "-0";
 const created = await peer.create(String(runtimeApi.DatabaseScope.test(heldName)), "lean", true, 35_000);
 const heldDb = created.db;
 print("protect-held", await protect(heldDb, [":person/note"]));
-const accounts: Account[] = [20, 21].map((index) => ({ index, key: keyFor(index), kind: "publish" as const, people: 9 }));
+const HELD_PEOPLE = 20;
+const accounts: Account[] = [20, 21].map((index) => ({ index, key: keyFor(index), kind: "publish" as const, people: HELD_PEOPLE }));
 for (const acct of accounts) {
   const rows = Array.from({ length: acct.people }, (_, i) => heldFacts(acct, i)).flat();
   await peer.transact(heldDb, { ...command("act11/load/" + RUN + "/" + acct.key, rows as never, [], false), groupAccount: acct.key } as never);
@@ -204,12 +243,12 @@ const removeOne = async (db: string, entity: string, attribute: string, tag: str
   return { entity, attribute, assertion: ids[0], seq: erased.seq, position: erased.position, t: Number(erased.t) };
 };
 const removals = [
-  await removeOne(w0db, SUBJECTS[0] + "/doc:a", "expiresOn", "w0"),
+  await removeOne(w0db, OTHER + "/doc:a", "expiresOn", "w0"),
   await removeOne(heldDb, NOTE, ":person/note", "held"),
 ];
 await sleep(1500); // shred grace 0: the keys go at once; this is only the authority's file write
 print("removals", { removals, frontiers: Object.fromEntries(await Promise.all(lanes.map(async (l) => [l.label, await frontierOf(l)]))) });
-// What a read of the subject whose value was removed, and of one beside it, answers now (W0: subject 0's document)
+// What a read of roster subjects answers now (the W0 removal was OTHER's, outside the roster)
 {
   const head = await wStore.head();
   print("reads-after-removal", {
@@ -225,16 +264,17 @@ const afterwards = async (l: Lane, label: string) => {
   const r2 = l.r[1]!;
   let frames = 0;
   const stopFirst = label === "at-once" ? async () => { if (++frames === 1) throw new Stop("restart in the middle"); } : undefined;
-  return {
-    frontier: await frontierOf(l),
-    readPackets: await attempt(async () => (await l.w.notices.packets(at)).length),
-    deliver: await attempt(async () => l.w.notices.deliver(sinkDocs, await l.w.noticeArchive.store.head())),
-    settleR2: await attempt(() => l.w.values.runValues(r2).then((p) => p.status)),
-    recordR2: await attempt(() => l.w.notices.record(r2, stopFirst).then(() => "recorded", (e) => {
-      if (e instanceof Stop) return "stopped after its first frame";
-      throw e;
-    })),
-  };
+  const frontier = await frontierOf(l);
+  const readPackets = await attempt(async () => (await l.w.notices.packets(at)).length);
+  const deliver = await attempt(async () => l.w.notices.deliver(sinkDocs, await l.w.noticeArchive.store.head()));
+  const settleR2 = await attempt(() => l.w.values.runValues(r2).then((p) => p.status));
+  const [q0, f0] = [requests, l.w.noticeArchive.admitted.frames];
+  const recordR2 = await attempt(() => l.w.notices.record(r2, stopFirst).then(() => "recorded", (e) => {
+    if (e instanceof Stop) return "stopped after its first frame";
+    throw e;
+  }));
+  return { frontier, readPackets, deliver, settleR2, recordR2,
+    recordCost: { requests: requests - q0, frames: l.w.noticeArchive.admitted.frames - f0 } };
 };
 const after: Record<string, Record<string, Record<string, Outcome | unknown>>> = {};
 for (const l of lanes) (after[l.label] ??= {})["at-once"] = await afterwards(l, "at-once");
@@ -246,7 +286,6 @@ for (const l of lanes) {
 }
 for (const l of lanes) {
   const x = await afterwards(l, "restart");
-  // a delivery of what the recorder wrote after the restart, then a second delivery, which must take nothing
   const deliverAfter = await attempt(async () => l.w.notices.deliver(sinkDocs, await l.w.noticeArchive.store.head()));
   const deliverAgain = await attempt(async () => l.w.notices.deliver(sinkDocs, await l.w.noticeArchive.store.head()));
   // R3 (a Publish after the removal) and what follows it: reported; judged in ACT11_R3, not in the way-on verdict.
@@ -264,20 +303,24 @@ for (const l of lanes) {
 print("after-restart", Object.fromEntries(lanes.map((l) => [l.label, after[l.label]!["restart"]])));
 
 // ---- 4. Checks ------------------------------------------------------------------------------------------------------
-// The notices of a lane against a fold of the line's own evaluations. Generation 0: every event from 1, from empty
-// ledgers. A cursor in a later generation (a way on after a removal) names its snapshot event L: every census subject's
-// items at L from empty, then the events after L.
-type Cursor = { event: number; start: number; batch: number; entries: number; generation?: number; snapshot?: number };
+// The notices of a lane against a fold of the line's own evaluations. A stream that never restarted: every event from 1,
+// from empty ledgers. A restarted stream (the way on after a removal) names its snapshot event L (`since`): every census
+// subject's items at L from empty, then the events after L.
+type Cursor = { event: number; start: number; batch: number; entries: number; restart?: number; since?: number };
 async function exact(l: Lane) {
   const at = await l.w.noticeArchive.store.head();
   const db = l.w.noticeArchive.db;
   const cursor = (await db.get<Cursor>("notice-progress", at)).value;
   const head = await l.store.head();
-  const census = l.label === "w0" ? l.roster : Array.from({ length: 9 }, (_, i) => W0.placementId(i));
+  const census = l.label === "w0" ? l.roster : Array.from({ length: HELD_PEOPLE }, (_, i) => W0.placementId(i));
   const ledgers = new Map<string, W0.ItemState[]>();
   const expected: W0.Delivery[] = [];
-  const fold = async (n: number, ids: string[]) => {
+  const fold = async (n: number, all: string[]) => {
     const e = await l.a.notices.event(n, head);
+    // the line reads at most one census page (64 subjects) of worlds at a time
+    for (let lo = 0; lo < all.length; lo += width) await foldPage(e, all.slice(lo, lo + width));
+  };
+  const foldPage = async (e: Awaited<ReturnType<typeof l.a.notices.event>>, ids: string[]) => {
     const work = await l.a.notices.work(e, ids, head);
     ids.forEach((subject, i) => {
       const r = W0.publish({ items: ledgers.get(subject) ?? [], subjects: [], pending: [] },
@@ -286,9 +329,9 @@ async function exact(l: Lane) {
       if (r.state.items.length || ledgers.has(subject)) ledgers.set(subject, [...r.state.items]);
     });
   };
-  const first = cursor.snapshot ?? 1;
-  if (cursor.snapshot !== undefined) await fold(cursor.snapshot, census);
-  for (let n = cursor.snapshot !== undefined ? first + 1 : 1; n < cursor.event; n++)
+  const first = cursor.since ?? 1;
+  if (cursor.since !== undefined) await fold(cursor.since, census);
+  for (let n = cursor.since !== undefined ? first + 1 : 1; n < cursor.event; n++)
     await fold(n, await l.a.noticeSelection(await l.a.notices.event(n, head)));
   const got = (await l.w.notices.packets(at)).flatMap((p) => p.deliveries);
   const stored = await readLedgers(db, census, at);
@@ -296,7 +339,7 @@ async function exact(l: Lane) {
   const removed = l.removed;
   const carries = (v: unknown) => removed !== undefined && text(v).includes(removed);
   return {
-    generation: cursor.generation ?? 0, snapshot: cursor.snapshot ?? null, event: cursor.event, packets: cursor.batch,
+    restart: cursor.restart ?? null, since: cursor.since ?? null, event: cursor.event, packets: cursor.batch,
     deliveries: got.length, expected: expected.length, same: canonical(got) === canonical(expected), ledgerDiff: ledgerDiff.length,
     removedInDeliveries: got.filter(carries).length, removedInLedgers: census.filter((s) => carries(stored.get(s)!.items)).length,
   };
@@ -315,9 +358,12 @@ print("checks", checks);
 
 // Every datom asserted after the removals (the gateway's dump, history included): string values, and packed notice values
 // opened (deflate, base64), searched for each removed value.
-async function dump() {
-  const marker = path.join(dumpDir, "dump-done-0");
-  fs.writeFileSync(path.join(dumpDir, "dump-request-0"), "1");
+// dump(n, values, byDb): the gateway's n-th dump; a value counts as written after the removal when its datom was asserted
+// after the removal byDb names for that datom's database.
+async function dump(n = 0, values = [W0_REMOVED, HELD_REMOVED],
+  byDb = new Map<string, { t: number }>([[w0db, removals[0]!], [heldDb, removals[1]!]])) {
+  const marker = path.join(dumpDir, "dump-done-" + n);
+  fs.writeFileSync(path.join(dumpDir, "dump-request-" + n), "1");
   for (let i = 0; i < 600 && !fs.existsSync(marker); i++) await sleep(200);
   assert(fs.existsSync(marker), "the gateway did not dump");
   const opened = (v: string): string[] => {
@@ -328,14 +374,13 @@ async function dump() {
     } catch { /* not a packed value */ }
     return outs;
   };
-  const lines = fs.readFileSync(path.join(dumpDir, "dump-0.jsonl"), "utf8").split("\n").filter(Boolean);
+  const lines = fs.readFileSync(path.join(dumpDir, "dump-" + n + ".jsonl"), "utf8").split("\n").filter(Boolean);
   const hits: Record<string, { before: number; after: number; afterAttrs: string[] }> = {};
-  const byDb = new Map([[w0db, removals[0]!], [heldDb, removals[1]!]]);
-  for (const v of [W0_REMOVED, HELD_REMOVED]) hits[v] = { before: 0, after: 0, afterAttrs: [] };
+  for (const v of values) hits[v] = { before: 0, after: 0, afterAttrs: [] };
   for (const line of lines) {
     const d = JSON.parse(line) as { db: string; a: string; v: string; t: number; added: boolean };
     const r = byDb.get(d.db);
-    for (const v of [W0_REMOVED, HELD_REMOVED]) {
+    for (const v of values) {
       if (!opened(d.v).some((x) => x.includes(v))) continue;
       const later = r !== undefined && d.added && d.t > r.t;
       if (later) {
@@ -346,8 +391,79 @@ async function dump() {
   }
   return { datoms: lines.length, hits };
 }
-const dumped = await attempt(dump);
+const dumped = await attempt(() => dump());
 print("dump", dumped);
+
+// Every release record of every lane (each owed): its fields, and whether any protected value, removed or not, or any
+// other string value of the lane's subjects appears in it as a value (the Publish's census shape, a release whose
+// subjects have an expired document, and the releases published after the removal).
+const protectedValues: Record<string, string[]> = { w0: [W0_REMOVED, W0_EXPIRY, "2031-01-01"], A: [HELD_REMOVED], B: [] };
+const subjectStrings = (l: Lane) => new Set(l.label === "w0"
+  ? ["2026-10-01", "clear", "loc:a11", "jur:a11", "ead", W0_REMOVED, W0_EXPIRY, "2031-01-01"]
+  : Array.from({ length: HELD_PEOPLE }, (_, i) => heldFacts(accounts[l.label === "A" ? 0 : 1]!, i)).flat()
+      .filter((f: any) => f.v?.type === "string").map((f: any) => String(f.v.value)));
+const leaves = (v: unknown, out: string[] = []): string[] => {
+  if (typeof v === "string") out.push(v);
+  else if (Array.isArray(v)) for (const x of v) leaves(x, out);
+  else if (v && typeof v === "object") for (const x of Object.values(v)) leaves(x, out);
+  return out;
+};
+// A string that is also a constant of the releases' own definitions (a document type such as "ead") is the release's,
+// not a subject's: it is set apart (`definitionStrings`), and every other subject string found is a subject value.
+const definitionStrings = new Set([2, 3, 4].flatMap((forms) => leaves(release(forms))));
+const records: Record<string, unknown> = {};
+for (const l of lanes) {
+  const rows = await l.store.rows([namesOf(l.store).RELEASE], await l.store.head());
+  const markers = rows.map((r) => value(r) as Record<string, unknown>);
+  const strings = subjectStrings(l);
+  records[l.label] = {
+    // the shapes: w0's releases select by census and read subject 0's expired document; A's and B's read the held
+    // account's own source (no census option); the derived copies line's kept sets do not exist with every option off
+    shape: l.label === "w0" ? "census, expired documents" : "held, native source",
+    releases: markers.map((m) => ({ seq: m.seq, storage: m.storage, keys: Object.keys(m).sort(),
+      protectedValues: protectedValues[l.label]!.filter((p) => text(m).includes(p)),
+      subjectValues: [...new Set(leaves(m).filter((x) => strings.has(x) && !definitionStrings.has(x)))],
+      definitionConstants: [...new Set(leaves(m).filter((x) => strings.has(x) && definitionStrings.has(x)))] })),
+  };
+}
+print("release-records", records);
+// Condition 5: every release record owed, and none holds a protected value or any other subject value.
+const recordsClean = Object.values(records).every((r: any) => r.releases.length > 0 && r.releases.every((m: any) =>
+  m.storage === "owed" && m.protectedValues.length === 0 && m.subjectValues.length === 0));
+console.log("ACT11_RECORDS " + (recordsClean ? "CLEAN" : "NOT-CLEAN") + " " + lanes.map((l) =>
+  l.label + "=" + (records[l.label] as any).releases.length + " records").join(" "));
+
+// What the restart cost per lane: the recorder's requests and frames while it restarted and recorded R2 (at once, then
+// after the restart), and the deliveries its snapshot sent again.
+const cost: Record<string, unknown> = {};
+for (const l of lanes) {
+  const c = [after[l.label]!["at-once"]!, after[l.label]!["restart"]!].map((x: any) => x.recordCost ?? { requests: 0, frames: 0 });
+  const packets = await l.w.notices.packets(await l.w.noticeArchive.store.head()).catch(() => [] as any[]);
+  cost[l.label] = { census: l.label === "w0" ? N : HELD_PEOPLE, requests: c[0].requests + c[1].requests, frames: c[0].frames + c[1].frames,
+    snapshotPackets: packets.filter((p: any) => p.snapshot).length,
+    redelivered: packets.filter((p: any) => p.snapshot).reduce((n: number, p: any) => n + p.deliveries.length, 0),
+    stream: packets[0]?.restart ?? null };
+}
+print("cost", cost);
+
+// ---- The W0 roster removal (reported, not judged) ---------------------------------------------------------------------
+// A removal of a value a roster subject's rules read: subject 0's document expiry, which reached its notice payloads.
+// With every option off W0 evaluates no removed value outside `ssn` (W0.E_VALUE), so the restarted stream's snapshot
+// cannot evaluate subject 0. Printed: what the recorder answers, and whether any datom asserted after this removal holds
+// the value (the gateway's second dump).
+{
+  const w = lanes[0]!;
+  const rosterRemoval = await attempt(() => removeOne(w0db, SUBJECTS[0]! + "/doc:a", "expiresOn", "w0-roster"));
+  const recordAfter = await attempt(() => w.w.notices.record(w.r.at(-1)!).then(() => "recorded"));
+  const recordAgain = await attempt(() => w.w.notices.record(w.r.at(-1)!).then(() => "recorded"));
+  const publishAfter = await attempt(() => publish(w, "r4", 2));
+  const dump1 = rosterRemoval.ok ? await attempt(() => dump(1, [W0_EXPIRY], new Map([[w0db, rosterRemoval.value as { t: number }]])))
+    : { ok: false, error: "no removal" };
+  print("w0-roster-removal", { rosterRemoval, recordAfter, recordAgain, publishAfter, dump1 });
+  const brief = (o: Outcome) => (o.ok ? "ok" : o.error.split(" <- ")[0]!.slice(0, 120));
+  console.log("ACT11_W0_ROSTER_REMOVAL record=" + brief(recordAfter) + " again=" + brief(recordAgain) + " publish=" +
+    brief(publishAfter) + " writtenAfter=" + (dump1.ok ? (dump1.value as any).hits[W0_EXPIRY].after : "dump failed"));
+}
 
 // ---- Verdicts -------------------------------------------------------------------------------------------------------
 const B = after["B"]!;
@@ -364,7 +480,7 @@ const four = ["readPackets", "deliver", "settleR2", "recordR2"];
 const r3Keys = ["publishR3", "settleR3", "recordR3", "deliverR3", "deliverR3Again"];
 const zero = (x: unknown) => (x as Outcome | undefined)?.ok === true && (x as { value: unknown }).value === 0;
 const isolation = RULE === "wide" ? "N/A"
-  : allOk(B["at-once"]!, four) && allOk(B["restart"]!, [...four, "deliverAfter", ...r3Keys]) && zero(B["restart"]!.deliverAgain) &&
+  : allOk(B["at-once"]!, four) && allOk(B["restart"]!, [...four, ...r3Keys]) && zero(B["restart"]!.deliverAgain) &&
       zero(B["restart"]!.deliverR3Again) && exactOk("B") ? "PASS" : "FAIL";
 console.log("ACT11_ISOLATION " + isolation);
 // The way on, per lane, after the restart: the packets read, delivered, a second delivery takes nothing, R2's notices
@@ -379,16 +495,16 @@ const settled = (x: Record<string, unknown>) => {
 const wayonLane = (l: Lane) => {
   const x = after[l.label]!["restart"]!;
   const values = checks[l.label + "-r2-values"] as Outcome;
-  return allOk(x, ["readPackets", "deliver", "recordR2"]) && zero(x.deliverAgain) && settled(x) && exactOk(l.label) &&
+  return allOk(x, ["readPackets", "deliver", "recordR2", "deliverAfter"]) && zero(x.deliverAgain) && settled(x) && exactOk(l.label) &&
     (!values.ok || !(values.value as { removed: boolean }).removed);
 };
-const wayon = lanes.every(wayonLane) && dumped.ok &&
+const wayon = lanes.every(wayonLane) && recordsClean && dumped.ok &&
   Object.values((dumped.value as { hits: Record<string, { after: number }> }).hits).every((h) => h.after === 0);
 console.log("ACT11_WAYON " + (wayon ? "PASS" : "FAIL") + " " + lanes.map((l) => l.label + "=" + (wayonLane(l) ? "pass" : "fail")).join(" "));
 console.log("ACT11_R3 " + lanes.map((l) => l.label + "=" + (allOk(after[l.label]!["restart"]!, r3Keys) &&
   zero(after[l.label]!["restart"]!.deliverR3Again) ? "ok" : "refused")).join(" "));
+console.log("ACT11_COST " + text(cost));
 peer.close();
-// The exit status carries the part (a) verdict: 0 exactly when ACT11_FAULT is ABSENT and ACT11_ISOLATION is not FAIL. Under
-// `wide` with part (a) only, the fault remains (the database-wide rule reaches every account; part (b) is the way on), so
-// the exit status is 1 there by design; ACT11_WAYON and ACT11_R3 are reported.
-process.exit(!fault && isolation !== "FAIL" ? 0 : 1);
+// The exit status carries the verdict: 0 exactly when the fault is absent, every lane goes on (ACT11_WAYON PASS) and,
+// under `account`, B is untouched (ACT11_ISOLATION PASS). On the base it is 1, by design.
+process.exit(!fault && wayon && isolation !== "FAIL" ? 0 : 1);

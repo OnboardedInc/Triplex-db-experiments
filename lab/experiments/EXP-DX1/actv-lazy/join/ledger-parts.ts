@@ -31,8 +31,10 @@ export const ledgerPartChars = 10240;
 // a closing piece that was admitted at Publish exceed the writer's bound later. (The Z1 sizing used a 26-character
 // epoch and six- to twelve-digit counters; a real 64-character seal at a large account's counters went 3 to 6 us over.)
 const safe = Number.MAX_SAFE_INTEGER;
+// [DX-ACT11 (b)] With a restarted stream's two fields (a restart never runs under the archive; both are priced anyway).
 export const largestCursor = { epoch: "f".repeat(64), event: safe, start: safe, parent: "0".repeat(64), batch: safe,
-  previous: "0".repeat(64), entries: safe, frames: "bytes", part: safe, ledger: "parts", erasureSeq: safe, archive: true };
+  previous: "0".repeat(64), entries: safe, frames: "bytes", part: safe, ledger: "parts", erasureSeq: safe, archive: true,
+  restart: safe, since: safe };
 export const longestSubject = "pl:" + "9".repeat(32);
 /** The longest epoch a cursor may carry (an account's seal, a SHA-256 in hex). */
 export const epochMax = 64;

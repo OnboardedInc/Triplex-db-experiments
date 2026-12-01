@@ -32,6 +32,9 @@ env=(-e 'DATOMIC_URI_TEMPLATE=datomic:mem://{db}' -e TRIPLEX_ERASURE_DIRECTORY=/
 client=(DATOMIC_URL="http://127.0.0.1:$port")
 # Every TX2_ variable of this shell is emptied for the client (the driver checks it), so no option leaks in.
 for kv in $(env | grep -E '^TX2_' | cut -d= -f1); do client+=("$kv="); done
+# ACT11_CLIENT_ENV: client-side settings a measuring driver runs under (act11/price.ts: the Publish line's two switches),
+# set after the emptying above; notices.ts and storm.ts refuse any.
+for kv in ${ACT11_CLIENT_ENV:-}; do client+=("$kv"); done
 if [[ $rule == account ]]; then env+=(-e TX2_REMOVAL_PER_ACCOUNT=1); fi
 name="tx2-dxact11-$$-$rule"
 cleanup() {
