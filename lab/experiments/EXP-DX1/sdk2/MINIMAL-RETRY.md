@@ -48,3 +48,22 @@ Eligibility cannot be inferred from an outer hint. A future design needs positiv
 | 8. Fixed frame on CAS conflict | Existing serialization replay tests the outer replay flag (1067–1073). Nested clock use does not veto it. Track separately for 0.2. |
 | 9. Option-off overlapping reservations | Preserve the shared parent/child order object at 894 and the base queue. |
 | 10. Option-off strict clock | Preserve the base clock allocator and savepoint merge. The base comparison expects success and the original clock. |
+
+## 5. What to verify
+
+Use the test bodies from `8ad80ad39`. These are predicted dispositions. Some tests assert a defect or inspect fields introduced after the base. A passing count alone cannot decide compatibility.
+
+| Tests under `packages/datomic/test` (line anchors) | Expected use |
+| --- | --- |
+| `review-pending-save.test.ts` | Keep 173 (lost first reply), 259/false and 305 (single refusal). 196, 232, 259/true, 330 and 353 require an automatic resend or wait. Retire those expectations for 0.1. |
+| `review-pending-save.superseded.test.ts` | All four characterize prior retry defects. Keep as historical observations. The nested case must now have one physical send. |
+| `protection-pending.test.ts` and `protection-pending-live.test.ts` | At 197 keep the optimistic single-send row. The held-cut row also expects an explicit release and exposes finding 7. Keep the off comparison at 210. Positive retry, delay-budget, lost-second-reply and live automatic-success assertions apply to a future retry. Replace the live expectation with explicit resubmission. |
+| `pending-save-corrections.test.ts` | Retry ticket, queued abort, post-dispatch recovery and budget cases require a retry. Clock merge, different sibling clocks, rollback order and explicit refused-cut release assert corrections beyond base behavior. Keep their traces as diagnostics. |
+| `recheck-pending-save.test.ts` | Keep one-send exclusions at 500 and off queue/abort at 562. Clock/rollback and cut-release cases are diagnostics for 5–8. Queue-withdrawal, ticket and deadline cases require a second send or the new queue API. |
+| `recheck2-pending-save.test.ts` | Use `DX_SDK5R_BASE=1` for differential expectations, especially 537 (child, other) and 591 (success, clock 100). Keep 776, 793 and 816 for optimistic/off transcripts. Clock-state assertions, queue repairs, release-after-submission and retry cut ownership measure changes this design omits. |
+
+Run public-entry comparisons as well as SPI fixtures. Check out the candidate and base independently. Require an empty diff of **all SDK runtime files** against the base, including client and exports. Compare complete ordered request paths, bodies, source tickets, command claims, clocks, handles, release flags, operation lookups, outcomes and stored journals. Fix fixture UUIDs/clocks or bijectively rename generated identities while retaining every equality and ordering relation.
+
+Run option off (absent and false) and on, each with ordinary and `save-wire` encoding. Off must match base bytes and outcomes on success, refusal, queue contention, overlapping allocation and rollback. On must match base sends and terminal results except the documented delay on the refusal. Record source heads, settings and captured requests. Run the SDK live files in both encodings before release.
+
+Add three public-entry cases: (a) refuse between declaration steps, assert the typed delay and one send, release the declaration and manually resubmit the same command, verify one durable claim and matching journal; (b) lose the successful resubmission reply, verify operation lookup and one stored result; (c) refuse a ticketed derived save, a nested import and a guarded Publish write, check the original ticket/clock on the sole send and zero stored mutations.
