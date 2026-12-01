@@ -26,6 +26,15 @@ The archived DX-RT1c logs contain 13 tests per profile on each tree. All 428 pri
 
 The exact receipt map now requires the supplied logical ID. Both ACK comparisons add the submitted claim's ID on the expected side and continue comparing the entire operation receipt except for the same `status` field excluded before. `subject-conflicts` and `wfix1-policy` had no failing assertions of their own. No assertions were removed or broadened. Rechecking the archived maps against the corrected expectation leaves 0 receipt mismatches in all four logs. Fresh suite totals remain unverified. The separate historical `erase1/parallel.clj` probe needed the removal setup supplied by its own server and was outside these four suites. [Row-text review evidence](../rt1/ROW-TEXT.md)
 
+**Both members of a grouped commit (TH3R-1).** The repaired suites checked the added `txId` for a group's first member
+only. The review's test (`th3r/group_receipts.clj`) is carried into `wfix1/regression.clj` as
+`grouped-members-name-their-own-transaction`: two saves commit as one grouped physical commit, and each member's
+operation receipt, command claim and claim receipt must name its own transaction ID and position (10 assertions).
+Run on this branch (2026-12-01 03:53 EST, one container from the lab runtime image with this head's gateway sources,
+3 GiB): the four suites pass with every option off and with `TX2_GROUP_COMMIT=1`, **14 tests, 764 assertions, 0
+failures, 0 errors** in each (754 before, plus the new test's 10). Pass mark: the run's exit status (each arm's JVM
+exits 1 on any failure or error) and the printed `TH3_SUITES` line per arm.
+
 ## 2. Save stack verifier
 
 The historical group-commit runs reported 725 and 876 `receiptDiffers` in `rt2/REVIEW-2.md` at `origin/exp/DX-RT1R-row-text-review`. The old loop assigns the first position and transaction ID to every command. The log's three lists have independent orderings. The repaired driver uses a single unambiguous coordinate when the commit has exactly one command, one position and one ID. Otherwise it reads the durable receipt by command ID and checks the command, logical position, transaction ID and native `t` against the physical log entry. It rejects duplicate stored commands. The result file now preserves both the SDK replies and the stored receipt index.
@@ -37,7 +46,47 @@ The historical group-commit runs reported 725 and 876 `receiptDiffers` in `rt2/R
 | Copied result with the second member's transaction ID changed to the first member's | — | 1 `receiptDiffers` |
 | Command claim from a different physical `t` | — | Refused |
 
-The normal stack wrapper accepts `TX2_GROUP_COMMIT=1` and `S6_FAULTS=0 S6_DROP=0` for a clean group run. With grouping requested, the driver requires a logged physical commit with multiple commands and positions and reports `groupedPhysicalCommits` with `receiptDiffers`. The fixture exercised the live driver's comparison functions. A clean PostgreSQL run on the repaired tree remains unverified.
+**How the group check runs now** (`s6/stack.sh`; TH3R-8, TH3R-2):
+
+| Run | Command | What the wrapper enforces |
+| --- | --- | --- |
+| The standing gate (faulted, group commit off) | `bash s6/stack.sh OUT` (`server`) | faults and proxy drops on; a run that injects no fault fails (`DX-S6_STACK faults were on and none was injected`) |
+| Group commit under faults | `TX2_GROUP_COMMIT=1 bash s6/stack.sh OUT general` | group commit only on the `general` setting, where every save goes through the group writer (`server` refused with exit 2: its per-subject saves commit outside the group writer, 1 grouped commit in 3,000 saves in the review's run) |
+| The clean group check | `S6_CLEAN_GROUP_CHECK=1 TX2_GROUP_COMMIT=1 bash s6/stack.sh OUT general` | the one way to run without faults: the switch sets `S6_FAULTS=0 S6_DROP=0` itself and needs group commit on. `S6_FAULTS=0` or `S6_DROP=0` without it is refused (exit 2) |
+
+- **Coverage floor.** With group commit on, at least **10%** of the stored commands must have committed in a grouped
+  physical commit (`groupedShare >= 0.1`), or `groupCoverageOk` is false and the run fails. Set from the runs below:
+  15% in the clean group check and 51% under faults; the review's `server`-setting run grouped 2 of 3,000 (0.07%).
+  The floor is two thirds of the lowest real run and 140 times that server run.
+- **What each run had** (TH3R-2): `DX-S6_VERIFY`, `DX-S6_DONE` and `DX-S6_STACK_DONE` carry the setting,
+  `TX2_GROUP_COMMIT`, `S6_FAULTS`, `S6_DROP`, the clean switch and (the last) the number of faults injected. The
+  false `DX-S6_FAULTS 1` line a run without faults printed is gone.
+- **Distinct claims in a commit** (TH3R-3): `indexStoredCommit` refuses a grouped commit whose members claim the same
+  position or the same transaction ID, naming the commit (`th3/stack-checks.mts`: distinct accepted, a shared position
+  refused, a shared ID refused).
+
+**Runs** (2026-12-01, 03:53 to 04:19 EST; image `sha256:31bae28fc208…` from `s6/image.sh` on `b098286a9`; the merge
+of the one branch's `0a14aa4ca` afterwards changed none of the runs' inputs: no file under `packages/`, `s6/` stack
+files, `s2/` or the suites; 3.5 GiB per stack container):
+
+| Run | Setting, group commit, faults | Saves stored | Grouped commits (commands, share) | `receiptDiffers` | Other violations; read-back | Exit |
+| --- | --- | --- | --- | --- | --- | --- |
+| Standing gate | `server`, off, **15 faults** (363 requests / 389 replies dropped) | 12,000 of 12,000 at contiguous positions | 0 | **0** | 0 in each of the four counts; 1,887 subjects, 0 differences | 0 (`faultOk`, `constraintsOk`, `replayOk` true) |
+| Clean group check | `general`, on, 0 faults (switch) | 3,000 of 3,000 | **165 (450, 15%)** | **0** | 0; 540 subjects, 0 differences | 0 |
+| Group under faults | `general`, on, **5 faults** | 3,000 of 3,000 | **628 (1,544, 51%)** | **0** | 0; 541 subjects, 0 differences | 0 |
+| Refusals (no container started) | `server` with group commit; `S6_FAULTS=0`; `S6_DROP=0`; the clean switch without group commit | — | — | — | — | 2 each, with the reason |
+
+With group commit off nothing changed in what the verifier reports: the review's standing run had 12,000 saves, 12
+faults and 0 in every violation count; this one 12,000 saves, 15 faults (the schedule is timed) and 0 in every count.
+
+**Plants** (`th3/stack-plants.mts`, the review's `th3r/plants.mts`, on each run's `results.json`): for 20 commands
+answered `ok`, the reply's position replaced by the next stored command's, then its `txId`, then the same two changes
+on the stored side. **Every plant reported, exactly that command: 80 of 80 in each of the three runs**; the recomputed
+`receiptDiffers` equals the verdict's; no stored position or ID names two commands.
+
+Pass marks: `s6/stack.sh` carries its verdict in its exit status (the driver exits 1 unless `faultOk`,
+`constraintsOk` and `replayOk`; the runner fails a faulted run with no fault); `th3/stack-plants.mts` and
+`th3/stack-checks.mts` exit 1 on any failure and print one `TH3R_PLANTS` / `TH3_STACK_CHECKS` line.
 
 ## 3. Read-option audit and fleet: moved to the read-options branches
 
@@ -62,7 +111,8 @@ Paths are relative to `lab/experiments/EXP-DX1/`. The read-options scripts (`rd6
 | `w3/gate.clj` (`compare!`) | Yes | |
 | `w4/gate.sh`, `w4/container.sh` | No | `W4_COMPARE_EXIT`, `W4_COMPARE`, `W4_SUITE_EXIT`, `W4_SUITE`, `W4_TESTS` for the configured arms. |
 | `w4/gate.clj` (`compare!`) | Yes | |
-| `s6/stack.sh`, `s6/stack-run.sh`, `s6/sdk-stack.ts` | Yes | |
+| `s6/stack.sh`, `s6/stack-run.sh`, `s6/sdk-stack.ts` | Yes | The verdict lines (`DX-S6_VERIFY`, `DX-S6_DONE`, `DX-S6_STACK_DONE`) also state the setting, group commit, faults and drops the run had |
+| `th3/stack-plants.mts`, `th3/stack-checks.mts` | Yes | |
 | `s6/image.sh` (image build only) | Yes | |
 | `rt1/stack.sh`, `rt1/stack-run.sh` | Yes | |
 
@@ -71,8 +121,12 @@ Paths are relative to `lab/experiments/EXP-DX1/`. The read-options scripts (`rd6
 - Suite receipt assertions use exact maps, with the independently supplied logical ID. The fixtures use fresh test scopes and compare the operation or claim fetched in that scope against the frame and ACK sent in the same test.
 - `DX-S6_VERIFY` and the driver's exit compare the current SDK reply bytes against a log and receipt fetched on the same stack and database after the saves. The claim is tied to the physical `t` and the logical coordinates of its commit. The wrapper records the image ID, image source label, checkout head and dirty state. `results.json` captures the two sides of the comparison.
 
-No contract pins moved. No new product defect was demonstrated. The protected `int5/compare-idents.py` and `era3/` paths were left untouched. Bash syntax, Node syntax and the offline checks ran. No live suite result is claimed.
+No product file changed on this branch (nothing under `packages/` or `demo/`). The first commit's offline checks are
+as it recorded them; the live runs above are from 2026-12-01 03:53 to 04:19 EST.
 
-Evidence is in the lab's private `evidence/DX-TH3/`. The [checksum manifest](SHA256SUMS) covers the final fixture logs, scripts and copied stack results. Historical suite logs are in `evidence/DX-RT1c/`. 
+Evidence: the lab's private `evidence/DX-TH3/` (the first commit's fixtures; the [checksum manifest](SHA256SUMS) covers
+them) and `evidence/DX-TH3/finish/` (the suites, the stacks, the refusals, the plants, the lane log). Historical
+suite logs are in `evidence/DX-RT1c/`.
 
-Cleanup listing for `tx2-dxth3`: 0 matching containers, running or stopped. No image or volume was created.
+Cleanup: the image built for these runs (`s6/image.sh`, `sha256:31bae28fc208…`) is removed by ID after the runs; no
+container or volume of these runs is left.

@@ -193,7 +193,9 @@ const sorted = [...positions].sort((a, b) => a - b);
 const contiguous = sorted.every((p, i) => p === i + 1);
 // [TH3R-8] Why: with group commit on, a run that hardly grouped (the server setting: 1 grouped commit in 3,000 saves)
 // passed on one grouped commit. The check needs a share of the stored commands to have committed in a grouped
-// physical commit; the floor is set from the general-setting runs (th3/LAB-REPAIRS.md, section 2).
+// physical commit. The floor, 10%, is set from the general-setting runs of 2026-12-01 (th3/LAB-REPAIRS.md, section
+// 2): 15% of 3,000 stored commands grouped in the clean group check, 51% under faults; the server setting grouped
+// 0.07% (1 grouped commit in 3,000 saves, the TH3 review). Two thirds of the lowest real run, 140 times the server's.
 // Rejected: one grouped commit (the old floor); a count of grouped commits (it does not scale with the run).
 const GROUPED_SHARE_FLOOR = 0.1;
 const groupedShare = stored.size ? groupedCommands / stored.size : 0;
