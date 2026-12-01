@@ -84,11 +84,15 @@
             head #(storage/head-position (d/db conn))
             erase (fn [c o] (note c (offers/route name "v2" "erase" {"commandId" c "selectors" [{"entityId" o "attribute" ":v"}]})))
             owners ["acct/a/one" "acct/a/two" "acct/b/one" "acct/c/one"]
-            frame paired/save-frame]
-        (when (not= protection "none")
-          (note "protection" (offers/route name "v2" "protection" {"attributes" [":v"] "sealed" (= protection "sealed")}))
-          (when removal-scope/enabled
-            (note "per-account" (offers/route name "v2" "removal-per-account" {}))))
+            frame paired/save-frame
+            ;; a legacy scope refuses the declaration (409 ProtectedScopeNeedsMigration) and stays unprotected: the
+            ;; rule does not apply to it, so its plain saves are checked as an unprotected database's
+            declared (when (not= protection "none")
+                       (let [r (note "protection" (offers/route name "v2" "protection" {"attributes" [":v"] "sealed" (= protection "sealed")}))]
+                         (when (and (= 200 (:status r)) removal-scope/enabled)
+                           (note "per-account" (offers/route name "v2" "removal-per-account" {})))
+                         (= 200 (:status r))))
+            label (assoc label :declared (boolean declared))]
         ;; PAIRED: the key gate's workload, every save over the protected transport
         (doseq [[i o] (map-indexed vector owners)] (psend (str "seed-" i) (frame (str "seed-" i) o ":v" (str "v-" o) nil nil)))
         (doseq [[i o] (map-indexed vector owners)]
@@ -111,7 +115,7 @@
           (println "ERA7_PAIRED" (json/write-str (merge label (dissoc digest :r22-datoms :sha256-without-r22))))
           (println "ERA7_REPLIES" (json/write-str label) (json/write-str @replies)))
         ;; PROBE: saves over the plain transport, after the digest
-        (let [sealed? (= protection "sealed")
+        (let [sealed? (and declared (= protection "sealed"))
               ticket (get-in (offers/route name "v2" "erasure-frontier" nil) [:body "seq"])
               cases [["plain-new-subject" (frame "plain-new-subject" "acct/d/one" ":v" "v-plain" nil nil)]
                      ["plain-unprotected-field" (frame "plain-unprotected-field" "acct/b/one" ":x" "x-plain" nil (head))]
