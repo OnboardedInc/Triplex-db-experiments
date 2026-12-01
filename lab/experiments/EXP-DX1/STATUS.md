@@ -8279,3 +8279,40 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   at a branch root) added; six finished worktrees removed; free disk 28 GiB at 15:52.
 - **Running Codex agents (six):** `DX-MRG1`, `DX-BLD1`, `DX-CAT2`, `DX-SDK2`, `DX-ORD2`, `DX-REL2` (all Sol, high).
   Waiting for a slot: docs writer A (brief written), docs writer B, the amendment of the session plan.
+
+## 2026-12-01 16:55 EST: merge 2 of 8 on the one branch; hand-over instructions from Sam; SDK retry reviewed (three High), notices gates passed, release tree integrated, 18 docs pages drafted
+
+- **One branch `exp/DX-INT1` is `42e855240`** (the SDK read fix merged; remote read 16:46): live files 58 tests in 14
+  files per mode, `REVIEW1_COMPARE EQUAL (64 routes, 8 runs, 0 differ)`, paired, identity, load, request comparison
+  and scorecard passed. The first of the three faults is closed on the branch. Merge 3 (neutral names) stopped at
+  the save-line suite: 41 assertions pass, one error `java.lang.IllegalArgumentException: Key must be integer` at
+  `cases_gate.clj:120`; `DX-MRG1` is running the same gate on the base to tell whether the rename caused it, with
+  standing authority to fix the rename (never the check).
+- **Sam, 16:43 (verbatim in the decisions file):** the last step is a hand-over: the playground started locally and
+  opened for him to use; the final message links the private repository (good README) and the docs; docs address
+  `triplexdb.pages.dev` if available. The empty Cloudflare Pages project `triplexdb` was created at 16:44 (the name
+  was free). Nothing is deployed until Access with his Google sign-in covers it and he has looked at the policy.
+- **Notices fix:** on `fd8bbd3ee` the in-process files (27 files, 137 passed, 0 failed, 5 skipped), the held gate
+  (exit 0, 6,764 notices, no duplicate IDs, 0 intrusions), 200 forms (exit 0, `deliveredTwice` `[21672,0]`) and the
+  storm run (exit 0 on host Java) passed; the 13 live files are cited (their imports reach no changed file).
+  `DX-ORD3` rechecks the 24-line change independently.
+- **SDK retry (`exp/DX-SDK2-retry-pending` `fd4264368`), review (`exp/DX-SDK2R-retry-review` `4f58d6101`, ended by
+  the filter after three of seven questions, findings pushed):** High: a nested save under a fixed import clock is
+  retried; High: a queued retry loses its caller's removal ticket; High: a retry aborted while queued is still sent
+  and stored; Medium: cleanup can exceed the five-second bound by about 130 ms. `DX-SDK3` makes the four
+  corrections. Questions 4 to 7 of the review are owed after the fixes.
+- **Release tree (`exp/DX-REL3-release-integration` `47add40ea`):** playground branch merged without conflicts; the
+  exporter keeps the Datomic package's `effect` peer; the exported tree passes frozen install, workspace builds,
+  formatting and tests. Open: docs findings (with the docs line), three core type errors on removal-marker types,
+  and the full build until the new site configuration is merged in. **Its formatting touched 17 SDK source files,
+  so this branch merges LAST (after the profile commit), with the formatter rerun then and the 13 live files in
+  both modes;** merging it earlier would conflict with the SDK retry and catalogue branches.
+- **Docs:** writer A's eleven pages (`exp/DX-DOC1-docs-a` `0e7758599`) and writer B's seven pages with the site
+  configuration (`exp/DX-DOC2-docs-b` `04fdd7779`; all 18 routes build; its live steps are unverified because the
+  launcher refused its holder). `DX-DOC3` reviews and edits A's pages against the writing rules and the code;
+  `DX-DOC4` verifies B's pages against the live playground and reviews them.
+- **Journal rule gates:** the long five-file step on the head is still running (history-grouping passed after 1,570
+  s under the recorder). **Disk** 21 GiB free after removing 16 more finished worktrees today (log in
+  `evidence/ORCH-disk/`); Mac swap 13 GB used with 43% memory free.
+- **Running Codex agents (six):** `DX-MRG1`, `DX-CAT2`, `DX-SDK3`, `DX-ORD3`, `DX-DOC3`, `DX-DOC4`. Owed next: the
+  session plan's catalogue amendment (resume `DX-SRV6`), merge 4's gates after merge 3, the catalogue's steps 3 and 4.
