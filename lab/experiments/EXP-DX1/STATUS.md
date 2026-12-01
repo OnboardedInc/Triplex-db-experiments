@@ -7961,3 +7961,27 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   was lost at 09:05 (128 MiB direct memory of the toy profile), so `layout-differential` and the 8 files after it are
   void; 8 files passed before that and `history-grouping` failed with the known message. Both modes rerun after 11:15
   on a stack with a 2 GiB transactor and 512 MiB direct memory.
+
+## 2026-12-01 10:11 EST: SDK reads over a removed row: review says FIT TO MERGE AS IT IS; save line review started
+
+- **Review:** `act12/REVIEW-1.md` on `exp/DX-ACT12R-sdk-removal-review` at `a6c14208a` (remote read 10:10). Reviewed
+  head `exp/DX-ACT12-sdk-removal-tx-id` `690cdda1b`; trial merge onto the one branch `756bea034` clean.
+- **Reviewer's numbers:** core 863 → 865; datomic 509 passed, 55 skipped (564) → 514 passed, 55 skipped (569), the
+  skipped ones being the live files without a stack; type checks the same error lines on both heads. Its own driver:
+  64 reads over two removals, 8 runs (2 removal rules, 2 writers, plain and save-wire), each `ACT12R_VERDICT PASS`,
+  exit 0; 61 answered and correct, 3 Datalog refusals equal to the answer before any removal, 0 removed values in
+  clear; `REVIEW1_COMPARE EQUAL (64 routes, 8 runs, 0 differ)`. On the base 17 of the 64 fail with "Schema validation
+  failed". Live: the 13 files plus the new test, plain and save-wire, each exit 0, `Test Files 14 passed (14)`,
+  `Tests 58 passed (58)`, none skipped. Request differential read from the builder's kept output, not rerun.
+- **Findings, all low or information, none in the product change:** A1 the builder's "before the removal" reads read
+  the head (pinned with a field the public basis drops); A2 the page's core type check stops at the first config; A3
+  core's entity codec refuses a removed value's marker (`EntityCodec.ts` 161; no route calls it today; for the derived
+  line and the test repairs); A4 the new test is a unit test; A5 the host and the CLI now accept a removal's ID as a
+  read. Not run: the other 5 live files; the option-gated question routes.
+- **Queue:** the SDK read fix goes next after the read options merge (it fixes a fault in merged code), before the
+  removal option fixes.
+- **Commit identity:** the reviewer committed as `Triplex Lab <noreply@anthropic.com>` instead of the identity in the
+  task file, citing the public-repository rule. Left as it is; the identity question is already open for Sam.
+- **Started:** review of the save line's seventh pass `749785476` by the save line's reviewer, label DX-S7R, task file
+  `OPUS-S7R-review-save-line-fixes.md`. Journal rule fourth pass started 10:01 (builder, label DX-RT2). Six agents:
+  merge, Publish builder, removal reviewer, journal rule builder, save line reviewer, derived builder (paused to 11:15).
