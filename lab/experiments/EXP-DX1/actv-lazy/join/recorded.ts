@@ -454,6 +454,10 @@ export class RecordedNotices {
       const keys = Array.from({ length: Math.min(32, state.batch - offset + 1) }, (_, i) =>
         packetKey(offset + i, state.restart),
       );
+      // [DX-ORD1] Why: the check must precede anything a caller can receive.
+      // Rejected: checking after the last yield (a caller that stops early never reaches it).
+      // The cursor supplies the stamp before rows are available. Each packet still has its own stamp checked before yield.
+      await recheckErasure(a.s.comp, state.erasureSeq, removalAccount(a.s));
       const rows = await db.rows<string>(keys, at);
       for (const [i, key] of keys.entries()) {
         const p = unpack<Packet>(rows.get(key)!.value);

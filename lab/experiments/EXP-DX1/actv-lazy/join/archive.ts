@@ -497,6 +497,9 @@ export class Archive {
     const frontier = (await this.db.get<Progress>(progressKey(sequence), at)).value;
     assert(frontier.identity === identity && frontier.through <= census.count);
     assert(frontier.status !== "stored" || frontier.through === census.count);
+    // [DX-ORD1] Why: the check must precede anything a caller can receive.
+    // Rejected: checking after the last yield (a caller that stops early never reaches it).
+    await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
     if (frontier.frames === "bytes") {
       const output = await this.storedFrames(sequence, frontier, identity, at);
       // [DX-ACT11 (b)] Values started after a removal are checked against the stamp they were computed under.
@@ -546,6 +549,9 @@ export class Archive {
     const frontier = (await this.db.get<Progress>(progressKey(sequence), at)).value;
     assert(frontier.identity === identity && frontier.through <= census.count && frontier.frames === "bytes");
     assert(frontier.status !== "stored" || frontier.through === census.count);
+    // [DX-ORD1] Why: the check must precede anything a caller can receive.
+    // Rejected: checking after the last yield (a caller that stops early never reaches it).
+    await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
     let previous = identity,
       through = 0,
       tail = 0,
@@ -575,7 +581,12 @@ export class Archive {
             open.changes.push(...piece.changes);
           } else {
             assert(open?.subject !== piece.subject, "Duplicate settled subject");
-            if (open) yield open;
+            if (open) {
+              // [DX-ORD1] Why: the check must precede anything a caller can receive.
+              // Rejected: checking after the last yield (a caller that stops early never reaches it).
+              await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
+              yield open;
+            }
             open = { subject: piece.subject, changes: [...piece.changes] };
           }
         }
@@ -584,7 +595,12 @@ export class Archive {
         tail = p.tail;
       }
     }
-    if (open) yield open;
+    if (open) {
+      // [DX-ORD1] Why: the check must precede anything a caller can receive.
+      // Rejected: checking after the last yield (a caller that stops early never reaches it).
+      await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
+      yield open;
+    }
     assert(previous === frontier.hash && through === frontier.through && tail === frontier.part && frontier.changes === changes);
     await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
     return frontier;
