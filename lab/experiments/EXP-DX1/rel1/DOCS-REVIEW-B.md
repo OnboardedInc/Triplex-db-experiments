@@ -16,3 +16,11 @@ Reviewed source `04fdd7779` under the reserved lab playground. Locations refer t
 - **Low | Accuracy 4 | `docs/getting-started.md:45`.** “An ordinary Docker laptop start, with the exact addresses and output from the private source release, is to confirm at the release candidate.” Put the clean clone, output and teardown to check under one heading.
 - **Low | Rule 7 | `docs/getting-started.md:31`.** “The first start installs workspace dependencies from the pinned lockfile and builds the workspace.” Define the lockfile and the step that writes the starting facts.
 - **Low | Rule 6 | `docs/getting-started.md:58`.** “Keep any receipt or response you want to inspect later before you stop.” Put saving responses first in the numbered stop procedure.
+
+## Troubleshooting
+
+- **Medium | Accuracy 5 | `docs/troubleshooting.md:34`.** “Exact messages for occupied ports, low disk and Docker failures are to confirm at the release candidate.” Holding a local port caused a fresh launcher to exit 1 with `EADDRINUSE`. Assigning the same port to two listeners also exited 1 and named that conflict. Give the fixes beside both observations.
+- **Medium | Accuracy 5 | `docs/troubleshooting.md:47`.** “Stopping an in-progress seed and restarting from a fresh database are to confirm at the release candidate.” Stop a lab start after the stack summary while the API returns 503, then restart and check readiness and the original note. State the startup stage observed and the owned resources checked.
+- **Medium | Accuracy 5 | `docs/troubleshooting.md:31`.** “A command reports `Docker … failed`.” Docker stopped, disk full, and bad downloads were not exercised. Label them unverified together with the early stop fallback.
+- **Low | Rule 5 | `docs/troubleshooting.md:11`.** “Tell setup from seeding.” Name the reader's task, checking readiness.
+- **Low | Rule 7 | `docs/troubleshooting.md:16`.** “Datomic download or checksum error.” Explain what the checksum verifies at first use.
