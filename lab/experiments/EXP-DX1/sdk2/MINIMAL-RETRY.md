@@ -33,3 +33,18 @@ Eligibility cannot be inferred from an outer hint. A future design needs positiv
 - `TriplesLive.ts:283–296` calls `claimCommand` and returns `CommandAlreadyCommittedError` with the original transaction ID on a previously stored claim. The claim and rows go in the same atomic transaction. Competing claims can cause `CommandConflict` and ordinary serialization replay. A command ID alone does not make an arbitrary callback replayable.
 - Lost first reply or lost reply after manual resubmission: let that submission's `persist` resolve its own operation (adapter 787–844). It looks up the operation, fences an unresolved absence, checks ownership against the journal and validates the committed receipt before settling. Mere absence never authorizes a resend. A fence proving nonapplication permits the existing replay-safe path to allocate a new operation ID (1084). Unresolved outcomes return `TransactionOutcomeUnknown` with lookup identifiers. Never treat that as pending.
 - An automatic retry would have to retain the original command, unfenced operation ID, first frame source/removal stamp and caller ticket across definite refusals, then rebuild from a fresh cut with a new attempt ID. Re-entering the public call preserves only the caller's inputs.
+
+## 4. Disposition of the ten findings
+
+| Finding | Consequence of selecting the base |
+| --- | --- |
+| 1. Nested import | Pending ends the physical save. No import callback runs a second time for pending. |
+| 2. Source ticket | No second send can borrow another caller's ticket. A caller-context wrapper alone cannot prove the context at the queued send callback. |
+| 3. Abort before dispatch | No automatic retry enters the queue. The first send retains base interruption semantics. |
+| 4. Cleanup budget | No retry budget is advertised. Returning at five seconds with a live send or detached cleanup would violate the proposed contract. |
+| 5. Parent after clocked child | Parent staging and clock allocation use the base implementations. |
+| 6. Rolled-back child's reservation | Known base fault for 0.2. Preserve its observed order in the compatibility comparison. |
+| 7. Refused commandless save holds a cut | Known base fault for 0.2. A held-cut command can also encounter the submitted-finalizer gap. Avoid automatic amplification. |
+| 8. Fixed frame on CAS conflict | Existing serialization replay tests the outer replay flag (1067–1073). Nested clock use does not veto it. Track separately for 0.2. |
+| 9. Option-off overlapping reservations | Preserve the shared parent/child order object at 894 and the base queue. |
+| 10. Option-off strict clock | Preserve the base clock allocator and savepoint merge. The base comparison expects success and the original clock. |
