@@ -470,16 +470,16 @@ export class ReplicaReadHost {
     feed: "legacy" | "inline" = "inline",
     historyBytes = 64 * 1024 ** 2,
     peer: "reader" | "writer" = "reader",
-    endpoint = replicaEndpoint(process.env, peer),
+    endpoint: string | { url: string; timeoutMs: number } = replicaEndpoint(process.env, peer),
     population: "all" | "touched" = "all",
     firstReadRoot?: string,
     validAt = Date.now(),
     afterReaderImages = false,
     historyCoverage: ReadHistoryCoverage = "global",
   ) {
-    const client = new api.DatomicClient(
-      endpoint,
-    );
+    const client = typeof endpoint === "string"
+      ? new api.DatomicClient(endpoint)
+      : new api.DatomicClient(endpoint.url, endpoint.timeoutMs);
     try {
     const db = await initializeReplicaClient(client,
       runtimeApi.DatabaseScope.test(scope),

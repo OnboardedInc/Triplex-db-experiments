@@ -9,7 +9,7 @@ reads, XQ6 the exact sweep; Mac toy evidence only): their options in "Proposed d
 put on the branch" with every gate on the final head and the contradictions found, and "Next server session" rewritten
 in the owner's order of 2026-11-24 with costs; and again that evening after three more (XQ7 the question reader,
 ACT7 settlement at 1 billion, HA2 failover recovery time): their rows in the merge and defaults tables, their gates, and
-steps 2b, 8, 10a to 10c, 17 and 18 of the session list; and on 2026-11-25 (morning) after the evening merge (ACT6 release limits, SCALE2 many accounts, S4 with S2, S3 and IMP2, RPT1 the reporting copy; the B2 key-deletion fix, pushed alone first; then XQ10 questions connected): step 0 (the stored-function identities, below) first, the faults the independent reviews reported, the options table, the merges, their gates with the image each ran, and "Next server session" rewritten with four totals. Updated on 2026-11-30 after the save line's sixth pass merged with the account setting off (section "The save line's sixth pass merged"). Updated again on 2026-11-30 after the load race fix merged (section "The load race fix merged"). Updated again on 2026-11-30 after the Publish line merged with every option off (section "The Publish line merged"). Updated again on 2026-11-30 after removal on request merged with every option and switch off (section "Removal on request merged"). Updated again on 2026-12-01 after the row-text fix merged (section "The row-text fix merged"). Updated again on 2026-12-01 after the transport check merged, with a correction to the row-text section (section "The transport check merged"). One row per
+steps 2b, 8, 10a to 10c, 17 and 18 of the session list; and on 2026-11-25 (morning) after the evening merge (ACT6 release limits, SCALE2 many accounts, S4 with S2, S3 and IMP2, RPT1 the reporting copy; the B2 key-deletion fix, pushed alone first; then XQ10 questions connected): step 0 (the stored-function identities, below) first, the faults the independent reviews reported, the options table, the merges, their gates with the image each ran, and "Next server session" rewritten with four totals. Updated on 2026-11-30 after the save line's sixth pass merged with the account setting off (section "The save line's sixth pass merged"). Updated again on 2026-11-30 after the load race fix merged (section "The load race fix merged"). Updated again on 2026-11-30 after the Publish line merged with every option off (section "The Publish line merged"). Updated again on 2026-11-30 after removal on request merged with every option and switch off (section "Removal on request merged"). Updated again on 2026-12-01 after the row-text fix merged (section "The row-text fix merged"). Updated again on 2026-12-01 after the transport check merged, with a correction to the row-text section (section "The transport check merged"). Updated again on 2026-12-01 after the test repairs merged, with a second correction to the row-text section (section "The test repairs merged"). One row per
 priority: the bar, the latest measured value at 1 billion records and on the
 fresh database (430 million records, ten deep accounts of 100,000 subjects), the settings it was measured with, the
 verdict and the next step. Mac clocks are never used here; every number below is from a rented bare-metal server
@@ -1708,6 +1708,167 @@ Every other value is shown by its gate's run.
   (`3a91e7954694…`), and the journal-text trial's engine image (`041d24c386af…`).
 - This merge's two images stay until the next merge's are built.
 - The journal-text trial merge stays local, as ruled (`268ff5424`, not pushed).
+
+## The test repairs merged: the suites at 0 errors, the full live gate, the identity check's inputs (2026-12-01)
+
+`origin/exp/DX-TH1-test-hygiene` `14def2828` merged onto `96ff4eaf9` (merge commit `3eb11bb23`), every option and switch
+off. The independent review's confirming pass (`exp/DX-TH1R-test-hygiene-review` `077afa8a2`, `th1/REVIEW-2.md`) ruled
+it fit to merge at `14def2828`.
+
+| Merge | Commit | What it brings |
+| --- | --- | --- |
+| `exp/DX-TH1-test-hygiene` `14def2828` | `3eb11bb23` | **No conflict. Tests and lab only:** no product source changes (`git diff --stat 96ff4eaf9 3eb11bb23 -- packages/datomic/src packages/datomic/gateway` lists only `feed_test.clj`, a test namespace). The repaired tests: `commit-fast`, `history-grouping`, `layout-differential`, `writer-heap`, the gateway's `feed_test.clj` (`http-route`). The lab: `th1/live-gate.mjs` (the full live suite as one command), `th1/full-idents.clj` and `IDENTITY-CHECKS.md` (the 78-key inventory), `int5/compare-idents.py` (exits 2 on empty or mismatched inputs), `lab/config/slots.json` (the dev stack's JVM sizes), `lab/bench/lib/replica-reads.ts`, and the line's page `th1/TEST-HYGIENE.md` |
+| This page | this page's commit | |
+
+**What changes with every option off:** nothing a caller sees. The gateway suites now end with 0 errors: the
+`http-route` test reaches the three assertions the base's JSON decoding error stopped. **From this merge on, the standing
+count of the gateway suites is 0 errors.**
+
+**Open, from the review (none holds the merge):**
+- **R2-2, Low:** `commit-fast`'s bound accepts a reported duration up to 2 % plus 5 ms past the call's elapsed time.
+- **R2-3, Low:** the page's save-wire command covers the live files only; the stack-free save-wire line runs here beside
+  it (below).
+- **T3:** `c-code` moves with the reader.
+- **T5:** `record-time-peer` runs nowhere (no read gateway on the dev stack).
+- **T6:** the transactor's 512 MiB cap leaves about 30 MiB committed to spare.
+
+### Gates on the merged head
+
+Every option and switch off. Images, all started by ID:
+- the head's engine image `sha256:a8b23f585c6497fd329910f4ec2ef903cb1daf5e74b930157c09462d0f3fe5bd`, built from
+  `3eb11bb23` (`evidence/DX-INT14/head/datomic-image-receipt.json`);
+- for the base's own inventory stack, the transport check's engine image `sha256:a7c5eaa6c51b…`
+  (`evidence/DX-INT13/head/datomic-image-receipt.json`), from a checkout at `96ff4eaf9`.
+
+The comparison base is `96ff4eaf9`. No s6 image was built: neither the product nor `s5/`, `s6/` changed, so the save line
+steps, the restart form, the SDK stacks and fuzz6 of the transport check merge stand
+(`git diff --stat 96ff4eaf9 3eb11bb23 -- packages/datomic/src packages/datomic/gateway lab/experiments/EXP-DX1/s5 lab/experiments/EXP-DX1/s6`
+lists only `feed_test.clj`). Paths are under `evidence/DX-INT14/gates/` (private evidence) unless named.
+
+**The test repairs line's standing gate (`th1/TEST-HYGIENE.md`):**
+
+| Gate | Pass mark | The line, its evidence |
+| --- | --- | --- |
+| Key gate `paired suites` against `96ff4eaf9` | exactly one expected difference (it exits 1 on it) | `B2_SUITES base B2_SUITES {:test 93, :pass 236387, :fail 0, :error 1}`, `B2_SUITES this B2_SUITES {:test 93, :pass 236390, :fail 0, :error 0}`, sweep-shapes `{:test 1, :pass 89, :fail 0, :error 0}` on both, `B2_SUITES differ from the base` (`a-b2-ps-t1.out:34-38`); paired: `B2_PAIRED_COMPARE removals native log identical \| replies identical \| key store after a shred pass identical`, `none` the same (`:12,17`) |
+| Gateway suites | the same one difference | `INT14_SUITES base-plain exit 1 B2_SUITES {:test 93, :pass 236387, :fail 0, :error 1}`, `INT14_SUITES this-plain exit 0 B2_SUITES {:test 93, :pass 236390, :fail 0, :error 0}`, both sweeps `{:test 1, :pass 89, :fail 0, :error 0}` (`a-gw-suites-t1.out:2-5`) |
+| SDK suite from the package directory ; from the repository root | exit 0 | `Tests  509 passed \| 55 skipped (564)` (`a-sdk-pkg-t1.out:21`) ; the same (`a-sdk-root-t1.out:21`) |
+| The stack-free save-wire line (R2-3), from the root | exactly the one named failure or none, with that file alone 3 of 3 (ruled 06:3x EST) | `Tests  1 failed \| 508 passed \| 55 skipped (564)`, the failure `read-busy.test.ts > gives up with the busy error when the read's deadline would pass`, `AssertionError: expected Error: Gateway deadline exceeded { _tag: '…' } to be an instance of DatomicHttpError` (`a-sdk-root-wire-t1.out:25-39`); the file alone with save-wire: `Tests  3 passed (3)` three times (`a-read-busy-alone-wire-1.out` to `-3.out`) |
+| Full live gate `th1/live-gate.mjs`, plain, on a fresh dev stack with `lab/config/slots.json` | exit 0 | `Test Files  17 passed \| 1 skipped (18)`, `Tests  65 passed \| 1 skipped (66)` (`b-livegate-plain-t2/gate.out:5-6`); `live-gate exit 0`, `down exit 0` (`b-livegate-plain-t2/log`). The first try was refused before it started (`b-livegate-plain-t1 REFUSED-ROOM "[lab] REFUSED: the dev slot is in use"`, `queue.log:18`); the retry is the first judged run |
+| The same, save-wire, on its own fresh stack | exit 0 | `Test Files  17 passed \| 1 skipped (18)`, `Tests  65 passed \| 1 skipped (66)` (`b-livegate-wire-t1/gate.out:5-6`); `live-gate exit 0` (`b-livegate-wire-t1/log`) |
+| The 78-key inventory `th1/full-idents.clj`, off and the server card, on fresh stacks of the head's image and the base's image | **judged by base against head (ruled 08:22 EST; the one check of this merge judged differently)** | see the paragraph below |
+
+**The rest of the standing gates:**
+
+| Gate | The line, its evidence |
+| --- | --- |
+| Identities, 13 settings, with the revised `int5/compare-idents.py` | `DX-XQ10_IDENTS_COMPARE equal` (`a-idents-compare.txt`, last line), 13 settings `72 before, 72 after; equal 72; differ 0; missing 0; new keys 0`; exit 0 (`queue.log`) |
+| `era3/idents7.sh` ; `era3/idents9.sh` (`IDENTS_NO_NEW_KEYS=1`) | `IDENTS7_VERDICT OK` (`a-idents7-t1.out:19`) ; `IDENTS9_SUMMARY settings 12 with a moved, missing or differently installed identity: 0`, `IDENTS9_VERDICT OK` (`a-idents9-t1.out:39-40`) |
+| `era3/paired7.sh` | `PAIRED7_VERDICT OK` (`a-paired7-t1.out:55`) |
+| The load fix's race step, control `060ad0fdd` ; other steps vs `96ff4eaf9` | control `:case "loop" … :wrong 4` (`a-race-060-t1.out:14`); head `:case "loop" … :hook true … :wrong 0, :answers {[409 "ProtectionPolicyMismatch"] 1600}` (`:32`); exit 0 ; `LR2C_INVENTORY lazy lookups: 186 sites, 104 symbols; review's list 104; new []` (`a-lr1rest-t1.out:2`), `LR1R_COMPARE OK` (`:60`) |
+| SDK differential | 26 `EQUAL` lines; `datomic.api calls that differ in total (one branch, head): {}` four times (`a-sdkdiff-t1/compare.txt:134-140`) |
+| Self-test ; unit ; launch guard ; plans ; core | `{"test":29,"pass":54160,"fail":0,"error":0,"type":"summary"}` (`a-selftest-t1.out:10`) ; `# tests 87`, `# pass 87`, `# fail 0` (`a-unit-t1.out:525-528`) ; `cases=142 mismatches=0` (`a-guard-t1.out:143`) ; `INT14_PLANS OK` (`a-plans-t1.out:12`) ; `Tests  863 passed (863)` (`a-core-t1.out:9`) |
+| The 13 live files, plain ; save-wire, each on a fresh stack | `Test Files  13 passed (13)`, `Tests  53 passed (53)`, no skipped count printed (`b-e2e-plain-t1/vitest.out:5-6`) ; the same lines (`b-e2e-wire-t1/vitest.out:5-6`); both exit 0 (`queue.log:71,73`) |
+| Request journal against `96ff4eaf9` (`compare-journal.py`) | `journal page requests 1417 1417 equal with names only: True`, `journal page statuses Counter({200: 1416, 409: 1}) Counter({200: 1416, 409: 1})`, `413 anywhere 0 0` (`compare-journal.out`, last lines) |
+| Masked request comparison (`compare-masked.py`) | `96ff4eaf9 vs 3eb11bb23 tests in both: 23 {'m0': 14, 'm3': 5, 'm1': 3, 'none': 1}`, `only in A: []`, `only in B: []` (`compare-masked.out`, last lines). The `none` is `da01-UUID … 57     57 equal-under NONE differ-under-m0     5 statuses-equal True` (`:23`), judged by standing rule (c) below |
+| `da01` by standing rule (c) (the order flipped: `DA01_ORDER first-refused: ['a'] stored-first: ['b']` on the base, `first-refused: ['b'] stored-first: ['a']` on the head, `da01-order.out:1-2`) | **the second named difference of this merge, below** |
+| y6 (journal page size) | `Tests  1 passed (1)` (`b-y6-t1/vitest.out:6`); `y6.json` the same as the base's: `Y6_DIFF exit 0` (`b-y6-vs-base.txt`) |
+| Held gate (options-off, with the ID scan) ; 200 forms | `[act8] PASS {"between":{"publishes":49,"positions":541,"reads":4328},"racing":{"before":124,"after":10,"reads":134},"notices":6764}` and `[act10-idscan] {… "duplicates":[],"intrusions":0,"inRange":0 …}` (`e-g4off-t1.out:16-17`) ; `{"forms":200,"subjects":72,"precondition":"progress","stops":4,…,"notices":{"release2":14400,"release3":7200,"all":21672},"deliveredTwice":[21672,0]` (`e-r3c-t1.out:3`); both exit 0 (`queue.log`). Against the transport check's run (`DX-INT13/gates/e-r3c-t2.out:3`), leaf by leaf: `R3C_LEAVES 23 23 differ 3`, the three being `.frames.notices.maxUs 7993 \| 8000`, `.frames.notices.maxWire 45319 \| 45415`, `.turnMsDiagnosticMax 292.0975000000035 \| 229.0259579999838` (`e-r3c-vs-base.txt`): the largest notice frame's time and size and the longest turn; no count differs |
+| The default card | `**Per card: pass.**` (`e-card-t1-SCORECARD.md:595`); seven cells, each `Own saves 28`, `Own taken 28` (`:587-593`); `DX_V01_PREP1_MIXED {:test 1, :pass 41, :fail 0, :error 0}` (`e-card-t1.tar.gz`, `fixture-lIrULz/campaign/PREP1-MIXED-TEST.log:1`); ``Source `3eb11bb23c2a37021a113bc77be15db5bc3bdf03` `` (`:5`); `e-card-t1 exit 0` (`queue.log:83`) |
+
+**The two named differences of this merge.** Each is a check judged other than by its own pass mark, by ruling.
+
+1. **The inventory count (ruled 08:22 EST).** The line's gate asks for 78 keys; this branch has 80 on both sides:
+   `INT14_INVENTORY off keys 80 lines 1`, `INT14_INVENTORY server keys 80 lines 1` (`b-inventory-head-t1.out`, and the
+   same two lines in `b-inventory-base-t1.out`). So the literal check is false on both, base and head:
+   `b-inventory-compare-off exit 1 … false` and `b-inventory-compare-server exit 1 … false` (`queue.log:68-69`). The
+   reason: the 78 was counted at `65a851d1b`, before the removal merge added two stored functions. Judged by base
+   against head instead, the four lines (`b-inventory-cmp.txt`):
+   - `INT14_INVENTORY_CMP off base vs head cmp exit 0`
+   - `INT14_INVENTORY_CMP server base vs head cmp exit 0`
+   - `INT14_INVENTORY_KEY triplex.gateway.removal-scope/fence-code`
+   - `INT14_INVENTORY_KEY triplex.gateway.removal-scope/fence-ident`
+
+   Neither the gate script nor `th1/TEST-HYGIENE.md` was edited.
+2. **`da01`'s `timeoutMs` (ruled 08:39 EST).** With the head's writers `a` and `b` exchanged under the names-only mask,
+   two `/v1/db/DB/q` requests on each side still differ, each in one number
+   (`da01-swap.out:3,8-9`):
+   - `bodies equal under m0 as recorded: False | with the head's a and b exchanged: False`
+   - `DIFF replace '1},"relations":[],"timeoutMs":29999,"handle":' | '1},"relations":[],"timeoutMs":30000,"handle":'` (twice)
+
+   The kept command with that one field's number masked as well (`agents/OPUS-INT14/da01_swap_timeout.py`), exit 0
+   (`da01-swap-timeoutms.out`):
+   - `DA01_TIMEOUT statuses [(200, 55), (409, 2)] [(200, 55), (409, 2)] equal`
+   - `DA01_TIMEOUT bodies under m0 plus the timeoutMs number, the head's a and b exchanged: equal`
+
+   Its negative case: the head's recording with one other digit changed (`"sourceK":0` to `"sourceK":1`) gives
+   `DA01_TIMEOUT bodies under m0 plus the timeoutMs number, the head's a and b exchanged: DIFFER`, exit 1
+   (`da01-timeoutms-negative/run.out`).
+
+   **Why the field is timing, by evidence that does not depend on this merge:**
+   - **The source.** `packages/datomic/src/DatomicQueryExecutor.ts:116`,
+     `timeoutMs: Math.max(1, 30000 - (Date.now() - started)), ...pin })).rows;`, the same line at `96ff4eaf9` and
+     `3eb11bb23`, the file unchanged between them (`da01-timeoutms-source.out`).
+   - **The counts over each whole recording.** Base: `values 307 other-than-30000 307`, from `29894` to `29999`
+     (and `2 1000`). Head: `values 307 other-than-30000 305` (`da01-timeoutms-counts.out`). The base alone already
+     has 305 values below 30000 besides the two at `1000`.
+
+**Open, named: `read-busy`'s deadline case under the parallel save-wire line (against the SDK and its test; for a builder
+to trace).**
+- **What happens:** in a parallel run with save-wire, "gives up with the busy error when the read's deadline would
+  pass" got `Error: Gateway deadline exceeded` where it expects `DatomicHttpError`.
+- **When it was seen:** twice, in the test repairs reviewer's run and in this merge's (`a-sdk-root-wire-t1.out`). Never
+  in a plain run. Never with the file alone: 3 of 3 each time (`a-read-busy-alone-wire-*.out`).
+- **The two readings:** either the test assumes a timing it cannot rely on under load, or a caller really gets a
+  different error class depending on which deadline fires first. The second would be a fault in the SDK's error
+  contract.
+- **Placed (ruled by the coordinator):**
+  - on the base `96ff4eaf9`, the same line 3 times (`basewire-1.out` to `-3.out`): `Tests  1 failed | 508 passed |
+    53 skipped (562)` each time. The failure each time was `writer-heap.test.ts` (`ERR_MODULE_NOT_FOUND`, which this
+    merge repairs); `read-busy` passed 3 of 3.
+  - on the merge, without `writer-heap.test.ts`: `Tests 503 passed | 55 skipped (558)` twice
+    (`wire-without-writer-heap-1.out`, `-2.out`);
+  - `writer-heap.test.ts` and `read-busy.test.ts` together: `Tests 9 passed (9)` twice (`wire-pair-1.out`, `-2.out`);
+  - the full line twice more: `Tests 509 passed | 55 skipped (564)` both times (`wire-full-2.out`, `-3.out`).
+- **What this shows:** on the merge it fails 1 run in 3. The hypothesis that `writer-heap` (which now runs) disturbs
+  `read-busy` is neither confirmed nor ruled out.
+
+### Second correction to the row-text page (pushed at `0a14aa4ca`)
+
+The audit in the transport check's section listed two results the row-text page states and no kept output showed. Both
+were run at the time, with their output printed to the terminal and not kept. Neither was stated without a run. Both
+are now rerun and kept, and both come out as stated:
+
+1. **`era3/r9one_eq.py` against the source before the removal line (its negative case).** Rerun on the kept result
+   folders: the removal merge's runs at `f3d229a76` against the row-text merge's runs at `53f131393`.
+   - file authority: `INT11_R9ONE_EQ DIFFER file 6 cases`, exit 1. `F3/sealed` and `F3/unsealed` differ
+     (`evidence/DX-INT14/corrections/r9one-eq-negative-file.txt`).
+   - PostgreSQL: `INT11_R9ONE_EQ DIFFER pg 4 cases`, exit 1. `SRC` differs: 503 `OutcomeUnknown` against 409
+     `ErasureFrontierChanged` (`r9one-eq-negative-pg.txt`).
+
+   At the time only the file authority was run.
+2. **The hand-built escape probe** (`evidence/DX-INT11/escape-probe/probe2.clj`). One in-process run on the transport
+   check's save line image `9db77b6191b3…` (built from `6ded666de`, which holds the row-text code), exit 0
+   (`evidence/DX-INT14/corrections/probe2-run.out`):
+   - `PROBE2 as written | … | lean/decode id: "a/b" | same-row? true`;
+   - `PROBE2 plain / | … | lean/decode id: "a/b" | same-row? true`;
+   - `PROBE2 escaped once \/ | … | lean/decode id: "a/b" | same-row? true`;
+   - `PROBE2 double \\/ | … | lean/decode id: "a\\/b" | same-row? false`.
+
+   "Refused" for the double form means the check's `same-row?` is false; this probe sends no request, so it does not
+   show a 400 answer. The fuzzer's copies do: every one answered 400 with nothing stored.
+
+**Standing rule from this page on:** a statement about a check's negative case (that it fails, differs or refuses when
+it must) is made only with that output kept, its path beside the statement.
+
+### Cleanup
+
+- **Images:** the transport check's engine image `a7c5eaa6c51b`, used here only for the base's inventory stack, is
+  removed by ID after the push. This merge's engine image `a8b23f585c64` stays as the base image of the next merge.
+  The card's managed image is removed by lane E's own step (`removed card image …`, `queue.log`).
+- **Stacks:** every dev stack went down with `--remove-volume` (`down exit 0` in each `log`); the live gate's two oracle
+  seed folders were moved into the evidence (`b-livegate-*/oracle-seeds/`).
+- **Checkouts:** the base checkout at `96ff4eaf9` is removed after the push; the merge's checkout stays as the next
+  merge's base.
 
 ## Next server session (one driver, in this order; none has run)
 
