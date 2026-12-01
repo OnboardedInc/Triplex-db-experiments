@@ -690,6 +690,11 @@
                                      (when per-account ((requiring-resolve 'triplex.gateway.removal-commit/check-writes!) cut db input))
                                      [(when (or (not (:sealed cut)) (envelope/shared?)) cut) db])
                                    [nil db])
+                ;; [DX-ERA7, the ninth review's V6] the protected-transport rule before the path is chosen: a sealed
+                ;; database's save on the unlocked path (the per-subject writer with a shared key store, or a database
+                ;; guarded per account) is refused over the plain transport as the locked path refuses it below
+                _ (when (and (:sealed independent) (write-wire/required?) (not protected-wire))
+                    (privacy/failure! 400 "ProtectedWriteRequired" "Use the configured protected save transport"))
                 ;; [DX-ERA6] with the replay rule on, the merged rule (removal-commit/decline-check!, before the save) judges
                 ;; the frame from all three points it states; the writers then see the request without `frameSourceK`, so
                 ;; the save line's own check (first source only, a null first source counting as before every removal)
