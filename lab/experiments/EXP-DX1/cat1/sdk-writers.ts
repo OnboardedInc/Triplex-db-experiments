@@ -84,7 +84,7 @@ try {
     const position = yield* storage.nextCommitPosition();
     const instant = yield* storage.transactionInstant!(5_000);
     assert(position > 0);
-    assert.equal(yield* storage.claimCommand("catalogue-claim-only", "claim-only", instant), true);
+    assert.equal(yield* storage.claimCommand("catalogue-claim-only", "claim-only", instant), null);
   })));
   await landed("claim only");
 
