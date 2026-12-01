@@ -51,13 +51,20 @@
                 (offers/send name frame))]
     [reply (some-> @job (deref 60000 :timeout)) @before]))
 (defn a1-late-save [sealed? boundary between?]
+  ;; [DX-ERA10R, adapted to fix 2 of DX-ERA10] What A1 tests: a save planned before an attribute is added to the policy
+  ;; and committed after the addition is never left as an ordinary value of a protected attribute: it is refused, or
+  ;; stored protected (sealed on a sealed database, and removed by a removal of its subject). Until DX-ERA10 the case also
+  ;; stored a value of :q BEFORE the addition (q-before); an addition over a value already stored is now refused (409
+  ;; ProtectedAttributeHoldsValues), so :q was never protected and every oracle below failed for that reason alone
+  ;; (52 violations per arm with A2). That setup is now its own case, A1h; here :q holds no value before the addition.
+  ;; The late value's native copies in clear are now an oracle too (the lock design review's finding 5, which A1 had
+  ;; missed because it read only the answers).
   (when per-account?
     (f/scope5-with [":v"] sealed? boundary
       (fn [name conn]
         (let [lbl (str "A1 a save of :q planned before :q is added, committed after" (when between? ", a removal of its subject between")
                        ", " (bname boundary) (if sealed? ", sealed" ""))
               _ (g/seed! name [g/a1 g/b1])
-              q0 (g/secret g/a1 "q-before") s0 (offers/outcome (offers/send name (qsave "a1-q0" g/a1 q0 nil)))
               ql (g/secret g/a1 "q-late")
               [late inner interleaved?] (in-submit-wait name "a1-q-late" (qsave "a1-q-late" g/a1 ql (g/head conn))
                                         #(do [(offers/outcome (offers/route name "v2" "protection" {"attributes" [":v" ":q"] "sealed" sealed?}))
@@ -68,17 +75,50 @@
               clear-new (count (g/raw-occurrences conn qn))
               rm (when-not between? (offers/outcome (a/erase! name "a1-rm-after" [{"entityId" g/a1}])))
               texts (all-texts name conn g/a1)
-              must-go (if between? [q0 ql] [q0 ql qn])
-              detail {:seed-q-before s0 :late-save (offers/outcome late) :addition-and-removal-while-it-was-held inner
+              must-go (if between? [ql] [ql qn])
+              detail {:late-save (offers/outcome late) :addition-and-removal-while-it-was-held inner
                       :they-ended-before-the-held-save-went-on interleaved?
                       :stored-policy stored :native-copies-in-clear-of-the-late-value clear-late
                       :save-after-the-addition sn :native-copies-in-clear-of-the-new-value clear-new
                       :removal-after rm :removed-values-answered (count (answered texts must-go))
-                      :which-answered (mapv #(cond (= % q0) :q-before (= % ql) :q-late :else :q-new) (answered texts must-go))}]
+                      :which-answered (mapv #(if (= % ql) :q-late :q-new) (answered texts must-go))}]
           (observe! lbl :detail detail)
           (bump! :a1 boundary sealed? between? :interleaved interleaved? :late (offers/outcome late) :answered (count (answered texts must-go)))
-          (oracle! lbl (empty? (answered texts must-go)) "no read route answers a value its subject's acknowledged removal removed" detail)
-          (when sealed? (oracle! lbl (zero? clear-new) "a value of :q saved after the addition is not stored in clear (sealed)" detail)))))))
+          ;; Where the held save holds the database's lock (a sealed database without the shared key store) the
+          ;; addition waits for it, the save lands first, and :q then holds a value: the addition is refused, which is
+          ;; the right end state there. The rest of the oracles are about an addition that was made.
+          (let [added? (= [200 nil] (first inner))]
+            (oracle! lbl (if interleaved? added? (= [409 "ProtectedAttributeHoldsValues"] (first inner)))
+                     "the addition is accepted when it ran while the save was held, refused (409 ProtectedAttributeHoldsValues) when the save landed first" detail)
+            (when added?
+              (oracle! lbl (empty? (answered texts must-go)) "no read route answers a value its subject's acknowledged removal removed" detail)
+              (when sealed? (oracle! lbl (zero? clear-late) "a value of :q saved before the addition and committed after it is not stored in clear (sealed)" detail))
+              (when sealed? (oracle! lbl (zero? clear-new) "a value of :q saved after the addition is not stored in clear (sealed)" detail)))))))))
+
+(defn a1h-held-before [sealed? boundary]
+  ;; [DX-ERA10R] A1's former setup under fix 2: :q already holds a value when it is added. The addition is refused
+  ;; (409 ProtectedAttributeHoldsValues) with nothing written: the stored policy as it was, nothing pending; :q stays an
+  ;; ordinary attribute, so its values (before, late and after) are stored and answered as saved, and a removal of the
+  ;; subject leaves them (it removes protected values only).
+  (when per-account?
+    (f/scope5-with [":v"] sealed? boundary
+      (fn [name conn]
+        (let [lbl (str "A1h :q holds a value when it is added, a save of :q in flight, " (bname boundary) (if sealed? ", sealed" ""))
+              _ (g/seed! name [g/a1 g/b1])
+              p0 (rc/stored-policy (d/db conn))
+              q0 (g/secret g/a1 "q-before") s0 (offers/outcome (offers/send name (qsave "a1h-q0" g/a1 q0 nil)))
+              ql (g/secret g/a1 "q-late")
+              [late inner _] (in-submit-wait name "a1h-q-late" (qsave "a1h-q-late" g/a1 ql (g/head conn))
+                               #(offers/outcome (offers/route name "v2" "protection" {"attributes" [":v" ":q"] "sealed" sealed?})))
+              p1 (rc/stored-policy (d/db conn))
+              texts (all-texts name conn g/a1)
+              detail {:seed-q-before s0 :addition inner :late-save (offers/outcome late) :policy-before p0 :policy-after p1
+                      :answered (count (answered texts [q0]))}]
+          (observe! lbl :detail detail)
+          (bump! :a1h boundary sealed? :addition inner)
+          (oracle! lbl (= [409 "ProtectedAttributeHoldsValues"] inner) "an addition over a value already stored is refused (409 ProtectedAttributeHoldsValues)" detail)
+          (oracle! lbl (and (= (get p0 "attributes") (get p1 "attributes")) (empty? (get p1 "pending"))) "the refused addition writes nothing: the policy as it was, nothing pending" detail)
+          (oracle! lbl (= 1 (count (answered texts [q0]))) "the value stored before stays as stored and is answered (never 503)" detail))))))
 
 ;; ---- A2: a data restore from before an addition, and what runs before the restore route ------------------------
 (def window-steps [:restore-route-first :none :removal :rebuild-route :protection-old-list])
@@ -88,7 +128,12 @@
       (fn [name conn]
         (let [lbl (str "A2 data restored from before :q was added, then " (bname step) ", " (bname boundary) (if sealed? ", sealed" ""))
               seeds (g/seed! name [g/a1 g/b1]) va (:value (seeds g/a1))
-              q-old (g/secret g/a1 "q-old") _ (offers/send name (qsave "a2-q-old" g/a1 q-old nil))
+              ;; [DX-ERA10R, adapted to fix 2] What A2 tests: data restored from before an addition (its stored policy
+              ;; lacks :q, the log's copy lists it), then something in the window, then the restore route: the policy
+              ;; holds :q again and an acknowledged removal leaves none of a1's protected values answered. Until DX-ERA10
+              ;; it also stored a value of :q before the addition (q-old), which made the addition 409
+              ;; ProtectedAttributeHoldsValues under fix 2 (:q never protected, every oracle failing for that alone); A1h
+              ;; covers that refusal. Here :q holds no value before the addition.
               p-before (rc/stored-policy (d/db conn))
               add (offers/outcome (offers/route name "v2" "protection" {"attributes" [":v" ":q"] "sealed" sealed?}))
               q-added (g/secret g/a1 "q-added") _ (offers/send name (qsave "a2-q-added" g/a1 q-added (g/head conn)))
@@ -110,18 +155,19 @@
               stored-end (rc/stored-policy (d/db conn))
               rm (when (not= step :removal) (offers/outcome (a/erase! name "a2-rm-a1" [{"entityId" g/a1}])))
               texts (all-texts name conn g/a1)
-              left (answered texts [va q-old q-window])
+              left (answered texts [va q-window])
               ;; the owner asks again: a second removal of the same subject
               again (when (seq left) (offers/outcome (a/erase! name "a2-rm-a1-again" [{"entityId" g/a1}])))
-              left-again (when again (answered (all-texts name conn g/a1) [va q-old q-window]))
+              left-again (when again (answered (all-texts name conn g/a1) [va q-window]))
               detail {:addition add :copy-before-the-restore copy-before-restore :save-in-the-window sw
                       :window-step window :copy-after-the-window-step copy-after-window :restore-route restore
                       :stored-after-the-restore-route stored-after-restore :service-declares-the-full-list service
                       :stored-at-the-end stored-end :removal (or rm window)
-                      :answered-after-the-acknowledged-removal (mapv #(cond (= % va) :v (= % q-old) :q-old :else :q-window) left)
+                      :answered-after-the-acknowledged-removal (mapv #(if (= % va) :v :q-window) left)
                       :q-added-answered (boolean (seq (answered texts [q-added])))
                       :second-removal again :answered-after-the-second (count left-again)}]
           (observe! lbl :detail detail)
+          (oracle! lbl (= [200 nil] add) "the addition of an attribute that holds no value is accepted" detail)
           (bump! :a2 step boundary sealed? :restore-adds-q (boolean (some #{":q"} (get stored-after-restore "attributes"))) :answered (count left))
           (oracle! lbl (boolean (some #{":q"} (get stored-after-restore "attributes")))
                    "after the restore route the policy holds every attribute added before the data restore (adding is one-way)" detail)
@@ -138,7 +184,9 @@
       (fn [name conn]
         (let [lbl (str "A2b data restored from before :q was added, a removal on another gateway, then the restore route here, " (bname boundary) (if sealed? ", sealed" ""))
               seeds (g/seed! name [g/a1 g/b1])
-              q-old (g/secret g/a1 "q-old") _ (offers/send name (qsave "a2b-q-old" g/a1 q-old nil))
+              ;; [DX-ERA10R, adapted to fix 2] no value of :q before its addition: with one (q-old, until DX-ERA10) the
+              ;; addition is now refused, the log's copy never lists :q, and this case's restore window never opens (its
+              ;; oracle then passed without testing anything)
               p-before (rc/stored-policy (d/db conn))
               add (offers/outcome (offers/route name "v2" "protection" {"attributes" [":v" ":q"] "sealed" sealed?}))
               _ @(d/transact conn [[:db/add (scope/entity (d/db conn)) :triplex.scope/protection-policy (json/write-str p-before)]])
@@ -155,6 +203,7 @@
                       :a-read-here-then read1 :restore-route-again route2 :copy (head-copy name)}]
           (observe! lbl :detail detail)
           (bump! :a2b boundary sealed? route1 route2)
+          (oracle! lbl (= [200 nil] add) "the addition of an attribute that holds no value is accepted (the window opens)" detail)
           (oracle! lbl (= 200 (first route1)) "the restore route answers on a gateway whose cache holds the copy from before another gateway rewrote it" detail))))))
 
 ;; ---- A3: two callers adding different attributes at once ----------------------------------------------------------
@@ -470,6 +519,7 @@
   (let [phases (set (str/split (or (System/getenv "ERA3_PHASES") "a1 a2 a3 b1 b2 c d g1 g2 f") #" "))]
     (when (phases "bodies6") (bodies6))
     (when (phases "a1") (doseq [s? [false true] bd boundaries btw? [false true]] (guarded "A1" #(a1-late-save s? bd btw?))))
+    (when (phases "a1h") (doseq [s? [false true] bd boundaries] (guarded "A1h" #(a1h-held-before s? bd))))
     (when (phases "a2") (doseq [s? [false true] bd boundaries st window-steps] (guarded "A2" #(a2-restore-window s? bd st))))
     (when (phases "a2b") (doseq [s? [false true] bd boundaries] (guarded "A2b" #(a2b-restore-route-other-gateway s? bd))))
     (when (phases "a3") (doseq [s? [false true] lock? [true false]] (guarded "A3" #(a3-two-adders s? lock?))))
