@@ -1,55 +1,97 @@
 (ns triplex.gateway.journal-rule
-  "[DX-RT2, RT1 review R1-3] A save's journal must describe the save's own facts.
+  "[DX-RT2, RT1 review R1-3; second pass, RT2 review RT2-1 to RT2-4] A save's journal must describe the save's own facts.
 
-  envelope/protect seals a journal change record's value only when the record's own `attribute` is protected, and
+  envelope/protect seals a journal change record's `value` only when the record's own `attribute` is protected, and
   nothing compared a record with the fact it describes. So a client that writes its own journal could keep a plain copy
-  of a sealed value past a removal on request (the record names the protected row under another attribute; the value
-  copied into another key; a second record whose attribute is misspelled), and could make the change feed name another
-  account's entity or show a value no read ever had. The rule, on every new journal row of a save (entity type
-  `_Transaction`), before anything is checked or sealed:
-  - a `:_tx/change` record is a JSON object with only the keys the SDK writes (core `transactionChangeFromTriple`):
-    `op`, `tripleId`, `entityId`, `attribute`, `entityType`, `value`, `validFrom`, `validTo`, `recordedAt`,
-    `retractedAt`, `assertionTxId`, `retractionTxId`; `op` is `assert` or `retract` (`erase` records are the gateway's
-    own and never come from a client);
-  - an `assert` record names by `tripleId` a new business row of this save, and its `entityId`, `attribute` and
-    `value` equal that row's (the value as the change feed and the commit function read a row: commit.clj
-    `recorded-row`; numbers as the gateway reads a double);
-  - a `retract` record names by `tripleId` a row this save retires (an older row or a born-retired new one), and its
-    `entityId` and `attribute` equal that row's (an older row's attribute read from its stored text). Its value is not
-    compared: under the server's record clock the commit function replaces it with the stored row's (commit.clj
-    `change-code`), and with the attribute equal, envelope/protect seals it;
-  - a `:_tx/changed-entity` row names an entity this save writes or retires.
-  Otherwise the save is refused `400` before anything is submitted. With the attribute equal to the fact's, sealing by
-  attribute seals every journal copy of a protected value.
+  of a sealed value past a removal on request (under another attribute, under another key, in a second record, in any
+  key the SDK writes other than `value`, or in a retract record's value under the client's clock), make the change feed
+  name another account's entity, show a value no read ever had, or miss or double count a change.
+
+  The SDK's writer (core `store/transactionMetadata.ts` `transactionChangeFromTriple` and `metadataInputs`) writes, per
+  saved or retired row, one `:_tx/change` record with exactly these keys: `op`, `tripleId`, `entityId`, `attribute`,
+  `value`, `validFrom`, `recordedAt` always; `entityType`, `validTo`, `assertionTxId` when the row has them;
+  `retractedAt` (the save's instant) and `retractionTxId` (the save's ID) on a retract only. And one
+  `:_tx/changed-entity` row per distinct `entityId` of the records. A save whose meta suppresses the journal writes no
+  journal row at all. The rule, on a save with any new journal row (entity type `_Transaction`), before anything is
+  checked or sealed:
+  - every record is a JSON object of the writer's keys, `op` `assert` or `retract` (`erase` records are the gateway's
+    own, written by the removal, never through a save);
+  - an `assert` record names a new business row of this save (a born-retired one included), carries no `retractedAt`
+    or `retractionTxId`, and every other key equals that row's: entity, attribute, value (as commit.clj `recorded-row`
+    reads a row), entity type, both valid times, recorded time, assertion transaction ID, each present exactly when the
+    row has it;
+  - a `retract` record names a row this save retires (an older row or a born-retired new one), with that row's entity
+    and attribute, and its `retractedAt` and `retractionTxId` equal to the save's retirement of that row. Its other
+    keys (value, both valid times, recorded time, entity type, assertion transaction ID) are replaced here with the
+    retired row's own, as the commit function does under the server's record clock (commit.clj `change-code`), now under
+    both clocks and before sealing, so whatever a client wrote there is never stored;
+  - exactly one `assert` record for each new business row and one `retract` record for each retired row; and exactly
+    one `:_tx/changed-entity` row for each entity the records name, and no other. Their order is not judged (the feed
+    reads a journal as a set).
+  - numbers compare as the SDK prints a double (JavaScript's shortest round-trip decimal): two spellings agree when
+    they denote the same decimal number, so `590295810358705700000` matches the double 2^69 and `9007199254740993` does
+    not match 9007199254740992.
+  Otherwise the save is refused `400` before anything is submitted.
+
+  Outside the rule by design: a journal attribute the SDK does not write (for example `:_tx/memo`) is an ordinary
+  unprotected field of the transaction entity; a secret written there is the same as a secret written under any
+  unprotected attribute.
 
   Required by storage.clj, last in its ns form (after every namespace whose stored code is compared), so it is loaded
-  before any save can call it and no stored function's generated names move."
-  (:require [clojure.data.json :as json] [triplex.gateway.codec :as codec] [triplex.gateway.lean :as lean]))
+  before any save can call it and no stored function's generated names move. It requires only namespaces storage has
+  loaded before it."
+  (:require [clojure.data.json :as json] [triplex.gateway.codec :as codec] [triplex.gateway.privacy :as privacy])
+  (:import [java.math BigDecimal BigInteger MathContext RoundingMode]))
 
 (def sdk-keys #{"op" "tripleId" "entityId" "attribute" "entityType" "value" "validFrom" "validTo" "recordedAt"
                 "retractedAt" "assertionTxId" "retractionTxId"})
+(def row-keys
+  "The keys a record takes from its row (commit.clj `recorded-row`)."
+  ["entityId" "attribute" "value" "recordedAt" "validFrom" "validTo" "entityType" "assertionTxId"])
 
 (defn- refuse! [why] (codec/invalid (str "A journal record must describe this save's facts: " why)))
 
 (defn- journal? [row] (= "_Transaction" (:entity_type row)))
 
-(defn- same?
-  "Deep equality, numbers as the gateway reads a tagged double (codec `decode-value`): two integers exactly, any other
-  two numbers as the double each denotes (raw bits, so -0.0 and 0.0 differ). A change record spells a number the way
-  the SDK's JSON writer does, beside a row whose double the request may spell otherwise (`2^69` is
-  590295810358705700000 in the record and a double in rows mode)."
+(defn- read-json [^String text] (json/read-str text :bigdec true))
+
+(defn shortest
+  "The decimal JavaScript prints for a finite double (Number::toString): the fewest significant digits that read back
+  as the same double, the closest such decimal, ties to even."
+  ^BigDecimal [^double d]
+  (if (zero? d) BigDecimal/ZERO
+    (let [exact (BigDecimal. d)]
+      (loop [p 1]
+        (let [ok (fn [^RoundingMode mode]
+                   (let [r (.round exact (MathContext. (int p) mode))] (when (== (.doubleValue r) d) r)))
+              down (ok RoundingMode/DOWN) up (ok RoundingMode/UP)]
+          (cond
+            (and down up) (let [dd (.abs (.subtract exact ^BigDecimal down)) du (.abs (.subtract exact ^BigDecimal up))
+                                c (.compareTo dd du)]
+                            (cond (neg? c) down (pos? c) up
+                                  :else (.round exact (MathContext. (int p) RoundingMode/HALF_EVEN))))
+            (or down up) (or down up)
+            :else (recur (inc p))))))))
+
+(defn- decimal ^BigDecimal [x]
+  (cond (instance? Double x) (shortest (double x))
+        (instance? Float x) (shortest (double x))
+        (instance? BigDecimal x) x
+        (instance? clojure.lang.BigInt x) (BigDecimal. (.toBigInteger ^clojure.lang.BigInt x))
+        (instance? BigInteger x) (BigDecimal. ^BigInteger x)
+        :else (BigDecimal/valueOf (long x))))
+
+(defn same?
+  "Deep equality; two numbers agree when they denote the same decimal, a double read as the SDK prints it (`shortest`)."
   [a b]
   (cond
-    (and (number? a) (number? b))
-    (if (and (integer? a) (integer? b))
-      (== a b)
-      (== (Double/doubleToRawLongBits (double a)) (Double/doubleToRawLongBits (double b))))
+    (and (number? a) (number? b)) (zero? (.compareTo (decimal a) (decimal b)))
     (and (map? a) (map? b)) (and (= (set (keys a)) (set (keys b))) (every? #(same? (get a %) (get b %)) (keys a)))
     (and (sequential? a) (sequential? b)) (and (= (count a) (count b)) (every? true? (map same? a b)))
     :else (= a b)))
 
-(defn row-value
-  "A decoded row's value as a change record carries it (commit.clj recorded-row)."
+(defn record-of
+  "A decoded row as a change record carries it (commit.clj `recorded-row`): the keys of `row-keys` the row has."
   [row]
   (let [kind (:value_type row)
         n (fn [x] (if (= "-0" x) -0.0 x))
@@ -58,47 +100,85 @@
                 "number" (n (:value_number row))
                 "boolean" (some-> (:value_boolean row) double zero? not)
                 "datetime" (n (:value_datetime row))
-                "json" (json/read-str (:value_json row))
+                "json" (some-> (:value_json row) read-json)
                 ::unknown)]
-    (if (= "blob" kind)
-      (merge (json/read-str (:value_json row)) {"type" kind "value" value})
-      {"type" kind "value" value})))
+    (cond-> {"entityId" (:entity_id row) "attribute" (:attribute row)
+             "value" (if (= "blob" kind)
+                       (merge (some-> (:value_json row) read-json) {"type" kind "value" value})
+                       {"type" kind "value" value})
+             "recordedAt" (n (:recorded_at row)) "validFrom" (n (:valid_from row))}
+      (some? (:valid_to row)) (assoc "validTo" (n (:valid_to row)))
+      (:entity_type row) (assoc "entityType" (:entity_type row))
+      (:tx_id row) (assoc "assertionTxId" (:tx_id row)))))
 
-(defn- stored-attribute [db id]
-  (when-let [datom (lean/by-id db id)] (:attribute (lean/decode (:v datom)))))
+(defn- check-assert! [c r]
+  (when-not r (refuse! "an assert record names a new row of this save"))
+  (when (or (contains? c "retractedAt") (contains? c "retractionTxId"))
+    (refuse! "an assert record carries no retraction"))
+  (let [expected (record-of r)]
+    (when-not (and (= (get c "entityId") (get expected "entityId")) (= (get c "attribute") (get expected "attribute")))
+      (refuse! "an assert record names its row's entity and attribute"))
+    (when-not (same? (get c "value") (get expected "value"))
+      (refuse! "an assert record carries its row's value"))
+    (doseq [k ["recordedAt" "validFrom" "validTo" "entityType" "assertionTxId"]]
+      (when-not (and (= (contains? c k) (contains? expected k)) (same? (get c k) (get expected k)))
+        (refuse! (str "an assert record's " k " is its row's"))))))
+
+(defn- check-retract! [c retirement prior]
+  (when-not retirement (refuse! "a retract record names a row this save retires"))
+  (when-not prior (refuse! "a retract record names a row the store holds"))
+  (when-not (and (= (get c "entityId") (get prior "entityId")) (= (get c "attribute") (get prior "attribute")))
+    (refuse! "a retract record names its row's entity and attribute"))
+  (when-not (and (contains? c "retractedAt") (same? (get c "retractedAt") (:retracted_at retirement)))
+    (refuse! "a retract record's retractedAt is its row's retirement"))
+  (when-not (and (contains? c "retractionTxId") (= (get c "retractionTxId") (:retract_tx_id retirement)))
+    (refuse! "a retract record's retractionTxId is this save's")))
 
 (defn check!
-  "Refuses (400) a save whose journal does not describe its facts. `rows` are the save's decoded rows, `new-ids` its
-  new row IDs."
-  [db rows new-ids]
+  "Refuses (400) a save whose journal does not describe its facts, and returns {:input :rows} with each retract record's
+  row-derived keys replaced by the retired row's own (texts re-encoded). `rows` are the save's decoded rows, `new-ids`
+  its new row IDs, `stored` reads an older row as `record-of` gives it (nil when the store does not hold it)."
+  [input rows new-ids stored]
   (let [journal-rows (filter #(and (journal? %) (new-ids (:id %))) rows)]
-    (when (seq journal-rows)
+    (if (empty? journal-rows)
+      {:input input :rows rows}
       (let [business (remove journal? rows)
             ;; new rows, a born-retired one included (the SDK journals its assertion and its retraction)
             fresh (into {} (keep (fn [r] (when (new-ids (:id r)) [(:id r) r]))) business)
             retired (into {} (keep (fn [r] (when (:retracted_at r) [(:id r) r]))) business)
-            entities (set (map :entity_id business))]
-        (doseq [j journal-rows]
-          (case (:attribute j)
-            ":_tx/change"
-            (let [c (try (json/read-str (:value_json j)) (catch Exception _ ::bad))]
-              (when-not (map? c) (refuse! "a change record is a JSON object"))
-              (when-not (every? sdk-keys (keys c)) (refuse! "a change record has only the SDK's keys"))
-              (case (get c "op")
-                "assert" (let [r (get fresh (get c "tripleId"))]
-                           (when-not r (refuse! "an assert record names a new row of this save"))
-                           (when-not (and (= (:entity_id r) (get c "entityId")) (= (:attribute r) (get c "attribute")))
-                             (refuse! "an assert record names its row's entity and attribute"))
-                           (when-not (same? (row-value r) (get c "value"))
-                             (refuse! "an assert record carries its row's value")))
-                "retract" (let [id (get c "tripleId") r (get retired id)]
-                            (when-not r (refuse! "a retract record names a row this save retires"))
-                            (when-not (= (:entity_id r) (get c "entityId"))
-                              (refuse! "a retract record names its row's entity"))
-                            (when-not (= (or (:attribute r) (stored-attribute db id)) (get c "attribute"))
-                              (refuse! "a retract record names its row's attribute")))
-                (refuse! "a change record's op is assert or retract")))
-            ":_tx/changed-entity"
-            (when-not (contains? entities (:value_string j))
-              (refuse! "a changed-entity row names an entity this save writes"))
-            nil))))))
+            changes (filter #(= ":_tx/change" (:attribute %)) journal-rows)
+            records (into {} (for [j changes]
+                               (let [c (try (read-json (:value_json j)) (catch Exception _ ::bad))]
+                                 (when-not (map? c) (refuse! "a change record is a JSON object"))
+                                 (when-not (every? sdk-keys (keys c)) (refuse! "a change record has only the SDK's keys"))
+                                 (when-not (#{"assert" "retract"} (get c "op")) (refuse! "a change record's op is assert or retract"))
+                                 (when-not (string? (get c "tripleId")) (refuse! "a change record names a row"))
+                                 [(:id j) c])))
+            prior (memoize (fn [id] (if-let [r (get fresh id)] (record-of r) (stored id))))
+            replaced (into {} (for [[jid c] records]
+                                (let [id (get c "tripleId")]
+                                  (if (= "assert" (get c "op"))
+                                    (do (check-assert! c (get fresh id)) [jid c])
+                                    (let [p (prior id)]
+                                      (check-retract! c (get retired id) p)
+                                      ;; unchanged when it already carries the row's own (every SDK-built record), so
+                                      ;; its text is stored as sent
+                                      [jid (if (every? #(and (= (contains? c %) (contains? p %)) (same? (get c %) (get p %))) row-keys)
+                                             c
+                                             (merge (apply dissoc c row-keys) p))])))))
+            named (frequencies (map (fn [c] [(get c "op") (get c "tripleId")]) (vals records)))]
+        (when-not (and (every? #(= 1 (get named ["assert" %])) (keys fresh))
+                       (every? #(= 1 (get named ["retract" %])) (keys retired))
+                       (= (count named) (count records) (+ (count fresh) (count retired))))
+          (refuse! "one change record for each new row and each retired row"))
+        (let [entities (map :value_string (filter #(= ":_tx/changed-entity" (:attribute %)) journal-rows))]
+          (when-not (and (= (count entities) (count (set entities)))
+                         (= (set entities) (set (map #(get % "entityId") (vals records)))))
+            (refuse! "one changed-entity row for each entity the records name")))
+        (let [rows' (mapv (fn [r] (if-let [c (get replaced (:id r))]
+                                    (if (identical? c (get records (:id r))) r (assoc r :value_json (json/write-str c)))
+                                    r))
+                          rows)
+              texts (reduce (fn [m [before after]] (if (identical? before after) m (assoc m (:id after) (privacy/encode after))))
+                            (get input "rowTexts") (map vector rows rows'))]
+          {:input (if (identical? texts (get input "rowTexts")) input (assoc input "rowTexts" texts)) :rows rows'})))))

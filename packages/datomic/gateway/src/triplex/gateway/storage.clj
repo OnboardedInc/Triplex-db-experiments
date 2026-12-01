@@ -18,6 +18,8 @@
   (:import [java.util UUID]))
 
 (set! *warn-on-reflection* false)
+;; [DX-RT2] tx-data reads a legacy row for the journal rule; defined below.
+(declare row)
 
 ;; [EXP-DA01] Why: hold an unfiltered immutable db for speculative reads. Rejected: d/with on as-of (filtered db unsupported).
 (def snapshots (atom {}))
@@ -278,9 +280,13 @@
          ;; [DX-S6d] S5 R5-2: a request naming an account may not give an entity another account; judged on the rows
          ;; as decoded here (every wire mode), never on the request's raw text.
          _ (when (get input "account") ((requiring-resolve 'triplex.gateway.account-claims/check-row-accounts!) input rows new-ids))
-         ;; [DX-RT2] RT1 review R1-3: the save's journal describes its own facts (journal_rule.clj), before anything is
-         ;; checked or sealed; sealing by attribute then seals every journal copy of a protected value.
-         _ (journal-rule/check! db rows new-ids)
+         ;; [DX-RT2] RT1 review R1-3, RT2 review RT2-1 to RT2-4: the save's journal describes its own facts
+         ;; (journal_rule.clj), before anything is checked or sealed; a retract record's row-derived keys become the
+         ;; retired row's own (as commit.clj change-code does under the server clock), under both clocks.
+         {input :input rows :rows} (journal-rule/check! input rows new-ids
+                                     (fn [id] (if lean
+                                                (some-> (lean/by-id db id) :v commit/recorded-row)
+                                                (some->> (d/entid db [:f/id id]) (row db) journal-rule/record-of))))
          _ (trace/span "privacy/validate-rows" "gateway" (privacy/validate-write! privacy/*cut* (framed-input input) rows))
          _ (frame-check! privacy/*cut* input rows new-ids)
          protected (trace/span "privacy/prepare-envelopes" "gateway"

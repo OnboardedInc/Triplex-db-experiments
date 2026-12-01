@@ -66,7 +66,9 @@
    "the record's op is erase"
    (fn [input _ id _] (rewrite-rows input (names? id) #(assoc % :value_json (json/write-str (assoc (change-of %) "op" "erase")))))})
 
-(defn- case! [sealed label edit]
+(defn- case!
+  ([sealed label edit] (case! sealed label edit (nil? edit)))
+  ([sealed label edit control?]
   (with-redefs-fn {(requiring-resolve 'triplex.gateway.envelope/wrapping-key) (delay (byte-array 32 (byte 7)))}
     (fn []
       (reference/in-scope
@@ -81,10 +83,10 @@
                 removal (reference/route name "v1" "erase" {"commandId" (str "rm-rt2-" (swap! counter inc)) "selectors" [{"entityId" S "attribute" ":p/secret"}]})
                 after {:plainInStore (stored-containing conn secret) :feedHasPlain (feed-has name secret)}
                 report (audit/audit (d/db conn) {:name name})
-                r (line {:case label :sealed sealed :declared (:status declared) :control (nil? edit) :save (outcome reply)
+                r (line {:case label :sealed sealed :declared (:status declared) :control control? :save (outcome reply)
                          :before before :removal [(:status removal) (get-in removal [:body "code"])] :after after
                          :audit (select-keys report [:records :disagreeing :byRule])})]
-            (if edit
+            (if-not control?
               (do (is (= 400 (first (:save r))) [sealed label "refused 400"])
                   (is (zero? (:rows before)) [sealed label "nothing stored"]))
               (is (= 200 (first (:save r))) [sealed label "the control is stored"]))
@@ -93,8 +95,8 @@
             (when sealed
               (is (zero? (:plainInStore after)) [label "0 plain copies after the removal"])
               (is (false? (:feedHasPlain after)) [label "the feed shows no plain copy after the removal"]))
-            (when edit (is (zero? (:plainInStore before)) [sealed label "a refused save stores no copy"]))
-            (is (zero? (:disagreeing report)) [sealed label "the journal audit finds 0"])))))))
+            (when-not control? (is (zero? (:plainInStore before)) [sealed label "a refused save stores no copy"]))
+            (is (zero? (:disagreeing report)) [sealed label "the journal audit finds 0"]))))))))
 
 (deftest every-shape
   (doseq [sealed [true false] [label edit] (concat [["control" nil]] (sort shapes))]
@@ -141,40 +143,196 @@
                        :save (outcome reply) :rows (stored-rows conn S)})]
           (is (= 200 (first (:save r))) [(:form r) "an SDK-built save is never refused"]))))))
 
+(defn- drop-rows [input pred]
+  (let [gone (set (keep (fn [r] (when (pred r) (:id r))) (mapv storage/decode-row (get input "rows"))))]
+    (-> input (update "rows" (fn [rows] (vec (remove #(gone (:id (storage/decode-row %))) rows))))
+        (update "newIds" (fn [ids] (vec (remove gone ids))))
+        (update "rowTexts" #(apply dissoc % gone)))))
+(defn- copy-row [input pred]
+  (let [r (first (filter pred (mapv storage/decode-row (get input "rows")))) copy (assoc r :id (str (:id r) "c"))]
+    (-> input (update "rows" conj (storage/wire-row copy)) (update "newIds" conj (:id copy))
+        (assoc-in ["rowTexts" (:id copy)] (selftest/row-text copy)))))
+(defn- journal-attr? [attr] #(and (= "_Transaction" (:entity_type %)) (= attr (:attribute %))))
+(defn- with-key [id k v] (fn [input _ _ _] (rewrite-rows input (names? id) #(assoc % :value_json (json/write-str (assoc (change-of %) k v))))))
+(defn- client-clock [input] (assoc input "assignRecordTime" false))
+(defn- later
+  "A second save under the client's clock must commit after the first (the fixture stamps 1000.0): this save's own
+  times (rows, retirements, its instant, its records' recordedAt on asserts and retractedAt) move to 2000.0; a retract
+  record's recordedAt stays the retired row's."
+  [input]
+  (-> (rewrite-rows input (constantly true)
+                    (fn [r]
+                      (cond-> r
+                        (= 1000.0 (:recorded_at r)) (assoc :recorded_at 2000.0)
+                        (:retracted_at r) (assoc :retracted_at 2000.0)
+                        (= ":_tx/instant" (:attribute r)) (assoc :value_datetime 2000.0)
+                        (change-row? r) (assoc :value_json (json/write-str (let [c (change-of r)]
+                                                                             (cond-> c
+                                                                               (= "assert" (get c "op")) (assoc "recordedAt" 2000.0)
+                                                                               (contains? c "retractedAt") (assoc "retractedAt" 2000.0))))))))
+      (update "claims" (fn [cs] (mapv #(assoc % "timestamp" 2000.0) cs)))))
+
+(def shapes-2
+  "[second pass, RT2-1, RT2-3] label -> (fn [input subject row-id secret] edited-input), on the protected fact's save."
+  {"RT2-1: the record carries the value in entityType" (fn [i s id secret] ((with-key id "entityType" secret) i s id secret))
+   "RT2-1: the record carries the value in assertionTxId" (fn [i s id secret] ((with-key id "assertionTxId" secret) i s id secret))
+   "RT2-1: the record carries the value in validTo" (fn [i s id secret] ((with-key id "validTo" secret) i s id secret))
+   "RT2-1: the record carries the value in validFrom" (fn [i s id secret] ((with-key id "validFrom" secret) i s id secret))
+   "RT2-1: the record carries the value in recordedAt" (fn [i s id secret] ((with-key id "recordedAt" secret) i s id secret))
+   "RT2-1: the record carries the value in retractedAt" (fn [i s id secret] ((with-key id "retractedAt" secret) i s id secret))
+   "RT2-1: the record carries the value in retractionTxId" (fn [i s id secret] ((with-key id "retractionTxId" secret) i s id secret))
+   "RT2-3: the fact has no change record" (fn [input _ id _] (drop-rows input (names? id)))
+   "RT2-3: two identical change records" (fn [input _ id _] (copy-row input (names? id)))
+   "RT2-3: no changed-entity row" (fn [input _ _ _] (drop-rows input (journal-attr? ":_tx/changed-entity")))
+   "RT2-3: two changed-entity rows for the entity" (fn [input _ _ _] (copy-row input (journal-attr? ":_tx/changed-entity")))})
+
+(deftest review-2-shapes
+  ;; every shape refused under both record clocks, sealed and unsealed; the controls (the save as framed, and its journal
+  ;; rows in reverse order) stored
+  (doseq [client [false true] sealed [true false]
+          [label edit] (concat [["control" nil]
+                                ["control: the journal rows in reverse order"
+                                 (fn [input _ _ _] (update input "rows" (fn [rows] (let [{j true b false} (group-by #(= "_Transaction" (:entity_type (storage/decode-row %))) rows)]
+                                                                                    (vec (concat b (reverse j)))))))]]
+                               (sort shapes-2))]
+    (let [label (str label (if client " (client clock)" " (server clock)"))
+          control (str/starts-with? label "control")]
+      (case! sealed label
+             (cond (and control (nil? edit)) (when client (fn [input _ _ _] (client-clock input)))
+                   :else (fn [input s id secret] (cond-> (edit input s id secret) client client-clock)))
+             control))))
+
+(deftest retract-records
+  ;; [second pass, RT2-2, RT2-1 on a retract, RT2-3] A subject holds a sealed protected field and a plain field; a second
+  ;; save updates the plain field, so its journal carries a retract record naming the plain field's older row. Under both
+  ;; clocks: the secret in that record's value, assertionTxId, validTo or entityType is replaced by the retired row's own
+  ;; (stored, 0 plain copies after the removal of the protected field); in retractedAt or retractionTxId, or no retract
+  ;; record, or two, refused. Control: the update as framed.
+  (doseq [client [false true]
+          [label edit expect]
+          [["control: an update retires the earlier value" nil 200]
+           ["RT2-2: the retract record carries the secret as its value" (fn [c secret] (assoc c "value" {"type" "string" "value" secret})) 200]
+           ["RT2-1: the retract record carries the secret in assertionTxId" (fn [c secret] (assoc c "assertionTxId" secret)) 200]
+           ["RT2-1: the retract record carries the secret in validTo" (fn [c secret] (assoc c "validTo" secret)) 200]
+           ["RT2-1: the retract record carries the secret in entityType" (fn [c secret] (assoc c "entityType" secret)) 200]
+           ["RT2-1: the retract record carries the secret in retractedAt" (fn [c secret] (assoc c "retractedAt" secret)) 400]
+           ["RT2-1: the retract record carries the secret in retractionTxId" (fn [c secret] (assoc c "retractionTxId" secret)) 400]
+           ["RT2-3: the update has no retract record" :drop 400]
+           ["RT2-3: the update has two retract records" :copy 400]]]
+    (with-redefs-fn {(requiring-resolve 'triplex.gateway.envelope/wrapping-key) (delay (byte-array 32 (byte 7)))}
+      (fn []
+        (reference/in-scope
+          (fn [name conn]
+            (let [_ (reference/route name "v1" "protection" {"attributes" [":p/secret"] "sealed" true})
+                  S (str "acct/rt2/subject/r" (swap! counter inc)) secret (str "plain-secret-" (swap! counter inc))
+                  first-save (save conn [{:owner S :field ":p/secret" :type :string :value secret :pred nil}
+                                         {:owner S :field ":a/f0" :type :string :value "first" :pred nil}])
+                  first-id (business-id first-save S ":a/f0")
+                  first-reply (reference/send name (cond-> first-save client client-clock))
+                  upd (cond-> (save conn [{:owner S :field ":a/f0" :type :string :value "second" :pred {:id first-id :value "first" :type :string}}])
+                        client later)
+                  retract? #(and (change-row? %) (= first-id (get (change-of %) "tripleId")) (= "retract" (get (change-of %) "op")))
+                  upd (cond (nil? edit) upd
+                            (= :drop edit) (drop-rows upd retract?)
+                            (= :copy edit) (copy-row upd retract?)
+                            :else (rewrite-rows upd retract? #(assoc % :value_json (json/write-str (edit (change-of %) secret)))))
+                  reply (reference/send name (cond-> upd client client-clock))
+                  removal (reference/route name "v1" "erase" {"commandId" (str "rm-rt2-" (swap! counter inc)) "selectors" [{"entityId" S "attribute" ":p/secret"}]})
+                  label (str label (if client " (client clock)" " (server clock)"))
+                  report (audit/audit (d/db conn) {:name name})
+                  r (line {:case label :first (outcome first-reply) :save (outcome reply) :removal (:status removal)
+                           :afterRemoval {:plainInStore (stored-containing conn secret) :feedHasPlain (feed-has name secret)}
+                           :audit (select-keys report [:records :disagreeing :byRule])})]
+              (is (= 200 (first (:first r))) [label "the first save is stored"])
+              (is (= expect (first (:save r))) [label expect])
+              (is (zero? (get-in r [:afterRemoval :plainInStore])) [label "0 plain copies after the removal"])
+              (is (false? (get-in r [:afterRemoval :feedHasPlain])) [label "the feed shows no plain copy after the removal"])
+              (is (zero? (:disagreeing report)) [label "the journal audit finds 0"]))))))))
+
+(deftest a-number-spelling-the-row-does-not-hold
+  ;; [second pass, RT2-4] A record spelling 9007199254740993 beside a row holding the double 9007199254740992: refused,
+  ;; rows mode and the compact map (the 2^69 control above is stored).
+  (doseq [compact? [false true]]
+    (reference/in-scope
+      (fn [name conn]
+        (let [S (str "acct/rt2/subject/m" (swap! counter inc))
+              input (save conn [{:owner S :field ":a/n" :type :number :value 9007199254740992.0 :pred nil}])
+              id (business-id input S ":a/n")
+              input (rewrite-rows input (names? id) #(assoc % :value_json (json/write-str (assoc-in (change-of %) ["value" "value"] 9007199254740993))))
+              input (if compact? (assoc input "rowMode" "texts" "rowOrder" (vec (get input "newIds")) "rows" []) input)
+              reply (reference/send name input)
+              r (line {:case "RT2-4: a record spelling 9007199254740993 beside the row's 9007199254740992" :form (if compact? "compact" "rows")
+                       :save (outcome reply) :rows (stored-rows conn S)})]
+          (is (= 400 (first (:save r))) [(:form r) "refused"])
+          (is (zero? (:rows r)) [(:form r) "nothing stored"]))))))
+
+(deftest a-journal-attribute-the-sdk-does-not-write
+  ;; [second pass, outside the rule by design] A journal row under an attribute the SDK does not write (:_tx/memo)
+  ;; carrying the protected value: an ordinary unprotected field of the transaction entity, stored, and kept after the
+  ;; removal, as the same value written under any unprotected attribute would be. Recorded, not a failure.
+  (with-redefs-fn {(requiring-resolve 'triplex.gateway.envelope/wrapping-key) (delay (byte-array 32 (byte 7)))}
+    (fn []
+      (reference/in-scope
+        (fn [name conn]
+          (let [_ (reference/route name "v1" "protection" {"attributes" [":p/secret"] "sealed" true})
+                S (str "acct/rt2/subject/o" (swap! counter inc)) secret (str "plain-secret-" (swap! counter inc))
+                input (save conn [{:owner S :field ":p/secret" :type :string :value secret :pred nil}])
+                memo (assoc (first (filter (journal-attr? ":_tx/changed-entity") (mapv storage/decode-row (get input "rows"))))
+                            :attribute ":_tx/memo" :value_type "string" :value_string secret)
+                memo (assoc memo :id (str (:id memo) "m"))
+                input (-> input (update "rows" conj (storage/wire-row memo)) (update "newIds" conj (:id memo))
+                          (assoc-in ["rowTexts" (:id memo)] (selftest/row-text memo)))
+                reply (reference/send name input)
+                _ (reference/route name "v1" "erase" {"commandId" (str "rm-rt2-" (swap! counter inc)) "selectors" [{"entityId" S "attribute" ":p/secret"}]})
+                r (line {:case "outside the rule: a :_tx/memo journal row carrying the protected value" :save (outcome reply)
+                         :plainInStoreAfterRemoval (stored-containing conn secret)})]
+            (is (= 200 (first (:save r))) "stored: not a field the rule judges")))))))
+
 (deftest the-journal-audit-reports-each-kind
+  ;; One planted journal per kind (written directly, no gateway), each otherwise whole, so each kind is reported once and
+  ;; only by its own rule; and one whole journal that is reported by none.
   (reference/in-scope
     (fn [name conn]
-      (let [E "acct/pa/subject/plant" tx "_tx/plant"
-            fact {:id "plant-fact" :entity_id E :attribute ":p/secret" :value_type "string" :value_string (audit/token "plant-fact")
-                  :recorded_at 1.0 :recorded_position 1 :valid_from 1.0 :schema_version 1 :tx_id tx}
-            plain {:id "plant-plain" :entity_id E :attribute ":a/f0" :value_type "string" :value_string "v"
-                   :recorded_at 1.0 :recorded_position 1 :valid_from 1.0 :schema_version 1 :tx_id tx}
-            j (fn [id attr m] (merge {:id id :entity_id tx :entity_type "_Transaction" :attribute attr :recorded_at 1.0
-                                      :recorded_position 1 :valid_from 1.0 :schema_version 1 :tx_id tx} m))
-            change (fn [id c] (j id ":_tx/change" {:value_type "json" :value_json (json/write-str c)}))
-            base {"op" "assert" "tripleId" "plant-plain" "entityId" E "attribute" ":a/f0" "value" {"type" "string" "value" "v"}
-                  "validFrom" 1.0 "recordedAt" 1.0}
-            planted {"keys" (change "j-keys" (assoc base "note" "a copy"))
-                     "target" (change "j-target" (assoc base "tripleId" "TRIPLE-NONE"))
-                     "value" (change "j-value" (assoc-in base ["value" "value"] "another value"))
-                     "sealed" (change "j-sealed" (assoc base "tripleId" "plant-fact" "attribute" ":p/secret" "value" {"type" "string" "value" "plain"}))
-                     "changed-entity" (j "j-changed" ":_tx/changed-entity" {:value_type "ref" :value_string "acct/v9/subject/victim"})}
-            good (change "j-good" base)
+      (let [row (fn [id E attr v tx] {:id id :entity_id E :attribute attr :value_type "string" :value_string v
+                                      :recorded_at 1.0 :recorded_position 1 :valid_from 1.0 :schema_version 1 :tx_id tx})
+            j (fn [id tx attr m] (merge {:id id :entity_id tx :entity_type "_Transaction" :attribute attr :recorded_at 1.0
+                                         :recorded_position 1 :valid_from 1.0 :schema_version 1 :tx_id tx} m))
+            change (fn [id tx c] (j id tx ":_tx/change" {:value_type "json" :value_json (json/write-str c)}))
+            changed (fn [id tx E] (j id tx ":_tx/changed-entity" {:value_type "ref" :value_string E}))
+            record (fn [r] {"op" "assert" "tripleId" (:id r) "entityId" (:entity_id r) "attribute" (:attribute r)
+                            "value" {"type" "string" "value" (:value_string r)} "validFrom" 1.0 "recordedAt" 1.0 "assertionTxId" (:tx_id r)})
+            kind (fn [k]
+                   (let [tx (str "_tx/plant-" k) E (str "acct/pa/subject/" k) secret? (= k "sealed")
+                         r (row (str "plant-" k) E (if secret? ":p/secret" ":a/f0") (if secret? (audit/token (str "plant-" k)) "v") tx)
+                         c (record r)
+                         facts [r] records [(change (str "j-" k) tx c)] entities [(changed (str "e-" k) tx E)]]
+                     (case k
+                       "keys" {:facts facts :journal (into [(change (str "j-" k) tx (assoc c "note" "a copy"))] entities) :flag (str "j-" k)}
+                       "target" {:facts facts :journal (into (conj records (change (str "j-" k "2") tx (assoc c "tripleId" "TRIPLE-NONE"))) entities) :flag (str "j-" k "2")}
+                       "value" {:facts facts :journal (into [(change (str "j-" k) tx (assoc-in c ["value" "value"] "another value"))] entities) :flag (str "j-" k)}
+                       "sealed" {:facts facts :journal (into [(change (str "j-" k) tx (assoc c "value" {"type" "string" "value" "plain"}))] entities) :flag (str "j-" k)}
+                       "fields" {:facts facts :journal (into [(change (str "j-" k) tx (assoc c "assertionTxId" "another"))] entities) :flag (str "j-" k)}
+                       "changed-entity" {:facts facts :journal (into records (conj entities (changed (str "e-" k "2") tx "acct/v9/subject/victim"))) :flag (str "e-" k "2")}
+                       "count" {:facts (conj facts (row (str "plant-" k "2") E ":a/f1" "w" tx)) :journal (into records entities) :flag (str "assert plant-" k "2")}
+                       "whole" {:facts facts :journal (into records entities)})))
+            kinds ["keys" "target" "value" "sealed" "fields" "changed-entity" "count"]
             options {:protected #{":p/secret"} :sealed true}
             before (audit/audit (d/db conn) options)
-            _ @(d/transact conn (into [{:db/id "e" :triplex.entity/id E} {:db/id "t" :triplex.entity/id tx}
-                                       [:db/add "e" :triplex.entity/row (selftest/row-text fact)]
-                                       [:db/add "e" :triplex.entity/row (selftest/row-text plain)]
-                                       [:db/add "t" :triplex.entity/row (selftest/row-text good)]]
-                                      (for [r (vals planted)] [:db/add "t" :triplex.entity/row (selftest/row-text r)])))
+            plants (into {} (for [k (conj kinds "whole")] [k (kind k)]))
+            _ @(d/transact conn (vec (apply concat
+                                            (for [[k {:keys [facts journal]}] plants
+                                                  :let [E (str "acct/pa/subject/" k) tx (str "_tx/plant-" k)]]
+                                              (concat [{:db/id (str "e" k) :triplex.entity/id E} {:db/id (str "t" k) :triplex.entity/id tx}]
+                                                      (for [r facts] [:db/add (str "e" k) :triplex.entity/row (selftest/row-text r)])
+                                                      (for [r journal] [:db/add (str "t" k) :triplex.entity/row (selftest/row-text r)]))))))
             db (d/db conn)
             after (audit/audit db options)
-            r (line {:case "the journal audit: one planted record of each kind" :before (select-keys before [:records :disagreeing])
+            r (line {:case "the journal audit: one planted journal of each kind" :before (select-keys before [:records :disagreeing])
                      :after after})]
         (is (zero? (:disagreeing before)))
-        (is (= (count planted) (:disagreeing after)) "each planted record disagrees")
-        (is (= (zipmap (keys planted) (repeat 1)) (:byRule after)) "each kind reported once, and only its own rule")
-        (doseq [[k row] planted] (is (= [(:id row)] (get-in after [:examples k])) k))
+        (is (= (count kinds) (:disagreeing after)) "each planted kind disagrees once; the whole journal not at all")
+        (is (= (zipmap kinds (repeat 1)) (:byRule after)) "each kind reported once, and only its own rule")
+        (doseq [k kinds] (is (= [(get-in plants [k :flag])] (get-in after [:examples k])) k))
         (is (= (:basisT after) (:basisTAfter after) (d/basis-t (d/db conn))) "the audit wrote nothing")))))
 
 (defn main []

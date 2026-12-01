@@ -37,13 +37,15 @@
     (if (= "blob" kind) (merge (try (json/read-str (:value_json row)) (catch Exception _ {})) {"type" kind "value" value})
         {"type" kind "value" value})))
 
-(defn- same? [a b]
-  (cond (and (number? a) (number? b)) (if (and (instance? Double a) (instance? Double b))
-                                        (== (Double/doubleToRawLongBits (double a)) (Double/doubleToRawLongBits (double b)))
-                                        (== a b))
-        (and (map? a) (map? b)) (and (= (set (keys a)) (set (keys b))) (every? #(same? (get a %) (get b %)) (keys a)))
-        (and (sequential? a) (sequential? b)) (and (= (count a) (count b)) (every? true? (map same? a b)))
-        :else (= a b)))
+(defn- same?
+  "The rule's comparison (journal_rule.clj `same?`): numbers agree when they denote the same decimal, a double read as
+  the SDK prints it."
+  [a b] ((requiring-resolve 'triplex.gateway.journal-rule/same?) a b))
+
+(defn- read-json [^String text] (json/read-str text :bigdec true))
+
+(def ^:private row-keys ["recordedAt" "validFrom" "validTo" "entityType" "assertionTxId"])
+(defn- record-of [row] ((requiring-resolve 'triplex.gateway.journal-rule/record-of) row))
 
 (defn- first-written
   "The row with this ID as first written (the earliest asserted text in history), decoded; nil when the store never
@@ -61,17 +63,26 @@
                        :else {:protected #{} :sealed false})
         {:keys [protected sealed]} declared
         hist (d/history db) t0 (d/basis-t db)
-        journal (for [x (if (d/entid db :triplex.entity/row) (d/datoms db :aevt :triplex.entity/row) [])
-                      :let [row (try (lean/decode (:v x)) (catch Exception _ nil))]
-                      :when (and row (= "_Transaction" (:entity_type row))
-                                 (#{":_tx/change" ":_tx/changed-entity"} (:attribute row)))]
-                  row)
+        all-rows (for [x (if (d/entid db :triplex.entity/row) (d/datoms db :aevt :triplex.entity/row) [])
+                       :let [row (try (lean/decode (:v x)) (catch Exception _ nil))] :when row]
+                   row)
+        journal (filter #(and (= "_Transaction" (:entity_type %))
+                              (#{":_tx/change" ":_tx/changed-entity" ":_tx/instant"} (:attribute %))) all-rows)
         by-journal (group-by :entity_id journal)
+        ;; [second pass, RT2-3] the rows each journal's save wrote (tx_id) and retired (retract_tx_id)
+        written-by (group-by :tx_id (remove #(= "_Transaction" (:entity_type %)) all-rows))
+        retired-by (group-by :retract_tx_id
+                             (concat (filter :retract_tx_id (remove #(= "_Transaction" (:entity_type %)) all-rows))
+                                     (for [x (if (d/entid db :triplex.entity/retired) (d/datoms db :aevt :triplex.entity/retired) [])
+                                           :let [r (try (lean/retirement (:v x)) (catch Exception _ nil))] :when r] r)))
         result (reduce
-                 (fn [acc [_ rows]]
+                 (fn [acc [tx rows]]
                    (let [changes (keep (fn [r] (when (= ":_tx/change" (:attribute r))
-                                                 [r (try (json/read-str (:value_json r)) (catch Exception _ ::bad))])) rows)
+                                                 [r (try (read-json (:value_json r)) (catch Exception _ ::bad))])) rows)
                          named (set (keep (fn [[_ c]] (when (map? c) (get c "entityId"))) changes))
+                         instant (some #(when (= ":_tx/instant" (:attribute %)) (:value_datetime %)) rows)
+                         erase-journal (some (fn [[_ c]] (and (map? c) (= "erase" (get c "op")))) changes)
+                         counts (frequencies (keep (fn [[_ c]] (when (map? c) [(get c "op") (get c "tripleId")])) changes))
                          flag (fn [acc rule id] (-> acc (update-in [:byRule rule] (fnil inc 0))
                                                     (update-in [:examples rule] #(if (< (count %) 5) (conj (or % []) id) %))))]
                      (as-> acc acc
@@ -84,6 +95,24 @@
                                                                   (contains? protected (:attribute target)))]
                                            (cond-> #{}
                                              (not (or gateway-erase (and (#{"assert" "retract"} op) (every? sdk-keys (keys c))))) (conj "keys")
+                                             ;; [second pass, RT2-1] a retraction's keys on a retract only, and always there
+                                             (and (#{"assert" "retract"} op)
+                                                  (not= (= "retract" op) (contains? c "retractedAt") (contains? c "retractionTxId")))
+                                             (conj "keys")
+                                             ;; [second pass, RT2-1, RT2-2, RT2-4] every row-derived key is the row's own (a
+                                             ;; retract's value too), present exactly when the row has it; a retract's
+                                             ;; retractionTxId is this journal's and its retractedAt this journal's instant
+                                             (and target (#{"assert" "retract"} op)
+                                                  (let [e (record-of target)
+                                                        value-judged (and (= "retract" op) (not (and sealed attr-protected))
+                                                                          (not= "erased" (:value_type target))
+                                                                          (not= "erased" (get-in c ["value" "type"])))]
+                                                    (or (some #(not (and (= (contains? c %) (contains? e %)) (same? (get c %) (get e %)))) row-keys)
+                                                        (and value-judged (not (same? (get c "value") (get e "value"))))
+                                                        (and (= "retract" op)
+                                                             (or (not= tx (get c "retractionTxId"))
+                                                                 (and instant (not (same? instant (get c "retractedAt")))))))))
+                                             (conj "fields")
                                              (and (#{"assert" "retract"} op)
                                                   (not (and target (= (:entity_id target) (get c "entityId"))
                                                             (= (:attribute target) (get c "attribute")))))
@@ -101,10 +130,26 @@
                                      (seq broken) (update :disagreeing inc)
                                      (seq broken) (as-> a (reduce #(flag %1 %2 (:id r)) a broken)))))
                                acc changes)
-                       (reduce (fn [acc r]
-                                 (if (contains? named (:value_string r)) (update acc :records inc)
-                                     (-> acc (update :records inc) (update :disagreeing inc) (flag "changed-entity" (:id r)))))
-                               acc (filter #(= ":_tx/changed-entity" (:attribute %)) rows)))))
+                       (let [entities (filter #(= ":_tx/changed-entity" (:attribute %)) rows)
+                             seen (frequencies (map :value_string entities))]
+                         (as-> acc acc
+                           (reduce (fn [acc r]
+                                     (if (and (contains? named (:value_string r)) (= 1 (seen (:value_string r))))
+                                       (update acc :records inc)
+                                       (-> acc (update :records inc) (update :disagreeing inc) (flag "changed-entity" (:id r)))))
+                                   acc entities)
+                           ;; [second pass, RT2-3] every entity a record names has its changed-entity row
+                           (reduce (fn [acc entity] (-> acc (update :disagreeing inc) (flag "changed-entity" (str tx " " entity))))
+                                   acc (remove seen named))))
+                       ;; [second pass, RT2-3] exactly one record for each row this journal's save wrote or retired (a
+                       ;; journal the SDK suppressed has no rows here; the removal's own journals are skipped)
+                       (if (or erase-journal (empty? changes)) acc
+                         (reduce (fn [acc [op id]] (-> acc (update :disagreeing inc) (flag "count" (str op " " id))))
+                                 acc (concat (for [r (get written-by tx) :when (not= 1 (counts ["assert" (:id r)]))] ["assert" (:id r)])
+                                             (for [r (get retired-by tx) :when (not= 1 (counts ["retract" (:id r)]))] ["retract" (:id r)])
+                                             ;; a record naming a row this save neither wrote nor retired is the
+                                             ;; target rule's; a duplicate of one it did is counted above
+                                             ))))))
                  {:records 0 :disagreeing 0 :byRule {} :examples {}}
                  by-journal)]
     (cond-> (assoc result :journals (count by-journal) :basisT t0 :basisTAfter (d/basis-t db)
