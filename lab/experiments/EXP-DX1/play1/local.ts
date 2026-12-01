@@ -281,6 +281,7 @@ export async function local(
     roundtrip?: string;
     "clean-clone"?: string;
     "release-console"?: boolean;
+    "capture-hosted"?: boolean;
     data?: string;
     sha256?: string;
     store?: string;
@@ -319,6 +320,10 @@ export async function local(
         !options["server-startup"],
     );
   assert(!options["release-console"] || checkout, "Use --release-console with --clean-clone");
+  assert(
+    !options["capture-hosted"] || options["release-console"],
+    "Use --capture-hosted with --release-console",
+  );
   assert(
     options.writer === undefined ||
       (options.portable &&
@@ -506,6 +511,30 @@ export async function local(
             if (error) throw error;
           },
         });
+      if (options["capture-hosted"]) {
+        // [DX-BLD1] Why: capture a fresh remapped copy after the interactive stack has been removed.
+        // Rejected: carrying the proof's writes into the hosted fixture or taking a second reservation.
+        const hosted = join(out, "snapshot");
+        await mkdir(hosted);
+        await runSnapshot({
+          ...stackOptions,
+          plan: { deep: 72, daily: 12 },
+          out: hosted,
+          tier: "r2-smoke-v2",
+          sourceHead: head,
+          slot: slot.slot,
+          timingClass: "laptop diagnostic",
+          collection: { compare: true, timeoutMs: 90_000 },
+          keepBundle: true,
+          beforeSeal: () => {
+            assert.equal(git(["rev-parse", "HEAD"]), head);
+            assert.equal(git(["status", "--porcelain"]), "");
+            const owner = readOwner(slot!);
+            assert.equal(owner?.holder, holder);
+            assert.equal(owner?.pid, process.pid);
+          },
+        });
+      }
       return;
     }
     if (serverStartup) {

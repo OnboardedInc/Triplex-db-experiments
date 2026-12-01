@@ -576,14 +576,7 @@ export class Playground {
       configSubjects: this.writer.configSubjects,
     });
     const committed = await this.transact(
-      [
-        stringFact(
-          checkpointId,
-          ":playground/checkpoint",
-          contents,
-          this.fixture.currentAt,
-        ),
-      ],
+      [stringFact(checkpointId, ":playground/checkpoint", contents, this.fixture.currentAt)],
       { actor: "playground-seed", commandId: "seed:snapshot-checkpoint" },
     );
     return { early, middle, head: committed.position };
