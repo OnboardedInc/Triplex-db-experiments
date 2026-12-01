@@ -981,10 +981,11 @@ export const makeDatomicStorageAdapter = (
               claims: new Map(parent.claims),
               newIds: new Set(parent.newIds),
             };
+            const inheritedTicket = parent.order?.ticket;
             const child: TransactionState = {
               client,
               scopeKey,
-              order: parent.order,
+              order: parent.order && { ...parent.order },
               diagnostic: parent.diagnostic,
               replaySafe: parent.replaySafe,
               serverRecordTime: parent.serverRecordTime,
@@ -1003,50 +1004,66 @@ export const makeDatomicStorageAdapter = (
             };
             const context = new Map(transactions);
             context.set(key, child);
-            const result = yield* Effect.provideService(effect, CurrentTransactions, context).pipe(
-              Effect.ensuring(
-                Effect.sync(() => {
-                  for (const entity of child.entities) parent.entities.add(entity);
-                  for (const id of child.live) parent.live.add(id);
-                  parent.scopeWide ||= child.scopeWide;
-                }),
-              ),
-            );
-            // A failed child never mutates the parent. A successful child cannot
-            // overwrite a sibling's intervening writes or allocated positions.
-            const unchanged = <K, V>(left: ReadonlyMap<K, V>, right: ReadonlyMap<K, V>) =>
-              left.size === right.size && [...left].every(([id, value]) => right.get(id) === value);
-            if (
-              parent.position !== baseline.position ||
-              !unchanged(parent.rows, baseline.rows) ||
-              !unchanged(parent.claims, baseline.claims) ||
-              parent.newIds.size !== baseline.newIds.size ||
-              [...parent.newIds].some((id) => !baseline.newIds.has(id))
-            ) {
-              return yield* Effect.fail(
-                new DatomicSerializationConflict({
-                  message:
-                    "Concurrent nested Datomic callbacks changed the savepoint; callback was not replayed",
-                }),
+            // [DX-SDK3] Why: a child-owned turn survives only when its frame merges into the parent.
+            // Rejected: sharing mutable order state (a rolled-back child can advance the parent's send).
+            return yield* Effect.gen(function* () {
+              const result = yield* Effect.provideService(effect, CurrentTransactions, context).pipe(
+                Effect.ensuring(
+                  Effect.sync(() => {
+                    for (const entity of child.entities) parent.entities.add(entity);
+                    for (const id of child.live) parent.live.add(id);
+                    parent.scopeWide ||= child.scopeWide;
+                  }),
+                ),
               );
-            }
-            // [DX-SDK3] Why: a fixed child disables frame replay while the ordinary parent's staging clock stays local.
-            // Rejected: assigning the child's clock to the parent (its next ordinary write would fail).
-            const childClock = fixedFrameClock(child);
-            if (perAccountRemoval && childClock !== undefined) {
-              const parentClock = fixedFrameClock(parent);
-              if (parentClock !== undefined && parentClock !== childClock)
-                return yield* Effect.fail(recordClockError(new Error(sourceClockConflict)));
-              parent.frameImportInstant = childClock;
-            }
-            for (const entity of child.entities) parent.entities.add(entity);
-            for (const id of child.live) parent.live.add(id);
-            parent.scopeWide ||= child.scopeWide;
-            parent.position = child.position;
-            parent.rows = child.rows;
-            parent.claims = child.claims;
-            parent.newIds = child.newIds;
-            return result;
+              // A failed child never mutates the parent. A successful child cannot
+              // overwrite a sibling's intervening writes or allocated positions.
+              const parentInstant = parent.order?.instant;
+              const childInstant = child.order?.instant;
+              const unchanged = <K, V>(left: ReadonlyMap<K, V>, right: ReadonlyMap<K, V>) =>
+                left.size === right.size && [...left].every(([id, value]) => right.get(id) === value);
+              if (
+                (parentInstant !== undefined && childInstant !== undefined && parentInstant !== childInstant) ||
+                parent.position !== baseline.position ||
+                !unchanged(parent.rows, baseline.rows) ||
+                !unchanged(parent.claims, baseline.claims) ||
+                parent.newIds.size !== baseline.newIds.size ||
+                [...parent.newIds].some((id) => !baseline.newIds.has(id))
+              ) {
+                return yield* Effect.fail(
+                  new DatomicSerializationConflict({
+                    message:
+                      "Concurrent nested Datomic callbacks changed the savepoint; callback was not replayed",
+                  }),
+                );
+              }
+              // [DX-SDK3] Why: a fixed child disables frame replay while the ordinary parent's staging clock stays local.
+              // Rejected: assigning the child's clock to the parent (its next ordinary write would fail).
+              const childClock = fixedFrameClock(child);
+              if (perAccountRemoval && childClock !== undefined) {
+                const parentClock = fixedFrameClock(parent);
+                if (parentClock !== undefined && parentClock !== childClock)
+                  return yield* Effect.fail(recordClockError(new Error(sourceClockConflict)));
+                parent.frameImportInstant = childClock;
+              }
+              for (const entity of child.entities) parent.entities.add(entity);
+              for (const id of child.live) parent.live.add(id);
+              parent.scopeWide ||= child.scopeWide;
+              if (parent.order && child.order) {
+                if (child.order.ticket !== undefined) parent.order.ticket ??= child.order.ticket;
+                if (childInstant !== undefined) parent.order.instant ??= childInstant;
+              }
+              parent.position = child.position;
+              parent.rows = child.rows;
+              parent.claims = child.claims;
+              parent.newIds = child.newIds;
+              return result;
+            }).pipe(
+              Effect.ensuring(Effect.sync(() => {
+                const ticket = child.order?.ticket;
+                if (ticket !== inheritedTicket && ticket !== parent.order?.ticket) endCommit(ticket);
+              })),
+            );
           }
           if (pendingProtection && performance.now() >= pendingProtection.deadline)
             return yield* Effect.fail(pendingProtection.refusal);

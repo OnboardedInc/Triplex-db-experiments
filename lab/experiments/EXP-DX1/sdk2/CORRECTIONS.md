@@ -51,3 +51,11 @@ The parent can continue at its ordinary instant, and the frame still refuses mis
 A pending response to the combined frame returns the typed 409 after one send with replay disabled.
 
 - Reviewer case `an ordinary parent can continue staging after a clocked child returns` and builder case `sends one mixed frame when an ordinary parent follows a fixed-clock child and gets a 409`. Both failed with zero sends in `recheck-base.log` (exit 1). Both passed with clocks `[42, 200]` in `frame-clock-head.log` (exit 0, `Tests  10 passed | 18 skipped (28)`).
+
+### 2. Make queue reservations follow savepoint lifetime
+
+A child inherits an existing queue ticket and can reserve its own ticket while it stages.
+A successful merge transfers the child's reservation to a parent that has none.
+Rollback withdraws a child-owned reservation before the parent resumes, so later saves use their own sequence.
+
+- Reviewer case `a rolled-back clock must not move its parent ahead of an earlier save` and builder case `preserves the sequence of three option-off saves when a clocked grandchild is rolled back`. Both showed the later save first in `rollback-order-base.log` (exit 1, `Tests  2 failed | 27 skipped (29)`). Both passed in `rollback-order-head.log` (exit 0, `Tests  5 passed | 30 skipped (35)`). With the option off, the three requests carried sequence numbers 1, 2 and 3 and clocks 100, 200 and 300.

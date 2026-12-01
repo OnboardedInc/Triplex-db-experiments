@@ -62,7 +62,7 @@ function receipt(body: Wire) {
 async function withPeer(
   handle: (request: Request, res: ServerResponse, n: number) => void,
   test: (client: DatomicClient, requests: Request[]) => Promise<void>,
-  options: { releaseMs?: number; onReleaseReply?: () => void } = {},
+  options: { releaseMs?: number; onReleaseReply?: () => void; perAccountRemoval?: boolean } = {},
 ) {
   const requests: Request[] = [];
   let snapshot = 0;
@@ -103,7 +103,7 @@ async function withPeer(
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Missing review peer address");
   const client = new DatomicClient(`http://${address.address}:${address.port}`, 2_000, undefined, {
-    perAccountRemoval: true,
+    perAccountRemoval: options.perAccountRemoval ?? true,
   });
   try {
     await test(client, requests);
@@ -466,5 +466,68 @@ it("sends one mixed frame when an ordinary parent follows a fixed-clock child an
       expect(frames).toEqual([{ replaySafe: false, timestamps: [42, 200] }]);
       expect(failureOf(outcome)).toMatchObject({ cause: { status: 409, code: refused.code } });
     },
+  );
+});
+
+// [DX-SDK3] Why: a reservation promoted through a successful grandchild still belongs to its enclosing savepoint.
+// Rejected: testing the discarded clock in isolation (only a competing save exposes the reorder).
+it("preserves the sequence of three option-off saves when a clocked grandchild is rolled back", async () => {
+  const orderedScope = DatabaseScope.test("import-history-rolled-back-ticket");
+  await withPeer(
+    ({ body }, res) => json(res, receipt(body)),
+    async (client, requests) => {
+      const adapter = makeDatomicStorageAdapter(client, orderedScope, { optimisticCommits: false });
+      const firstStaged = Promise.withResolvers<void>();
+      const finishFirst = Promise.withResolvers<void>();
+      const middleStaged = Promise.withResolvers<void>();
+      const lastStaged = Promise.withResolvers<void>();
+      const write = (name: string, time: number) =>
+        stage(adapter, name, ["acct/a/" + name], name, time);
+      const first = Effect.runPromiseExit(
+        adapter.withTransaction(
+          write("first", 100).pipe(
+            Effect.andThen(
+              Effect.promise(() => {
+                firstStaged.resolve();
+                return finishFirst.promise;
+              }),
+            ),
+          ),
+          { replaySafe: true },
+        ),
+      );
+      const clocked = withDatomicImportClock(orderedScope, 42, save(adapter, "discarded"));
+      const discarded = adapter
+        .withTransaction(clocked.pipe(Effect.andThen(Effect.fail("rollback"))))
+        .pipe(Effect.catch(() => Effect.void));
+      await firstStaged.promise;
+      const middle = Effect.runPromiseExit(
+        adapter.withTransaction(
+          discarded.pipe(
+            Effect.andThen(write("middle", 200)),
+            Effect.tap(() => Effect.sync(middleStaged.resolve)),
+          ),
+          { replaySafe: true },
+        ),
+      );
+      await middleStaged.promise;
+      const last = Effect.runPromiseExit(
+        adapter.withTransaction(
+          write("last", 300).pipe(Effect.tap(() => Effect.sync(lastStaged.resolve))),
+          { replaySafe: true },
+        ),
+      );
+      await lastStaged.promise;
+      finishFirst.resolve();
+      expect((await Promise.all([first, middle, last])).every(Exit.isSuccess)).toBe(true);
+      expect(
+        requestsTo(requests, "transact").map(({ body }) => [body.sendSequence, ...body.claims]),
+      ).toEqual([
+        [1, { commandId: "first", txId: "first", timestamp: 100 }],
+        [2, { commandId: "middle", txId: "middle", timestamp: 200 }],
+        [3, { commandId: "last", txId: "last", timestamp: 300 }],
+      ]);
+    },
+    { perAccountRemoval: false },
   );
 });
