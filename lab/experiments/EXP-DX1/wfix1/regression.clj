@@ -218,3 +218,27 @@
              (when-let [attempt (System/getenv "WFIX1_ATTEMPT")]
                (println "WFIX1_REPLAY" (json/write-str (assoc actual :attempt attempt :database name
                                                           :mode [grouped compact predecessor])))))))))))
+
+;; [TH3R-1, from the TH3 review's th3r/group_receipts.clj] Why: the suites checked the added txId for the first member
+;; of a grouped commit only. Two saves commit as one grouped physical commit (ready-batch: a leader, then two queued
+;; members); each member's operation receipt, command claim and claim receipt must name that member's own submitted
+;; transaction ID and position, with one native t shared by both. Rejected: checking the first member only.
+(deftest grouped-members-name-their-own-transaction
+  (with-redefs [group/enabled true policy/priority? true policy/field-only? false]
+    (in-scope
+     (fn [name conn]
+       (let [edit (save "edit" "new" "old")
+             peer (save "peer" "acct/peer/person" "peer-row" nil)
+             result (ready-batch name conn (save "seed" "old" nil) [edit peer])
+             op-e (operation name "edit") op-p (operation name "peer")
+             claim-e (claim name "edit") claim-p (claim name "peer")]
+         (is (= [[200 nil] [200 nil] [200 nil]] (mapv outcome result)))
+         (is (= ["_tx/edit" "_tx/peer"] [(get-in edit ["claims" 0 "txId"]) (get-in peer ["claims" 0 "txId"])]))
+         (is (= (get op-e "t") (get op-p "t")) "the two members share one physical commit")
+         (is (not= (get-in result [0 :body "t"]) (get op-e "t")) "the leader committed on its own")
+         (is (= ["_tx/edit" "_tx/peer"] [(get op-e "txId") (get op-p "txId")]))
+         (is (= ["2" "3"] [(get-in op-e ["position" "v"]) (get-in op-p ["position" "v"])]))
+         (is (= ["_tx/edit" "_tx/peer"] [(get claim-e "txId") (get claim-p "txId")]))
+         (is (= [op-e op-p] [(get claim-e "receipt") (get claim-p "receipt")]))
+         (is (= [(get op-e "position") (get op-p "position")] (mapv #(get-in % [:body "position"]) (rest result))))
+         (is (= [["_tx/seed" 1] ["_tx/edit" 2] ["_tx/peer" 3]] (mapv #(subvec % 0 2) (feed name 0 10)))))))))

@@ -175,14 +175,14 @@ await sleep(2000);
 const stored = new Map<string, Receipt>();
 const positions: number[] = [];
 let fences = 0;
-let groupedPhysicalCommits = 0;
+let groupedPhysicalCommits = 0, groupedCommands = 0;
 for (let from = "0"; ;) {
   const page = await direct.log(db, from, 1000);
   for (const row of page.rows) {
     if (row.kind !== "commit") { fences++; continue; }
     const tx = row.transaction;
     for (const p of tx.positions) positions.push(Number(p));
-    if (tx.commandIds.length > 1 && tx.positions.length > 1) groupedPhysicalCommits++;
+    if (tx.commandIds.length > 1 && tx.positions.length > 1) { groupedPhysicalCommits++; groupedCommands += tx.commandIds.length; }
     await indexStoredCommit(stored, row.t, tx, (commandId) =>
       direct.request("POST", `/v1/db/${db}/claim`, { commandId, receipt: true }));
   }
@@ -191,7 +191,16 @@ for (let from = "0"; ;) {
 }
 const sorted = [...positions].sort((a, b) => a - b);
 const contiguous = sorted.every((p, i) => p === i + 1);
-const groupCoverageOk = process.env.TX2_GROUP_COMMIT !== "1" || groupedPhysicalCommits > 0;
+// [TH3R-8] Why: with group commit on, a run that hardly grouped (the server setting: 1 grouped commit in 3,000 saves)
+// passed on one grouped commit. The check needs a share of the stored commands to have committed in a grouped
+// physical commit; the floor is set from the general-setting runs (th3/LAB-REPAIRS.md, section 2).
+// Rejected: one grouped commit (the old floor); a count of grouped commits (it does not scale with the run).
+const GROUPED_SHARE_FLOOR = 0.1;
+const groupedShare = stored.size ? groupedCommands / stored.size : 0;
+const groupCoverageOk = process.env.TX2_GROUP_COMMIT !== "1" || groupedShare >= GROUPED_SHARE_FLOOR;
+// [TH3R-2] Why: the switches act through the environment; the verdict records what this run had.
+const run = { setting: process.env.S6_SETTING ?? null, TX2_GROUP_COMMIT: process.env.TX2_GROUP_COMMIT ?? "0",
+  S6_FAULTS: process.env.S6_FAULTS ?? "1", S6_DROP: String(drop), cleanGroupCheck: process.env.S6_CLEAN_GROUP_CHECK === "1" };
 const ours = new Set(results.map((r) => r.command));
 const violations = {
   reportedStoredButAbsent: results.filter((r) => r.outcome === "ok" && !stored.has(r.command)).map((r) => r.command),
@@ -210,7 +219,8 @@ for (const [owner, attrs] of model) {
   for (const a of live.keys()) if (!attrs.has(a)) readbackDiffs.push(`${owner} ${a} (extra)`);
 }
 const verdict = {
-  attempted: results.length, storedCommits: stored.size, groupedPhysicalCommits, groupCoverageOk,
+  run, attempted: results.length, storedCommits: stored.size, groupedPhysicalCommits, groupedCommands,
+  groupedShare: Number(groupedShare.toFixed(4)), groupedShareFloor: GROUPED_SHARE_FLOOR, groupCoverageOk,
   skippedLogEntries: fences, positions: positions.length, contiguous,
   outcomes: count(results.map((r) => r.outcome)), unknownStored: results.filter((r) => r.outcome === "unknown" && stored.has(r.command)).length,
   violations: Object.fromEntries(Object.entries(violations).map(([k, v]) => [k, { count: v.length, first: v.slice(0, 5) }])),
@@ -350,7 +360,7 @@ const replayOk = ["new entity", "existing entity"].every((k) => {
     && x.attempts[0].frameSourceK === "absent" && x.attempts[1].frameSourceK === x.attempts[0].sourceK
     && x.storedBeforeTheFreshSave === 0 && x.freshSave === "ok";
 });
-log("DONE", { faultOk, constraintsOk, replayOk });
+log("DONE", { faultOk, constraintsOk, replayOk, run, groupedShare: Number(groupedShare.toFixed(4)), groupCoverageOk });
 for (const s of stores) await s.close();
 direct.close();
 process.exit(faultOk && constraintsOk && replayOk ? 0 : 1);

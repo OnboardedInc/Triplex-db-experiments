@@ -83,9 +83,13 @@ kill -CONT "$tx" 2>/dev/null
 kill -0 "$tx" 2>/dev/null || start_transactor
 for ((i=0; i<480; i++)); do healthy && break; sleep .5; done
 echo "DX-S6_QUIET $(date -u +%T) faults ${#faults[@]}"
-printf '%s\n' "${faults[@]}" | sort | uniq -c | sed 's/^/DX-S6_FAULTS /'
+# [TH3R-2] an empty array through printf | uniq -c printed a false "DX-S6_FAULTS 1" line
+((${#faults[@]})) && printf '%s\n' "${faults[@]}" | sort | uniq -c | sed 's/^/DX-S6_FAULTS /'
 touch "$work/quiet"
 wait $driver; status=$?
 grep -E '^DX-S6_(READY|FAULTED_PHASE|VERIFY|CONSTRAINTS|DONE)' "$work/driver.log" | cut -c1-4000
-echo "DX-S6_STACK_DONE $status"
+# [TH3R-2] Why: a faulted run that injected no fault proves nothing about faults. Only the clean group check
+# (S6_CLEAN_GROUP_CHECK=1, which s6/stack.sh requires for S6_FAULTS=0) runs without them.
+if [[ ${S6_FAULTS:-1} != 0 && ${#faults[@]} -eq 0 ]]; then echo "DX-S6_STACK faults were on and none was injected"; status=1; fi
+echo "DX-S6_STACK_DONE $status {\"setting\":\"${S6_SETTING:-}\",\"TX2_GROUP_COMMIT\":\"${TX2_GROUP_COMMIT:-0}\",\"S6_FAULTS\":\"${S6_FAULTS:-1}\",\"S6_DROP\":\"${S6_DROP:-0.02}\",\"cleanGroupCheck\":\"${S6_CLEAN_GROUP_CHECK:-0}\",\"faults\":${#faults[@]}}"
 exit $status
