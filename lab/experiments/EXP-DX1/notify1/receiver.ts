@@ -1,4 +1,4 @@
-import { ErasureChanged, withErasure } from "../../../bench/lib/datomic-erasure.ts";
+import { ErasureChanged, stampCurrent, withErasure } from "../../../bench/lib/datomic-erasure.ts";
 import type { ErasureFrontier } from "../../../../packages/datomic/dist/index.js";
 import assert from "node:assert/strict";
 import { W0, canonical } from "../../../bench/lib/w0-world.ts";
@@ -19,7 +19,9 @@ export async function receiveOrdered(
   const requireFrontier = async () => {
     if (frontier || p.erasureSeq !== undefined) {
       const state = await frontier?.();
-      if (!state || state.seq !== p.erasureSeq)
+      // [DX-ACT11] A frontier read for the packet's account on a database guarded per account is compared in the
+      // narrow form; any other, as before (`stampCurrent`).
+      if (!state || !stampCurrent(state, p.erasureSeq))
         throw new ErasureChanged("Receiver erasure frontier unavailable or stale");
       return state;
     }

@@ -1,6 +1,8 @@
 import {
   readErasure,
   recheckErasure,
+  removalAccount,
+  ticketOf,
   verifySameErasureAuthority,
 } from "../../../../bench/lib/datomic-erasure.ts";
 import assert from "node:assert/strict";
@@ -267,7 +269,8 @@ export class Archive {
             id,
             kind,
             () => this.store.commit(id, "lazy/settlement", ops, at, context, undefined, undefined, guards),
-            authority,
+            // [DX-ACT11] On a database guarded per account a held account's frame names its account.
+            ticketOf(authority, removalAccount(this.source.s)),
           );
         } finally {
           c.turn(begun, performance.now());
@@ -303,7 +306,7 @@ export class Archive {
       this.frameTail = { entityId: a.db.prefix + "tail", tripleIds: tail ? [tail.id] : [] };
     }
     assert.equal(m.storage, "owed");
-    const authority = await recheckErasure(s.comp, m.erasureSeq);
+    const authority = await recheckErasure(s.comp, m.erasureSeq, removalAccount(s));
     const identity = identityOf(s.scope, m, e.at),
       key = progressKey(sequence),
       prior = await this.db.row<Progress>(key, at);
@@ -460,7 +463,7 @@ export class Archive {
     assert(frontier.status !== "stored" || frontier.through === census.count);
     if (frontier.frames === "bytes") {
       const output = await this.storedFrames(sequence, frontier, identity, at);
-      await recheckErasure(this.source.s.comp, marker.erasureSeq);
+      await recheckErasure(this.source.s.comp, marker.erasureSeq, removalAccount(this.source.s));
       return { frontier, output, frames: "bytes" as FrameMode };
     }
     let previous = identity;
@@ -490,7 +493,7 @@ export class Archive {
       previous === frontier.hash &&
         frontier.changes === output.reduce((n, row) => n + row.changes.length, 0),
     );
-    await recheckErasure(this.source.s.comp, marker.erasureSeq);
+    await recheckErasure(this.source.s.comp, marker.erasureSeq, removalAccount(this.source.s));
     return { frontier, output: output as (Answer | Changes)[], frames: "count" as FrameMode };
   }
   /**
@@ -546,7 +549,7 @@ export class Archive {
     }
     if (open) yield open;
     assert(previous === frontier.hash && through === frontier.through && tail === frontier.part && frontier.changes === changes);
-    await recheckErasure(this.source.s.comp, marker.erasureSeq);
+    await recheckErasure(this.source.s.comp, marker.erasureSeq, removalAccount(this.source.s));
     return frontier;
   }
   // [DX-ACT4] Reads every frame page of a byte-framed release in order and joins split subjects: each page must start
@@ -645,7 +648,7 @@ export class Archive {
               parsed.release === r.release &&
               canonical(parsed.basis) === canonical(b),
           );
-          await recheckErasure(s.comp, marker.erasureSeq);
+          await recheckErasure(s.comp, marker.erasureSeq, removalAccount(s));
           return row.json;
         }
       },

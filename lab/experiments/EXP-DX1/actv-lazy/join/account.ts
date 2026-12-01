@@ -1,4 +1,4 @@
-import { readErasure, recheckErasure, withErasure } from "../../../../bench/lib/datomic-erasure.ts";
+import { readErasure, recheckErasure, removalAccount, withErasure } from "../../../../bench/lib/datomic-erasure.ts";
 import { bytes as transport } from "../../import1/source.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -943,7 +943,8 @@ export class JoinedAccount {
     // (it was settled before the re-stamp); otherwise a typed refusal.
     if (m.compiler !== selector && !(await this.earlierStamps()).some((x) => x.compiler === m.compiler && e.value.sequence <= x.sequence))
       throw new CompilerChanged(m.compiler, selector, "the release record of event " + e.value.sequence);
-    await recheckErasure(this.s.comp, m.erasureSeq);
+    // [DX-ACT11] For a held account, against its own account's removals on a database guarded per account.
+    await recheckErasure(this.s.comp, m.erasureSeq, removalAccount(this.s));
     // [DX-ACT8] A record written under the account guard stores where it read its account's state (`cut`, and the
     // event's `sourceBefore`); the guard proves that state unchanged up to the record's own position, so the record holds
     // at its own position like every other: its effective cut is that position minus one, which every reader of a marker

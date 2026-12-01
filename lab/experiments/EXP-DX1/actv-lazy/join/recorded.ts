@@ -2,6 +2,8 @@ import {
   ErasureChanged,
   readErasure,
   recheckErasure,
+  removalAccount,
+  stampCurrent,
   verifySameErasureAuthority,
 } from "../../../../bench/lib/datomic-erasure.ts";
 import assert from "node:assert/strict";
@@ -174,7 +176,9 @@ export class RecordedNotices {
     const b = this.archive,
       a = b.source,
       db = b.db;
-    const authority = await readErasure(a.s.comp);
+    // [DX-ACT11] A held account reads the frontier for its own account: on a database guarded per account a removal
+    // elsewhere leaves its stamps current (`stampCurrent`); otherwise the answer and the check are as before.
+    const authority = await readErasure(a.s.comp, removalAccount(a.s));
     const sourceAt = await a.s.head(),
       at = await b.store.head(),
       tail = await a.notices.event(through, sourceAt);
@@ -195,7 +199,7 @@ export class RecordedNotices {
       previous: hash([a.db.prefix, t.epoch, "receiver-genesis"]),
     };
     assert(current.epoch === t.epoch);
-    if (prior && current.erasureSeq !== authority?.seq)
+    if (prior && !stampCurrent(authority, current.erasureSeq))
       throw new ErasureChanged("Recorded notices belong to an earlier removal sequence");
     if (current.event > through) {
       assert(prior);
@@ -407,7 +411,7 @@ export class RecordedNotices {
         );
         entries += p.deliveries.length;
         previous = hash(p);
-        await recheckErasure(a.s.comp, p.erasureSeq);
+        await recheckErasure(a.s.comp, p.erasureSeq, removalAccount(a.s));
         yield p;
       }
     }
@@ -427,7 +431,7 @@ export class RecordedNotices {
     const source = this.archive.source;
     for await (const packet of this.orderedPackets(at)) {
       const frontier =
-        packet.erasureSeq === undefined ? undefined : () => readErasure(source.s.comp);
+        packet.erasureSeq === undefined ? undefined : () => readErasure(source.s.comp, removalAccount(source.s));
       if (frontier) verifySameErasureAuthority(source.s.comp, sink.store);
       if (
         await receiveOrdered(
