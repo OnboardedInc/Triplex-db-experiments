@@ -576,6 +576,26 @@ export const makeDatomicStorageAdapter = (
     state.position = position;
   };
 
+  const releaseCut = (state: TransactionState) =>
+    client.observeRequests(state.diagnostic, () => client.release(db, state.handle));
+
+  // [DX-SDK3] Why: a slow best-effort release can use only the remaining retry time.
+  // Rejected: awaiting the client's independent release timeout after the pending cutoff.
+  const releasePendingCut = async (state: TransactionState, deadline: number) => {
+    const release = releaseCut(state).catch(() => undefined);
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        release,
+        new Promise<void>((resolve) => { timer = setTimeout(resolve, remaining); }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   const persist = (
     state: TransactionState,
     operationId: string,
@@ -1161,9 +1181,10 @@ export const makeDatomicStorageAdapter = (
                   // [DX-SDK2] Why: the refusal precedes the writer and can leave its source handle open.
                   // Rejected: keeping each refused cut while polling for the declaration.
                   pendingProtection ??= { deadline: performance.now() + PENDING_PROTECTION_RETRY_MS, refusal: error };
-                  if (!optimistic) yield* Effect.promise(() =>
-                    client.observeRequests(state.diagnostic, () => client.release(db, state.handle)).catch(() => undefined),
-                  );
+                  if (!optimistic) {
+                    const { deadline } = pendingProtection;
+                    yield* Effect.promise(() => releasePendingCut(state, deadline));
+                  }
                   wait = Math.max(1, Math.min(1000, cause.retryAfterMs ?? 1000));
                 } else {
                   const clockConflict = cause instanceof DatomicHttpError && cause.code === "ClockConflict";
@@ -1204,9 +1225,9 @@ export const makeDatomicStorageAdapter = (
               Effect.promise(() =>
                 state.submitted || optimistic
                   ? Promise.resolve()
-                  : client.observeRequests(state.diagnostic, () =>
-                      client.release(db, snapshot.handle),
-                    ),
+                  : pendingProtection
+                    ? releasePendingCut(state, pendingProtection.deadline)
+                    : releaseCut(state),
               ).pipe(Effect.ignore),
             ),
           );

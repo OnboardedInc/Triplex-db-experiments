@@ -293,3 +293,32 @@ it("records whether abort can cancel a retry held before HTTP submission", async
   );
 });
 });
+
+describe.skip("superseded by DX-SDK3: release cannot extend the pending budget", () => {
+it("records the pending budget boundary when a timed-out restage must release its cut", async () => {
+  let stages = 0;
+  await withPeer(
+    (_request, res) => pending(res),
+    async (client, requests) => {
+      const adapter = adapterFor(client);
+      const work = adapter.withTransaction(
+        Effect.suspend(() =>
+          ++stages === 1 ? stage(adapter, "command", ["acct/a/first"], "review-tx") : Effect.never,
+        ),
+        { replaySafe: true, hint: { commandId: "command" } },
+      );
+      const error = await Effect.runPromise(Effect.flip(work));
+      const completed = performance.now();
+      expect(error).toMatchObject({ cause: { status: 409, code: refused.code } });
+      expect(stages).toBe(2);
+      expect(requests.map(({ path }) => path.split("/")[4])).toEqual([
+        "transact",
+        "begin",
+        "release",
+      ]);
+      expect(completed - requests[0]!.at).toBeGreaterThan(5_130);
+    },
+    { releaseMs: 220 },
+  );
+}, 8_000);
+});

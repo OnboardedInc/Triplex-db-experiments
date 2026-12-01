@@ -62,7 +62,7 @@ function receipt(body: Wire) {
 async function withPeer(
   handle: (request: Request, res: ServerResponse, n: number) => void,
   test: (client: DatomicClient, requests: Request[]) => Promise<void>,
-  options: { releaseMs?: number; perAccountRemoval?: boolean } = {},
+  options: { releaseMs?: number; onReleaseReply?: () => void } = {},
 ) {
   const requests: Request[] = [];
   let snapshot = 0;
@@ -91,6 +91,7 @@ async function withPeer(
     } else if (path.endsWith("/release")) {
       if (options.releaseMs) await sleep(options.releaseMs);
       json(res, { released: true });
+      options.onReleaseReply?.();
     } else if (path.endsWith("/claim")) {
       json(res, { txId: null });
     } else {
@@ -102,7 +103,7 @@ async function withPeer(
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Missing review peer address");
   const client = new DatomicClient(`http://${address.address}:${address.port}`, 2_000, undefined, {
-    perAccountRemoval: options.perAccountRemoval ?? true,
+    perAccountRemoval: true,
   });
   try {
     await test(client, requests);
@@ -405,3 +406,41 @@ it("resolves a dispatched retry even when the caller aborts before its reply", a
     },
   );
 });
+
+it("returns the pending refusal at the cutoff while the cut release finishes", async () => {
+  let stages = 0;
+  let releaseRepliedAt: number | undefined;
+  await withPeer(
+    (_request, res) => pending(res),
+    async (client, requests) => {
+      const adapter = adapterFor(client);
+      const work = adapter.withTransaction(
+        Effect.suspend(() =>
+          ++stages === 1 ? stage(adapter, "command", ["acct/a/first"], "cutoff-tx") : Effect.never,
+        ),
+        { replaySafe: true, hint: { commandId: "command" } },
+      );
+      const result = await Effect.runPromiseExit(work);
+      const completed = performance.now();
+      expect(failureOf(result)).toMatchObject({ cause: { status: 409, code: refused.code } });
+      expect(stages).toBe(2);
+      await vi.waitFor(() => expect(releaseRepliedAt).toBeDefined());
+      expect(completed).toBeLessThan(releaseRepliedAt!);
+      expect(requests.map(({ path }) => path.split("/")[4])).toEqual([
+        "transact",
+        "begin",
+        "release",
+      ]);
+      expect(requestsTo(requests, "release")[0]?.body.handle).toBe("cut-1");
+      const elapsed = completed - requests[0]!.at;
+      expect(elapsed).toBeGreaterThanOrEqual(4_950);
+      expect(elapsed).toBeLessThan(5_130);
+    },
+    {
+      releaseMs: 220,
+      onReleaseReply: () => {
+        releaseRepliedAt = performance.now();
+      },
+    },
+  );
+}, 8_000);

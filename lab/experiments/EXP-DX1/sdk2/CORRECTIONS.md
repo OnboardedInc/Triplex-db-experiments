@@ -28,3 +28,14 @@ A retry that has started dispatch keeps its send and outcome resolution protecte
 
 - `withdraws a queued retry on caller abort and releases its cut` and `withdraws a queued retry on caller timeout and releases its cut`. Baseline exit 1, `Tests  2 failed | 6 skipped (8)` in `correction-3-base.log`. Both baseline cases recorded a third send after cancellation. Head exit 0, `Tests  9 passed (9)` in `correction-3-head.log`, including `resolves a dispatched retry even when the caller aborts before its reply`.
 - Superseded `records whether abort can cancel a retry held before HTTP submission`. Original lines 441–442 expected a late write and a stored command. The corrected cases expect two sends total, one cut release, and no operation lookup.
+
+## 4. Bound cut cleanup by the pending deadline
+
+The retry counts best-effort cut release inside the time remaining on its first refusal's five-second deadline.
+At the cutoff, release may finish independently under the client's existing release timeout.
+A dispatched save still resolves its outcome before the caller is answered.
+
+- `returns the pending refusal at the cutoff while the cut release finishes`. Baseline exit 1, `Tests  1 failed | 9 skipped (10)` in `correction-4-base.log`. Head exit 0, `Tests  1 passed | 9 skipped (10)` in `correction-4-head.log`. The corrected case requires the original 409 before the delayed release reply and verifies the released handle.
+- Superseded `records the pending budget boundary when a timed-out restage must release its cut`. Original line 489 expected elapsed time above 5,130 ms. The corrected case expects less than 5,130 ms, allowing for timer scheduling.
+
+The four superseded bodies remain in `review-pending-save.superseded.test.ts`. The original file retains the 11 active reviewer cases. The original 15-case file is also preserved in the evidence directory.
