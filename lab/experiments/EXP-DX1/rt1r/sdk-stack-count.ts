@@ -177,6 +177,8 @@ dropping = false;
 writeFileSync(`${work}/faults-done`, "1\n");
 log("FAULTED_PHASE", { attempted: results.length, outcomes: count(results.map((r) => r.outcome)),
   errors: count(results.filter((r) => r.error).map((r) => r.error!)), kinds: count(results.map((r) => r.kind)), dropped });
+// [RT2 review 2] the faulted phase's answers, before verification reads anything
+log("ANSWERS_FAULTED", { clock: process.env.S6_CLOCK ?? "server", answers: { ...answers }, diagnostics: stores.map((s) => s.client?.commitDiagnostics ?? null) });
 function count(xs: readonly string[]) { const m: Record<string, number> = {}; for (const x of xs) m[x] = (m[x] ?? 0) + 1; return m; }
 
 // ---------------------------------------------------------------- wait for the stack to be quiet, then verify

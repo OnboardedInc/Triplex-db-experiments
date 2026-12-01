@@ -18,7 +18,10 @@ echo "RT2R2_STACK image $image setting $setting clock ${S6_CLOCK:-server} tests 
 (cd "$repo" && node_modules/.pnpm/esbuild@0.28.2/node_modules/esbuild/bin/esbuild lab/experiments/EXP-DX1/rt1r/sdk-stack-count.ts --bundle \
   --platform=node --format=esm --log-level=warning "--banner:js=import {createRequire} from 'node:module'; const require=createRequire(import.meta.url);" \
   --outfile="$out/sdk-stack.mjs") || exit 2
-case $setting in off) line="TRIPLEX_TRACE_LEVEL=off" ;; group) line="TX2_GROUP_COMMIT=1 TRIPLEX_TRACE_LEVEL=off" ;; *) echo "setting $setting?" >&2; exit 2 ;; esac
+# Every write option off; the two lean read routes the verifier reads (the native log and query; s6/stack.sh's
+# "general" setting has them too) on, since with them off the log route answers 409 LayoutUnsupported.
+reads="TX2_LEAN_NATIVE_LOG=1 TX2_LEAN_NATIVE_QUERY=1 TRIPLEX_TRACE_LEVEL=off"
+case $setting in off) line=$reads ;; group) line="TX2_GROUP_COMMIT=1 $reads" ;; *) echo "setting $setting?" >&2; exit 2 ;; esac
 envs=(); for kv in $line; do envs+=(-e "$kv"); done
 docker run --rm --name "tx2-dxrt2r2-stack-$$" --label dx-rt2r2=stack --pull never --memory 3500m --entrypoint /bin/bash "${envs[@]}" \
   -e S6_SEED -e S6_SECONDS -e S6_SAVES -e S6_DROP -e S6_WORKERS -e S6_FAULT_MIN -e S6_FAULT_SPREAD -e S6_CLOCK \
