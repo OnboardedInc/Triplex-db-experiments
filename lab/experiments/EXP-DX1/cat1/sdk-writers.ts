@@ -3,15 +3,16 @@ import { writeFileSync } from "node:fs";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { EntityId, Triples } from "../../../../packages/core/dist/index.js";
 import { Capabilities, DatabaseScope, QueryExecutor, Runtime, StorageAdapter } from "../../../../packages/core/dist/runtime/index.js";
+import { withDatomicErasureSequence } from "../../../../packages/datomic/dist/index.js";
 import { DatomicClient } from "../../../../packages/datomic/src/DatomicClient.ts";
 import { makeDatomicQueryExecutor } from "../../../../packages/datomic/src/DatomicQueryExecutor.ts";
 import { makeDatomicStorageAdapter } from "../../../../packages/datomic/src/DatomicStorageAdapter.ts";
-import { withDatomicErasureSequence } from "../../../../packages/datomic/src/erasure.ts";
 import { withDatomicImportClock } from "../../../../packages/datomic/src/TransactionContext.ts";
 import { W0 } from "../../../bench/lib/w0-world.ts";
 import { seed, valid } from "../actv-lazy/fixture.ts";
 import { JoinedAccount } from "../actv-lazy/join/account.ts";
-import { setSettlementControl } from "../actv-lazy/join/settlement-control.ts";
+import { BulkQueue } from "../actv-lazy/join/bulk.ts";
+import { Settlement } from "../actv-lazy/join/settlement.ts";
 import { openStore } from "../actv-lazy/store.ts";
 
 const [endpoint, runId, output] = process.argv.slice(2);
@@ -26,6 +27,7 @@ async function capture(label: string, db: string, expected?: string[]) {
   const position = Number(basis.position.v);
   assert(Number.isSafeInteger(t) && Number.isSafeInteger(position));
   cuts.push({ label, db, t, position, ...(expected ? { expected: [...expected] } : {}) });
+  console.log(label, t, position);
   return position;
 }
 
@@ -122,9 +124,19 @@ try {
     assert(receipt.position > head);
   });
   const beforeSettlement = await capture("ticketed derived write", publishDb);
-  const settled = await setSettlementControl(store, { paused: true, by: "catalogue" });
-  assert(settled.position > beforeSettlement);
-  assert.equal(await capture("settlement frame", publishDb), settled.position);
+  // [DX-CAT2] Why: the worker writes real archive frames through the SDK.
+  // Rejected: using a settlement-control update as a stand-in for a worker frame.
+  const release = (await store.controls(published.position)).releases.find((entry) => entry.tx === published.position);
+  assert(release);
+  const settlement = await Settlement.open(account, new BulkQueue(1));
+  try {
+    const settled = await settlement.settle(release.seq);
+    assert.equal(settled.values.state.status, "stored");
+    assert(settled.values.position > beforeSettlement && settled.notices.position > beforeSettlement);
+    assert.equal(await capture("settlement frame", publishDb), Math.max(settled.values.position, settled.notices.position));
+  } finally {
+    await settlement.close();
+  }
 } finally {
   await store.close();
   writer.close();
