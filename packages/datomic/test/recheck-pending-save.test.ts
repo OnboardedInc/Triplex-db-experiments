@@ -11,6 +11,7 @@ import {
   withDatomicImportClock,
 } from "../src/index.js";
 import { databaseName } from "../src/scopeName.js";
+import * as order from "../src/CommitOrder.js";
 
 type Body = {
   handle?: string;
@@ -357,4 +358,94 @@ it("three queued retries each send their own ticket or no ticket", async () => {
       }
     },
   );
+});
+
+// [DX-SDK4R] Why: request interruption on the same call stack as the turn grant. Rejected: aborting while the head is still holding the queue (misses the handoff).
+it("aborts at the instant its retry turn is granted", async () => {
+  const blockerReply = Promise.withResolvers<() => void>();
+  const queued = Promise.withResolvers<void>();
+  const enableStaging = Promise.withResolvers<void>();
+  const aborter = new AbortController();
+  const reserve = order.reserveCommitTurn;
+  const hook = vi.spyOn(order, "reserveCommitTurn").mockImplementation((item) => {
+    const turn = reserve(item);
+    const grant = item.send!;
+    item.send = (sequence) => {
+      grant(sequence);
+      aborter.abort();
+    };
+    queued.resolve();
+    return turn;
+  });
+  let attempts = 0;
+  try {
+    await withPeer(
+      async ({ client, scope, requests }) => {
+        const adapter = makeDatomicStorageAdapter(client, scope);
+        let stages = 0;
+        const work = adapter.withTransaction(
+          Effect.gen(function* () {
+            if (++stages > 1) yield* Effect.promise(() => enableStaging.promise);
+            yield* stage(adapter, "retry", 100);
+          }),
+          { replaySafe: true, hint: { commandId: "retry" } },
+        );
+        const result = Effect.runPromiseExit(work, { signal: aborter.signal });
+        await vi.waitFor(() => expect(stages).toBe(2));
+        const blocker = Effect.runPromiseExit(
+          adapter.withTransaction(stage(adapter, "blocker", 150), {
+            replaySafe: true,
+            hint: { commandId: "blocker" },
+          }),
+        );
+        const reply = await blockerReply.promise;
+        try {
+          enableStaging.resolve();
+          await queued.promise;
+          expect(names(requests)).toEqual(["retry", "blocker"]);
+        } finally {
+          reply();
+        }
+        expect(Exit.isSuccess(await blocker)).toBe(true);
+        const outcome = await result;
+        expect(Exit.isFailure(outcome) && Cause.hasInterrupts(outcome.cause)).toBe(true);
+        expect(
+          requests.filter(({ action }) => action === "release").map(({ body }) => body.handle),
+        ).toEqual(["review-cut-1"]);
+        expect(requests.filter(({ action }) => action === "operation")).toEqual([]);
+        await Effect.runPromise(
+          adapter.withTransaction(stage(adapter, "next", 300), { replaySafe: true }),
+        );
+        expect(names(requests)).toEqual(["retry", "blocker", "next"]);
+      },
+      (body, respond) => {
+        if (body.claims[0]?.commandId === "blocker") blockerReply.resolve(respond);
+        else if (body.claims[0]?.commandId === "retry" && ++attempts === 1) respond(pending);
+        else respond();
+      },
+    );
+  } finally {
+    hook.mockRestore();
+  }
+});
+
+it("withdrawing a middle turn leaves both the earlier and the later turns runnable in order", async () => {
+  const lane = {};
+  const head = order.registerCommit(10, lane);
+  const withdrawn = order.registerCommit(20, lane);
+  const next = order.registerCommit(30, lane);
+  const withdrawnTurn = order.reserveCommitTurn(withdrawn);
+  const nextTurn = order.reserveCommitTurn(next);
+  const granted: string[] = [];
+  void nextTurn.ready.then(() => granted.push("next"));
+  withdrawnTurn.release();
+  await Promise.resolve();
+  expect(granted).toEqual([]);
+  const headTurn = order.reserveCommitTurn(head);
+  await headTurn.ready;
+  granted.push("head");
+  headTurn.release();
+  await nextTurn.ready;
+  nextTurn.release();
+  expect(granted).toEqual(["head", "next"]);
 });
