@@ -32,3 +32,14 @@ Reviewed source `04fdd7779` under the reserved lab playground. Locations refer t
 - **Low | Rule 4 | `docs/local-api.md:35`.** “`{ "accountId": "deep-1", "personId": "person:deep-1:0000001" }`.” Explain the fixture's historical field name before the first use.
 - **Low | Rule 6 | `docs/local-api.md:38`.** “Keep the returned `position` to identify the commits the read saw.” Show the two read positions and values in a small diagram and add the history request to the steps.
 - **Low | Rule 7 | `docs/local-api.md:51`.** “`totalMs` and any collected client, gateway, transactor and peer-wait times.” The live response also has `storageMs`. Include it and explain the transactor and peer wait.
+
+## Playground actions and Console tools
+
+- **High | Accuracy 2 | `docs/tools.md:75`.** “ID prefix groups and their counts.” This row and the four after it all returned HTTP 400 `RouteOff` on the playground. Put the five tools under a heading that states their gateway requirement and show the working native playground question.
+- **Medium | Accuracy 2 | `docs/tools.md:74`.** “It can report `NotShown` when the scope requires the separate removal runner.” The live Console tool returned HTTP 200 with `done: false` and said the database held no protected values. Give the separate `erase` example as the working call.
+- **Medium | Accuracy 2 | `docs/tools.md:36`.** “The same inputs as `save`, such as the note example above.” The two receipts in this action describe a single intended save. Give a fresh command ID and read position to distinguish this example from retrying the previous save.
+- **Medium | Accuracy 2 | `docs/tools.md:90`.** “`snapshotId` from `list_releases`.” The list entries carry `id`, and a call using that value as `snapshotId` returned 200. Show the mapping.
+- **Low | Accuracy 2 | `docs/tools.md:71`.** “Result rows, next cursor and optional plan.” The live Console query returns matches in `bindings`. Name the field.
+- **Low | Rule 4 | `docs/tools.md:23`.** “Use `accountId: "deep-1"` and `personId: "person:deep-1:0000001"` wherever the table says **subject**.” Introduce the historical API field name.
+- **Low | Rule 6 | `docs/tools.md:96`.** “Live tool effects and their database refusals are to confirm at the release candidate.” Replace this broad status with a numbered walkthrough and its live feed, Publish and removal outputs. Name the remaining alternative refusals as outside the examples.
+- **Low | Rule 7 | `docs/tools.md:92`.** “Commits new values from the current valid time and reads them back with a receipt.” Link the first use of valid time to the guide that defines it.
