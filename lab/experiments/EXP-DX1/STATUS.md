@@ -7909,3 +7909,23 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   last busy answer when the deadline passes during a retry (a product question) or the test's budget is too tight (a
   test fault).
 - **Merge progress:** the review's eight commands all exit 0 (agent's report); audit gate passed; lanes A and B running.
+
+## 2026-12-01 09:58 EST: test stacks over the limit; order set
+
+- **State read at 09:58:** four 5 GiB stacks besides the console: the merge's dev (DX-INT15), `s2` (journal rule
+  reviewer), `s3` (removal reviewer), the derived builder's private live stack. The pool's reserved limits read 22.06
+  of 19 GiB (private stacks are registered, not admitted). Actual use in the VM: about 5 GiB used, 10 GiB available,
+  no out-of-memory event. The rule is at most two besides the merge's.
+- **Who had no room:** the notices fix's held gate (30 minutes; admission refused three times, "Diagnostic slot
+  unavailable") and the SDK read fix review's live files (3.5 GiB private stack).
+- **Order set:** the derived builder stops its just-started save-wire live step and keeps its stack down until 11:15
+  EST; on `s3` the removal reviewer finishes its running step, then the notices fix's held gate; the SDK read fix
+  review takes room as it appears, waiting outside the heavy slots.
+- **SDK read fix review (interim):** trial merge of `690cdda1b` onto `756bea034` clean; the reviewer's own 64-read
+  driver passes in 8 runs (2 rules, 2 writers, plain and save-wire), runs equal to each other, no removed value in
+  clear; suites and type checks match the builder's page. Owed: the live files. Its image was built under the build
+  label `DX-THIN1`, as the merge and other reviewers do; the tool's stale holder list is a queued lab repair.
+- **Notices fix (builder's interim):** everything for parts (a) and (b) passes on the `756bea034` base at `22d5519f1`
+  and `942278073` (local) except the held gate, the 200-form gate and the live files, which are still to run.
+- **Read options merge:** lanes R and A done (every case exit 0 except the ruled `read-busy` line); save-wire live gate
+  running; then lane E.
