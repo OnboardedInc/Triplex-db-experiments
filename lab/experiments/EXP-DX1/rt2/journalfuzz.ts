@@ -162,7 +162,7 @@ const model = new Map<string, Map<string, Live>>(); // subject -> row ID -> what
 const clientErrors: unknown[] = [];
 let saves = 0, attempts = 0, failed = 0, fresh = 0, newRows = 0, retired = 0, onlyRetire = 0, otherFailures = 0;
 const nested = process.env.RT2_NESTED === "1";
-let previewRefused = 0;
+let previewRefused = 0, tooLarge = 0;
 const otherErrors: unknown[] = [];
 let nestedTried = 0, nestedSaves = 0, journalsInNested = 0, spiWrites = 0, bornRetired = 0;
 const routes = () => Object.fromEntries((store.client?.saveRoutes as Map<string, number> | undefined) ?? []);
@@ -281,6 +281,8 @@ while (newRows < target) {
     // inside a nested save on a sealed scope (the SDK reads the row it retires; the gateway answers a staged read of a
     // sealed scope "A protected row preview requires a guarded save", a 409 before any save is sent). Counted apart.
     if (/A protected row preview requires a guarded save/.test(cause)) previewRefused++;
+    // the SDK's save-size rule (saveSizeRule): a save over the 4 MiB request limit is refused before sending
+    else if (/over the request limit of \d+ bytes; send it through the import class/.test(cause)) tooLarge++;
     else if (!/InvalidTripleError/.test(cause)) { otherFailures++; if (otherErrors.length < 5) otherErrors.push({ commandId, nested: nestedNow, cause: cause.slice(0, 1500) }); }
     if (clientErrors.length < 10) clientErrors.push({ commandId, cause: cause.slice(0, 500) });
   }
@@ -304,7 +306,7 @@ for (const [s, rows] of model) {
   for (const t of read) if (!rows.has(t.id)) diffs.push(`${s} ${t.attribute} ${t.id} extra`);
 }
 log("DONE", { mode, clock, protection, declared, fastPaths: process.env.TRIPLEX_DATOMIC_FAST_PATHS ?? "", envelope: !!process.env.TRIPLEX_DATOMIC_WRITE_PUBLIC_KEY,
-  nested, nestedTried, nestedSaves, journalsInNested, spiWrites, bornRetired, conflicts, previewRefused, otherErrors,
+  nested, nestedTried, nestedSaves, journalsInNested, spiWrites, bornRetired, conflicts, previewRefused, tooLarge, otherErrors,
   validTimeProbe, domainRejects, target, attempts, saves, failed, otherFailures, newRows, retired, onlyRetire, refusals: refusals.length, firstRefusals: refusals.slice(0, 5), clientErrors,
   savesByForm: forms, firstSaveForm, firstRequests, routes: routes(), readbackSubjects: subjects, rowsCompared, readbackDiffs: diffs.length, firstDiffs: diffs.slice(0, 8) });
 direct.close(); await nestedRuntime.dispose(); nestedClient.close(); await store.close();
