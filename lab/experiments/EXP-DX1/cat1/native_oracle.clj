@@ -54,4 +54,4 @@
     (same! (str label " catalogue and history") names values)
     (same! (str label " one physical assertion per name") (zipmap names (repeat 1)) (frequencies (map :v assertions)))
     (same! (str label " first rows and membership in the same transactions") births (into {} (map (juxt :v :tx)) assertions))
-    (println "DX-CAT2 cut" label "basis" (d/basis-t db) "names" (count values))))
+    (println "DX-CAT2 cut" label "basis" (or (d/as-of-t db) (d/basis-t db)) "names" (count values))))

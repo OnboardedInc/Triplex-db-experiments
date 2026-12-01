@@ -145,10 +145,24 @@ try {
   assert(release);
   const settlement = await Settlement.open(account, new BulkQueue(1));
   try {
+    const archives = [
+      ["values", settlement.archive.store.scope],
+      ["notices", settlement.recorder.archive.store.scope],
+    ] as const;
+    const targets = [];
+    for (const [channel, label] of archives) {
+      const opened = await writer.create(DatabaseScope.test(label), "lean", true);
+      assert.equal(opened.created, false);
+      const position = await capture(`settlement ${channel} open`, opened.db, []);
+      assert.equal(position, 0);
+      targets.push({ channel, db: opened.db, position });
+    }
     const settled = await settlement.settle(release.seq);
     assert.equal(settled.values.state.status, "stored");
-    assert(settled.values.position > beforeSettlement && settled.notices.position > beforeSettlement);
-    assert.equal(await capture("settlement frame", publishDb), Math.max(settled.values.position, settled.notices.position));
+    for (const { channel, db, position } of targets) {
+      assert(settled[channel].position > position);
+      assert.equal(await capture(`settlement ${channel} frame`, db), settled[channel].position);
+    }
   } finally {
     await settlement.close();
   }
