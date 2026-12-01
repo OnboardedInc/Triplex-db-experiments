@@ -75,7 +75,60 @@ check runs only under the setting; the rows a clear account writes keep their fo
 
 ### 1.2 What was built
 
-GATES_A1
+Commits `b1b81ee71` (the code, the gate and this design) and `ffd9e0c02` (the gate prints values with BigInt sequences).
+- `actv-lazy/join/recorded.ts`: the recorder's assertion removed; `sealedCandidates` takes `archive`, reads the rows
+  after opening the ledgers, folds with them, seals the items in force only and returns the rows as units after the
+  parts; a restart inside a subject takes the parts written as the event's existing part keys; the clear stop path folds
+  with the archive.
+- `actv-lazy/join/ledger-parts.ts`: `archivedItemSealed`, `rowsOfGeneration`; `noticeCandidateUnits` takes the rows.
+- `derived_seal.clj`: the archive row's optional `generation`; the cursor's optional `archive: true`. No new lazily
+  resolved site, no stored function.
+- `era9/archive.ts`: the gate (its header states the cases and the checks).
+
+**The gate, option on** (`era9/archive.ts` through `era5/run.sh`, `ERA5_EXTRA_ENV="TX2_NOTICE_LEDGER=parts
+TX2_LEDGER_CAP_AT_PUBLISH=1"`, one held deep account of 3 subjects, releases of 200, 20 and 200 forms, subject 0's
+document date removed between the second and third; head `ffd9e0c02`, 2026-12-01 02:30:17 to 02:31:10 EST). **Pass
+mark: printed lines** (each `ARCHIVE_CHECK ... ok`, then `ARCHIVE_VERDICT OK`; the script exits 0 exactly then). Before
+this fix the recorder threw the assertion at the first event. The lines:
+
+```
+ARCHIVE_CHECK recorded ok {"r1":{"seq":1,"settlement":"stored","recorder":"recorded"},"r2":{...,"recorder":"recorded"},"r3":{...,"recorder":"recorded"}}
+ARCHIVE_CHECK cursor-archive ok {"cursor":{"archive":true,...,"ledger":"parts",...}}
+ARCHIVE_CHECK rows-written ok {"rowsAfterR2":{"s0":180,"s1":180},"retiredInLedger":0,"itemsInForce":{"r1":201,"r2":21,"r3":201},"parts":{"r1":2,"r2":1,"r3":2}}
+ARCHIVE_CHECK rows-form ok {"rows":1080,"bad":[]}
+ARCHIVE_CHECK no-clear-value ok {"dates":1,"found":[]}
+ARCHIVE_CHECK removed-after ok {"removal":1,"s0":{"units":1,"removed":1},"s1":{"units":1,"removed":0},"deliveries":{"s0":{"readable":0,"removed":201},"s1":{"readable":201,"removed":0}}}
+ARCHIVE_CHECK forgotten ok {"generation":1,"removal":1,"items":201,"backWithAnOlderRow":180,"seqs":[1]}
+ARCHIVE_CHECK continued ok {"back":180,"wrong":[]}
+ARCHIVE_VERDICT OK
+```
+
+So: the account records every release with the archive on; R2 moved 180 retired items of each subject into rows and
+its ledgers hold the 21 items in force (2 parts, then 1); every row has exactly the five fields; no row and no part
+holds subject 0's document date as text; after the removal subject 0's ledger and every one of its 201 deliveries open
+as removed, subject 1's open; at R3 subject 0 is in generation 1 (the removal's sequence) with every item at sequence
+1, although 180 of its items have rows of generation 0; subject 1's 180 returning items continue at their row's
+sequence + 1.
+
+**Every option off, against `ed7df9601`** (same chain, 02:31:10 to 02:43 EST, one heavy slot per step; before each
+step the owner files and `ps` were read and logged, `slot-checks.log`: no `DX-INT` step waited and none with `-card-`
+ran):
+
+| Gate | Pass mark | Result |
+| --- | --- | --- |
+| `idents7.sh` (fixed) | exit status, set by the printed `IDENTS7_VERDICT` | exit 0; `IDENTS7_VERDICT OK`; each of 11 settings `72 before, 72 after; equal 72; differ 0; missing 0; new keys 0` |
+| `idents9.sh` (fixed) | exit status, set by the printed `IDENTS9_VERDICT` | exit 0; `IDENTS9_VERDICT OK`; each of 12 settings `variables one 83 head 83, common 83 equal 83, moved [], missing [], new [] \| installed {'lean': 'equal', 'legacy': 'equal'} \| replies equal`; `IDENTS9_SUMMARY settings 12 with a moved, missing or differently installed identity: 0` |
+| `paired7.sh` (fixed) | exit status, set by the printed `PAIRED7_VERDICT` | exit 0; `PAIRED7_VERDICT OK`; `PAIRED7_ONE_STABLE True`; `PAIRED7_EVERY_DATOM a-off vs one: identical \| replies identical` (and `b-off`); `PAIRED7_WITHOUT_DECLINE` a- and b-subject, a- and b-commit: `identical \| decline datoms ['0', '0'] \| replies identical`; `PAIRED7_SOURCELESS` sl-a and sl-b: `every datom identical \| replies identical` |
+| Key gate, `paired` phase | exit status (the gate fails unless the logs and replies are identical) and the printed lines | exit 0; `B2_PAIRED_COMPARE removals native log identical \| replies identical \| key store after a shred pass identical` and the same for `none` (651 and 647 datoms unsealed) |
+| Load fix, `race`, control `060ad0fdd` | exit status | exit 0; every `LR1_SUMMARY` `:ok true`: the control broken (`lost-once` 500 `GatewayError` planted, `lost-always` escaped), this head `lost-once` and `lost-always` 409 `ProtectionPolicyMismatch`, `loop` 0 wrong |
+| Load fix, other steps | exit status | exit 0; `LR2C_INVENTORY lazy lookups: 199 sites, 113 symbols; review's list 113; new []; no longer resolved []`, `LR2C_INVENTORY OK`, `LR2C_PLANT OK`, `LR1R_THREADS_BY_HOOK ()`, `LR1R_SERVED_SUMMARY ... :not-bound-at-accept 0, :answers 64, :wrong 0 ... :ok true` (twice), `LR1R_HOOK2 ... :ok true` (both arms), `LR1R_THROWS_SUMMARY ... :ok true`, `LR1R2_THROWS_SUMMARY ... :leaking [], :ok true`, `LR1R_COMPARE OK` |
+| `sdk-suite.sh`, plain | exit status | exit 0; `Tests  509 passed \| 53 skipped (562)`, `vitest exit 0`, `tsc exit 0` |
+| `sdk-suite.sh`, `save-wire` | exit status | exit 0; the same counts |
+
+**Mac, no gateway** (dx-era8 worktree): the recorder's unit tests (`recorded-split` 8, `frames` 5, `bulk` 7, `held` 3,
+`derived-seal` 4) pass; the Publish line's gateway-free tests (`act10/*.test.ts`) pass, 76 tests, 11 skipped, except
+`review6-journal-page.test.ts`, which imports a workspace package this path cannot resolve (it is a stack test; not
+run).
 
 ## 9. Open, unchanged
 
