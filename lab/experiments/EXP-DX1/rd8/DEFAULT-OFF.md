@@ -119,3 +119,34 @@ whose case was renamed, and a plant pointed at the wrong rule, each make the pro
 | `rd8/sweep.clj` | **carries**: exits 1 unless there are subjects and both pairs have 0 differing responses |
 | `rd8/paired-unset.sh` | **carries**: needs at least 2 comparisons, all identical |
 | `rd7/g4-attacks.sh` | **fixed** in the shared commit (see the hardening page): planted tests must be present and caught |
+
+## 6. R8-4 and TH3R-5 (2026-12-01): the plant proof bound to each run's database; the fleet's floor
+
+The six files of the lab repairs builder's change (`exp/DX-TH3-lab-repairs` at `cb6806a8a`; ruled fit in
+`th3/REVIEW-1.md`, to land here: TH3R-4) are taken whole as one commit. Four are shared with the hardening branch
+(the plant proof; `rd7/HARDENING.md` section 11 has the rule and the runs on both heads); two are this branch's:
+
+- `rd8/mixed-driver.sh` and the new `rd8/fleet-verdict.mjs`: the fleet phase keeps every `DX-RD6_FLEET` result line
+  (a missing or duplicate result fails to parse) and needs refusal counts present, `pass: true`, 0 differences and
+  more comparisons than refused reads.
+- **TH3R-5, the floor (this branch's own commit).** `compared > refused` passed a fleet with one answered comparison.
+  `fleet-verdict.mjs` now needs at least half of all comparisons answered, and at least 1,000 of them. Justified from
+  the merged fleet of section 3 (101,234 comparisons, 140 refusals: 99.86% answered), where refusals come only from
+  reads behind a removal's frontier; a floor per reader and route is not possible because `fleet.clj` does not report
+  them. Offline cases (`node rd8/fleet-verdict.mjs`; pass mark: exit status, and one `fleet phase:` line):
+
+| Fleet result line | Exit |
+| --- | --- |
+| the merged fleet of section 3 | 0: "101094 of 101234 comparisons answered, 140 refused" |
+| 10 compared, 9 refused (1 answered, which the old floor passed) | 1: too few answered |
+| 5,000 compared, 2,600 refused | 1: too few answered (2,400, under half) |
+| 999 compared, none refused | 1: under 1,000 |
+| 5,000 compared, 100 refused | 0 |
+| a duplicate result line; no result line | 1 each (does not parse) |
+
+The plant proof's summary already states `R3_DIR`, `R3_TARGETS` and `R3_PLANTS` (and `R3_SRC`) when set, in the
+`DX-RD7_R3_DIAGNOSTIC` line, as the builder's change wrote it; no further change was needed.
+
+On this head (`338fc3183`): the standing proof passes 15 of 15; the fooling copy's `clean` (which deletes its database
+and lets the gate audit another holding one transaction) fails and names `clean`; a subset run prints only the
+diagnostic verdict (`rd7/HARDENING.md` section 11).
