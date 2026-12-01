@@ -51,7 +51,12 @@ export async function roundTrip(input: CloneInputs & SnapshotInput) {
   }
 }
 
-export async function fromClone(input: CloneInputs, checkout: string, snapshot?: SnapshotInput) {
+export async function fromClone(
+  input: CloneInputs,
+  checkout: string,
+  snapshot?: SnapshotInput,
+  releaseConsole = false,
+) {
   const { out, stack, prefix, head, ownerFile, store, signal } = input;
   const manifest =
     snapshot && (await manifestReader(snapshot.source, join(out, "manifest-probe"), signal));
@@ -160,6 +165,12 @@ export async function fromClone(input: CloneInputs, checkout: string, snapshot?:
     assert(api, "The cloned playground did not become ready");
     readyEpoch = epoch();
     readyMs = performance.now() - starting;
+    const release = releaseConsole
+      ? await (
+          await import("./console-release.mjs")
+        ).openReleaseConsole({ api, consoleUrl, checkout, out, head })
+      : undefined;
+    await release?.remove();
     const actions = await liveGate(api, manifest?.checksum ?? loadFixture().checksum, {
       ...(named ? { plan: named.plan } : {}),
       cwd: checkout,
@@ -173,6 +184,7 @@ export async function fromClone(input: CloneInputs, checkout: string, snapshot?:
         flag: "wx",
       });
     }
+    await release?.check(actions);
     await snapshot?.chromium(api, checkout);
   } finally {
     try {

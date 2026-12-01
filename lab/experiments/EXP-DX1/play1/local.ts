@@ -317,6 +317,7 @@ export async function local(
         !options.writer &&
         !options["server-startup"],
     );
+  assert(!options["release-console"] || checkout, "Use --release-console with --clean-clone");
   assert(
     options.writer === undefined ||
       (options.portable &&
@@ -491,7 +492,8 @@ export async function local(
         store: options.store!,
         signal: shutdown.signal,
       };
-      if (checkout) await fromClone(clone, resolve(checkout));
+      if (checkout)
+        await fromClone(clone, resolve(checkout), undefined, Boolean(options["release-console"]));
       else
         await roundTrip({
           ...clone,
