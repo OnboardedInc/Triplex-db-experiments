@@ -8076,3 +8076,34 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Provider key for the self-delete timer:** answered to Sam: nothing to hand over; the connector can create one key
   restricted to the rented machine's address, if he approves; it must be able to delete, is copied only into the
   machine's root-only file, and is deleted when the session ends.
+
+## 2026-12-01 10:53 EST: design for the Publish line after a removal (DX-DSN1) pushed; its review started; journal rule gates run by script
+
+- **Design** `lab/experiments/EXP-DX1/dsn1/DESIGN.md` on `exp/DX-DSN1-notices-removal-at-scale` at `6a808ec80` (Astra
+  6.2, medium; a document only, no code, no gate). The bill today per completed restart of one reached account:
+  ceil(N/4) snapshot frames (250,000 at one million subjects), about 4.76 N requests for the snapshot alone, 11 to 14
+  ms per subject on the Mac (3.1 to 3.9 hours at one million, extrapolated), every item delivered again; ten deep
+  accounts on the database-wide rule would owe 2.5 million frames per removal.
+- **Its recommendation (A):** keep the notices fix's per-account isolation; give each affected subject a durable removal
+  number; send the consumer an ordered "forget this subject", then that subject's surviving items, then a completion;
+  rebuild only that subject; unaffected notices and settlements continue from their positions. Predicted for a removal
+  that reaches one subject with two surviving items: 1 subject evaluated and 2 items delivered again at any account
+  size. B (send only differences by stable item identity) and C (deliver references, refresh on open) are described
+  and deferred.
+- **What it needs that is large:** an index from a removed input to the subjects that depend on it; every
+  value-bearing derived copy sealed or referenced so that losing one contributing key disables it (the derived copies
+  line's direction, for every account); a consumer contract that accepts the forget and a "repair pending" state;
+  frames priced by the request actually sent, old ledger parts retired in separate bounded frames.
+- **Four decisions it leaves to the owner:** may consumers handle forget-and-rebuild with a pending state; which
+  consumers may hold protected content (a disconnected consumer that keeps plain text cannot be covered); what a
+  historical release returns for a removed required input; may installations with unproved legacy copies be refused.
+- **Review started:** `DX-DSN1R` (Astra 6.2, medium, full access): tries to break each exactness argument, checks the
+  dependency index and the storage contract against the code, and must name the smallest safe first step.
+- **Journal rule, fourth pass:** the Codex builder was ended by its provider's filter three times (the third after one
+  minute, on an ordinary command). Its remaining in-process gates are scripted, so the orchestrator started the
+  earlier builder's queue directly at 2026-12-01 10:53 EST (engine images, XQ4 stored log and index-on, generator, fuzz,
+  identities, key gate, the race step). Live files, the imports, the request differential and the page section stay
+  owed. Unit namespaces already read: head `{:test 34, :pass 54448, :fail 0, :error 0}`, base the same, hybrid 1
+  error (the fixture the builder changed).
+- **Running Codex agents:** `DX-ACT11C`, `DX-S7C2`, `DX-ERA10C` (Sol, high), `DX-DSN1R` (Astra, medium). One branch
+  `756bea034`.
