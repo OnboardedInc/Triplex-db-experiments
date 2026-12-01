@@ -30,6 +30,15 @@ for s in settings:
             j = json.loads(body); tests[j["test"]] = j
     if not res or res["fail"] or res["error"]:
         problems.append(f"{s}: tests {res and (res['fail'], res['error'])}"); ok = False
+    # [R8-1, the same weakness] a planted test that never opened its scope prints no audit line, and a missing line was
+    # not a failure: each planted test must be present and failing, and at least one product scope must be audited
+    need = {"a-retraction-without-an-assertion", "a-retraction-then-reassertion-and-a-moved-datom"} | (
+        {"grouped-saves-and-the-cut-lookup"} if s == "grouped" else set())
+    missing = sorted(t for t in need if tests.get(t, {}).get("failingScopes", 0) == 0)
+    if missing:
+        problems.append(f"{s}: planted tests not caught or not run: {missing}"); ok = False
+    if sum(j.get("scopes", 0) for t, j in tests.items() if t not in planted) == 0:
+        problems.append(f"{s}: no product-writer scope was audited"); ok = False
     for t, j in tests.items():
         failing = j.get("failingScopes", 0) > 0
         if (t in planted) != failing:
