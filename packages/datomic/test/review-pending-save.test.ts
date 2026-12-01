@@ -60,6 +60,7 @@ function receipt(body: Wire) {
 async function withPeer(
   handle: (request: Request, res: ServerResponse, n: number) => void,
   test: (client: DatomicClient, requests: Request[]) => Promise<void>,
+  options: { releaseMs?: number; perAccountRemoval?: boolean } = {},
 ) {
   const requests: Request[] = [];
   let snapshot = 0;
@@ -85,8 +86,11 @@ async function withPeer(
         claim: null,
         rows: [],
       });
-    } else if (path.endsWith("/release") || path.endsWith("/claim")) {
-      json(res, path.endsWith("/claim") ? { txId: null } : { released: true });
+    } else if (path.endsWith("/release")) {
+      if (options.releaseMs) await sleep(options.releaseMs);
+      json(res, { released: true });
+    } else if (path.endsWith("/claim")) {
+      json(res, { txId: null });
     } else {
       handle(request, res, path.endsWith("/transact") ? ++submits : submits);
     }
@@ -96,7 +100,7 @@ async function withPeer(
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Missing review peer address");
   const client = new DatomicClient(`http://${address.address}:${address.port}`, 2_000, undefined, {
-    perAccountRemoval: true,
+    perAccountRemoval: options.perAccountRemoval ?? true,
   });
   try {
     await test(client, requests);
@@ -350,7 +354,7 @@ it.each(["abort", "timeout"] as const)(
 
 // [DX-SDK2R] Why: the first frame's stamp and the caller's source ticket protect different decisions. Rejected: asserting only the retained removalSeen field.
 it("records the source ticket on each send when an unrelated reply releases the retry", async () => {
-  let replyToOtherSave = () => {
+  let replyToOtherSave: () => void = () => {
     throw new Error("Other save did not reach the peer");
   };
   await withPeer(
@@ -395,3 +399,95 @@ it("records the source ticket on each send when an unrelated reply releases the 
     },
   );
 });
+
+it("records whether abort can cancel a retry held before HTTP submission", async () => {
+  const aborter = new AbortController();
+  const stored: Wire[] = [];
+  let replyToOtherSave: () => void = () => {
+    throw new Error("Other save did not reach the peer");
+  };
+  await withPeer(
+    ({ body }, res, n) => {
+      if (n === 1) pending(res, "1");
+      else if (n === 2) replyToOtherSave = () => json(res, receipt(body));
+      else {
+        stored.push(body);
+        json(res, receipt(body));
+      }
+    },
+    async (client, requests) => {
+      const adapter = adapterFor(client);
+      const retrying = Effect.runPromiseExit(save(adapter), { signal: aborter.signal });
+      await vi.waitFor(() => expect(requestsTo(requests, "transact")).toHaveLength(1));
+      const other = Effect.runPromise(save(adapter, "other"));
+      let abortedAt = 0;
+      try {
+        await vi.waitFor(() => expect(requestsTo(requests, "transact")).toHaveLength(2));
+        await vi.waitFor(() => expect(requestsTo(requests, "begin")).toHaveLength(1), {
+          timeout: 1_500,
+        });
+        await sleep(40);
+        expect(requestsTo(requests, "transact")).toHaveLength(2);
+        abortedAt = performance.now();
+        aborter.abort();
+        await sleep(20);
+      } finally {
+        replyToOtherSave();
+        await other;
+      }
+      const outcome = await retrying;
+      const [, , late] = requestsTo(requests, "transact");
+      expect(Exit.isFailure(outcome)).toBe(true);
+      expect(late?.at).toBeGreaterThan(abortedAt);
+      expect(stored.map((body) => body.claims[0]?.commandId)).toEqual(["command"]);
+    },
+  );
+});
+
+it.each([undefined, "not-a-delay", "99999999999999999999999999"])(
+  "waits at most one second for missing or unusable header %s",
+  async (delay) => {
+    await withPeer(
+      ({ body }, res, n) => {
+        if (n === 1) {
+          if (delay === undefined) json(res, refused, 409);
+          else pending(res, delay);
+        } else json(res, receipt(body));
+      },
+      async (client, requests) => {
+        await Effect.runPromise(save(adapterFor(client)));
+        const first = requestsTo(requests, "transact")[0]!;
+        const begin = requestsTo(requests, "begin")[0]!;
+        expect(begin.at - first.at).toBeGreaterThanOrEqual(990);
+        expect(begin.at - first.at).toBeLessThan(1_750);
+      },
+    );
+  },
+);
+
+it("records the pending budget boundary when a timed-out restage must release its cut", async () => {
+  let stages = 0;
+  await withPeer(
+    (_request, res) => pending(res),
+    async (client, requests) => {
+      const adapter = adapterFor(client);
+      const work = adapter.withTransaction(
+        Effect.suspend(() =>
+          ++stages === 1 ? stage(adapter, "command", ["acct/a/first"], "review-tx") : Effect.never,
+        ),
+        { replaySafe: true, hint: { commandId: "command" } },
+      );
+      const error = await Effect.runPromise(Effect.flip(work));
+      const completed = performance.now();
+      expect(error).toMatchObject({ cause: { status: 409, code: refused.code } });
+      expect(stages).toBe(2);
+      expect(requests.map(({ path }) => path.split("/")[4])).toEqual([
+        "transact",
+        "begin",
+        "release",
+      ]);
+      expect(completed - requests[0]!.at).toBeGreaterThan(5_130);
+    },
+    { releaseMs: 220 },
+  );
+}, 8_000);
