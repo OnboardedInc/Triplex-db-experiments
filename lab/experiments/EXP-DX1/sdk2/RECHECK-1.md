@@ -1,0 +1,5 @@
+# FIX-FIRST — independent SDK recheck
+
+Reviewed `7b5fb5925` against `bb8bebd80`. P2 correctness depends on stable save identity and order. Evidence filenames below refer to the DX-SDK4R evidence directory.
+
+1. **Correct with a named gap.** `clocks` verifies clocked child and clocked parent each send once with `replaySafe: false`, sibling mismatch fails before sending, and rollback leaves the parent replayable with only its ordinary rows and claim. `01-clocks.log` exits 1 (`Tests  1 failed | 4 passed (5)`). **High, rolled-back send order** ([DatomicStorageAdapter.ts](../../../../packages/datomic/src/DatomicStorageAdapter.ts#L987), [clock registration](../../../../packages/datomic/src/DatomicStorageAdapter.ts#L1629)). `a rolled-back clock must not move its parent ahead of an earlier save` holds a save at clock 100 in staging, rolls back a child at clock 42, then stages its parent at 200. The peer receives `later, earlier`. The child shares and leaves behind its parent's queue ticket. Keep a reservation through a successful savepoint merge and withdraw a child-created reservation on rollback before the parent resumes.

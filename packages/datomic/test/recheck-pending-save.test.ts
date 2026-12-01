@@ -1,0 +1,260 @@
+import { createServer, type ServerResponse } from "node:http";
+import { SocketAddress } from "node:net";
+import { EntityId } from "@triplex-build/triplex";
+import { DatabaseScope } from "@triplex-build/triplex/runtime";
+import { Cause, Effect, Exit, Option } from "effect";
+import { expect, it, vi } from "vitest";
+import { DatomicClient, makeDatomicStorageAdapter, withDatomicImportClock } from "../src/index.js";
+
+type Body = {
+  handle?: string;
+  position: number;
+  sourceK?: number;
+  operationId: string;
+  attemptId: string;
+  claims: { commandId: string; txId: string; timestamp: number }[];
+  replaySafe: boolean;
+  erasureSeq?: number;
+  erasureAccounts?: string[];
+  erasureSourceDatabase?: string;
+  erasureReplay?: boolean;
+  sendSequence?: number;
+};
+type Request = { action: string; body: Body };
+type Adapter = ReturnType<typeof makeDatomicStorageAdapter>;
+const pending = "ProtectedAttributePending";
+const long = (value: number) => ({ t: "long", v: String(value) });
+const failure = <A, E>(exit: Exit.Exit<A, E>) =>
+  Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined;
+const sends = (requests: Request[]) =>
+  requests.filter(({ action }) => action === "transact").map(({ body }) => body);
+const names = (requests: Request[]) => sends(requests).map(({ claims }) => claims[0]?.commandId);
+
+async function withPeer(
+  run: (fixture: {
+    client: DatomicClient;
+    scope: DatabaseScope;
+    requests: Request[];
+  }) => Promise<void>,
+  transact: (body: Body, respond: (code?: string) => void) => void,
+  options: { removal?: boolean; release?: (handle: string, done: () => void) => void } = {},
+) {
+  const requests: Request[] = [];
+  let cut = 0;
+  const sendJson = (response: ServerResponse, status: number, data: object) =>
+    response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(data));
+  const server = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const action = request.url?.split("/")[4] ?? "";
+    const body = JSON.parse(Buffer.concat(chunks).toString() || "{}") as Body;
+    requests.push({ action, body });
+    if (action === "begin" || action === "snapshot") {
+      cut++;
+      response.setHeader("x-triplex-removal-stamp", String(20 + cut));
+      sendJson(response, 200, {
+        handle: `review-cut-${cut}`,
+        position: long(20 + cut),
+        t: long(50),
+        claim: null,
+        rows: [],
+      });
+    } else if (action === "release") {
+      const done = () => sendJson(response, 200, { released: true });
+      if (options.release) options.release(body.handle!, done);
+      else done();
+    } else if (action === "claim") {
+      sendJson(response, 200, { txId: null });
+    } else if (action === "transact") {
+      transact(body, (code) => {
+        if (code) {
+          response.setHeader("Retry-After", "0");
+          sendJson(response, 409, { code, message: "Declaration pending" });
+        } else {
+          sendJson(response, 200, {
+            status: "committed",
+            operationId: body.operationId,
+            txId: body.claims[0]?.txId,
+            position: long(100),
+            t: long(110),
+            delta: 100 - body.position,
+            datoms: 1,
+          });
+        }
+      });
+    } else sendJson(response, 400, { code: "UnexpectedRoute", message: action });
+  });
+  await new Promise<void>((resolve) =>
+    server.listen(0, new SocketAddress({ family: "ipv4" }).address, resolve),
+  );
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Peer address unavailable");
+  const client = new DatomicClient(`http://${address.address}:${address.port}`, 8_000, undefined, {
+    perAccountRemoval: options.removal ?? true,
+  });
+  try {
+    await run({
+      client,
+      scope: DatabaseScope.test(`import-history-${crypto.randomUUID()}`),
+      requests,
+    });
+  } finally {
+    client.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+function stage(adapter: Adapter, command: string, clock: number, claimed = true) {
+  return Effect.gen(function* () {
+    const txId = `recheck-${command}`;
+    const instant = yield* adapter.transactionInstant!(clock);
+    if (claimed) yield* adapter.claimCommand(command, txId, instant);
+    const position = yield* adapter.nextCommitPosition();
+    yield* adapter.insert(
+      {
+        entityId: EntityId.make(`acct/sample/${command}`),
+        attribute: ":sample",
+        value: { type: "number", value: clock },
+      },
+      txId,
+      instant,
+      `${txId}-fact`,
+      position,
+    );
+    yield* adapter.insert(
+      {
+        entityId: EntityId.make(txId),
+        entityType: "_Transaction",
+        attribute: ":_tx/actor",
+        value: { type: "string", value: "fixture" },
+      },
+      txId,
+      instant,
+      `${txId}-journal`,
+      position,
+    );
+    return instant;
+  });
+}
+
+// [DX-SDK4R] Why: discard a savepoint after it allocates its clock and stages rows. Rejected: a child that fails before staging (no clock to discard).
+it.each(["clocked child", "clocked parent", "conflicting children", "rolled back child"])(
+  "clocks: %s",
+  async (shape) => {
+    let attempts = 0;
+    await withPeer(
+      async ({ client, scope, requests }) => {
+        const adapter = makeDatomicStorageAdapter(client, scope, { optimisticCommits: false });
+        const parent = stage(adapter, "parent", 200);
+        const fixed = (instant: number, name: string) =>
+          withDatomicImportClock(
+            scope,
+            instant,
+            adapter.withTransaction(stage(adapter, name, 300), { replaySafe: true }),
+          );
+        const ordinary = adapter.withTransaction(stage(adapter, "ordinary", 300), {
+          replaySafe: true,
+        });
+        const work = adapter.withTransaction(
+          Effect.gen(function* () {
+            if (shape === "clocked child") yield* fixed(42, "first");
+            else if (shape === "clocked parent") {
+              yield* withDatomicImportClock(scope, 41, parent);
+              yield* ordinary;
+            } else if (shape === "conflicting children") {
+              yield* fixed(42, "first");
+              yield* fixed(43, "second");
+            } else {
+              yield* withDatomicImportClock(
+                scope,
+                42,
+                adapter.withTransaction(
+                  stage(adapter, "rolled-back", 300).pipe(Effect.andThen(Effect.fail("rollback"))),
+                  { replaySafe: true },
+                ),
+              ).pipe(Effect.catch(() => Effect.void));
+              yield* parent;
+            }
+          }),
+          { replaySafe: true },
+        );
+        const result = await Effect.runPromiseExit(work);
+        const wire = sends(requests);
+        if (shape === "conflicting children") {
+          expect(wire).toEqual([]);
+          expect(failure(result)).toMatchObject({
+            cause: { message: "Source record clock conflicts with target scope or transaction" },
+          });
+        } else if (shape === "rolled back child") {
+          expect(Exit.isSuccess(result)).toBe(true);
+          expect(
+            wire.map(({ replaySafe, claims }) => [
+              replaySafe,
+              claims.map(({ commandId }) => commandId),
+            ]),
+          ).toEqual([
+            [true, ["parent"]],
+            [true, ["parent"]],
+          ]);
+          expect(wire.every(({ claims }) => claims[0]!.timestamp >= 200)).toBe(true);
+          expect(wire[1]?.sourceK).toBeGreaterThan(wire[0]!.sourceK!);
+        } else {
+          expect(wire.map(({ replaySafe }) => replaySafe)).toEqual([false]);
+          expect(wire[0]?.claims[0]?.timestamp).toBe(shape === "clocked parent" ? 41 : 42);
+          expect(failure(result)).toMatchObject({ cause: { status: 409, code: pending } });
+        }
+      },
+      (_body, respond) => respond(++attempts === 1 ? pending : undefined),
+    );
+  },
+);
+
+it("a rolled-back clock must not move its parent ahead of an earlier save", async () => {
+  await withPeer(
+    async ({ client, scope, requests }) => {
+      const adapter = makeDatomicStorageAdapter(client, scope, { optimisticCommits: false });
+      const earlierStaged = Promise.withResolvers<void>();
+      const finishEarlier = Promise.withResolvers<void>();
+      const laterStaged = Promise.withResolvers<void>();
+      const earlier = Effect.runPromiseExit(
+        adapter.withTransaction(
+          stage(adapter, "earlier", 100).pipe(
+            Effect.tap(() =>
+              Effect.promise(() => {
+                earlierStaged.resolve();
+                return finishEarlier.promise;
+              }),
+            ),
+          ),
+          { replaySafe: true },
+        ),
+      );
+      await earlierStaged.promise;
+      const rolledBack = withDatomicImportClock(
+        scope,
+        42,
+        adapter.withTransaction(
+          stage(adapter, "rolled-back", 200).pipe(Effect.andThen(Effect.fail("rollback"))),
+          { replaySafe: true },
+        ),
+      ).pipe(Effect.catch(() => Effect.void));
+      const later = Effect.runPromiseExit(
+        adapter.withTransaction(
+          rolledBack.pipe(
+            Effect.andThen(stage(adapter, "later", 200)),
+            Effect.tap(() => Effect.sync(() => laterStaged.resolve())),
+          ),
+          { replaySafe: true },
+        ),
+      );
+      await laterStaged.promise;
+      // Holding the earlier staging fiber lets the peer record any premature send.
+      await Promise.race([later, new Promise<void>((resolve) => setTimeout(resolve, 60))]);
+      finishEarlier.resolve();
+      expect((await Promise.all([earlier, later])).every(Exit.isSuccess)).toBe(true);
+      expect(names(requests)).toEqual(["earlier", "later"]);
+    },
+    (_body, respond) => respond(),
+  );
+});
