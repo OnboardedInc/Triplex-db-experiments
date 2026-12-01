@@ -67,17 +67,13 @@ North star P2. One atomic save must keep its clocks, ordering and typed outcome.
 
 ## 5. Verdict
 
-**FIX-FIRST.** Preserve the first reservation and strict physical clock across overlapping
-callbacks, and stop opt-in serialization retries once a frame contains a fixed clock.
-The tested pending-cut cleanup is fit as written.
+**FIX-FIRST.** Preserve the first reservation and strict physical clock across overlapping callbacks.
+Stop opt-in serialization retries for fixed frames. The tested pending-cut cleanup is fit as written.
 
 - Full stack-free package suite on `7a9febf9c`, same reviewed product source:
   `sdk-suite.log` and `sdk-suite-status.log`, exit 0, `Test Files  84 passed | 19 skipped (103)`,
   `Tests  579 passed | 60 skipped (639)`. The skips require the Datomic integration stack.
   Package TypeScript check exited 0 (`typecheck.log`).
-- No live Datomic runs in plain or save-wire mode. The stack-free cases use a fresh loopback
-  peer per test. They establish SDK request bytes, clock allocation, queue lifecycle and caller
-  outcomes. Running the live pending case additionally requires the declaration control fixture.
-- Evidence audit: assertions bind requests to each test's own peer, client, cuts and operation IDs.
-  The queue probe checks the same client whose requests were observed. Legacy comparisons use a
-  detached `bb8bebd80` checkout with identical core and testkit sources. No contract pins moved.
+- No live Datomic runs in plain or save-wire mode. The live pending case needs its declaration fixture.
+- Evidence audit: each test binds fresh requests, cuts and the queue probe to its own peer and client.
+  The detached base uses identical core and testkit sources. No contract pins moved.
