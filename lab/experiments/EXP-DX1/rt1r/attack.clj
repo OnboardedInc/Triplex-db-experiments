@@ -389,7 +389,11 @@
                     r {:case label :serverClock server-clock :declared (:status declared) :save (outcome reply) :before before
                        :removal [(:status removal) (get-in removal [:body "code"])] :after after}]
                 (line r)
-                (is (zero? (:plainInStore after)) [label server-clock "no plain copy of a sealed value after its removal"])))))
+                ;; [RT2 review 2, question 5] the journal attribute the SDK does not write is outside the rule by design
+                ;; (review 1's N1): it is recorded, not asserted
+                (if (str/starts-with? label "another journal attribute")
+                  (is (= 200 (:status reply)) [label server-clock "outside the rule (N1): stored"])
+                  (is (zero? (:plainInStore after)) [label server-clock "no plain copy of a sealed value after its removal"]))))))
         ;; a retract record's value: not compared by the rule
         (doseq [server-clock [true false] sealed-retired [false true]]
           (reference/in-scope
@@ -492,8 +496,9 @@
       (fn []
         ;; a retract record's value under the client's clock (the rule leaves it to the commit function, which replaces
         ;; it only under the server's clock); the unchanged retirement first, as the control
-        (doseq [[label copy?] [["a client-clock retirement, the journal unchanged (control: stored)" false]
-                               ["a client-clock retire record carries a value its row never had (a copy of the sealed value)" true]]
+        (doseq [[label copy? clocked] [["a client-clock retirement, the journal unchanged (control: stored)" false client-clock]
+                                       ["a client-clock retire record carries a value its row never had (a copy of the sealed value)" true client-clock]
+                                       ["review 1's helper: the rows' times moved, the records' not (a pair the SDK never sends)" false rows-clock-only]]
                 sealed-retired [false true]]
           (reference/in-scope
             (fn [name conn]
@@ -510,7 +515,7 @@
                     input (cond-> input copy?
                             (rewrite-rows #(and (journal-change? %) (= old-id (get (change-of %) "tripleId")))
                                           #(assoc % :value_json (json/write-str (assoc (change-of %) "value" {"type" "string" "value" (str secret " copied")})))))
-                    reply (reference/send name (compact-all (client-clock input)))
+                    reply (reference/send name (compact-all (clocked input)))
                     copies (fn [] {:plainInStore (stored-containing conn (str secret " copied"))
                                    :feedHasPlain (str/includes? (:text (feed name)) (str secret " copied"))})
                     before (copies)
@@ -521,7 +526,7 @@
                        :read (read-rows name S)}]
                 (line r)
                 (is (= 200 (:status first-reply)))
-                (when-not copy? (is (= 200 (:status reply)) [label field "a client-clock retirement is stored"]))
+                (when (and (not copy?) (= clocked client-clock)) (is (= 200 (:status reply)) [label field "a client-clock retirement is stored"]))
                 (is (zero? (:plainInStore after)) [label field "no plain copy of a sealed value after its removal"])))))
         ;; the retirement records, order and op, under the server's clock
         (doseq [[label f] [["the change records in reverse order, before the business rows"
