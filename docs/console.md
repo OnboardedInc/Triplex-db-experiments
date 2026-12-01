@@ -4,53 +4,55 @@ description: Find an invented subject in the Console, compare its facts and insp
 
 # Find a subject and inspect a change
 
-Open the address labeled **Triplex Console**. The Console sends local tools to the same playground
-database used by the local API. It shows the result and the database position the result came from.
+Open the address labeled **Triplex Console**. The Console and [local API](/local-api) use the
+same playground database. A gateway is the process that sends a request to Datomic. The Console
+shows which commit position each answer came from. [What a position means](/pinned-reads)
 
 ```text
 Browser → Console server → read or write gateway → Datomic → PostgreSQL
 ```
 
-## Open account deep-1 and subject 1
+## Open the root record for subject 1 of account deep-1
 
 1. On **Home**, find **Browse the data**, select account `deep-1` and choose **Open**.
-2. Enter `1` under **Go to subject** and choose **Open**. The fixture's root record for this
-   subject is `person:deep-1:0000001`.
-3. If the numbered page shows an empty result or a different root ID, open
-   `/entities/person%3Adeep-1%3A0000001` on the Console address. The numbered route on this build
-   constructs an ID in the older `acct/.../pl:...` format. The direct entity route accepts the
-   fixture ID.
+2. In **Go to subject**, enter `1` and choose **Open**. The numbered page uses
+   `acct/deep-1/pl:00000001`. The playground's live tool reply for that ID contained zero facts.
+3. Open `/entities/person%3Adeep-1%3A0000001` on the Console address. That route uses the correct
+   fixture ID, `person:deep-1:0000001`.
+4. Turn on **Read as subject** to include related records, such as tasks. The root record is the
+   subject's main record and points to its related records.
 
-The root record is the subject's starting point for browsing related records. On the direct
-entity page, turn on **Read as subject** to include related records, such as tasks.
+## Compare the current note, its history and its journal
 
-## Compare current facts and history
+1. In **Facts**, select the root record in the entity tree and find `:person/note`. The small
+   fixture starts with `Log-11a2vw8` at the playground's current valid time.
+2. Select the row to open **History**. Compare the values and valid intervals. A valid interval
+   says when a fact applied, such as the dates an older note was in effect.
+3. Open **Journal** to see the selected record's saves, newest first. A journal entry shows the
+   position, record time, actor, command and changes. Record time says when the store learned a fact.
 
-1. In **Facts**, select the root in the entity tree and find `:person/note`. The shipped fixture
-   has `Log-11a2vw8` at its current valid time before you change the note.
-2. Select the row to open **History** for that fact. Compare its values and valid intervals. A valid
-   interval says when a fact applied, such as the dates an old note was in effect.
-3. Use **Journal** to see the saves for the selected entity, newest first. A journal entry shows the
-   position, record time, actor, command and changes. Record time says when the store learned a
-   fact.
+## Save a note and find its receipt in the journal
 
-## Save a note and inspect the receipt
-
-1. Find the root's `:person/note` row in **Facts** and select **Edit**.
-2. Enter `Docs note` as the new value and keep **now**. The **Transaction** tab shows the tool call
-   and a preview of the operations.
-3. Select **Commit**. The receipt notification shows the saved position and, when available, the
-   time, command ID and whether the read at that position matched.
-4. Use **Journal** in the notification or on the entity page. Open the row at the receipt's
+1. In **Facts**, find the root record's `:person/note` and select **Edit**.
+2. Enter `Console docs note` and keep **now**. The **Transaction** tab previews the tool call and
+   the changes. A transaction is one save the store commits as a unit.
+3. Select **Commit**. The receipt confirms the save and shows its position. The notification
+   can also show the time, command ID and whether the value read at that position matched.
+4. Open **Journal** from the notification or on the record page. Open the row at the receipt's
    position to inspect the saved changes.
 
-A transaction is one save the store commits as a unit. If a conflicting change arrived first,
-reload the facts and review the edit before committing again.
+If another save changed the record first, reload the facts and review your edit before committing
+again. In the live tool check, `save_facts` returned position `94`, the value
+`Console docs note`, and `readbackMatches: true`. The journal included the same save.
 
-## Query the note and see the timings
+## Query the note and read the timings
 
-Open **Query**. Set **From** to **One subject**, choose `deep-1`, and enter subject `1`. Paste this
-Triplex Datalog query, a JSON description of which facts to match and which values to return.
+1. Open **Query**. Set **From** to **One subject**, choose `deep-1`, and enter subject `1`.
+2. Paste the Triplex Datalog query below. The JSON describes the facts to match and the values
+   to return. This query asks for the current note.
+3. Choose **Run**. **Table** shows the value. **JSON** shows the full reply and its position.
+   **Plan** shows how the query ran when the reply includes a plan.
+4. Use **Pin this position** to run another read at that point in the commit sequence.
 
 ```json
 {
@@ -59,16 +61,15 @@ Triplex Datalog query, a JSON description of which facts to match and which valu
 }
 ```
 
-Choose **Run**. **Table** shows the result. **JSON** shows the full reply, including its position.
-**Plan** shows how the query ran when the reply includes a plan. Use **Pin this position** to run
-another read from the same point in the commit sequence.
+| Timing     | What the Console measures                                                      |
+| ---------- | ------------------------------------------------------------------------------ |
+| Store      | Total time spent in the gateway for the requests that produced the answer.     |
+| Console    | Time spent computing the answer in the Console server, when it does that work. |
+| Round trip | Elapsed time on the machine running the Console server.                        |
 
-| Timing     | What the Console measures                                           |
-| ---------- | ------------------------------------------------------------------- |
-| Store      | Gateway handling time summed across the requests in the answer.     |
-| Console    | Local evaluation time, when the Console computed the answer itself. |
-| Round trip | Elapsed time on the machine running the Console server.             |
+## What the live tool check covers
 
-The built pages rendered in Chromium without a database connection. The query returned the fixture
-note in an in-memory test. The numbered route, direct-route read, live save and receipt inspection
-are to confirm at the release candidate. [Local actions and Console tools](/tools)
+The Console served its built page and JavaScript. Its tool server returned the facts, note
+history, query result, save receipt and journal from the running playground. The completed
+checks used HTTP. The account selection, table and tab clicks, edit sheet, receipt notification
+and position button still need a browser walkthrough. [Local actions and Console tools](/tools)

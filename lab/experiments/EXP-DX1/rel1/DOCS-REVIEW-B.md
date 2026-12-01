@@ -43,3 +43,10 @@ Reviewed source `04fdd7779` under the reserved lab playground. Locations refer t
 - **Low | Rule 4 | `docs/tools.md:23`.** “Use `accountId: "deep-1"` and `personId: "person:deep-1:0000001"` wherever the table says **subject**.” Introduce the historical API field name.
 - **Low | Rule 6 | `docs/tools.md:96`.** “Live tool effects and their database refusals are to confirm at the release candidate.” Replace this broad status with a numbered walkthrough and its live feed, Publish and removal outputs. Name the remaining alternative refusals as outside the examples.
 - **Low | Rule 7 | `docs/tools.md:92`.** “Commits new values from the current valid time and reads them back with a receipt.” Link the first use of valid time to the guide that defines it.
+
+## Console tour
+
+- **High | Accuracy 3 | `docs/console.md:19`.** “If the numbered page shows an empty result or a different root ID.” Fetch the numbered page and send the exact request assembled by the screen. It reads `acct/deep-1/pl:00000001` and returns zero facts. The direct route works. Keep the direct route and name the mismatch and result.
+- **Medium | Accuracy 2 | `docs/console.md:72`.** “The numbered route, direct-route read, live save and receipt inspection are to confirm at the release candidate.” The live page, assets and tool replies succeeded. Record the save value, receipt and journal check and name the screen interactions that still need a browser.
+- **Low | Rule 6 | `docs/console.md:49`.** “Open **Query**. Set **From** to **One subject**, choose `deep-1`, and enter subject `1`.” Put all query actions in an ordered list.
+- **Low | Rule 7 | `docs/console.md:8`.** “The Console sends local tools to the same playground database used by the local API.” Define the gateway where the diagram introduces it and link the first mention of commit position.
