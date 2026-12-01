@@ -22,7 +22,7 @@ toy sizes, every time diagnostic. Evidence: the lab evidence folder, `DX-ERA5/r6
   - 409 until the sender reads the removal sequence again.
 
   With the option on, the next try lands (856 of 856). With every option off, delivery never recovers: one removal stops
-  every account's recorded notices.
+  every account's recorded notices. Section 9 makes this exact for the one branch: it is a fault of its own, High.
 - **Next of F3 to F8: F5, with F7 alongside.** F5 is where one account's write keeps another account's content past its
   removal (section 7).
 - **Gate scripts:** three runners now exit by their verdict. This is a separate lab-only commit, shown with planted
@@ -182,8 +182,10 @@ subjects at 650 then 640 forms (the cap's edge on real data).
      SDK was given (the counter's `requestBytes`) was larger than the estimated wire, up to 114,616 bytes against 19,120**
      (10-op frames; 11-op up to 106,162 against 17,581). Priced with those bytes and the datoms written, by the model's
      own coefficients, such frames come to up to 14,126 µs, 1.8 times the bound (406 of 672 frames price above their
-     estimate that way). I did not trace where the extra bytes come from (the estimate prices `canonical(ops)`; the SDK
-     builds its rows from the same ops); the closing pieces are not among those frames. It is outside F1's change, but
+     estimate that way). Where the bytes come from (read after the run, section 9, not measured): the estimate prices a
+     retraction as its ID (`{op: "retract", id}`), but the store reads the retracted row and sends it back whole, value
+     included (`DatomicStorageAdapter.ts` `retract`: `state.rows.set(id, {...row, retracted_at, ...})`), so a frame that
+     retracts a ledger's sealed parts (about 11 KB each) beside a small new piece carries them unpriced. It is outside F1's change, but
      it decides whether the 8 ms bound means what it says: the transactor's own time on those frames on a server
      (`transactMicros`, with `TX2_REMOVAL_COST_READBACK=1`) is the check.
 3. **Is a refused Publish really nothing written, and reported to the publisher?** Yes (`over:700`): the publisher gets
@@ -374,3 +376,143 @@ F1's own remainder, not one of the six: it belongs to the F1 fix and should not 
   - commit 1, the exit status (section 5): `era4/inproc.sh`, `era5/inproc.sh`, `era5/cost.sh`;
   - commit 2, the review: this page; `era9/privacy6.ts` and `era9/stack-privacy6.sh` (section 1); `era9/f1r.ts`
     (section 2); `era4/races.clj` (the narrowed oracle, section 4 (b)).
+  - commit 3, section 9: `era9/offseq.ts`.
+
+## 9. Addendum: one removal and every account's recorded notices, with every option off
+
+The coordinator asked me to make one sentence of section 4 exact before it goes to the owner: "With every option off it
+never recovers: one removal stops every account's recorded notices." This section is about the one branch as it stands
+(`origin/exp/DX-INT1` at `0a14aa4ca`, removal on request and the Publish line merged, every option and switch off).
+
+**It means what it says, and it is a fault of its own.**
+
+**1. The sequence.** The database has protected attributes declared (the writers read the removal sequence only then:
+`readErasure` returns nothing for a database with none). Account B has published, settled and recorded. Its notice
+cursor and every packet it recorded carry the database's removal sequence at that time (`erasureSeq`), and so does every
+release it published (the marker). Then one removal on request of one value anywhere in the database (on the
+database-wide rule the sequence has no notion of an account) moves the sequence by one. From then on, for B (line
+numbers of `0a14aa4ca`):
+
+| B's write or read | Result | How it is refused | For how long |
+| --- | --- | --- | --- |
+| reading its recorded packets, and so delivering them to a recipient | refused | the writer's own `ErasureFrontierChanged`, "Discard the old protected input cut", thrown before any request (`recorded.ts` 410: each packet's stamp against the current sequence) | for good: a packet's stamp never changes |
+| recording the notices of any release, old or new (notice frames) | refused | `ErasureFrontierChanged`, "Recorded notices belong to an earlier removal sequence", before any frame (`recorded.ts` 198-199: the cursor's stamp against the current sequence) | for good: only a recorded frame rewrites the cursor's stamp, and none is let through |
+| a recipient taking a packet (the receiver) | refused | `ErasureFrontierChanged`, "Receiver erasure frontier unavailable or stale" (`receiver.ts` 20-23) | for good, as above |
+| settling the values of a release published before the removal (value frames) | refused | "Discard the old protected input cut" (`archive.ts` 306 and the other `recheckErasure(..., marker.erasureSeq)` calls) | for good: the release's stamp is fixed |
+| a new Publish, and settling its values | not refused by the removal sequence | In the Publish line's run `M3`, a Publish in flight across the removal was refused once and landed when offered again. In my W0 run the next Publish failed on a read instead (see 3) | – |
+
+**What gets B out: nothing in the code.**
+- A new read of the sequence does not, because each check compares with the stamp stored in the cursor, packet or
+  release, not with an earlier read.
+- A restart does not, because everything compared is durable (shown below).
+- A new Publish does not either. By the code its values can settle (its release carries the new stamp), but the
+  recorder's cursor check comes before any release, so its notices are never recorded. (The cursor check was run on R2 and read for a later release; the next Publish did
+  not land in my run, see below.)
+
+Nothing outside the code was tried. Removing or rewriting B's cursor row by hand is not a product path.
+
+**2. No option is needed to reach it.**
+- **Settings in the run:** every `TX2_` variable was empty. That includes the Publish line's two frame switches (count
+  frames, the head precondition). The derived option was off, the removal rule database-wide, and no setting was stored
+  for the account (none is stored without a switch).
+- **Removal on request works with all of that off.** It takes the protection declaration (a call on the database, not an
+  option) and the removal itself.
+- **Recorded notices and deliveries are written with all of that off.** The owed Publish, its settlement, the recorder
+  and the delivery all ran: R1 recorded 1 packet, and the recipient received 60 deliveries.
+- **One limit found on the way: sealed protection.** If a database's protection is declared *sealed*, the Publish line
+  does not get that far with every option off. The gateway refuses every in-transaction preview on such a database: 409
+  `ProtectedPreviewUnavailable` ("A protected row preview requires a guarded save", `storage.clj` `read-rows` and
+  `read-db`, the same on `0a14aa4ca`). Installing the census needs a preview, so my first two attempts stopped there
+  (`r6b/offseq-first`, `offseq-second`). On a database with sealed protection, the Publish line's writers do not run at
+  all with every option off. The stop is reached on databases with plain protection.
+
+**3. The reproduction.** The driver is `era9/offseq.ts`, a W0 account B (subjects X, Y and Z, holding no protected
+value). The database's document type and expiry are protected (plain), and a document of subject OTHER, outside B's
+roster, holds a protected expiry. The removal is of OTHER's expiry only.
+
+```
+ERA5_DRIVER=../era9/offseq.ts ERA5_EXTRA_ENV="TX2_SETTLE_FRAMES= TX2_SETTLE_PRECONDITION=" \
+  node lab/bin/heavy.mjs --label <name> -- bash lab/experiments/EXP-DX1/era5/run.sh <new absolute dir> off
+```
+
+- **Where it ran:** on this review branch, which is `ed7df9601` with every option off (the pin's 9 gateway lines are
+  inside the option's check).
+- **Why it is the same code as `0a14aa4ca` for this path:**
+  - Since the two lines' common base `53f131393`, the one branch changed only the gateway's row-text check
+    (`row_text.clj`, its call in `storage.clj`, `main.clj`'s JSON-object check, `selftest.clj`).
+  - Nothing changed in the writers (`recorded.ts`, `receiver.ts`, `archive.ts`, `account.ts`, `datomic-erasure.ts`) or
+    in the gateway's removal code.
+  - `ed7df9601`'s two commits are the derived line, which is behind the option. With every option off it is identical
+    (section 6).
+
+Output (`r6b/offseq`, 05:00 to 05:02 EST, the final form of the driver; the fourth attempt printed the same lines
+under an older verdict rule). The lines' code positions are the review branch's:
+
+```
+OFFSEQ switches {"switches":{"TX2_SETTLE_FRAMES":"","TX2_SETTLE_PRECONDITION":""},"derivedSeal":false,...}
+OFFSEQ before-removal {"frontier":0,"r1":{"sequence":1,"settle":{"ok":true,"value":"stored"},"record":{"ok":true,"value":"recorded"}},"packets":{"ok":true,"value":1},"deliver":{"ok":true,"value":60},"r2":{"sequence":2,"settled":false}}
+OFFSEQ removal {"of":"OTHER's expiresOn (not in B's roster)","assertions":1,"seq":1,"keysGone":true,"frontier":1}
+OFFSEQ after-at-once {"frontier":1,
+  "readPackets":{"ok":false,"error":"ErasureFrontierChanged: Discard the old protected input cut @ async RecordedNotices.orderedPackets (actv-lazy/join/recorded.ts:860:9)"},
+  "deliver":{"ok":false,"error":"ErasureFrontierChanged: Discard the old protected input cut @ async RecordedNotices.orderedPackets (...)"},
+  "settleR2":{"ok":false,"error":"ErasureFrontierChanged: Discard the old protected input cut @ async JoinedAccount.marker (actv-lazy/join/account.ts:978:5)"},
+  "recordR2":{"ok":false,"error":"ErasureFrontierChanged: Recorded notices belong to an earlier removal sequence @ RecordedNotices.turn (actv-lazy/join/recorded.ts:357:13)"},
+  "publishR3":{"ok":false,"error":"ReadError: Datomic read failed <- Error: Schema validation failed <- Error: [object Object]"}}
+OFFSEQ after-restart {the same five answers, after 3 s, every writer opened afresh}
+OFFSEQ_VERDICT REPRODUCED
+```
+
+**The next Publish (R3) failed too in this run, but not on the removal sequence.** It failed on a read the SDK refused
+("Schema validation failed"), which I did not trace; my guess is the removed value's row in a read the Publish makes. The
+Publish line's own run `M3`, on its deep miniature with every option off, had the republish land after the removal. So I
+do not count new Publishes as stopped by this fault. That they land on W0 with a removed value in the database is not
+shown either.
+
+**4. The code that decides it, what would narrow it, and the change I would accept.**
+- **What decides it:** the Publish line's writers compare stamps with the database's whole removal sequence. The three
+  places are the recorder's cursor check, the packet read and the receiver; the settlement does the same for releases.
+  `readErasure` and `recheckErasure` are called with no account, so `seq` counts every removal in the database. The
+  gateway keeps that `seq` under both removal rules, so the per-account switch (`TX2_REMOVAL_PER_ACCOUNT=1`) does not
+  change these checks (read, not run). The gateway's own source check (`removal_commit.clj` `check-source!`, 409 and 503,
+  section 4) is not reached: the writers refuse first.
+- **What would narrow it: the account-ticket line** (`origin/exp/DX-ACT9-account-tickets`, unmerged). Under
+  `TX2_ACCOUNT_TICKETS=1`, on a database guarded per account, its recorder checks the cursor's stamp against the
+  account's own removals (`cursorAuthority`: `stamp <= seq`, `accountSeq <= stamp`, `unscopedSeq <= stamp`), and the
+  packet read does the same. Two limits remain even with it:
+  - under the database-wide rule it still compares the whole sequence;
+  - a removal that touches one of B's own subjects with a notice ledger still refuses B (its `cursorAuthority` comment
+    says so; I did not look for a way on there).
+- **The derived-copies option** (`ed7df9601`, on) is the line where the recorder goes on after a removal: it forgets
+  the subject and restarts it in a new generation (sections 1 and 4).
+- **The smallest change I would accept on the one branch without that line has two parts:**
+  1. **Under the per-account switch,** pass the account into those three checks and the settlement's, and compare as
+     `recheckErasure` already does for an account (DX-ERA2's narrow form: `sequence <= seq`, `accountSeq <= sequence`,
+     `unscopedSeq <= sequence`). That is the core of DX-ACT9's `cursorAuthority`, without its gateway tickets. Then a
+     removal in A stops nothing of B's.
+  2. **For the database-wide rule, and for B's own removals, a way on rather than a narrower check.** Under the
+     database-wide rule nothing narrower is correct: the sequence cannot say which account a removal touched. So when the
+     recorder finds the sequence moved, it drops the packets stamped earlier that no recipient has taken, and records the
+     account's items in force again at the new stamp, re-delivering them as the derived option's generation restart
+     does for one subject. A recipient already holding an old packet keeps its copy, as with every option off today.
+
+  Until then, with every option off, removal on request and recorded notices cannot share a database without this
+  stop.
+
+**5. Severity: High**, as I would file it against the one branch.
+- **Why High:** one routine action, a removal on request for any subject of any account, stops for every account in the
+  database, permanently and with nothing in the code to recover:
+  - its recorded notices;
+  - their delivery;
+  - the settlement of every release published before the removal.
+- **Why not Critical:**
+  - it fails closed: nothing removed is served;
+  - nothing is lost: the facts and the releases stay, and new Publishes land.
+
+**The request sizes of section 2, with every option off:**
+- **Measured:** only with the derived-copies option on. All four runs that recorded frame sizes had `TX2_DERIVED_SEAL=1`;
+  no run with every option off had the frame counters on.
+- **The cause, read and not measured:** a retraction is priced as its ID, while the store sends the retracted row back
+  whole (`DatomicStorageAdapter.ts` `retract`).
+- **So with every option off:** the same under-count is present, but smaller. A whole ledger's change retracts one old
+  ledger row beside its new one, which the estimate's 3x wire factor mostly covers unless the ledger shrinks. Only the
+  option retracts up to four sealed parts of about 11 KB each beside a small new piece.
