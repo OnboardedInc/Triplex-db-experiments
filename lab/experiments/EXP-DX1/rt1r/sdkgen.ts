@@ -181,6 +181,7 @@ while (newRows < target) {
     for (const m of model.values()) for (const id of retiredIds) m.delete(id);
     for (const t of exit.value.triples) {
       if (t.validTo?._tag === "Some") continue; // a bounded row is not live at the read's valid time
+      if (t.validFrom > Date.now()) continue; // nor a row valid only from a future time (1e15, 8.64e15)
       const m = model.get(t.entityId) ?? new Map<string, Live>(); model.set(t.entityId, m);
       m.set(t.id, { attribute: t.attribute, value: t.value });
     }

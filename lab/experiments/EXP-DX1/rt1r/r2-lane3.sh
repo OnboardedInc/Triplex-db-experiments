@@ -4,7 +4,8 @@
 # and review 2's journal-rule shapes on B in three settings; every attack case on AB every option off; the journal,
 # old-encoder and tail cases on ABE; RT2's own standing gate on B (from B's lab files, TREES/B-lab); the 14-setting
 # identities of B and AB against b75d15488 and of ABE against a690a86db; the restart form on B and AB; the SDK's decoder
-# on the old-encoder feed page, with and without the loader flag.
+# on the old-encoder feed page, with and without the loader flag. First, the reviewer's generator on AB (every edge value,
+# every wire form) every option off, on the card and with group commit.
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label X -- bash lab/experiments/EXP-DX1/rt1r/r2-lane3.sh OUT TREES [STARTS]
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
@@ -14,6 +15,7 @@ here=$(cd "$(dirname "$0")" && pwd); repo=$(git -C "$here" rev-parse --show-topl
 mkdir -p "$out"; status=0
 step() { echo "RT1R2_STEP $1 $(date -u +%T)"; }
 echo "RT1R2_LANE3 tests $(git -C "$repo" rev-parse HEAD)"
+step generator; bash "$here/gen-run.sh" "$out/gen" "$trees/AB" "alloff server group" || status=1
 step B-journal; RT1R_ONLY=journal,journal2 bash "$here/run.sh" "$out/B-journal" "$trees/B" attack "alloff server group" || status=1
 step AB-attack; RT1R_RACE_ROUNDS=5 RT1R_RACE_ROUTE_ROUNDS=5 bash "$here/run.sh" "$out/AB-attack" "$trees/AB" attack alloff || status=1
 step ABE-attack; RT1R_ONLY=journal,journal2,aged,tails,tails2 bash "$here/run.sh" "$out/ABE-attack" "$trees/ABE" attack alloff || status=1
