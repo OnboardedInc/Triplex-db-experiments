@@ -8057,3 +8057,22 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   its builder's Mac numbers). Sixth place kept for the read options merge's finish when its gate runner writes
   `ALL-DONE`.
 - One branch `756bea034`.
+
+## 2026-12-01 10:50 EST: Sam's answers: Codex agents get full access; the word for negative tests is banned; commit author may be him
+
+- **Sandbox.** `lab/bin/agent.mjs` now launches Codex with full access (`TX2_CODEX_SANDBOX=workspace-write` restores the
+  old sandbox). Probe `DX-PROBE2`: commit, push of its own branch, merge, `git fetch` and `ps` all worked. The Codex
+  preamble's rule 12 is rewritten: agents commit and push their own branch; the fences (own worktree and evidence
+  folder only, never the one branch unless the task is a merge) rest on the rules. The five agents launched earlier
+  run under the old sandbox until they end; their work is committed by the orchestrator or on a resume.
+- **Words.** `lab/bin/neutral-words.py` written and run on the one branch at `756bea034`: 16 files renamed
+  (`era3/cases.clj` to `cases8.clj`, `rt1r/cases.clj`, `s5/cases_gate.clj` to `cases6_gate.clj`, `cases3_era.clj`), 80
+  text files rewritten with one-token replacements, lab and test files only; `--check` then reports 0. Local branch
+  `exp/DX-WORD1-neutral-test-names` at `80f6316c4`, not pushed. It enters the merge queue after the read options
+  merge; every in-flight branch runs the script after merging the one branch; `--check` joins each merge's gate. Left
+  alone: history and pinned evidence, the owner's verbatim words, inherited upstream tests, two gateway docstrings
+  (a product change, to go with the stored-function identity fix). Rule files and the preamble hold the word 0 times.
+- **Commit author:** stays `Sam` with the machine-local address; agents use the same.
+- **Provider key for the self-delete timer:** answered to Sam: nothing to hand over; the connector can create one key
+  restricted to the rented machine's address, if he approves; it must be able to delete, is copied only into the
+  machine's root-only file, and is deleted when the session ends.
