@@ -40,12 +40,12 @@ allowed=" SESSION MACHINE COMMIT BUILD OUT_ROOT SCRATCH WAL_ROOT PRICE_PER_HOUR 
   FRESH_PGDATA_SOURCE STORAGE_ENV READ_AHEAD_OFF DX_REMOTE_READER_HOST SECOND_READER_LISTEN SECOND_READER_URL
   MACHINE1_PRIVATE DRY_ROOT DRY_IMAGE DRY_CHECKOUT EVIDENCE_HOST_DIR
   WAL_DEVICE STAGE_CARD_DRY CARD_PERMITS CARD_PARTS VERIFY_SAMPLES REBUILD_DRY_RUN DEMO_TRACE A1_VARIANTS A1_PINS
-  A1_SEATS PERMITS_LINE PUBLISH_BESIDE DEMO_TRACE_COMPONENTS "
+  A1_SEATS PERMITS_LINE PUBLISH_BESIDE DEMO_TRACE_COMPONENTS READ_OPTIONS_REF STAGED_ROW_LIMIT "
 allowed=" $(echo $allowed) "
 settings_sha256=$( (command -v sha256sum >/dev/null && sha256sum "$settings" || shasum -a 256 "$settings") | cut -d' ' -f1)
 while IFS= read -r line || [[ -n $line ]]; do
   [[ -z $line || $line == \#* ]] && continue
-  [[ $line =~ ^([A-Z][A-Z0-9_]*)=([A-Za-z0-9_./:,+@=-]*)$ ]] || { echo "session.sh: settings line not KEY=plain-value: $line" >&2; exit 2; }
+  [[ $line =~ ^([A-Z][A-Z0-9_]*)=([A-Za-z0-9_./:,+@=-]*)$ ]] || { echo "session.sh: settings line not KEY=plain-value" >&2; exit 2; }
   [[ $allowed == *" ${BASH_REMATCH[1]} "* ]] || { echo "session.sh: unknown setting ${BASH_REMATCH[1]}" >&2; exit 2; }
   export "${BASH_REMATCH[1]}=${BASH_REMATCH[2]}"
 done < "$settings"
@@ -59,6 +59,8 @@ for v in STOP_NEW_STEP DELETE_AT PRICE_PER_HOUR SPEND_BEFORE; do [[ ${!v} =~ ^[0
 : "${WAL_DEVICE:=none}" "${STAGE_CARD_DRY:=0}" "${CARD_PERMITS:=12}" "${CARD_PARTS:=1,2,3}" "${VERIFY_SAMPLES:=1000}" \
   "${REBUILD_DRY_RUN:=on}" "${DEMO_TRACE:=summary}" "${A1_VARIANTS:=control,off-permits4,cut-only}" "${A1_PINS:=old}" \
   "${A1_SEATS:=1,16,256}" "${PERMITS_LINE:=3,6,12}" "${PUBLISH_BESIDE:=1}" "${DEMO_TRACE_COMPONENTS:=gateway}"
+: "${READ_OPTIONS_REF:=9892d9205bbf09eea03ff8bcf04724787aad4a68}" "${STAGED_ROW_LIMIT:=2200000000}"
+[[ $READ_OPTIONS_REF =~ ^[a-f0-9]{40}$ && $STAGED_ROW_LIMIT =~ ^[1-9][0-9]{0,11}$ ]] || exit 2
 [[ $WAL_DEVICE =~ ^(none|auto)$ && $STAGE_CARD_DRY =~ ^[01]$ && $CARD_PERMITS =~ ^[1-9][0-9]?$ && $CARD_PARTS =~ ^[123](,[123])*$ &&
    $VERIFY_SAMPLES =~ ^[1-9][0-9]{0,4}$ && $REBUILD_DRY_RUN =~ ^(on|off)$ && $DEMO_TRACE =~ ^(off|summary|full)$ &&
    $A1_PINS =~ ^(old|both)$ && $A1_SEATS =~ ^[0-9]+(,[0-9]+)*$ && $PERMITS_LINE =~ ^[0-9]+(,[0-9]+)*$ && $PUBLISH_BESIDE =~ ^[01]$ &&
@@ -81,9 +83,32 @@ export SRV2_STEP=$step   # [DX-SRV4] the step's name inside the functions that s
 # ---------- spend: elapsed machine minutes at PRICE_PER_HOUR, plus what was spent before ----------
 # MACHINE_x_STARTED / _ENDED are epoch seconds the orchestrator writes from the provider's order and delete times.
 . "$here/lib.sh"
+if [[ $SESSION == srv4 ]]; then
+  # [DX-SRV5] Why: one machine and the reviewed opt-in read build are the SRV4 contract.
+  # Rejected: running an older gateway and interpreting absent read counters as zero.
+  [[ $MACHINE == A && -z ${MACHINE_B_STARTED:-} && $PRICE_PER_HOUR == 1.09 && $SPEND_BEFORE == 0 &&
+    $STOP_NEW_STEP == 17 && $DELETE_AT == 19 && $CLEANUP_MINUTES == 30 && $CARD_PARTS == 2 && $PUBLISH_BESIDE == 1 &&
+    $STAGE_CARD_DRY == 0 && $REBUILD_DRY_RUN == on ]] ||
+    { echo "[srv2] invalid SRV4 settings: use the session template" >&2; exit 2; }
+  [[ $MACHINE_A_STARTED =~ ^[1-9][0-9]{0,10}$ && $MACHINE_A_STARTED -le $(date +%s) ]] ||
+    { echo "[srv2] invalid SRV4 order epoch" >&2; exit 2; }
+  case $step in
+    check|spend|stage|q1|q2|q3|p1|frame|declaration|finish) ;;
+    *) echo "[srv2] $step is outside the SRV4 plan" >&2; exit 2;;
+  esac
+  if [[ $step != spend && $step != finish ]]; then
+    if ((!dry)); then require_srv4_timer; fi
+    if ! git -C "$repo" merge-base --is-ancestor "$READ_OPTIONS_REF" "$COMMIT"; then
+      if ((dry)); then echo "[srv2] read-options merge pending at dry-run revision"
+      else echo "[srv2] REFUSED: approved read-options revision is absent from COMMIT" >&2; exit 2; fi
+    fi
+    [[ $(git -C "$repo" rev-parse HEAD) == "$COMMIT" ]] || { echo "[srv2] checkout is not COMMIT" >&2; exit 2; }
+  fi
+fi
 guard() {  # refuse a new step past STOP_NEW_STEP; refuse anything past DELETE_AT
   local spent running high verdict
   read -r spent running < <(spend_now)
+  [[ $step != finish ]] || return 0   # [DX-SRV5] Evidence collection is still allowed at either stop line.
   high=$(step_high_minutes "$1")
   verdict=$(awk -v s="$spent" -v h="$high" -v r="$running" -v c="$CLEANUP_MINUTES" -v p="$PRICE_PER_HOUR" -v stop="$STOP_NEW_STEP" -v del="$DELETE_AT" \
     'BEGIN{ f=s+h/60*p*(r>0?r:1)+r*c/60*p; if (s>=del) print "delete"; else if (f>stop) print "refuse " f; else print "ok " f }')
@@ -94,14 +119,21 @@ guard() {  # refuse a new step past STOP_NEW_STEP; refuse anything past DELETE_A
     refuse*) echo "[srv2] REFUSED: step $1 would end past USD $STOP_NEW_STEP with cleanup; skip it (plan C.2 'If money runs short')." >&2; exit 98;;
   esac
 }
-watcher() {  # stops the step at DELETE_AT; runs beside it
-  local target=$1 spent running
+watcher() {  # stops the step at DELETE_AT or 25% past the planned ceiling
+  local target=$1 spent running started high reason
+  started=$(date +%s); high=$(step_high_minutes "$step")
   while kill -0 "$target" 2>/dev/null; do
     sleep 60
     read -r spent running < <(spend_now)
-    if awk -v s="$spent" -v d="$DELETE_AT" 'BEGIN{exit !(s>=d)}'; then
+    reason=
+    if [[ $step != finish ]] && awk -v s="$spent" -v d="$DELETE_AT" 'BEGIN{exit !(s>=d)}'; then
       mkdir -p "$(root "$OUT_ROOT")"; date -u +%FT%TZ > "$(root "$OUT_ROOT")/STOP-DELETE-NOW"
-      echo "[srv2] spend USD $spent reached $DELETE_AT: stopping step $step; copy evidence and delete" >&2
+      reason="spend USD $spent reached $DELETE_AT; copy evidence and delete"
+    elif [[ $SESSION == srv4 ]] && ((!dry && high > 0 && $(date +%s) - started >= high * 75)); then
+      reason="25% past the $high-minute ceiling"
+    fi
+    if [[ -n $reason ]]; then
+      echo "[srv2] stopping step $step ($reason)" >&2
       kill -TERM -- "-$target" 2>/dev/null || { pkill -TERM -P "$target" 2>/dev/null; kill -TERM "$target" 2>/dev/null; } || true
       return
     fi
@@ -111,7 +143,9 @@ watcher() {  # stops the step at DELETE_AT; runs beside it
 # ---------- records ----------
 images_json() {
   if ((dry)); then
-    printf '[%s]' "$( (docker image inspect --format '{"ref":"{{index .RepoTags 0}}","id":"{{.Id}}"}' "${DRY_IMAGE:-none}" 2>/dev/null || echo '{"ref":"none","id":null}') | paste -sd, -)"
+    if [[ -n ${DRY_IMAGE:-} ]]; then
+      printf '[%s]' "$(docker image inspect --format '{"ref":"{{index .RepoTags 0}}","id":"{{.Id}}"}' "$DRY_IMAGE" | paste -sd, -)"
+    else printf '[]'; fi
   else
     node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); console.log(JSON.stringify(r.images ?? null))' "$BUILD/BUILD-v0.1.json" 2>/dev/null || echo null
   fi
@@ -122,7 +156,7 @@ record() {  # $1 phase (start|end), $2 exit code, then option assignments
   local spent running; read -r spent running < <(spend_now)
   SRV2_REPO=$repo node -e '
     const [file, phase, code, step, machine, commit, sha, dry, spent, running, images, ...opts] = process.argv.slice(1);
-    const fs = require("fs"); const prev = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+    const fs = require("fs"); const prev = phase === "end" ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
     const at = new Date().toISOString();
     const git = (...a) => require("child_process").execFileSync("git", ["-C", process.env.SRV2_REPO, ...a], { encoding: "utf8" }).trim();
     const rec = { ...prev, step, machine, commit, settingsSha256: sha, mode: dry === "1" ? "mac-dry-run" : "server",
@@ -267,6 +301,7 @@ held() {  # the rest of the environment comes from the caller; $TEMPLATE and $DX
     bash lab/experiments/EXP-DX1/actv-lazy/join/held-server.sh \
     "$COMMIT" "$SCALE1_IMAGE" "$SCALE1_IMAGE_SHA256" "$SCALE1_TRANSFER_SHA256" \
     "$TEMPLATE" "$PREPARED_PGDATA" "$PREPARED_WAL" "$DX_LAZY_OUT" & local runner=$! setup=
+  trap 'kill -TERM -- "-$runner" 2>/dev/null || true; wait "$runner" || true; exit 143' TERM
   while kill -0 "$runner" 2>/dev/null && [[ -z $setup ]]; do
     # [DX-SRV4] `|| true`: until the runner makes DX_LAZY_OUT, find fails, and under the step's `set -e` that ended the step
     # (found by srv4/first-action; no held run had reached this line on a server).
@@ -275,7 +310,10 @@ held() {  # the rest of the environment comes from the caller; $TEMPLATE and $DX
   if [[ -n $setup ]] && ! "$BUILD/tools/bin/node" --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/srv2/stamp.ts check "$setup"; then
     kill -TERM -- "-$runner" 2>/dev/null; wait "$runner"; return 4
   fi
-  wait "$runner"
+  local code=0
+  wait "$runner" || code=$?
+  trap - TERM
+  return "$code"
 }
 # The product's save path on the fast writers (S2's arm C) and the card's read options; A2 decides READ_AHEAD_OFF.
 product_opts="DX_S2_PRODUCT=1 TX2_SUBJECT_WIDE=1 TX2_SUBJECT_HINTS=1 TX2_GENERAL_PREFETCH=1"
@@ -325,7 +363,9 @@ check)  # settings and scripts only; no stack
     lab/experiments/EXP-DX1/jrn1/probe.ts lab/experiments/EXP-DX1/w3/threads-sampler.sh lab/experiments/EXP-DX1/srv2/session.sh \
     lab/experiments/EXP-DX1/srv2/wal-disk.sh lab/experiments/EXP-DX1/srv2/run.sh lab/experiments/EXP-DX1/xq1/long-post.ts \
     lab/experiments/EXP-DX1/srv4/self-delete/self-delete.sh lab/experiments/EXP-DX1/srv4/self-delete/install.sh \
-    lab/experiments/EXP-DX1/srv4/protect/stack.ts lab/experiments/EXP-DX1/srv4/protect/run.ts lab/experiments/EXP-DX1/erase1/erase1.clj
+    lab/experiments/EXP-DX1/srv4/protect/stack.ts lab/experiments/EXP-DX1/srv4/protect/run.ts lab/experiments/EXP-DX1/erase1/erase1.clj \
+    lab/experiments/EXP-DX1/srv2/bootstrap.sh lab/experiments/EXP-DX1/srv5/run-probe.sh \
+    lab/experiments/EXP-DX1/srv5/frame.ts lab/experiments/EXP-DX1/srv5/frame-matrix.mjs lab/experiments/EXP-DX1/srv5/declaration.ts
   guard check; exit 0;;
 stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and the SCALE1 metadata, bring-up check, card dry run
   if ((dry)); then
@@ -341,9 +381,9 @@ stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and th
     need BUILD DEMO_ROOT STORAGE_ENV SCRATCH WAL_ROOT
     # [DX-SRV4] The second NVMe formatted and mounted for WAL_ROOT when WAL_DEVICE=auto (SRV3 did it by hand on both
     # machines); the script refuses a drive that holds / or has a mounted partition, and does nothing when it is mounted.
-    [[ $WAL_DEVICE == none ]] || bash "$here/wal-disk.sh" "$(dirname "$WAL_ROOT")"
-    run_step -- bash -c '
+    run_step DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 "walDevice=$WAL_DEVICE" -- bash -c '
       set -euo pipefail
+      [[ $WAL_DEVICE == none ]] || bash "$1" "$(dirname "$WAL_ROOT")"
       # [DX-SRV4] Every folder before its first use: DEMO_ROOT before df reads it (SRV3 stopped here on machine A),
       # and the card'"'"'s and the study'"'"'s WAL folders, which their preflights require.
       mkdir -p -m 700 '"$DEMO_ROOT"'
@@ -353,7 +393,7 @@ stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and th
       [[ $(stat -c %d '"$SCRATCH"') != $(stat -c %d '"$WAL_ROOT"') ]] || { echo "SCRATCH and WAL_ROOT must be on different drives" >&2; exit 2; }
       cd '"$BUILD"'/repository
       set -a; . '"$STORAGE_ENV"'; set +a   # AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, S3_ENDPOINT, S3_BUCKET: environment only
-      DEMO_ROOT='"$DEMO_ROOT"' bash demo/server-up.sh --fetch     # fetch, both digests, extract, tree check, bring-up: DEMO READY
+      DEMO_ROOT='"$DEMO_ROOT"' DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 bash demo/server-up.sh --fetch
       bash demo/server-down.sh
       # The SCALE1 metadata directory (image.json, transfer.json) beside the fresh archive; pinned by digest.
       mkdir -p '"$SCALE1_IMAGE"'
@@ -369,7 +409,7 @@ stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and th
       [[ $(sha256sum '"$AGE_HANDOFF_JSON"' | cut -d" " -f1) == '"$AGE_HANDOFF_SHA256"' ]]
       [[ -f '"$AGE_DATOMIC_HOME"'/datomic-transactor-pro-1.0.7745.jar ]]
       echo "[srv2] staged: build, cluster, handoff, SCALE1 metadata, Datomic home"
-    '
+    ' stage "$here/wal-disk.sh"
     # [DX-SRV4] The card's dry run by setting (STAGE_CARD_DRY=1), not by machine letter; `carddry` runs it alone.
     if [[ $STAGE_CARD_DRY == 1 ]]; then exec bash "$0" carddry --settings "$settings"; fi
   fi;;
@@ -450,14 +490,15 @@ b4|q1)  # the commit-time index: backfill of a copy of the 1 billion database, V
   # setting (VERIFY_SAMPLES, default 1,000 per account), the dry run a setting (REBUILD_DRY_RUN, default on); the
   # backfilled copy is left stopped at $SCRATCH/backfilled and every later step reads only copies of it.
   if ((dry)); then run_step -- dry_gate aged-index lab/experiments/EXP-DX1/real2/aged-gate.sh
-  else server_env; run_step declaration=deep-6 "samples=$VERIFY_SAMPLES" "rebuildDryRun=$REBUILD_DRY_RUN" -- bash -c "set -e
+  else server_env; expect_entries=(); [[ $SESSION != srv4 ]] || expect_entries=(--expect-entries 17934000)
+    run_step declaration=deep-6 reader=tuned DX_CROSS_INDEX=1 DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 "samples=$VERIFY_SAMPLES" "rebuildDryRun=$REBUILD_DRY_RUN" -- bash -c "set -e
       [[ ! -e '$SCRATCH/backfilled' ]] || { echo '[srv2] $SCRATCH/backfilled exists: a backfill already ran; remove it to run again' >&2; exit 2; }
       cp -a --reflink=auto '$AGED_PGDATA_SOURCE' '$SCRATCH/backfilled'
       $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq1/server.ts backfill \
         --commit $COMMIT --declaration lab/experiments/EXP-DX1/xq1/declarations/deep-6.json \
         --aged-bundle $AGE_HANDOFF_JSON --aged-bundle-sha256 $AGE_HANDOFF_SHA256 \
         --pgdata-source $AGED_PGDATA_SOURCE --pgdata $SCRATCH/backfilled --out $OUT_ROOT/$step/backfill \
-        --verify-samples $VERIFY_SAMPLES --rebuild-dry-run $REBUILD_DRY_RUN"; fi;;
+        --reader tuned --verify-samples $VERIFY_SAMPLES --rebuild-dry-run $REBUILD_DRY_RUN \"\$@\"" q1 ${expect_entries[@]+"${expect_entries[@]}"}; fi;;
 b5|q3)  # the index save pair: card parts CARD_PARTS, index off and on, on copies of the backfilled database, product save path
   # [DX-SRV4] Every copy of the backfilled database is made first and checked against it (make_copy: same file bytes
   # and entry count, its "used" marker removed); SRV3's b5 asked the verify to open a copy nothing had made.
@@ -493,15 +534,32 @@ q2)  # SRV4 Q2: questions across subjects on the backfilled index at 1 billion, 
   if ((dry)); then run_step -- env DX_CROSS_INDEX=1 DX_SWEEP_SHAPES=all DX_XQ7_PLAN=index bash -c "$(declare -f dry_stack_gate heavy); repo=$repo EVID=$EVID step=$step
       dry_stack_gate xq7-index lab/experiments/EXP-DX1/xq7/gate.sh dryrun.ts"
   else server_env; secret=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
-    run_step plan=index -- bash -c "set -e; $(declare -f demo_up demo_down scan_stats need)
+    strict=0; [[ $SESSION != srv4 ]] || strict=1
+    run_step plan=index DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 DX_CROSS_INDEX=1 DEMO_QUESTION_READER=1 DX_READ_IO_COUNTERS=1 "DX_SRV5_STRICT=$strict" -- bash -c "set -e; $(declare -f demo_up demo_down scan_stats need)
       DEMO_ORIGINAL_OVERRIDE=$SCRATCH/backfilled demo_up DEMO_QUESTION_READER=1 DX_QUESTION_MAIN_REFUSES=0 DX_READ_IO_COUNTERS=1 \
+        DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 \
         DX_CROSS_INDEX=1 DX_SWEEP=1 DX_SWEEP_SHAPES=all DX_ID_LISTS=1 DX_SWEEP_PERMITS=3 DX_SWEEP_PER_ACCOUNT=3 DX_SWEEP_QUEUE_MS=5000 \
         DX_SWEEP_CURSOR_SECRET=$secret DX_QUESTION_SWEEP_PERMITS=2 DX_QUESTION_SWEEP_PER_ACCOUNT=3 DX_QUESTION_SWEEP_QUEUE_MS=5000 \
         DX_QUESTION_INDEX_QUERY_PERMITS=1 DX_QUESTION_ID_LIST_QUEUE_MS=1000
+      trap demo_down EXIT
       port=\$(node -p 'require(process.argv[1]).readPort' $DEMO_ROOT/ready.json)
       $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq10/server.ts $DEMO_ROOT/ready.json $OUT_ROOT/$step/xq10-1b account-003 http://127.0.0.1:\$((port + 10))
-      DX_XQ7_PLAN=index $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq7/server.ts $DEMO_ROOT/ready.json $OUT_ROOT/$step/xq7-index-1b
+      DX_SRV5_STRICT=$strict DX_XQ7_PLAN=index $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq7/server.ts $DEMO_ROOT/ready.json $OUT_ROOT/$step/xq7-index-1b
+      trap - EXIT
       demo_down"; fi;;
+frame|declaration)
+  if ((dry)); then
+    run_step -- plan_dry "lab/experiments/EXP-DX1/srv5/$step.ts" lab/experiments/EXP-DX1/srv5/run-probe.sh
+  else
+    server_env
+    if [[ $step == declaration ]] && ! grep -Fq 'triplex.gateway.removal-commit/staged-check!' packages/datomic/gateway/src/triplex/gateway/erase.clj; then
+      echo "[srv2] REFUSED: the staged declaration scan has not merged" >&2; exit 2
+    fi
+    opts=(writer=per-person-ordered TRIPLEX_DATOMIC_FAST_PATHS=save-wire)
+    [[ $step != frame ]] || opts+=(DX_GROUP_QUEUE_CLOCK=1 DX_GROUP_STAGE_CLOCK=1)
+    [[ $step != declaration ]] || opts+=("TX2_PROTECTION_CHECK_STAGED_ROWS=$STAGED_ROW_LIMIT")
+    run_step "${opts[@]}" -- bash lab/experiments/EXP-DX1/srv5/run-probe.sh "$step" "$STAGED_ROW_LIMIT"
+  fi;;
 a5)  # Publish at 100,000 subjects on the aged database: ACT3's twelve windows, the probe reading at least each receipt
   if ((dry)); then run_step -- bash -c "set -e; mkdir -p '$EVID/phases'
       printf 'DX_ACT3_SETTLE=0\nDX_ACT3_AT_LEAST=1\n' > '$EVID/phases/a5.env'
@@ -587,7 +645,10 @@ finish)  # A10 / B10: evidence archives with checksums for the copy to the Mac, 
   run_step -- bash -c "set -e
     out=$(root "$OUT_ROOT"); cd \"\$out\"
     rm -f srv2-$MACHINE-evidence.tar.gz SHA256SUMS
-    tar --exclude='*.tar.gz' -czf srv2-$MACHINE-evidence.tar.gz \$(ls -A | grep -v '^srv2-')
+    # [DX-SRV5] Why: include nested trace archives and publish the outer archive only when complete.
+    # Rejected: glob-excluding all archives or letting the timer copy a partially written archive.
+    tar --exclude='./srv2-$MACHINE-evidence.tar.gz.partial' -czf srv2-$MACHINE-evidence.tar.gz.partial .
+    mv srv2-$MACHINE-evidence.tar.gz.partial srv2-$MACHINE-evidence.tar.gz
     (command -v sha256sum >/dev/null && sha256sum srv2-$MACHINE-evidence.tar.gz || shasum -a 256 srv2-$MACHINE-evidence.tar.gz) > SHA256SUMS
     node -e 'const fs=require(\"fs\"); fs.writeFileSync(\"deletion-ready.json\", JSON.stringify({ machine: process.argv[1], at: new Date().toISOString(),
       archive: \"srv2-\" + process.argv[1] + \"-evidence.tar.gz\", sha256: fs.readFileSync(\"SHA256SUMS\",\"utf8\").split(\" \")[0],

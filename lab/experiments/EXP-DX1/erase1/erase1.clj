@@ -343,6 +343,15 @@
                  "k-counters" @k-counters
                  "k-sealed" (let [db (d/db conn) a (d/entid db :triplex.private/id)]
                               {:t (d/basis-t db) :sealedValues (if a (reduce (fn [n _] (inc n)) 0 (d/datoms db :aevt a)) 0)})
+                 ;; [DX-SRV5] Why: the frame and save need clocks at the native writer to prove overlap.
+                 ;; Rejected: tracing only the window between two HTTP replies.
+                 "srv5-native-entry" (let [ts (get input "ts") db (d/db conn)]
+                                        (check! (and server-scope (= server-scope (get input "scope"))
+                                                     (= "1" (System/getenv "TX2_GROUP_QUEUE_CLOCK"))
+                                                     (vector? ts) (<= 1 (count ts) 3)
+                                                     (every? #(and (integer? %) (pos? %) (<= % (d/basis-t db))) ts))
+                                                "Expected native clocks from the staged probe")
+                                        (mapv (fn [t] (scope/value db (d/t->tx t) :triplex.diagnostic/native-entry)) ts))
                  "k-tx-diff" (let [from (long (get input "fromT")) to (long (get input "toT"))
                                    db (d/db conn)
                                    txs (vec (d/tx-range (d/log conn) from (inc to)))]
@@ -379,8 +388,14 @@
                         {:cutoff (.getTime cutoff) :callMs (/ (- (System/nanoTime) clock) 1e6)})
                  (throw (ex-info "Unknown diagnostic operation" {})))))))
         (catch Throwable e
-          (.printStackTrace e)
-          (main/response 500 {:error (.getMessage e)}))))))
+          ;; [DX-SRV5] Why: the staged-declaration probe must observe the product's typed refusal.
+          ;; Rejected: treating a generic gateway failure as a measured declaration scan.
+          (let [{:keys [status code]} (ex-data e)]
+            (if (and (= uri "/erase1/server-protection") (= status 409)
+                     (contains? #{"ProtectedAttributeHoldsValues" "ProtectionCheckTooLarge"} code))
+              (main/response status {:code code})
+              (do (.printStackTrace e)
+                  (main/response 500 {:error (.getMessage e)})))))))))
 
 (defn -main [mode]
   (case mode

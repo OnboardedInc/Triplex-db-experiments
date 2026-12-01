@@ -53,9 +53,14 @@ const sid = (acct: string, i: number) => `acct/${acct}/pl:${pad(i)}`;
 const mainStats = async () => (await reader.request("GET", "/v2/admin/scan-stats")) as any;
 const qStats = async () => (await qreader.request("GET", "/v2/admin/scan-stats")) as any;
 const s0 = await mainStats(), q0 = await qStats();
+const strictSession = process.env.DX_SRV5_STRICT === "1";
 // The main reader serves the sweep in the first two sweep windows, so it runs with DX_QUESTION_MAIN_REFUSES=0.
 assert(s0.readIo, "the main reader must run with DX_READ_IO_COUNTERS=1");
 assert(q0.questionReader?.questionReader === true, "QUESTION_URL is not a question reader");
+if (strictSession) {
+  for (const stats of [s0, q0])
+    assert.equal(stats.pinnedShortcut?.cutLookupGuard?.installed, true, "requested pinned-read guard is missing");
+}
 const head = Number((await reader.basis(db)).position.v);
 await qreader.basis(db, { position: head, waitMs: 2000 });
 // The condition: the first unprotected string fact of subject 0 (an attribute every loader subject carries).
@@ -159,6 +164,8 @@ const window = async (label: string, where_: "none" | "main" | "question", width
     mainReader: { reads: io["reads"] ?? 0, ocachePerRead: per("ocache"), storageReadsPerRead: per("sql"), loadsPerRead: loads / Math.max(1, io["reads"] ?? 0), io },
     sweepPagesOnMain: ((m1.sweep?.requests ?? 0) - (m0.sweep?.requests ?? 0)), sweepPagesOnQuestionReader: ((qq1.sweep?.requests ?? 0) - (qq0.sweep?.requests ?? 0)),
     readGuard: guardDelta(guardOf(m0), guardOf(m1)), sweep });
+  // [DX-SRV5] Why: a failed read or save cannot feed the next server cell. Rejected: logging and continuing.
+  if (strictSession) assert(reads > 0 && saves > 0 && readErrors === 0 && saveErrors === 0, `incomplete live window: ${label}`);
 };
 
 // ---- [DX-SRV4] The index plan ----
@@ -193,6 +200,10 @@ const ask = async (name: string, width: number, validAt: number) => {
   }));
   const seconds = (performance.now() - t0) / 1000;
   assert(finals.every((a) => a.position === head), `${name}: a part answered at another position`);
+  if (strictSession) {
+    const expected = name === "count" || name === "filter" ? "index" : "sweep";
+    assert(finals.length === parts.length && finals.every((a) => a.route === expected), `${name}: unexpected route`);
+  }
   let answer: string;
   if (name === "top") {
     const all = finals.flatMap((a) => (a.top?.ids ?? []).map((id: string, i: number) => [id, a.top.values[i] === null ? null : BigInt(a.top.values[i].value)] as [string, bigint | null]));

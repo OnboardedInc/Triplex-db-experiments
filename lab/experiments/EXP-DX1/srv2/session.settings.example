@@ -2,12 +2,12 @@
 # (never into the repository), fill the <...> values, and pass it with --settings. Plain values only: no spaces, no $,
 # no quotes. Object storage credentials are NOT here: STORAGE_ENV names a private file with AWS_ACCESS_KEY_ID,
 # AWS_SECRET_ACCESS_KEY, S3_ENDPOINT and S3_BUCKET, read only by the stage step and passed only through the environment.
-# [DX-SRV4] Values for the SRV4 session (srv4/SESSION-PLAN-2.md: one machine, stop new steps at 17, delete at 19). The
+# [DX-SRV5] Values for the SRV4 session (srv5/SESSION-PLAN-3.md: one machine, stop new steps at 17, delete at 19). The
 # login user is ubuntu: copy this file to the machine and install it as root, mode 600:
 #   sudo install -m 600 -o root -g root srv2.settings /root/srv2.settings
-SESSION=srv2
+SESSION=srv4
 MACHINE=A
-COMMIT=<40-hex head of the session build: the one branch at order time merged with exp/DX-SRV4-session-prep>
+COMMIT=<40-hex head of the session build: the one branch at order time merged with exp/DX-SRV5-session-plan>
 BUILD=/var/tmp/triplex-srv2-build
 OUT_ROOT=/var/tmp/srv2
 # Scratch copies on the root NVMe; WAL on the second NVMe (a different device: stage refuses one device).
@@ -46,7 +46,7 @@ READ_AHEAD_OFF=0
 STAGE_CARD_DRY=0
 # The card's read permits and parts (A4b ran 3 permits, parts 1,2 through a private copy of the script).
 CARD_PERMITS=12
-CARD_PARTS=1,2,3
+CARD_PARTS=2
 # q1 (b4): sampled subjects per account for the index check, and the rebuild dry run (on|off).
 VERIFY_SAMPLES=1000
 REBUILD_DRY_RUN=on
@@ -73,3 +73,7 @@ PUBLISH_BESIDE=1
 # DRY_ROOT=<an absolute new directory on the Mac>
 # DRY_IMAGE=<the toy image tag built by v01/mac.ts --image>
 # DRY_CHECKOUT=<the v01/mac.ts --packages checkout>
+# [DX-SRV5] The reviewed read-options head must be an ancestor of the build. Use the approved equivalent if squash-merged.
+READ_OPTIONS_REF=9892d9205bbf09eea03ff8bcf04724787aad4a68
+# Only for the optional staged declaration on a disposable copy, once its check is in COMMIT.
+STAGED_ROW_LIMIT=2200000000

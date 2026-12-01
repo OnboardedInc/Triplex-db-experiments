@@ -2,8 +2,18 @@
 # [DX-SRV2] Functions shared by srv2/session.sh and its Mac checks (sourced; no side effects). Spend from elapsed machine
 # minutes, and the scratch copy procedure of the scorecard parts. Uses: PRICE_PER_HOUR, SPEND_BEFORE, MACHINE_A_STARTED,
 # MACHINE_A_ENDED, MACHINE_B_STARTED, MACHINE_B_ENDED (epoch seconds), SCRATCH, AGED_PGDATA_SOURCE.
-step_high_minutes() {  # the plan's high estimate per step (srv1/SESSION-PLAN.md C.2; SRV4 steps srv4/SESSION-PLAN-2.md), cleanup excluded
-  case $1 in k1) echo 80;; k2) echo 70;; q1) echo 100;; q2) echo 130;; q3) echo 170;; q4) echo 60;; p1) echo 100;; p2) echo 190;; p3) echo 150;; p4) echo 60;;
+require_srv4_timer() {
+  # [DX-SRV5] Why: bootstrap needs the same successful install that armed the local clock.
+  # Rejected: treating the presence of a unit file as proof of an active timer and a working key.
+  [[ $(cat /run/srv4-self-delete/verified 2>/dev/null) == 'HTTP 200' ]] &&
+    systemctl is-active --quiet srv4-self-delete.timer || {
+      echo '[srv2] REFUSED: the self-delete timer must be active and checked with HTTP 200' >&2
+      return 2
+    }
+}
+step_high_minutes() {  # the plan's high estimate per step (SRV4: srv5/SESSION-PLAN-3.md), cleanup excluded
+  case $1 in frame) echo 75;; declaration) echo 135;;
+    k1) echo 80;; k2) echo 70;; q1) echo 100;; q2) echo 130;; q3) echo 170;; q4) echo 60;; p1) echo 100;; p2) echo 190;; p3) echo 150;; p4) echo 60;;
     r1) echo 120;; carddry) echo 20;; stage) echo 40;; a1) echo 39;; a2) echo 60;; a2b) echo 20;; a9) echo 60;; a4) echo 160;; b1) echo 96;; b2) echo 57;;
     b3) echo 49;; b4) echo 240;; b5) echo 116;; b6) echo 42;; b7) echo 60;; a5) echo 80;; a6) echo 180;; a7) echo 85;; a8) echo 90;;
     b8) echo 200;; finish) echo 30;; *) echo 0;; esac

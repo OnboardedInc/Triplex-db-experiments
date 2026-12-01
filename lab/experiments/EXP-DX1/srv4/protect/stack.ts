@@ -23,7 +23,17 @@ const { values } = parseArgs({ options: {
   fields: { type: "string", default: ":form/government-id,:form/date-of-birth" },
   rates: { type: "string", default: "50,235,394,620" }, seconds: { type: "string", default: "300" },
   seats: { type: "string", default: "256" }, "read-seconds": { type: "string", default: "60" },
+  probe: { type: "string" }, "staged-rows": { type: "string" },
 } });
+const probe = values.probe;
+assert(probe === undefined || probe === "frame" || probe === "declaration");
+if (probe === "declaration") {
+  // [DX-SRV5] Why: the baseline trusts an occupied staging cut. Rejected: asking it to declare over a clear value.
+  const erase = fs.readFileSync("packages/datomic/gateway/src/triplex/gateway/erase.clj", "utf8");
+  assert(erase.includes("triplex.gateway.removal-commit/staged-check!"), "staged declaration scan has not merged");
+  assert(/^[1-9][0-9]{0,11}$/.test(values["staged-rows"] ?? ""));
+  values.fields = ":srv5/occupied,:srv5/absent";
+}
 const writer = values.writer as "per-person-ordered" | "grouped";
 assert(values.commit && values.pgdata && values["aged-bundle"] && values.out && (writer === "per-person-ordered" || writer === "grouped"));
 const out = path.resolve(values.out);
@@ -45,22 +55,40 @@ fs.mkdirSync(stackDir);
 // The card's tuned reader (three cores, 3 GiB cache) and both pinned-read options, as xq1/server.ts runs it.
 const policy = launchProfile("server", { readTuned: true, readCacheMiB: 3072 });
 fs.writeFileSync(path.join(out, "input.json"), JSON.stringify({ source, writer, slot, attempt, database: bundle.database,
-  head: bundle.logicalHead, fields: values.fields, pgData, startedAt: new Date().toISOString() }, null, 2) + "\n");
+  head: bundle.logicalHead, fields: values.fields, pgData, probe, stagedRows: values["staged-rows"],
+  startedAt: new Date().toISOString() }, null, 2) + "\n");
 let code = 1;
 try {
   const { engines } = startScaleStack(stackDir, slot, source, false, {
     ...stackOptions(writer, attempt), DX_PINNED_SHORTCUT: "1", DX_PINNED_CUT_LOOKUP: "1", DX_RD1_READ_FILTER: "1",
     DX_ERASE2_SCOPE: scope, DX_ERASE2_FIELD: values.fields!, DX_ERASE_TOKEN: token,
     TRIPLEX_ERASURE_WRAPPING_KEY: randomBytes(32).toString("base64"),
+    ...(probe === "frame" ? { DX_GROUP_QUEUE_CLOCK: "1" } : {}),
+    ...(probe === "declaration" ? { DX_PROTECTION_CHECK_STAGED_ROWS: values["staged-rows"] } : {}),
   }, { policy, pgData });
   const w = `http://${engines["gw-w"]!.address}:8080`, r = `http://${engines["gw-r"]!.address}:8080`;
   try {
-    execFileSync(process.execPath, ["--no-warnings", "--experimental-transform-types", path.join(import.meta.dirname, "run.ts"),
+    const nodeArgs = ["--no-warnings", "--experimental-transform-types"];
+    if (probe) {
+      execFileSync(process.execPath, [...nodeArgs, path.join(import.meta.dirname, "../../srv5", probe + ".ts"),
+        w, scope, out, attempt, String(bundle.logicalHead)], { stdio: "inherit", timeout: (probe === "frame" ? 65 : 125) * 60_000,
+        env: { ...process.env, TRIPLEX_DATOMIC_FAST_PATHS: "save-wire", SRV5_STAGING_TOKEN: token } });
+      if (probe === "declaration") {
+        const output = execFileSync("docker", ["logs", `${slot}-gw-w`], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+        const lines = output.split("\n").filter((line) => line.includes('"triplex.protection-check.v1"'));
+        assert.equal(lines.length, 1, "expected one fresh scan on the dedicated gateway");
+        const scan = JSON.parse(lines[0]!);
+        assert(scan.database === bundle.database && scan.route === "staged" && scan.holding === 1 &&
+          scan.attributes === 2 && scan.tooLarge === false && scan.rows > 0 && scan.ms > 0);
+        fs.writeFileSync(path.join(out, "scan.json"), JSON.stringify(scan, null, 2) + "\n", { flag: "wx" });
+        console.log(`SRV5 DECLARATION rows=${scan.rows} scanMs=${scan.ms}`);
+      }
+    } else execFileSync(process.execPath, [...nodeArgs, path.join(import.meta.dirname, "run.ts"),
       "--write", w, "--read", r, "--scope", scope, "--token", token, "--fields", values.fields!, "--writer", writer,
       "--out", path.join(out, "run"), "--rates", values.rates!, "--seconds", values.seconds!, "--seats", values.seats!,
       "--read-seconds", values["read-seconds"]!, "--removal", values.removal!], { stdio: "inherit", timeout: 4 * 3600_000 });
     code = 0;
-  } catch (e: any) { code = e.status ?? 1; }
+  } catch (e: any) { console.error(e.message); code = e.status ?? 1; }
 } finally {
   scaleHost.clean(stackDir, slot);
 }

@@ -31,6 +31,7 @@ const { values, positionals } = parseArgs({
     // [DX-SRV4] The rebuild dry run walks every entity again on the writer (at 1 billion it is most of the 2,027 s that
     // SRV3 recorded as "sampleSeconds"); on by default, timed apart from the sample check.
     "rebuild-dry-run": { type: "string", default: "on" },
+    "expect-entries": { type: "string" },
   },
 });
 const mode = positionals[0];
@@ -208,9 +209,13 @@ try {
       databaseBytesBefore: databaseBefore, databaseBytesAfter: databaseAfter,
       bytesPerEntry: (after - before) / Math.max(1, built.added), sample: check, sampleSeconds, dryRunSeconds,
       rebuildDryRun: rebuild ? { added: dry.added, retracted: dry.retracted } : "skipped (--rebuild-dry-run off)",
-      verdict: check.differences === 0 && (!rebuild || (dry.added === 0 && dry.retracted === 0)) && backfillSeconds < 7200 ? "pass" : "fail" };
+      verdict: check.differences === 0 && (!rebuild || (dry.added === 0 && dry.retracted === 0)) && backfillSeconds < 7200 &&
+        (values["expect-entries"] === undefined || built.added === Number(values["expect-entries"])) ? "pass" : "fail" };
     write("backfill.json", result);
     console.log(JSON.stringify({ verdict: result.verdict, entries: built.added, backfillSeconds, indexSeconds, bytesPerEntry: result.bytesPerEntry, differences: check.differences }));
+    // [DX-SRV5] Why: dependent server steps must stop when the measured index is incomplete.
+    // Rejected: printing a failure but returning success to the session driver.
+    assert.equal(result.verdict, "pass", "backfill evidence failed its checks");
   } else if (mode === "declare") {
     const declared = ok("declaration", await post(w, `v2/db/${database}/index-declaration`, declaration));
     write("declare.json", { declared, head });

@@ -1059,6 +1059,11 @@ if [[ -n ${pg_data:-} ]]; then
   erase_env=(-e DX_ERASE2_SCOPE -e DX_ERASE2_FIELD -e DX_ERASE_TOKEN -e TRIPLEX_ERASURE_WRAPPING_KEY
     -e TRIPLEX_ERASURE_SHRED_GRACE_MS=0 -e TX2_REMOVAL_COST_READBACK=1
     -e "TRIPLEX_ERASURE_JDBC=$authority_jdbc")
+  # [DX-SRV5] Why: the disposable full-size scan needs a stated row bound. Rejected: a wider public-route bound.
+  if [[ -n ${DX_PROTECTION_CHECK_STAGED_ROWS:-} ]]; then
+    [[ $DX_PROTECTION_CHECK_STAGED_ROWS =~ ^[1-9][0-9]{0,11}$ ]] || exit 2
+    erase_env+=(-e "TX2_PROTECTION_CHECK_STAGED_ROWS=$DX_PROTECTION_CHECK_STAGED_ROWS")
+  fi
   erase_mount=(-v "$repo/lab/experiments/EXP-DX1/erase1:/erase1:ro")
   gateway_main=erase1 erase_arg=gateway
 fi
