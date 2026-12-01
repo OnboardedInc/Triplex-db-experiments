@@ -309,8 +309,15 @@
 ;; server unreachable), anywhere in an exception's causes. It is the authority's state, not the request's fault: the
 ;; answer is a typed 503, and on a database guarded per account the gateway completes any removal the failure left
 ;; pending (with a fresh session) once the request has released its locks.
-(defn- authority-fault? [^Throwable e]
-  (boolean (some #(instance? java.sql.SQLException %) (take 8 (take-while some? (iterate #(.getCause ^Throwable %) e))))))
+(defn- authority-fault?
+  "[DX-ERA2 fifth pass] An SQLException in the cause chain, answered 503 ErasureFrontierUnavailable with the completion
+  tag. [DX-ERA6, the ninth review's condition on row 1] Only with the per-account option (TX2_REMOVAL_PER_ACCOUNT=1):
+  with every option off every failure is answered as on the one branch (a save 503 OutcomeUnknown, which the SDK's
+  claimed-command path decides by lookup; a read 400). The classifier is broad (Datomic on PostgreSQL storage raises
+  SQLExceptions too); narrowing it to the authority's own calls is open (option on)."
+  [^Throwable e]
+  (boolean (and removal-scope/enabled
+                (some #(instance? java.sql.SQLException %) (take 8 (take-while some? (iterate #(.getCause ^Throwable %) e)))))))
 (defn- authority-refusal [^Throwable e]
   (ex-info "The removal authority failed mid-way (its session was lost); this gateway completes what it left pending. Send the request again."
            {:status 503 :code "ErasureFrontierUnavailable" :removal-pending true :authority-fault true} e))
