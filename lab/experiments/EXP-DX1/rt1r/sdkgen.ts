@@ -74,15 +74,27 @@ const proxied = await new Promise<string>((resolve) => {
 // The Datomic value domain (core ValueDomain.ts) refuses NUL, lone surrogates and -0 in values before anything is sent,
 // so the SDK never builds them; every generated value is also checked with the SDK's own invalidValue and generated
 // again when the domain refuses it (counted), so every save the generator makes is one the SDK sends.
-const pieces = ['"', "\\", "\n", "\t", "😀", "-0", "é", "/", " ", " ", "<", "\u007f", "日本", "x", "null", '{"j":1}', "]", "\",\""];
+const pieces = ['"', "\\", "\n", "\t", "😀", "-0", "é", "/", " ", " ", "<", "\u007f", "日本", "x", "null", '{"j":1}', "]", "\",\"", "e\u0301", "\u00e9", "\u212b", "\u00c5", "\ufeff", "\u200d", "\u202e", "\ufb01", "\u0301", "\ud835\udfd8",
+  "\ud83d\udc69\ud83c\udffd\u200d\ud83d\udcbb", "\u0000".slice(1), "\\u0041", "\u00a0", "\u3000", "\r\n"];
+// [review 2] strings: Unicode normal forms (NFD and NFC e-acute, the Angstrom sign and A-ring), BOM, ZWJ sequences,
+// bidi override, ligature, a lone combining mark, astral characters, a JSON escape spelled as text, NBSP, CRLF; empty
+// strings (length 0); rarely a 100,000-character string.
 const longest = mode === "import" ? 900 : 3000;
-const str = () => rand() < 0.02 ? "z".repeat(int(200, longest)) : Array.from({ length: int(0, 14) }, () => pick(pieces)).join("");
+const str = () => mode !== "import" && rand() < 0.003 ? "y".repeat(100_000) : rand() < 0.02 ? "z".repeat(int(200, longest)) : Array.from({ length: int(0, 14) }, () => pick(pieces)).join("");
+// [review 2] numbers chosen against the gateway's two number readers (data.json: integer spellings become Long or
+// BigInt, others Double) and the SDK's writers (JavaScript spelling: integral doubles without ".0", 1e21 and up in
+// exponent form, 2^69 as 590295810358705700000): the largest safe integer and its neighbours, powers of two beyond it,
+// integral doubles, exponents, decimals that print with many digits, subnormals, the smallest normal, the largest.
 const numbers = [0, 1, -1, 0.1, 1e21, 2 ** 69, 5e-324, Number.MAX_VALUE, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER + 2,
-  -1e-300, 1 / 3, 1e15 + 0.5, -123456.789, 2 ** 53, 1e-7, 123e-20, -0.5];
-const integers = ["0", "-1", "42", "9007199254740993", "9223372036854775807", "-9223372036854775808", "-9007199254740993"];
-const datetimes = [0, -1, 1.7e12, -62135596800000, 253402300799999, 1, 1764547200000];
+  Number.MAX_SAFE_INTEGER - 1, -Number.MAX_SAFE_INTEGER, 2 ** 53 - 2, 2 ** 63, 2 ** 64, -(2 ** 63), 1e20, 1e22, 123456789012345680000,
+  1e-6, 0.000001, 1.5, 100, 1e300, -1e300, 2.2250738585072014e-308, 0.1 + 0.2, 1e15 + 0.3, 4294967296, 4294967295, 2147483648,
+  -2147483649, 1e-7, 123e-20, -0.5, -1e-300, 1 / 3, 1e15 + 0.5, -123456.789, 2 ** 53, 9.999999999999999e22, 5e-7];
+const integers = ["0", "-1", "42", "9007199254740993", "9223372036854775807", "-9223372036854775808", "-9007199254740993", "9007199254740991", "9007199254740992", "-9007199254740992", "9223372036854775806", "1", "4294967296"];
+const datetimes = [0, -1, 1.7e12, -62135596800000, 253402300799999, 1, 1764547200000, -8640000000000000, 8640000000000000, -8639999999999999, 8639999999999999, 1e15, -1e15, 1.7e12 + 0.25, 0.5];
 const hex = () => Array.from({ length: 64 }, () => "0123456789abcdef"[int(0, 15)]).join("");
-const jsonValue = (): unknown => ({ s: str(), n: pick(numbers), z: 0, arr: [1, "two", { three: true }, null, 2 ** 60], deep: { k: [str()] } });
+const deep = (d: number): unknown => (d === 0 ? pick(numbers) : rand() < 0.5 ? [deep(d - 1), str()] : { [str() || "k"]: deep(d - 1), "\u00e9": d });
+const jsonValue = (): unknown => ({ s: str(), n: pick(numbers), z: 0, arr: [1, "two", { three: true }, null, 2 ** 60, pick(numbers), pick(numbers)],
+  deep: { k: [str()] }, nested: deep(int(0, 20)), empty: rand() < 0.5 ? {} : [], keys: { [str()]: str() } });
 const account = `g${Number(seedArg) % 7}`;
 const subject = (i: number) => `acct/${account}/subject/s${i}`;
 const families: Record<string, () => any> = {
@@ -106,7 +118,7 @@ const value = (a: string) => {
   }
   throw new Error("no in-domain value for " + a);
 };
-let validFroms = [0, 1.7e12, -1000.25, 5e-324, 1.5, -0];
+let validFroms = [0, 1.7e12, -1000.25, 5e-324, 1.5, -0, -8.64e15, 8.64e15, 1e15, -1e15];
 
 // ---------------------------------------------------------------- the store
 const options: Record<string, unknown> = { orderedSaves: true, saveSizeRule: true, severalOwners: true, creationSaves: true, resolutionTimeoutMs: 30_000,

@@ -2,7 +2,8 @@
 # [DX-RT1 review] The reviewer's SDK generator (rt1r/sdkgen.ts, bundled with esbuild) through the product path against
 # a real HTTP gateway on in-memory storage, inside one container per writer setting, with a tree's gateway sources
 # mounted read-only (as rt1/run.sh). Every wire form, each in its own process because the SDK reads its fast paths at
-# load: compact map (sealed; and plain protection with the fast row and body encoders), rows mode, ordered frame
+# load: compact map (sealed; and plain protection with the fast row and body encoders), rows mode (also with the fast
+# encoders), ordered frame
 # (save-wire), fresh texts (fresh-texts), the import write class, and the protected-write envelope (a second gateway
 # with a write key pair made inside the container and never written down). Sealed values use a random wrapping key.
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label X -- \
@@ -48,6 +49,7 @@ g=\$(gateway 18091); healthy 18091 || { echo "RT1R_GEN gateway never healthy"; e
 run compact 18091 $(rows 30000) 11 compact sealed ""
 run compact-fast 18091 $(rows 10000) 12 compact plain "row,body"
 run rows 18091 $(rows 20000) 13 rows sealed ""
+run rows-fast 18091 $(rows 10000) 18 rows plain "row,body"
 run ordered 18091 $(rows 20000) 14 ordered sealed "save-wire"
 run fresh 18091 $(rows 20000) 15 fresh sealed "fresh-texts"
 run import 18091 $(rows 10000) 16 import plain ""
