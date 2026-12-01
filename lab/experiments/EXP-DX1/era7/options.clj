@@ -23,7 +23,7 @@
 (defn head [conn] (storage/head-position (d/db conn)))
 (defn declined-count [conn]
   (let [db (d/db conn)]
-    (if-let [a (d/entid db :triplex.removal/declined-command)] (count (d/datoms db :aevt a)) 0)))
+    (if-let [a (d/entid db :triplex.removal/declined-command)] (count (seq (d/datoms db :aevt a))) 0)))
 (defn protect! [name] (outcome (offers/route name "v2" "protection" {"attributes" [":v"] "sealed" false})))
 
 (defn v3 []
