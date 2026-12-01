@@ -7373,3 +7373,12 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Also seen, a test tool's fault:** with group commit on, the stack's verifier reports differing receipts on both trees (725 and 876) because it maps every command in a group commit to the commit's first position.
 - **Queue:** the row-text fix (in its gate on `38d09fe31`; own gate exit 0, identities equal in 13 settings) → the journal-text branch → test repairs → read options → derived copies.
 - **Transport-check fix (removal builder, builder's interim claims):** paired runs identical; identities 72 of 72 in 11 settings and 81 of 81 in 12 after a served start; the race control exits 0; not pushed yet.
+
+## 2026-12-01 00:35 EST: transport-check fix pushed (`46eac5955`) and under independent review
+
+- **`exp/DX-ERA7-transport-check` at `46eac5955`** (read from the remote; from `53f131393`): 5 lines in `main.clj`, the locked path's check placed after the unlocked path's cut is read and before the path is chosen. Builder's claims, not yet reviewed: on `53f131393`, 32 plain-transport saves to sealed databases were answered 200 and stored in 10 settings (three writers, both key stores, per-account off and on, lean and legacy, both clocks); on the head 0.
+- **What changes with every option off (builder's statement):** a plain-transport save to a sealed database, on a gateway that requires the transport and keeps its keys in the shared PostgreSQL store, was answered 200 and stored, and is now answered 400 `ProtectedWriteRequired` with nothing stored (16 in its test). This is on the per-subject writer, which is in the production profile. Unchanged: a gateway without the transport key, unsealed databases, legacy scopes, sealed databases on the file key store (already refused), derived writes. An SDK with its key sends every save sealed and never meets the refusal; logs, replies, key store and reads equal on 90 paired databases.
+- **Builder's gates:** the reviewer's request differential equal; SDK 509; identities 72 of 72 and 81 of 81 in 12 settings with nothing moved; the load fix's two commands exit 0.
+- **Independent review started 00:35** (the removal reviewer, who found V6): six questions, among them a seal landing between the check and the commit, and that a refused save leaves nothing behind.
+- **The removal builder started its second branch** (`exp/DX-ERA7-removal-option-fixes`: V5, V2, V3, V4, V8, V10).
+- **Agents working: six** (merge, removal reviewer, test-repairs reviewer, hardening builder, removal builder, derived copies builder).
