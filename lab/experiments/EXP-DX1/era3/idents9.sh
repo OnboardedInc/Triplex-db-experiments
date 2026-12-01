@@ -6,6 +6,8 @@
 # eleven writer settings plus import; the comparison per setting. One ordinary heavy token:
 #   DOCKER_HOST=unix://<lab VM socket> node lab/bin/heavy.mjs --label DX-ERA3-idents9 -- \
 #     bash lab/experiments/EXP-DX1/era3/idents9.sh NEW_ABSOLUTE_DIR ONE_REF HEAD_REF LR1R_REF
+# Exits 0 exactly when era3/idents9_cmp.py finds every setting clean (IDENTS9_VERDICT OK); new keys pass unless
+# IDENTS_NO_NEW_KEYS=1.
 set -uo pipefail
 out=${1:?absolute new output directory}; one=${2:?one ref}; headref=${3:?head ref}; lr1r=${4:?LR1R ref}
 [[ $out == /* && ! -e $out ]] || { echo "idents9.sh: give a new absolute output directory" >&2; exit 2; }
@@ -43,28 +45,5 @@ for side in one head; do
   done
   rm -rf "$out/src-$side"
 done
-python3 -I - "$out" <<'PY'
-import json, sys, os
-out = sys.argv[1]
-labels = ["base", "server", "server-wide", "server-wide-hints", "serial-retire", "owner-head", "several", "create", "questions", "index", "accounts", "import"]
-def read(side, label):
-    v, stored, replies, notloaded = None, {}, None, None
-    for l in open(os.path.join(out, f"{side}-{label}.log"), errors="replace"):
-        if l.startswith("DX-S3_IDENTS "): v = json.loads(l.split(" ", 1)[1])
-        elif l.startswith("LR1R_STORED "): _, layout, j = l.split(" ", 2); stored[layout] = json.loads(j)
-        elif l.startswith("LR1R_REPLIES "): replies = l.split(" ", 1)[1].strip()
-        elif l.startswith("LR1R_NOT_LOADED "): notloaded = l.split(" ", 1)[1].strip()
-    return v, stored, replies, notloaded
-bad = 0
-for label in labels:
-    v1, s1, r1, n1 = read("one", label); v2, s2, r2, n2 = read("head", label)
-    if v1 is None or v2 is None: print("IDENTS9", label, "missing output"); bad += 1; continue
-    common = set(v1) & set(v2)
-    moved = sorted(k for k in common if v1[k] != v2[k]); gone = sorted(set(v1) - set(v2)); new = sorted(set(v2) - set(v1))
-    st = {lay: ("equal" if s1.get(lay) == s2.get(lay) else f"DIFFERENT one {len(s1.get(lay, {}))} head {len(s2.get(lay, {}))}: " +
-               str(sorted(set((s1.get(lay) or {}).items()) ^ set((s2.get(lay) or {}).items())))[:300]) for lay in sorted(set(s1) | set(s2))}
-    print("IDENTS9", label, f"variables one {len(v1)} head {len(v2)}, common {len(common)} equal {len(common) - len(moved)}, moved {moved}, missing {gone}, new {new}",
-          "| installed", st, "| replies", "equal" if r1 == r2 else f"DIFFERENT {r1} | {r2}")
-    if moved or gone or any(x != "equal" for x in st.values()): bad += 1
-print("IDENTS9_SUMMARY", "settings", len(labels), "with a moved, missing or differently installed identity:", bad)
-PY
+python3 -I "$repo/lab/experiments/EXP-DX1/era3/idents9_cmp.py" "$out"; status=$?
+exit "$status"
