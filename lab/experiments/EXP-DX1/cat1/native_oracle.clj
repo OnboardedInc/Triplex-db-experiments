@@ -46,7 +46,7 @@
         catalogue (d/entid db :triplex.catalog/ready)
         values (set (map :v (d/datoms db :eavt catalogue :triplex.catalog/seen)))
         assertions (frequencies (map :v (filter :added (d/datoms history :aevt :triplex.catalog/seen))))]
-    (same! (str label " logical history") expected names)
+    (when (some? expected) (same! (str label " logical history") expected names))
     (same! (str label " catalogue and history") names values)
     (same! (str label " one physical assertion per name") (zipmap names (repeat 1)) assertions)
     (println "DX-CAT2 cut" label "basis" (d/basis-t db) "names" (count values))))

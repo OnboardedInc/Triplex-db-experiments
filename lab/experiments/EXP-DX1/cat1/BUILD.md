@@ -17,6 +17,9 @@ Unchecked additions to an unenrolled database return `409 ProtectionCatalogueNot
 | Admission image | Engine build exit 0 | `admission-image.log`, `admission-image.json` |
 | Admission, attempt 1 | Transactor exited 1. Its configured object cache and memory index exceeded 75% of the test heap. The owned stack and volume were removed. | `admission/attempt-1/up.log`, `engine.log`, `down.log` |
 | Admission, attempt 2 | Comparator exit 1 on a reader error in the fixture. The production gateway started and the owned stack was removed. | `admission/attempt-2/up.log`, `first.exit`, `first.log`, `down.log` |
+| Admission, attempts 3–5 | Exit 1 in the fixture. The initial fixture used the wrong HTTP route for saves. After fixing the route, both first saves returned 200 and the check reached a Datomic iterable that needed conversion before counting. | `admission/attempt-{3,4,5}/first.log` and `down.log` |
+| Admission, attempt 6 | Printed `DX-CAT2 first-open/save: one birth and two durable saves`, `DX-CAT2 older/copied: refusals preserve stored policy and history`, `DX-CAT2 move back: readiness invalidated` and `DX-CAT2 restart: generation and first writes retained`. Both comparator JVMs lingered after their assertions, so their local Docker clients were interrupted. Those exit files are insufficient for the admission gate. The fixture now exits explicitly after the assertions. | `admission/attempt-6/first.log`, `restart.log`, `down.log` |
+| Lazy-load inventory | Exit 0, `LR2C_INVENTORY OK`. All 121 symbols registered across 212 sites. | `static/lazy-inventory.log`, `static/lazy-inventory.exit` |
 | Option-off inventory, byte comparison and SDK request differential | Pending | |
 | SDK live, option on, plain and save-wire | Pending | |
 | Atomic writers and 1,000-save cost reading | Pending | |

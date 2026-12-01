@@ -6,7 +6,7 @@ out=${1:?new evidence directory}
 slot=${2:?prechecked exclusive slot}
 trial=${3:?fresh trial ID}
 mode=${4:-admission}
-[[ $mode == admission || $mode == writers ]]
+[[ $mode == admission || $mode == writers || $mode == cost || $mode == both ]]
 : "${DX_DATOMIC_IMAGE_RECEIPT:?verified builder image receipt}"
 : "${TX2_SLOTS_FILE:?slot caps}"
 [[ ! -e $out ]]
@@ -15,8 +15,13 @@ export TX2_EXCLUSIVE_VOLUME_ID=$trial
 container=tx2-dxcat2-$slot-$trial
 gate=(--lane datomic --slot "$slot" --holder DX-CAT2 --catalogue-gate on)
 node lab/bin/engine.mjs up "${gate[@]}" > "$out/up.log" 2>&1
-trap 'node lab/bin/engine.mjs down "${gate[@]}" --remove-volume > "$out/down.log" 2>&1' EXIT
+function cleanup() {
+  node lab/bin/engine.mjs logs "${gate[@]}" --tail 180 > "$out/engine.log" 2>&1 || true
+  node lab/bin/engine.mjs down "${gate[@]}" --remove-volume > "$out/down.log" 2>&1
+}
+trap cleanup EXIT
 docker inspect --format '{{.Id}} {{.Image}} {{json .Mounts}}' "$container" > "$out/container.txt"
+git rev-parse HEAD > "$out/source"
 docker cp lab/experiments/EXP-DX1/cat1/admission.clj "$container:/run/catalogue-admission.clj"
 docker cp lab/experiments/EXP-DX1/wfix1/regression.clj "$container:/run/catalogue-fixture.clj"
 docker cp lab/experiments/EXP-DX1/cat1/peer.sh "$container:/run/catalogue-peer.sh"
@@ -30,28 +35,33 @@ function run_phase() {
   local phase=$1
   local status=0
   docker exec -w /run -e "DX_CAT2_ADMISSION_PHASE=$phase" "$container" /opt/datomic/bin/run \
-    -Xms128m -Xmx400m -XX:MaxMetaspaceSize=512m -XX:MaxDirectMemorySize=128m -XX:+UseSerialGC \
+    -Xms128m -Xmx400m -XX:MaxMetaspaceSize=512m -XX:MaxDirectMemorySize=128m -XX:+UseSerialGC -Dclojure.main.report=stderr \
     -i /run/catalogue-fixture.clj /run/catalogue-admission.clj > "$out/$phase.log" 2>&1 || status=$?
   docker cp "$container:/run/catalogue-second-$phase.log" "$out/peer-$phase.log"
   printf '%s\n' "$status" > "$out/$phase.exit"
   return "$status"
 }
 start_peer first
-if [[ $mode == admission ]]; then
+peer_phase=first
+if [[ $mode == admission || $mode == both ]]; then
   run_phase first
   docker exec "$container" bash /run/catalogue-peer.sh stop
   start_peer restart
   run_phase restart
-else
+  peer_phase=restart
+fi
+if [[ $mode != admission ]]; then
   docker cp lab/experiments/EXP-DX1/cat1/writers.clj "$container:/run/catalogue-writers.clj"
   docker cp lab/experiments/EXP-DX1/cat1/native_oracle.clj "$container:/run/catalogue-oracle.clj"
   sha256sum lab/experiments/EXP-DX1/cat1/{writers.clj,native_oracle.clj} >> "$out/source.sha256"
   status=0
-  docker exec -w /run -e DX_CAT2_WRITER_PHASE=cuts "$container" /opt/datomic/bin/run \
-    -Xms128m -Xmx400m -XX:MaxMetaspaceSize=512m -XX:MaxDirectMemorySize=128m -XX:+UseSerialGC \
+  phase=cuts
+  if [[ $mode == cost ]]; then phase=cost; fi
+  docker exec -w /run -e "DX_CAT2_WRITER_PHASE=$phase" "$container" /opt/datomic/bin/run \
+    -Xms128m -Xmx400m -XX:MaxMetaspaceSize=512m -XX:MaxDirectMemorySize=128m -XX:+UseSerialGC -Dclojure.main.report=stderr \
     -i /run/catalogue-fixture.clj -i /run/catalogue-admission.clj -i /run/catalogue-oracle.clj \
     /run/catalogue-writers.clj > "$out/writers.log" 2>&1 || status=$?
-  docker cp "$container:/run/catalogue-second-first.log" "$out/peer.log"
+  docker cp "$container:/run/catalogue-second-$peer_phase.log" "$out/peer.log"
   printf '%s\n' "$status" > "$out/writers.exit"
   exit "$status"
 fi

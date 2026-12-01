@@ -6,6 +6,7 @@
             [catalogue-oracle :as oracle]
             [triplex.gateway.catalogue-write :as writer]
             [triplex.gateway.erase :as erase]
+            [triplex.gateway.group :as group]
             [triplex.gateway.main :as main]
             [triplex.gateway.privacy :as privacy]
             [triplex.gateway.selftest :as rows]
@@ -103,12 +104,97 @@
       (check "repeated save" []))
     (doseq [[route params] [["read" {"pattern" {} "basis" {"validAt" 0}}]
                             ["transactions" {"after" 0 "limit" 50}]
-                            ["journal" {"entityId" "acct/one/owner"}]]]
+                            ["journal" {"txId" "_tx/plain"}]]]
       (let [body (http/ok route (http/post 8080 (http/route name route) params))]
+        (oracle/same! (str route " returned fixture data") true (boolean (seq (get body (if (= route "transactions") "transactions" "rows")))))
         (oracle/same! (str route " no internal catalogue fields") false (str/includes? (json/write-str body) "triplex.catalog/"))))
     (println "DX-CAT2 writer cuts matched")))
 
+(defn local-db [label]
+  (let [scope (http/scope label)
+        name (:db (main/create-scope! nil scope "lean"))]
+    [scope name (http/connect name)]))
+
+(defn direct-save! [name input]
+  (let [reply (fixture/send name input)]
+    (oracle/same! "local save" [200 nil] (fixture/outcome reply))
+    (:body reply)))
+
+(defn group-split! []
+  (with-redefs [group/enabled true]
+    (let [scope (http/scope "group-split")
+          name (:db (main/create-scope! nil scope "lean" true true))
+          conn (http/connect name)
+          send group/send!
+          split (atom 0)]
+      (try
+        (direct-save! name (write-one "group-seed" "acct/group/seed" ":group"))
+        (with-redefs [group/send! (fn [conn data]
+                                   (when (= :triplex.group/apply-v1 (ffirst data))
+                                     (swap! split inc)
+                                     ;; Move only the physical basis, leaving every application row untouched.
+                                     @(d/transact conn [{:db/id "datomic.tx" :db/doc "catalogue split fixture"}]))
+                                   (send conn data))]
+          (let [replies (fixture/ready-batch name conn
+                          (write-one "group-leader" "acct/group/leader" ":group")
+                          [(write-one "group-a" "acct/group/a" ":group")
+                           (write-one "group-b" "acct/group/b" ":group")])]
+            (oracle/same! "group physical refusal exercised" 1 @split)
+            (oracle/same! "split saves committed" (repeat 3 [200 nil]) (map fixture/outcome replies))
+            (oracle/same! "split yielded solo replies" [1 1 1] (mapv (fn [r] (get-in r [:body "groupSize"])) replies))))
+        (oracle/compare-cut! "group split" (erase/sync! conn) #{} #{":group"})
+        (finally (main/delete-scope! nil scope))))))
+
+(defn cap-case! [label entry-cap byte-cap]
+  (let [[scope name conn] (local-db label)
+        before (writer/stats)]
+    (with-redefs [writer/max-entries entry-cap writer/max-name-bytes byte-cap]
+      (doseq [[i attr] [[0 ":first"] [1 ":second"]]]
+        (direct-save! name (write-one (str label i) "acct/cap/owner" attr)))
+      (let [at-cap (writer/stats)]
+        (oracle/same! "capacity eviction" 1 (- (:evictions at-cap) (:evictions before)))
+        (oracle/same! "one retained name" 1 (- (:entries at-cap) (:entries before)))
+        (direct-save! name (write-one (str label "-again") "acct/cap/owner" ":first"))
+        (let [after (writer/stats)]
+          (oracle/same! "cold lookup" 1 (- (:lookups after) (:lookups at-cap)))
+          (oracle/same! "cold hit adds no op" (:ops at-cap) (:ops after))
+          (oracle/same! "cold hit retains routing" (:general at-cap) (:general after)))))
+    (oracle/compare-cut! label (erase/sync! conn) #{} #{":first" ":second"})
+    (main/delete-scope! nil scope)
+    (oracle/same! "close evicts entries" (:entries before) (:entries (writer/stats)))))
+
+(defn cost-frame [i]
+  (let [id (str "cost-" i) owner (str "acct/cost/" (mod i 32))]
+    (frame id owner (mapv (fn [field] [(str id "-" field) (str ":field/" field) "same value"]) (range 10)))))
+
+(defn cost-delta [before after]
+  (into (sorted-map) (map (fn [k] [k (- (get after k) (get before k))])) [:lookups :ops :facts :general :hits]))
+
+(defn cost-arm! [enabled?]
+  (with-redefs [privacy/catalogue-enabled? enabled?]
+    (let [[scope name conn] (local-db (if enabled? "cost-on" "cost-off"))
+          before (writer/stats)]
+      (try
+        (direct-save! name (cost-frame 0))
+        (let [warm (writer/stats)]
+          (doseq [i (range 1 1001)] (direct-save! name (cost-frame i)))
+          (let [after (writer/stats)
+                first-save (cost-delta before warm)
+                repeats (cost-delta warm after)
+                db (erase/sync! conn)]
+            (oracle/same! "exact cost tape length" 1001 (store/head-position db))
+            (oracle/same! "first cost save" (if enabled? {:lookups 10 :ops 10 :facts 10 :general 1 :hits 0}
+                                                {:lookups 0 :ops 0 :facts 0 :general 0 :hits 0}) first-save)
+            (oracle/same! "1,000 repeat cost saves" {:lookups 0 :ops 0 :facts 0 :general 0 :hits (if enabled? 10000 0)} repeats)
+            (if enabled?
+              (oracle/compare-cut! "cost" db #{} (set (map (fn [i] (str ":field/" i)) (range 10))))
+              (oracle/same! "off schema" nil (d/entid db :triplex.catalog/seen)))
+            (println "DX-CAT2 diagnostic cost" enabled? "first" first-save "repeats" repeats)))
+        (finally (main/delete-scope! nil scope))))))
+
 (case (System/getenv "DX_CAT2_WRITER_PHASE")
-  "cuts" (durable-cuts)
+  "cuts" (do (durable-cuts) (group-split!) (cap-case! "entry-cap" 1 100) (cap-case! "byte-cap" 10 10))
+  "cost" (do (cost-arm! false) (cost-arm! true))
   (throw (ex-info "Unknown writer phase" {})))
 (shutdown-agents)
+(System/exit 0)

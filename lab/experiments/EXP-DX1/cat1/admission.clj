@@ -24,6 +24,7 @@
 
 (defn expect [label expected actual]
   (when-not (= expected actual)
+    (println "DX-CAT2 mismatch" label "expected" (pr-str expected) "observed" (pr-str actual))
     (throw (ex-info (str label " differed") {:expected expected :actual actual}))))
 
 (defn outcome [[status body]] [status (get body "code")])
@@ -33,7 +34,8 @@
 
 (def not-ready [409 "ProtectionCatalogueNotReady"])
 (defn protection [attrs] {"attributes" attrs "sealed" false})
-(defn route [name action] (str "/v2/db/" name "/" action))
+(defn route [name action]
+  (str (if (#{"transact" "read" "log"} action) "/v1/db/" "/v2/db/") name "/" action))
 (defn scope [part] (json/write-str ["triplex-scope-v1" "catalogue" "admission" part 0]))
 (defn connect [name] (main/connection (main/db-uri name)))
 (defn ready-facts [db]
@@ -62,16 +64,16 @@
   (let [scope-text (scope "race") name (main/scope-name scope-text) start (promise)
         run (fn [port id owner]
               @start
-              (let [opened (ok id (post port "/v1/db/create" {"scope" scope-text "layout" "lean"}))]
+              (let [opened (ok (str id " open") (post port "/v1/db/create" {"scope" scope-text "layout" "lean"}))]
                 (expect id name (get opened "db"))
-                (ok id (post port (route name "transact") (wfix1-regression/save id owner id nil)))
+                (ok (str id " save") (post port (route name "transact") (wfix1-regression/save id owner id nil)))
                 (get opened "created")))
         a (future (run 8080 "first-a" "acct/a/person"))
         b (future (run 8082 "first-b" "acct/b/person"))]
     (deliver start true)
     (expect "one creator" [false true] (sort [@a @b]))
     (let [conn (connect name) db (erase/sync! conn) birth (ready-facts db)]
-      (expect "one generation" 1 (count (d/datoms db :aevt :triplex.catalog/generation)))
+      (expect "one generation" 1 (count (seq (d/datoms db :aevt :triplex.catalog/generation))))
       (expect "two saves" 2 (:position (state conn)))
       (doseq [id ["first-a" "first-b"]]
         (expect "durable save" "committed" (:status (storage/operation db id)))
@@ -149,4 +151,6 @@
   "first" (do (race-open-save) (old-and-copied) (moved-back))
   "restart" (restart)
   (throw (ex-info "Unknown admission phase" {})))
-(when (System/getenv "DX_CAT2_ADMISSION_PHASE") (shutdown-agents))
+(when (System/getenv "DX_CAT2_ADMISSION_PHASE")
+  (shutdown-agents)
+  (System/exit 0))
