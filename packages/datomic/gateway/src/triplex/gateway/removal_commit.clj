@@ -1097,7 +1097,8 @@
   its check, and both rules key declined commands alike (`declined-keys`)."
   [db]
   (cond (some? replay-rule-seam) replay-rule-seam
-        (some? *replay-rule*) *replay-rule*
+        ;; [DX-ERA6] main binds the request's read as a delay (read at most once, only when a check asks)
+        (some? *replay-rule*) (let [r *replay-rule*] (if (delay? r) (boolean @r) r))
         :else (boolean (and db (or (removal-scope/per-account? db) (replay-rule-stored? db))))))
 
 (defn turn-on-replay-rule!

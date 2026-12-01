@@ -642,7 +642,10 @@
                 ;; [DX-ERA6 ninth pass] the replay rule is the database's: a process allowed to turns it on before the
                 ;; first protected save is judged, and the request runs the rule read here, once (`*replay-rule*`)
                 db (if managed-write? ((requiring-resolve 'triplex.gateway.removal-commit/ensure-replay-rule!) name conn db) db)
-                rule ((requiring-resolve 'triplex.gateway.removal-commit/replay-rule?) db)
+                ;; [DX-ERA6, the merge with b75d15488] read when first needed (a save that states frameSourceK, an answer of
+                ;; a protected database, a check under the binding below), so a request that needs no rule reads none: with
+                ;; every option off a log or read route does exactly the one branch's reads
+                rule (delay ((requiring-resolve 'triplex.gateway.removal-commit/replay-rule?) db))
                 source (get input "erasureSourceDatabase")
                 _ (when (and source (not (and (string? source) (re-matches #"s2-[A-Za-z0-9_-]+" source))))
                     (codec/invalid "Invalid source scope for protected delivery"))
@@ -663,7 +666,7 @@
                 ;; the save line's own check (first source only, a null first source counting as before every removal)
                 ;; does not decline a replay the merged rule lets through (its R3-6). With the rule off nothing changes.
                 request (cond-> request input (assoc :privacy-input (if (and (map? input) (contains? input "frameSourceK")
-                                                                              rule)
+                                                                              @rule)
                                                                        (dissoc input "frameSourceK")
                                                                        input)))
                 run (fn [cut]
@@ -681,7 +684,7 @@
                                                        ;; [DX-ERA2 fifth pass, B5] what a cache keys on; [seventh pass, (a)] only
                                                        ;; where the replay rule runs (every
                                                        ;; option off: the frontier as on the merged line)
-                                                       (or (:per-account cut) rule)
+                                                       (or (:per-account cut) @rule)
                                                        (assoc :removalStamp (or (:stamp cut) (:seq cut) 0))
                                                        (:per-account cut)
                                                        (merge (removal-scope/frontier-fields cut query-string))
@@ -697,9 +700,9 @@
                           (cond-> answer
                             cut (assoc-in [:headers "x-triplex-erasure-seq"] (str (:seq cut)))
                             ;; [DX-ERA2 fifth pass, B5] the value that changes at the commit with the commit boundary
-                            (and cut (or (:per-account cut) rule))
+                            (and cut (or (:per-account cut) @rule))
                             (assoc-in [:headers "x-triplex-removal-stamp"] (str (or (:stamp cut) (:seq cut))))))))]
-            ;; [DX-ERA6 ninth pass] every check of this request runs the one rule read above
+            ;; [DX-ERA6 ninth pass] every check of this request runs the one rule read above (the delay, read at most once)
             (with-bindings {(requiring-resolve 'triplex.gateway.removal-commit/*replay-rule*) rule}
             (cond
               independent
