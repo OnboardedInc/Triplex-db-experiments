@@ -50,3 +50,11 @@ Reviewed source `04fdd7779` under the reserved lab playground. Locations refer t
 - **Medium | Accuracy 2 | `docs/console.md:72`.** “The numbered route, direct-route read, live save and receipt inspection are to confirm at the release candidate.” The live page, assets and tool replies succeeded. Record the save value, receipt and journal check and name the screen interactions that still need a browser.
 - **Low | Rule 6 | `docs/console.md:49`.** “Open **Query**. Set **From** to **One subject**, choose `deep-1`, and enter subject `1`.” Put all query actions in an ordered list.
 - **Low | Rule 7 | `docs/console.md:8`.** “The Console sends local tools to the same playground database used by the local API.” Define the gateway where the diagram introduces it and link the first mention of commit position.
+
+## MCP clients
+
+- **Medium | Accuracy 2 | `docs/agents.md:35`.** “Connecting that registered process to a running release checkout is to confirm at the release candidate.” The live `claude mcp get` printed `Status: ✔ Connected`. Record that result and distinguish direct tool calls from a conversation walkthrough.
+- **Medium | Accuracy 2 | `docs/agents.md:77`.** “Live saves and recovery after a lost reply are to confirm at the release candidate.” The playground and Console MCP saves returned matching readbacks. The API repeat returned the same receipt. Give the examples and say how each connection handles a retry.
+- **Low | Rule 4 | `docs/agents.md:45`.** “`{ "accountId": "deep-1", "personId": "person:deep-1:0000001" }`.” Explain the historical subject ID field when first shown.
+- **Low | Rule 6 | `docs/agents.md:63`.** “Confirm a write and recover its receipt.” Put the playground and Console save procedures in separate numbered lists because they use different inputs and receipt checks.
+- **Low | Rule 7 | `docs/agents.md:19`.** “Calls its database gateways.” Link to the gateway definition and show HTTP and stdio as separate paths.
