@@ -8191,3 +8191,43 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   with every option off, and two cut lines (the branch as it stands, or after a short named list of merges).
 - **Running Codex agents:** `DX-ACT11C`, `DX-S7C2`, `DX-ERA10C`, `DX-SRV5`, `DX-V01A` (all Sol, high). Scripts: the
   read options merge's last gates; the journal rule's gates. One branch `756bea034`.
+
+## 2026-12-01 15:40 EST: version 0.1 wrap-up plan approved and started; a stray log refused every image build
+
+- **Sam, about 15:20:** approved the plan to wrap up version 0.1 (his message and twelve answers are verbatim in
+  `lab/research/SAM-decisions-2026-11-09.md`). In short: performance is close enough, open performance targets move
+  to 0.2; finish the three faults; one last server session capped at 40 US dollars including machine loss on two
+  machines, after the release candidate tag; a new private repository `triplex-db` with a clean tree; docs on
+  Cloudflare Pages behind Access with his Google sign-in; the measured profile ON by default; the per-account removal
+  rule ON; the attribute catalogue built in 0.1; clone and run; lab VM at 24 GiB until 0.1 ships.
+- **Merge order on the one branch:** read options (INT15), SDK read fix, neutral names, removal option fixes with the
+  declaration fixes, notices fix (after review), journal rule fourth pass, the conditions for the per-account rule
+  (SDK retry of the pending refusal, a finisher, the catalogue), then the profile commit, tagged `v0.1.0-rc1`.
+- **Lab, done since 15:20:** 17 idle worktrees removed (free disk 18 to 36 GiB); lab VM restarted at 24 GiB, pool
+  limit 23 GiB, guest `nohlt` confirmed, the console toy and its forwards brought back (head 279, data untouched);
+  notices fix gates committed (`eaa339878`), declaration fixes on the current branch committed (`bb8bebd80`), neutral
+  names branch pushed (`80f6316c4`).
+- **Fault found 15:37: every image build since 10:45 was refused** with "Extracted Datomic bytes differ from the
+  pinned ZIP". Cause: a host-side Datomic process whose working directory was the shared extraction wrote
+  `log/2026-12-01.log` there (possible since agents got full access this morning; the old sandbox refused the write).
+  The check compares the whole file map, so one extra file refuses the build. This, not memory or disk, is why the
+  read options merge's scorecard exited 3 thirty times, and why the journal rule's two image steps exited 3 at 15:32.
+  **Fixed 15:38:** the folder moved to `evidence/ORCH-datomic-extraction/`, the extraction's top level made
+  read-only, inventory `equal True 792`. Rule added to every brief: never start a process there, never write under
+  `downloads/`.
+- **Read options merge (`DX-MRG1`):** every gate has its quoted mark except the default scorecard (blocked by the
+  fault above) and the base-created database (missing receipt). `da01` compared as recorded: 57 requests a side,
+  equal; negative control differs. Resumed 15:40 with one fresh scorecard run authorised, then the push, then merges
+  2 and 3. One branch is still `756bea034`.
+- **Designs back:** the attribute catalogue (`exp/DX-CAT1-attribute-catalogue` `a974a12b6`): one database-wide
+  membership fact per undeclared field, written in the same transaction as the field's first row; a declaration reads
+  membership at an exact cut instead of scanning; an existing database needs one resumable history pass; predicted
+  zero reads and zero bytes on a repeat save; four owner questions, each with a recommendation. The release tree and
+  docs outline (`exp/DX-REL1-release-tree` `de16475ff`): four packages and three applications in, every other engine
+  out, five changes needed on the source branch, 18 docs pages for two writers.
+- **Journal rule gates:** the 13 SDK live files on the head, plain: exit 0; the base and the other modes are running
+  from the script queue; both images are being rebuilt for the other five files.
+- **Running Codex agents (five):** `DX-MRG1` (merge queue, Sol high), `DX-BLD1` (clean-clone build and playground,
+  Sol high), `DX-ACT11R2` (independent review of the notices fix, Sol high; the first session was ended by the
+  provider's filter after one minute), `DX-CAT1R` (catalogue design review, Astra medium), `DX-SRV6` (plan 4 for the
+  last server session, Sol high; rents nothing).
