@@ -572,7 +572,13 @@
                    (try (trace/span "subject.lookup-hints" "peer-call" (subject/lookup-hints (d/db conn) subject-plan))
                         (catch Exception _ nil)
                         (finally (swap! timeline assoc :subjectHintsFinished (System/nanoTime))))))
-           native-data (group/instrument [[(first (:function subject-plan)) subject-plan]])
+           ;; [DX-S7] S5 R6-2: under the account-ID setting, the claim guard route-data added to the general data rides
+           ;; in the per-subject transaction too (with the setting absent there is none: the same one statement).
+           ;; Written without a new function literal: one would renumber the generated names compiled after it.
+           claim-guard-op (when (vector? data) (peek data))
+           native-data (group/instrument (if (and (vector? claim-guard-op) (= :triplex.account/claim-guard-v1 (first claim-guard-op)))
+                                           [[(first (:function subject-plan)) subject-plan] claim-guard-op]
+                                           [[(first (:function subject-plan)) subject-plan]]))
            options (concat (when hints [:hints hints])
                            (when (or group/stage-clock trace/enabled (= "1" (System/getenv "TX2_REMOVAL_COST_READBACK"))) [:io-context :triplex.gateway/subject]))
            _ (swap! timeline assoc :predecessorReady (System/nanoTime))

@@ -213,6 +213,36 @@
      (when-not (= v expected) (throw (ex-info "TRIPLEX_ACCOUNT_IDS_CHANGED" {})))
      []))
 
+;; ---------------------------------------------------------------- one command, one stored form (S5 R6-2)
+;; [DX-S7] The plan-time checks (stored-ids for a request naming an account, unnamed-check! for one naming none) each
+;; read the database the request was planned on. Two requests for one command, one naming account A and one naming
+;; none for A's entities, planned on overlapping databases, both passed and both committed: their claims have different
+;; values (scoped and plain), so the claim's unique attribute never met them. Under the setting every save also calls
+;; this guard, inside its own transaction, with the other stored form of each of its command IDs that was absent when it
+;; was planned; the guard refuses the save (TRIPLEX_COMMAND_DUPLICATE, answered 409 CommandConflict) when any of them
+;; is present at commit. Installed with the setting (turn-on!, ensure-setting-schema!), never while it is absent, so
+;; the setting-off identities and native log do not move. Forms present at plan time are left to the plan-time rules
+;; (a plain claim of no one account, or of one other account, does not refuse a save naming an account: R4-5).
+(def claim-guard :triplex.account/claim-guard-v1)
+(def ^:private claim-guard-code
+  '(do (when (some (fn [c] (d/entid db [:triplex.claim/command-id c])) forms)
+         (throw (ex-info "TRIPLEX_COMMAND_DUPLICATE" {})))
+       []))
+(defn- claim-guard-fn []
+  {:db/ident claim-guard
+   :db/fn (d/function {:lang :clojure :params '[db forms] :requires '[[datomic.api :as d]] :code claim-guard-code})})
+
+(defn- other-forms
+  "The other stored form of each command ID of prepared save `p` (stored IDs already applied), absent from `db`: for
+  a scoped ID (a request naming its account) the plain ID; for a plain ID of a request whose business entities are all
+  one account's, that account's scoped ID. Empty for a request naming none whose entities are no one account's."
+  [db p]
+  (let [a (delay (account-of db p))]
+    (vec (distinct (keep (fn [c]
+                           (let [other (if-let [[_ id] (decode c)] id (when @a (encode @a c)))]
+                             (when (and other (nil? (d/entid db [:triplex.claim/command-id other]))) other)))
+                         (:command-ids p))))))
+
 (defn- function-op? [op] (and (map? op) (:db/ident op) (:db/fn op)))
 
 (defn- rewrite-install [db tx]
@@ -300,12 +330,13 @@
   [conn]
   (when-not permitted? (throw (ex-info "This process may not turn account IDs on" {:status 403 :code "SettingNotPermitted"})))
   (let [db (d/db conn)]
-    (when-not (and (d/entid db setting-attr) (d/entid db setting-guard) (d/entid db hash2-attr))
+    (when-not (and (d/entid db setting-attr) (d/entid db setting-guard) (d/entid db hash2-attr) (d/entid db claim-guard))
       @(d/transact conn [{:db/ident setting-attr :db/valueType :db.type/long :db/cardinality :db.cardinality/one}
                          {:db/ident setting-guard
                           :db/fn (d/function {:lang :clojure :params '[db scope expected] :requires '[[datomic.api :as d]]
                                               :code setting-guard-code})}
-                         (hash2-schema)]))
+                         (hash2-schema)
+                         (claim-guard-fn)]))
     (let [db (d/db conn)]
       (when-not (= 1 (setting db))
         (pred-lookup-required!)
@@ -332,6 +363,8 @@
                                                 :code setting-guard-code})}]))
       ;; [DX-S6d] R5-1: the second hash attribute (a database turned on before the sixth pass has none).
       (when-not (d/entid db hash2-attr) @(d/transact conn [(hash2-schema)]))
+      ;; [DX-S7] S5 R6-2: the claim guard (a database turned on before the seventh pass has none).
+      (when-not (d/entid db claim-guard) @(d/transact conn [(claim-guard-fn)]))
       (when (and (= 1 (setting db)) (not (hash-barred? db)))
         @(d/transact conn [(hash-bar-op)]))
       nil)))
@@ -392,7 +425,7 @@
   (let [db (d/db conn)]
     (when (on? db)
       ;; [DX-S6d] S5 R5-7: a retracted bar (or guard) is put back at this save, not only at the next open.
-      (when-not (and (hash-barred? db) (d/entid db setting-guard)) (ensure-setting-schema! conn))
+      (when-not (and (hash-barred? db) (d/entid db setting-guard) (d/entid db claim-guard)) (ensure-setting-schema! conn))
       ;; The repair first: a gateway that refuses the save below still closes the window.
       (let [m (fn-mark db)]
         (when-not (= m (get @marks conn))
@@ -420,10 +453,16 @@
 (defn route-data
   "The general writer's prepared data, calling the twin of its function (setting on)."
   [conn db data]
-  (let [[[ident p] & more] data]
-    (if (and (keyword? ident) (swappable? ident))
-      (let [t (first (ensure-twin! conn db ident))] (repair-routed! conn db ident) (vec (cons [t p] more)))
-      data)))
+  (let [[[ident p] & more] data
+        routed (if (and (keyword? ident) (swappable? ident))
+                 (let [t (first (ensure-twin! conn db ident))] (repair-routed! conn db ident) (vec (cons [t p] more)))
+                 (vec data))
+        ;; [DX-S7] S5 R6-2: the claim guard, last; a per-subject plan takes it from here (storage/submit!).
+        forms (other-forms db p)]
+    (if (empty? forms)
+      routed
+      (do (when-not (d/entid db claim-guard) (ensure-setting-schema! conn))
+          (conj routed [claim-guard forms])))))
 
 (defn route-plan
   "A per-subject plan, naming the twin of its function and that body's transaction (setting on)."
