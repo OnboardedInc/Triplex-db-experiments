@@ -3,9 +3,12 @@
 Branch `exp/DX-S7-save-line-fixes`. It started from the one branch `origin/exp/DX-INT1` at `53f131393` and has since
 merged two of its later heads:
 - `0a14aa4ca`: the row-text fix, its lab repairs and the `fuzz6` commit (merge `8ef0a07d9`);
-- `96ff4eaf9`: the transport check and the fixed `era3/` gate scripts (merge `2bbd081ec`, no conflict).
+- `96ff4eaf9`: the transport check and the fixed `era3/` gate scripts (merge `2bbd081ec`, no conflict);
+- `756bea034`: the test repairs, test and lab files only (merge `5db7a0843`, no conflict).
 
-The final gates (5.5) run on the head merged with `96ff4eaf9` and compare against `96ff4eaf9`. Sections 5.1 to 5.4
+The final gates (5.5) run on the head merged with `96ff4eaf9` and compare against `96ff4eaf9`. After `756bea034`
+(its gateway sources equal `96ff4eaf9`'s), what that merge touches is run again against it (5.6): the SDK suite, the
+SDK differential and the 13 live files. Sections 5.1 to 5.4
 are earlier runs, kept with the base each names.
 
 The findings are the sixth review's: `s5/REVIEW-6.md` on `exp/DX-S5-save-line-review` `28bfa1dea`, copied unchanged
@@ -21,15 +24,15 @@ the one branch) and are not changed here.
 | R6-5 | `d09c6e5b6` | `main.clj` `connection-view` |
 | R6-6 | `ee8d08ff7` | `s3/idents.clj` (lab) |
 
-On the merged head, the gateway differs from `96ff4eaf9` by R6-2 and R6-5 only (`account_claims.clj`, `main.clj`
+On the merged head, the gateway differs from `756bea034` (and `96ff4eaf9`, whose gateway is the same) by R6-2 and R6-5 only (`account_claims.clj`, `main.clj`
 `connection-view`, `storage.clj` `submit!`). The transport check's five lines in `main.clj` merged unchanged; they sit
 in the save route, apart from `connection-view` and from the routing R6-2 adds to.
 
 ## 0. What changes for a caller of the one branch
 
-**With every option off (every database today), against `96ff4eaf9`:**
+**With every option off (every database today), against `756bea034`:**
 
-| Request | One branch `96ff4eaf9` | This branch |
+| Request | One branch `756bea034` | This branch |
 | --- | --- | --- |
 | Any request, any body | — | the same answer (the answer table in 5.5) |
 | The first request to a database this gateway has not opened, while another database's first open waits on the transactor | waits behind that open (the gateway-wide lock) | does not wait for it; its own open still waits for the transactor as before |
@@ -388,7 +391,7 @@ on both trees.
 | --- | --- | --- | --- |
 | Plain, every request recorded | `96ff4eaf9` | **13 of 13** | **53 of 53** |
 | Plain, every request recorded | the head's | **13 of 13** | **53 of 53** |
-| `TRIPLEX_DATOMIC_FAST_PATHS=save-wire` | the head's | SAVEWIRE_FILES | SAVEWIRE_TESTS |
+| `TRIPLEX_DATOMIC_FAST_PATHS=save-wire` | the head's | stopped at its first file at 08:49, when the one branch moved to `756bea034`; run in 5.6 | — |
 
 **The requests, `96ff4eaf9` against the head** (`compare-masked.py`, test by test as multisets of method, path and body):
 - **26,699 requests on each side**, every test in both, none only in one; **statuses equal in every test**.
@@ -402,6 +405,38 @@ on both trees.
   letters and digits inside row texts, the client's IDs.
 - **`da01`:** the order flipped (the one branch `a` first, the head `b` first). By the readiness page's rule, with the
   writers' names exchanged the bodies are equal under m0; statuses 55 × 200 and 2 × 409 on each side.
+
+### 5.6 After the merge of `756bea034` (`5db7a0843`), against `756bea034`
+
+`756bea034` changes test and lab files only (`commit-fast`, `history-grouping`, `layout-differential` and
+`writer-heap` tests, `feed_test.clj`, the live gate script, the dev slot's caps). Its gateway sources equal
+`96ff4eaf9`'s, so 5.5's gateway gates stand. What the merge touches was run again (2026-12-01 08:50 to 09:19 EST). The paired runs and the identities of 5.5 ran
+on `96ff4eaf9`, whose gateway sources these are; they were not repeated:
+
+| Gate | Result |
+| --- | --- |
+| The SDK suite (`era3/sdk-suite.sh`) | **79 files passed, 17 skipped; 509 tests passed, 55 skipped, 0 failed**; `tsc` exit 0 |
+| The SDK differential (`ONE_GW_REF=756bea034 era3/sdkdiff.sh OUT 756bea034 H <756bea034's SDK>`) | **every comparison EQUAL**, as in 5.5: 152 requests per run, plain and save-wire, stability and differential, what a caller sees, and `datomic.api` calls per request (148 requests each, no total differs) |
+| The 13 live files, `756bea034`'s gateway, plain, recorded | **13 of 13, 53 of 53** |
+| The 13 live files, the head's gateway, plain, recorded | **13 of 13, 53 of 53** |
+| The 13 live files, the head's gateway, save-wire | **13 of 13, 53 of 53** |
+
+The live files ran as in 5.5 (private containers, no shared slot), on `s7/image7.sh`'s image of `5db7a0843`
+(`sha256:02433c45b5bb…`, gateways `one` = `756bea034` and `head`, removed after).
+
+**The requests, `756bea034` against the head:**
+- **26,699 requests on each side**, every test in both, none only in one; **statuses equal in every test**.
+- **Journal page requests:** 405 on each side, all `200`, equal under m0; no `413` anywhere.
+- **`da01`, by the amended rule:** the order did not flip (`a` sent and stored first on both sides). Its 57 requests
+  are equal under names-only masking plus the `timeoutMs` number (1 request differs, in `timeoutMs` only); statuses
+  55 × 200 and 2 × 409 on each side.
+- **Every other test:** equal under m0 in 26 of the other 34 groups. `read-pins` and `layout-unsupported` differ only in
+  `timeoutMs`. `route-equivalence` differs in 211 of 3,743 requests, in the clock values listed in 5.5 (`timeoutMs`,
+  `recordedPosition`, `validAt`, `basisT` and the visibility rules' numbers), as between two runs of one gateway.
+  `clock-order`, `commit-fast` ×2, `head-version` and `predecessor` differ only in the client's IDs inside row texts.
+- **Under the strictest reading of the amended rule** (names-only plus `timeoutMs` for every test, not only `da01`),
+  `route-equivalence` and the five row-text tests would fail between any two runs, the one branch against itself
+  included. They need the masks named here.
 
 ## 6. The proposed standing gate
 
@@ -434,8 +469,9 @@ under one ordinary heavy token. A run passes only when each listed check passes,
      `head`), one private container per file and no shared slot: `ONE`'s gateway and `H`'s plain, every request
      recorded through the review's `rec-proxy.mjs`, and `H`'s with save-wire. Every file passes; the recordings are
      compared test by test with the review's `compare-masked.py`: statuses equal in every test, and every test equal
-     under m0, or under m1 or m3 only where the differences are `timeoutMs` or client-made IDs in row texts; `da01`
-     by the readiness page's rule.
+     under m0, or under m1 or m3 only where the differences are `timeoutMs`, run-to-run clock values (5.5) or
+     client-made IDs in row texts. `da01` by the amended rule (08:49): when the order flips, compared with the writers'
+     names exchanged, under names-only masking plus the `timeoutMs` number; any other difference in it fails.
 5. **R6-5 on a stack:** the review's `s5/q3.ts` (`s5/stack8-run.sh`) through `s7/stack7.sh` on `s7/image7.sh`'s image.
    No call of S3 or S4 may wait in `d/connect` behind another database's first open.
 
@@ -462,6 +498,11 @@ under one ordinary heavy token. A run passes only when each listed check passes,
 - R6-2 on a PostgreSQL stack: in process only. Two gateways racing one command are not run, and neither is the HA lab
   server.
 - Anything at server scale. Times are diagnostic Mac times.
+- The paired runs and the identities after the merge of `756bea034`: they ran on `96ff4eaf9` (5.5), whose gateway
+  sources `756bea034` keeps.
+
+**Cleanup:** every image this pass built was removed by ID after its run (`tx2-dxs7:*`, `tx2-dxs6:*`), and no container
+of this pass is left. The evidence is kept outside the repository as compressed archives with checksums.
 
 ## 8. `fuzz6` and the row-text rule (2026-12-01, pushed to `exp/DX-RT1-row-text-equals-row` as `54fda3ac2`)
 
