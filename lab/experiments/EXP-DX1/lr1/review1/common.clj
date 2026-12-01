@@ -13,10 +13,9 @@
     triplex.gateway.account-claims/route-plan triplex.gateway.account-claims/setting-t triplex.gateway.account-claims/stored-command
     triplex.gateway.account-claims/stored-ids triplex.gateway.account-claims/turn-on! triplex.gateway.at-least/await!
     ;; [DX-CAT2] The answer-path hook loads these only in the catalogue profile.
-    triplex.gateway.attribute-catalogue/birth triplex.gateway.attribute-catalogue/check-declaration!
-    triplex.gateway.attribute-catalogue/create-guard triplex.gateway.attribute-catalogue/invalidation
+    triplex.gateway.attribute-catalogue/check-declaration! triplex.gateway.attribute-catalogue/check-restore-policy!
+    triplex.gateway.attribute-catalogue/open-scope! triplex.gateway.attribute-catalogue/invalidation
     triplex.gateway.attribute-catalogue/ready triplex.gateway.attribute-catalogue/require-ready!
-    triplex.gateway.attribute-catalogue/schema
     triplex.gateway.catalogue-write/additions triplex.gateway.catalogue-write/close!
     triplex.gateway.catalogue-write/context triplex.gateway.catalogue-write/observe!
     triplex.gateway.catalogue-write/open! triplex.gateway.catalogue-write/routed! triplex.gateway.catalogue-write/stats

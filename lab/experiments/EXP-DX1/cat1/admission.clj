@@ -22,6 +22,14 @@
         response (.send client request (HttpResponse$BodyHandlers/ofString))]
     [(.statusCode response) (json/read-str (.body response))]))
 
+(defn get-route [port route]
+  (let [request (-> (HttpRequest/newBuilder (URI/create (str "http://localhost:" port route)))
+                    (.timeout (Duration/ofSeconds 45))
+                    (.GET)
+                    (.build))
+        response (.send client request (HttpResponse$BodyHandlers/ofString))]
+    [(.statusCode response) (json/read-str (.body response))]))
+
 (defn expect [label expected actual]
   (when-not (= expected actual)
     (println "DX-CAT2 mismatch" label "expected" (pr-str expected) "observed" (pr-str actual))

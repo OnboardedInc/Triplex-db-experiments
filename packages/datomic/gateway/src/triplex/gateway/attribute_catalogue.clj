@@ -2,8 +2,11 @@
   (:require [datomic.api :as d]
             [clojure.data.json :as json]
             [triplex.gateway.authority-sql :as sql]
+            [triplex.gateway.main :as main]
             [triplex.gateway.privacy :as privacy]
-            [triplex.gateway.removal-commit :as removal])
+            [triplex.gateway.removal-commit :as removal]
+            [triplex.gateway.schema :as schema]
+            [triplex.gateway.trace :as trace])
   (:import [datomic Database]
            [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]
@@ -24,7 +27,7 @@
   (when incarnation
     (privacy/sha256 (pr-str [format-version incarnation name (.id db)]))))
 
-(defn create-guard [name layout work]
+(defn- create-guard [name layout work]
   (if (and (= layout "lean") incarnation (or sql/url privacy/root))
     ;; [DX-CAT2] Why: a follower must see the completed bootstrap before it can initialize or return from open.
     ;; Rejected: separate marker installation after returning from open (the first save can win that interval).
@@ -33,10 +36,29 @@
         (privacy/guard name (fn [] (work true))))
     (work false)))
 
-(defn birth [name db]
+(defn- birth [name db]
   {:db/ident :triplex.catalog/ready
    :triplex.catalog/binding (binding-for name db)
    :triplex.catalog/generation (UUID/randomUUID)})
+
+(defn open-scope! [name uri scope layout head-v2 strict-clocks]
+  (create-guard name layout
+    (fn [enroll?]
+      (let [created (d/create-database uri)
+            conn (main/connection uri)
+            initial (main/sync-db uri)
+            _ (main/assert-scope initial scope)
+            existing (some? (main/stored-scope initial))
+            db (if existing
+                 initial
+                 (let [marker (when (and enroll? created) (birth name initial))
+                       ops (if marker (into schema/schema schema) schema/schema)
+                       after-schema (:db-after (trace/span "d/transact" "peer-wait" @(d/transact conn ops)))]
+                   (main/assert-scope after-schema scope)
+                   (if (main/stored-scope after-schema)
+                     after-schema
+                     (main/initialize-scope! uri scope layout head-v2 strict-clocks marker))))]
+        {:conn conn :created created :existing existing :db db}))))
 
 (defn ready [name db]
   (when-let [eid (d/entid db :triplex.catalog/ready)]
@@ -58,6 +80,12 @@
 (defn require-ready! [name db]
   (when-not (ready name db)
     (not-ready!)))
+
+(defn check-restore-policy! [db state policy]
+  (let [head (some-> (:wire state) json/read-str)
+        have (set (get policy "attributes"))]
+    (when (some (fn [a] (and (removal/valid-attribute? a) (not (have a)))) (get head "attributes"))
+      (require-ready! (get head "database") db))))
 
 (defn check-declaration! [name db attrs sealed? staged?]
   ;; [DX-CAT2] Why: native enrollment plus the immutable authority head permits exact repeats on unadmitted data.

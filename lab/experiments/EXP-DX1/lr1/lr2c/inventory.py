@@ -31,6 +31,7 @@ MANIFEST = {
     "packages/datomic/gateway/src/triplex/gateway/ha_observer.clj": (1, "case fleet (HA1_FLEET_HTTP=1, failover option B)"),
     "packages/datomic/gateway/src/triplex/gateway/ha_shared.clj": (1, "case shared"),
     "lab/bin/engine.mjs": (1, "case reader (the dedicated reader's body)"),
+    "lab/experiments/EXP-DX1/cat1/sdk-differential.sh": (2, "loopback host override around the fixture's call to main/-main, which runs the startup hook"),
     "lab/experiments/EXP-DX1/erase1/erase1.clj": (1, "case erase1 (its arm without DX_ERASE2_SCOPE; the other is serve!)"),
     "lab/experiments/EXP-DX1/w1/group/seed-smoke.clj": (1, "case seed-smoke"),
     "lab/experiments/EXP-DX1/thin1/slot.ts": (2, "through serve!: rebinds run-jetty's port, then calls main/-main"),

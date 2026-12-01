@@ -68,18 +68,21 @@
           born (assoc (store/decode-row (peek (get input "rows"))) :retracted_at 1000.0 :retracted_position 1 :retract_tx_id tx)]
       (accepted! 8080 name (rows/row-input (update input "rows" (fn [rs] (conj (pop rs) (store/wire-row born))))))
       (check "born-retired" [":born-retired"]))
-    (let [db (erase/sync! conn) handle (:handle (store/begin! name db))
+    (let [[stage-name stage-conn] (fresh-db "stage-without-policy")
+          db (erase/sync! stage-conn) handle (:handle (store/begin! stage-name db))
           draft (write-one "aborted-stage" "acct/one/owner" ":staged")]
       (try
-        (let [staged (binding [privacy/*cut* (privacy/cut name db) privacy/*database* name]
-                       (store/read-db name db {"handle" handle "staged" draft}))]
+        (let [staged (store/read-db stage-name db {"handle" handle "staged" draft})
+              prefix (store/row-prefix "aborted-stage")
+              value (:v (first (d/index-range staged :triplex.entity/row prefix nil)))]
           (oracle/same! "staged row visible" true
-                        (some? (first (d/index-range staged :triplex.entity/row (store/row-prefix "aborted-stage") nil))))
+                        (and (string? value) (str/starts-with? value prefix) (= ":staged" (oracle/field value))))
           (oracle/same! "no speculative catalogue fact" nil
                         (first (d/datoms staged :eavt :triplex.catalog/ready :triplex.catalog/seen ":staged"))))
-        (finally (store/release! name handle)))
-      (check "aborted staged read" [])
-      (emit "staged-retry" "acct/one/owner" ":staged"))
+        (finally (store/release! stage-name handle)))
+      (oracle/compare-cut! "aborted staged read" (erase/sync! stage-conn) #{} #{})
+      (accepted! 8080 stage-name (write-one "staged-retry" "acct/one/owner" ":staged"))
+      (oracle/compare-cut! "real save after staged read" (erase/sync! stage-conn) #{} #{":staged"}))
     (let [gate (promise)
           run (fn [port id owner] @gate (accepted! port name (write-one id owner ":both-peers")))
           a (future (run 8080 "peer-a" "acct/one/a"))
@@ -108,6 +111,9 @@
       (let [body (http/ok route (http/post 8080 (http/route name route) params))]
         (oracle/same! (str route " returned fixture data") true (boolean (seq (get body (if (= route "transactions") "transactions" "rows")))))
         (oracle/same! (str route " no internal catalogue fields") false (str/includes? (json/write-str body) "triplex.catalog/"))))
+    (let [feed (http/ok "feed" (http/get-route 8080 (str (http/route name "log") "?fromT=1000&limit=100")))]
+      (oracle/same! "feed contains committed entries" true (boolean (some (fn [row] (= "commit" (get row "kind"))) (get feed "rows"))))
+      (oracle/same! "feed has no catalogue facts" false (str/includes? (json/write-str feed) "triplex.catalog/")))
     (println "DX-CAT2 writer cuts matched")))
 
 (defn local-db [label]
@@ -194,6 +200,7 @@
 
 (case (System/getenv "DX_CAT2_WRITER_PHASE")
   "cuts" (do (durable-cuts) (group-split!) (cap-case! "entry-cap" 1 100) (cap-case! "byte-cap" 10 10))
+  "local" (do (group-split!) (cap-case! "entry-cap" 1 100) (cap-case! "byte-cap" 10 10))
   "cost" (do (cost-arm! false) (cost-arm! true))
   (throw (ex-info "Unknown writer phase" {})))
 (shutdown-agents)

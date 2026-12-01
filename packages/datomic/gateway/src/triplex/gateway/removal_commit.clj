@@ -2008,8 +2008,9 @@
                       ready? (if privacy/catalogue-enabled?
                                ((requiring-resolve 'triplex.gateway.attribute-catalogue/ready) name db)
                                true)
-                      _ (when (and (seq extra) (not ready?))
-                          ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db))
+                      _ (when-not ready?
+                          (when (seq extra)
+                            ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db)))
                       ;; [DX-ERA6 eighth pass, the owner's decision (iii)] an unsealed database protects nothing new
                       ;; outside tests (refused before anything is added); one that already does keeps working, warned
                       warning (unsealed-protection! name {:attrs have :sealed (true? (get p "sealed"))} attrs sealed?)
@@ -2177,10 +2178,7 @@
   ;; [DX-CAT2] Why: check before replaying native removals or changing counters if restore would enlarge policy.
   ;; Rejected: accepting a readable authority copy as evidence that the restored rows were covered.
   (when (removal-scope/per-account? db)
-    (let [h (some-> (:wire state) json/read-str)
-          have (set (get (stored-policy db) "attributes"))]
-      (when (some (fn [a] (and (valid-attribute? a) (not (have a)))) (get h "attributes"))
-        ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) (get h "database") db)))))
+    ((requiring-resolve 'triplex.gateway.attribute-catalogue/check-restore-policy!) db state (stored-policy db))))
 
 (defn rebuild!
   "After a restored copy guarded per account has replayed the log: every counter from the log, nothing declared beyond

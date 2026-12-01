@@ -93,30 +93,23 @@
   ;; Rejected: a no-argument sync for each metadata lookup (the third timed out on the populated 100k scope), or using a stale peer value without sync.
   (let [name (scope-name scope)
         uri (db-uri name)
-        open (fn [enroll?]
-               (let [created (d/create-database uri)
-                     conn (connection uri)
-                     initial (sync-db uri)
-                     _ (assert-scope initial scope)
-                     existing (some? (stored-scope initial))
-                     _ (trace/attribute! :scopeReopen existing)
-                     initialized (if existing
-                                   initial
-                                   (let [birth (when (if enroll? created false)
-                                                 ((requiring-resolve 'triplex.gateway.attribute-catalogue/birth) name initial))
-                                         ops (if birth (into schema/schema @(requiring-resolve 'triplex.gateway.attribute-catalogue/schema)) schema/schema)
-                                         after-schema (:db-after (trace/span "d/transact" "peer-wait" @(d/transact conn ops)))]
-                                     (assert-scope after-schema scope)
-                                     (if (stored-scope after-schema)
-                                       after-schema
-                                       (initialize-scope! uri scope layout head-v2 strict-clocks birth))))]
-                 {:conn conn :created created :db initialized}))
-        opened (if privacy/catalogue-enabled?
-                 ((requiring-resolve 'triplex.gateway.attribute-catalogue/create-guard) name layout open)
-                 (open false))
-        created (:created opened)
-        conn (:conn opened)
-        initialized (:db opened)
+        opened (when privacy/catalogue-enabled?
+                 ((requiring-resolve 'triplex.gateway.attribute-catalogue/open-scope!) name uri scope layout head-v2 strict-clocks))
+        created (if opened (:created opened) (d/create-database uri))
+        conn (if opened (:conn opened) (connection uri))
+        initial (if opened (:db opened) (sync-db uri))
+        _ (when-not opened (assert-scope initial scope))
+        existing (if opened (:existing opened) (some? (stored-scope initial)))
+        _ (trace/attribute! :scopeReopen existing)
+        initialized (if opened
+                      initial
+                      (if existing
+                        initial
+                        (let [after-schema (:db-after (trace/span "d/transact" "peer-wait" @(d/transact conn schema/schema)))]
+                          (assert-scope after-schema scope)
+                          (if (stored-scope after-schema)
+                            after-schema
+                            (initialize-scope! uri scope layout head-v2 strict-clocks)))))
         schema-ready (if (= schema/schema-hash (:triplex.scope/schema-hash (d/entity initialized [:triplex.scope/key scope])))
                        initialized
                        (do
