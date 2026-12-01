@@ -317,11 +317,15 @@ export function ledgerCapacity(mode: LedgerMode) {
  * base allowance this is 15%, 6.5% and 5.9% above the real ledger at 200, 1,000 and 1,500 owed synthetic forms
  * (act10/ledger-probe.ts). */
 export function worstLedgerChars(items: readonly (readonly [string, string])[]) {
+  return Math.ceil(pack(worstLedgerStates(items)).length * 1.03);
+}
+/** The ledger states `worstLedgerChars` packs. [DX-ERA9, F1] Shared with the sealed capacity (recorded.ts
+ * `sealedLedgerParts`), which chunks them as the sealed writer does. */
+export function worstLedgerStates(items: readonly (readonly [string, string])[]) {
   const subject = longestSubject;
-  const states = items.map(([rule, key], k) => ({ id: "wi:" + sha256(canonical([subject, rule, key])),
+  return items.map(([rule, key], k) => ({ id: "wi:" + sha256(canonical([subject, rule, key])),
     payload: canonical({ dueAt: "2026-11-" + String(1 + (k % 31) % 30).padStart(2, "0") + "T00:00:00.000000Z", form: key }),
-    retired: false, seq: 999999n, subject })).sort((a, b) => (a.id < b.id ? -1 : 1));
-  return Math.ceil(pack(states).length * 1.03);
+    retired: false, seq: 999999n, subject })).sort((a, b) => (a.id < b.id ? -1 : 1)) as unknown as W0.ItemState[];
 }
 /** Every (rule, key) notice item the documents can give one subject: each notice policy one item, and an allowance of
  * two items per base rule (the base rules give at most one per rule and document on the held subjects). */
@@ -349,6 +353,7 @@ export function ledgerChangeUnits(
   units: readonly unknown[],
   mode: LedgerMode,
   kept: readonly string[] = [],
+  keptIds = 0,
 ) {
   // `old.items` are the stored units (readLedgers does not open them): an empty ledger, or the same removed markers,
   // is no change; a sealed record is new on every seal
@@ -364,10 +369,12 @@ export function ledgerChangeUnits(
     assert(mode === "parts" || old.parts.length === 0, "A ledger in parts needs TX2_NOTICE_LEDGER=parts");
     return { parts: [] as Op[], closing: [...retire, ...db.change(ledgerKey(subject), old.head, packed)] };
   }
-  partsMax ??= ledgerPartsMax();
-  if (units.length > partsMax)
+  // [DX-ERA9, F1] at most as many parts as a later change can retract in its closing piece with everything that rides
+  // with it at its largest (`sealedPartsMax`), the subject's kept set at least as large as the one written now
+  const max = sealedPartsMax(Math.max(keptRoom, keptIds));
+  if (units.length > max)
     throw new FrameTooLarge(
-      "Subject " + subject + ": its sealed notice ledger needs " + units.length + " parts; at most " + partsMax +
+      "Subject " + subject + ": its sealed notice ledger needs " + units.length + " parts; at most " + max +
         " can be replaced within the writer's bound",
     );
   assert(mode === "parts" && kept.length <= units.length);
@@ -388,8 +395,9 @@ export function noticeCandidateUnits(
   mode: LedgerMode,
   kept: readonly string[] = [],
   rows: readonly Op[][] = [],
+  keptIds = 0,
 ): NoticeCandidate {
-  const change = ledgerChangeUnits(db, subject, event, old, units, mode, kept);
+  const change = ledgerChangeUnits(db, subject, event, old, units, mode, kept, keptIds);
   // [DX-ERA9, A1] with the archive, each retired item's row is one more unit after the parts, always written, as in
   // clear (`noticeCandidate`): a row is written before the head, which is harmless (until the head the ledger holds it)
   return {
@@ -404,17 +412,58 @@ export function noticeCandidateUnits(
  * the 8,192-byte size class, about 11,000 characters sealed, so a part with the cursor change fits the writer's bound
  * (`ledgerPartValueMax()`, 12,918 characters by the default estimate) with room for the header's names. */
 export const ledgerChunkBytes = 8188;
-/** The largest packed part (characters) one frame carries with the cursor change, by the estimate in force. */
+/** The largest packed part (characters) one frame carries with the cursor change, by the estimate in force.
+ * [DX-ERA9, F1] Priced with the Publish line's largest cursor and subject (Y1: a 64-character epoch, every counter at
+ * the largest safe integer), not the 26-character epoch and six-digit counters it used. */
 let partValueMax: number | undefined;
 export function ledgerPartValueMax() {
   if (partValueMax !== undefined) return partValueMax;
   const db = new Documents({ scopeName: "ledger-parts-max" } as never, "settlement-notices-" + "x".repeat(24));
-  const sha = "0".repeat(64);
-  const cursor = { epoch: "0".repeat(26), event: 999999, start: 999999, parent: sha, batch: 999999999, previous: sha,
-    entries: 999999999999, frames: "bytes", part: 999999, ledger: "parts", erasureSeq: 999999 };
   const id = "f".repeat(40);
-  const fits = (n: number) => frameEstimate([db.put(ledgerPartKey("pl:s99999999", 999999, 99), "A".repeat(n)), { op: "retract" as const, id }, db.put("notice-progress", cursor)]).fits;
+  const fits = (n: number) => frameEstimate([db.put(ledgerPartKey(longestSubject, safe, safe), "A".repeat(n)), { op: "retract" as const, id }, db.put("notice-progress", largestCursor)]).fits;
   let lo = ledgerPartChars, hi = 64 * 1024;
   while (lo < hi) { const m = Math.ceil((lo + hi) / 2); if (fits(m)) lo = m; else hi = m - 1; }
   return (partValueMax = lo);
+}
+
+// [DX-ERA9, F1] The sealed ledger's parts cap, priced with the real closing piece (the fourth review's agreed fix,
+// `era5/REVIEW-4.md` section 3). A change of a sealed ledger in parts retracts every old part in the head's frame,
+// beside the head change and the cursor change, and everything else that rides in that frame: the subject's notice
+// generation (a retraction and a put, at the largest safe integer), its kept set (T1: a retraction and a put of the held
+// expired-document notice IDs) and the retraction of a named stop. Every row ID 40 characters (the store's are 26), the
+// head in the units form at the largest counters, the cursor the largest any account can write (Y1). The cap is the
+// largest number of old parts for which that piece fits the writer's bound; a ledger is never written with more parts,
+// so every ledger written can be changed again. With the archive on under the option (recorded.ts), a ledger holds the
+// items in force only, so the cap bounds one release's items for a subject, and a Publish that one subject could not be
+// recorded under is refused at the Publish (account.ts `ledgerCap`, `sealedLedgerParts`).
+/** The kept set (held expired-document notice IDs) the cap leaves room for; a subject whose kept set is larger gets the
+ * cap for its own kept set (fewer parts). */
+export const keptRoom = 8;
+const keptIdsOf = (n: number) => Array.from({ length: n }, (_, i) => "wi:" + sha256("kept-room:" + i));
+/** The closing piece of a change of a sealed ledger of `oldParts` parts, with a kept set of `kept` IDs, priced at its
+ * largest (the review's `cap.ts` method, with every field at its largest form). */
+export function sealedClosingPiece(oldParts: number, kept: number): Op[] {
+  const db = new Documents({ scopeName: "ledger-parts-max" } as never, "settlement-notices-" + "x".repeat(24));
+  const id = "f".repeat(40), sha = "0".repeat(64);
+  const row = <T,>(key: string, value: T): Row<T> => ({ key, id, at: safe, value }) as Row<T>;
+  const head: LedgerHead = { parts: safe, event: safe, chars: safe, sha, form: "units" };
+  const ids = keptIdsOf(kept);
+  return [
+    ...Array.from({ length: oldParts }, () => ({ op: "retract" as const, id })),
+    ...db.change(ledgerKey(longestSubject), row(ledgerKey(longestSubject), head), head),
+    ...db.change("notice-progress", row("notice-progress", largestCursor), largestCursor),
+    ...db.change("recorded-generation:" + longestSubject, row("recorded-generation:" + longestSubject, safe), safe),
+    ...db.change("recorded-kept:" + longestSubject, row("recorded-kept:" + longestSubject, ids), ids),
+    { op: "retract" as const, id },
+  ];
+}
+const sealedMax = new Map<number, number>();
+/** The most parts a sealed ledger may have so that a later change of it fits one frame (`sealedClosingPiece`). */
+export function sealedPartsMax(kept = keptRoom) {
+  let k = sealedMax.get(kept);
+  if (k !== undefined) return k;
+  k = 0;
+  while (k < 4096 && frameEstimate(sealedClosingPiece(k + 1, kept)).fits) k++;
+  sealedMax.set(kept, k);
+  return k;
 }

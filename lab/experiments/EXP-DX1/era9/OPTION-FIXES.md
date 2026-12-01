@@ -130,6 +130,49 @@ ran):
 `review6-journal-page.test.ts`, which imports a workspace package this path cannot resolve (it is a stack test; not
 run).
 
+## 2. F1: a subject stopped for good at the sealed parts cap
+
+**The finding** (fourth review, high; fifth review: the cap one lower, 9): a change of a sealed ledger in parts
+retracts every old part in the head's frame, beside the head change, the cursor change and what rides with them (the
+subject's generation when a removal restarts it, its kept set of T1, a named stop's retraction). `ledgerPartsMax()` was
+sized for a smaller piece (no generation, no kept set, no stop, no `form: "units"`), so a subject with 8 to 10 parts
+(about 1,260 to 1,600 items: the account's history, since W0 keeps retired items) could be refused at every later event:
+stopped for good, and the Publish that brought it there had been accepted with 200, the stop never reported.
+
+### 2.1 Design (written before the code): the fourth review's agreed fix
+
+`era5/REVIEW-4.md` section 3, "the smallest change I would accept", all three parts, with the Publish line's corrected
+cursor size (Y1):
+
+1. **Under the option the retired-item archive is on**, for every account (not only those whose settings were turned
+   on): at an event boundary the recorder takes `archive` when the option is on, and the cursor keeps it. A sealed
+   ledger then holds the items in force only (A1 built the archive under the option), so its size is bounded by what one
+   release owes a subject, not by the account's history.
+2. **The sealed cap priced with the real closing piece** (`ledger-parts.ts` `sealedClosingPiece`, `sealedPartsMax`):
+   the largest k for which k part retractions, the head change (the units form, at the largest counters), the cursor
+   change (the Y1 cursor: a 64-character epoch, every counter the largest safe integer, `archive: true`), the generation
+   change (a retraction and a put, the largest safe integer), the kept-set change (a retraction and a put of a room of 8
+   IDs) and a named stop's retraction, every row ID 40 characters, fit the writer's bound. The writer never writes a
+   sealed ledger of more parts (`ledgerChangeUnits`), so every ledger it writes can be changed again by its next event,
+   whatever rides with that change. A subject whose kept set written now is larger than the room gets the cap for its own
+   kept set (fewer parts). The part itself is priced with the Y1 cursor too (`ledgerPartValueMax`). A unit test fails
+   if the real piece at the cap does not fit or one more part would (`era9/f1.test.ts`).
+3. **The cap enforced at the Publish** (`account.ts` `ledgerCap`): under the option, for every account (the held
+   account's check before its definitions are written, and the plan's own), a release is refused with
+   `ReleaseTooLarge` (a typed answer, nothing written) when one subject's worst ledger of it would need more sealed parts
+   than the cap: the release's notice items as the clear cap counts them (each notice policy, plus twice the base rules),
+   built with the longest IDs (`worstLedgerStates`, the clear cap's sample) and chunked as the sealed writer chunks them,
+   with 3% of each chunk kept back (`recorded.ts` `sealedLedgerParts`). The clear cap's rule stays: a release whose notice
+   policies an earlier release held all at once always publishes.
+
+Rejected for now: deferred retraction (the review's other path, which removes the cap from the frame): it needs the old
+parts' list durable in the head and their retraction in later frames, a larger change to the frame filler than this fix;
+it is the change to make if one release must owe one subject more than the cap below.
+
+### 2.2 What was built
+
+F1_BUILT
+
 ## 9. Open, unchanged
 
 OPEN

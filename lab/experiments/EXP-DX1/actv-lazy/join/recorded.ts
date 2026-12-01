@@ -369,7 +369,12 @@ export class RecordedNotices {
     // are read at, not at the source head read before it: a transition between the two reads would otherwise go
     // unseen by the decision yet not refuse the frame (its fence rewrites the cursor before `at`).
     const stored = atBoundary ? (await originAt(a.s, at)).settings : undefined;
-    const archive = atBoundary ? stored?.archive === true || current.archive === true : current.archive === true;
+    // [DX-ERA9, F1] Under TX2_DERIVED_SEAL the archive is on for every account (the fourth review's agreed fix): a sealed
+    // ledger holds the items in force only, so its parts are bounded by what one release owes a subject, which the
+    // Publish checks (account.ts `ledgerCap`), not by the account's history. From the next event boundary on, and kept.
+    const archive = atBoundary
+      ? stored?.archive === true || current.archive === true || derivedSealOn()
+      : current.archive === true;
     if (atBoundary ? b.frames === "bytes" || archive : current.frames === "bytes")
       return this.byteFrame(through, e, current, prior, at, authority, stored, archive);
     const { ids, size } = await this.page(e, current.start);
@@ -761,7 +766,9 @@ export class RecordedNotices {
       const old = previous.get(p.subject)!;
       let c: NoticeCandidate;
       try {
-        c = cleared(noticeCandidateUnits(db, p.subject, event, old, deliveries, allUnits(i), mode, kept.get(i)?.values ?? [], p.rows), stopPrior(p.subject));
+        // [DX-ERA9, F1] the cap leaves room for the kept set written with this ledger, if larger than the room priced
+        c = cleared(noticeCandidateUnits(db, p.subject, event, old, deliveries, allUnits(i), mode, kept.get(i)?.values ?? [], p.rows,
+          stops.has(p.subject) ? 0 : keptOf(items[i]!).length), stopPrior(p.subject));
       } catch (e) {
         const code = codeOf(e);
         if (!code || !subjectStopsOn()) throw e;
@@ -889,3 +896,7 @@ export class RecordedNotices {
     return effects;
   }
 }
+
+/** [DX-ERA9, F1] The sealed parts a subject's ledger of `states` takes, chunked as the sealed writer chunks it, with 3%
+ * of each chunk left for what a synthetic sample does not show (the Publish's capacity check, account.ts `ledgerCap`). */
+export const sealedLedgerParts = (states: readonly W0.ItemState[]) => ledgerChunks(states, Math.floor(ledgerChunkBytes * 0.97)).length;
