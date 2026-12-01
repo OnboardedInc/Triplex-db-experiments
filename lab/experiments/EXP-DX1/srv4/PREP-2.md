@@ -42,7 +42,7 @@ brought: it is the pinned-read hardening, gateway code, expected on the one bran
 
 The "dry run" column names the check that shows the fix: **H** = `srv4/first-action/run.sh` (every SRV4 step of
 `session.sh` in server mode, from the settings template, in a Linux container, to its first program, which is a
-stand-in that records its arguments and environment; 23 of 23 checks pass); **C** = the stage dry run's copy check in a
+stand-in that records its arguments and environment; 25 of 25 checks pass on the final head, k1 and k2 included); **C** = the stage dry run's copy check in a
 Linux container (15 of 15); **W** = `srv4/wal-disk-test.sh` (5 of 5); **L** = `srv4/long-post-test.ts`; **T** = the
 toy dry runs of section 1.1.
 
