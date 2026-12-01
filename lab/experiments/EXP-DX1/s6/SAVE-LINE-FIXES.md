@@ -794,38 +794,32 @@ be reached by the system only.
 | R3-4 (an import stream stopped at the transition) | the predecessor keeps its stored form | `an-import-chain-across-the-transition` (accounts-on-import) |
 | R3-5 (a write of no one account's names blocks an ID) | under the setting every save naming A is A's; only a request naming no account (the system's, 13.2) can still write a plain claim | `one-account-against-anothers-command-ids-with-the-setting-on` (measured); `stored_ids_gate` frames |
 | R3-6 (an optimistic replay declined for any removal) | the SDK states its frame on an optimistic attempt | `r2-2-an-optimistic-replay-against-an-old-removal`; SDK suite |
-| R3-7 (an old build's refusal named nothing) | the refusal's text names the setting; this build answers it `409 CasConflict`, a build that does not know the marker answers it with that text | `the-refusal-names-the-setting` |
+| R3-7 (an old build's refusal named nothing) | the refusal's text names the setting; this build answers it `409 CasConflict`. **Corrected after the fourth review (R4-6):** a build that does not know the setting never shows that text: on the stack `a6d02225c` answers the refusal `503 OutcomeUnknown` (after a fence of about 400 ms a save) and `23b7df344` `400 TransactionRejected`; neither names the setting. The text is in the transactor's refusal and in the gateway's log only | `the-refusal-names-the-setting` |
 | R3-8 (account names differ by form) | one rule, `[A-Za-z0-9_.-]{1,64}`, in `account_claims.clj`, `group.clj` and `subject_owners.clj`, and for a request's `account` | `a-request-naming-one-account-cannot-write-another` (`dottedAccount`) |
 
-### 13.5 Expected conflicts with the removal branch
+### 13.5 The merge with the removal branch (replaced after the fourth review)
 
-Against `origin/exp/DX-ERA2-removal-per-account` at `0c380f341`, which does not contain `cdfc70e02` yet (`git merge-tree`):
-`storage.clj` 4 hunks, `main.clj` 6, `privacy.clj` 1, `DatomicStorageAdapter.ts` 2, `ha1/local.ts` 1. The review's
-trial merge of `cdfc70e02` saw 3, 5, 1, 2 and 1; this pass adds one hunk in `storage.clj` (`frame-check!`, the
-declined commands and `commit!` beside the branch's `decline-check!`) and one in `main.clj` (the removal and declaration
-routes' prefix check beside the branch's removal route). Where the halves meet: the declined commands use the branch's
-own attributes (`:triplex.removal/declined-command`, `:triplex.removal/declined-by`), `removalSeen` is read when sent,
-and one decline check should stay (the branch's `decline-check!` or this `frame-check!`, not both).
+**The removal builder writes that merge, not this branch.** The resolution this section proposed in the fourth pass
+(take the removal branch's side for the replay rule and drop this branch's `frame-check!`, `declined-check!` and
+`record-declined!`) was wrong: the fourth review (R4-3) found that, at the removal branch's default (its replay rule
+off), the merged build then has no decline check at all, because dropping them also drops the third pass's
+`replay-frame-check!`, which the branch never touched; R2-2 came back in full (the SDK's replay across a removal stored
+the removed value 4 of 4, the caller's resend 4 of 4, a save racing a removal 3 of 5 writers).
 
-**Against the reconciliation branch** (`origin/exp/DX-ERA6-removal-on-save-line`: tested code `ae82b8984`, which
-contains `cdfc70e02`; also its newest head `d500015e7`, the same result), `git merge-tree` of this head `80b12a669`:
+**The reviewer's corrected resolution** (trial merge `9fe2e5f02`, 23 of 23 R2-2 cases declined with the rule off):
 
-| File | Conflicting hunks | What meets |
-| --- | --- | --- |
-| `storage.clj` | 2 | the catch tail (this branch adds `TRIPLEX_ACCOUNT_IDS_ON` to the 409 list) beside the branch's `reply/commit-message`; this branch's `commit!` wrapper (`declined-check!`, `record-declined!`) beside the branch's own declined-command code |
-| `DatomicStorageAdapter.ts` | 2 | this branch's optimistic `frameSourceK` beside the branch's `removalSeen` / `frameRemovalSeen` in `wire()` |
-| `s5/attack3_gate.clj` | add/add | both branches carry an edited copy of the review's test |
+- the conflicts are as listed before: `storage.clj` 2 hunks, `DatomicStorageAdapter.ts` 2, `s5/attack3_gate.clj`
+  add/add;
+- take the branch's side in the SDK (`wire()`, `removalSeen`) and keep `TRIPLEX_ACCOUNT_IDS_ON` in the catch tail;
+- **keep** this branch's `frame-check!`, `declined-check!` and `record-declined!`, each run only on the branch's
+  replay-rule-off path (`(when (not replay-rule) ...)` around each, about 60 lines in `storage.clj`); with the rule on,
+  the branch's `decline-check!` decides;
+- or, instead, flip the branch's `replay-rule-default` to true in that same merge;
+- either way the branch's `already-stored?` and its declined-command records stay; they use the same attributes as
+  this branch's (`:triplex.removal/declined-command`, `:triplex.removal/declined-by`).
 
-Everything else applies cleanly on `ae82b8984`: `account_claims.clj` (R3-1 installs and repair, R3-2 route 1's
-refusal, R3-4, R3-5, R3-7, R3-8), `main.clj` (the install wrap, the settings route's `t`, the removal route's identical
-prefix check), `outcome.clj`, `group.clj`, `subject_owners.clj`, `TransactionContext.ts`, the new tests and runners.
-**Resolution:** take the branch's side for the merged replay rule (its `decline-check!`, its declined-command records,
-its `removalSeen` in `wire()`) and drop this branch's `frame-check!`, `declined-check!` and `record-declined!`; keep
-this branch's `TRIPLEX_ACCOUNT_IDS_ON` mapping in the catch tail and the routing after `subject-plan`; in the SDK keep
-the branch's `wire()` and add this branch's optimistic `frameSourceK` line only if the branch does not already state a
-frame on an optimistic attempt (R3-6). Per the branch's note, of the review's tests only R3-1, R3-2 route 1, R3-4, R3-6
-and the general writer's r2-2 race still fail there; this branch's fixes for the first four are in the files that apply
-cleanly (R3-6's half is the SDK line above).
+The fifth pass adds `guard!` at the top of `storage.clj` `commit!` (one line) and changes `account_claims.clj` only;
+neither touches the removal branch's hunks.
 
 ### 13.6 The gates of the fourth pass (2026-11-25, diagnostic sizes on the Mac)
 
@@ -892,6 +886,434 @@ the project folder, with `SHA256SUMS`.
   twice after); each run checks the state it left, it does not prove every instant was hit.
 - **Who the caller is:** the gateway cannot tell; that is the front layer's (13.2).
 - **Times:** every time on this page is diagnostic (Mac, toy sizes); none is a latency verdict.
+
+## 14. After the fourth review: the fifth pass (design and predictions written before the counted runs, 2026-11-25 20:40 EST)
+
+The fourth review ([REVIEW-4](../s5/REVIEW-4.md), `9c0d7ea26`, fuzz totals `84d470328`) found `9f210018f` fit to merge
+with the setting off, and two High findings with it on: an older build still writes after the transition (R4-1), and a
+request naming one account can make an entity another account's (R4-2, setting on and off). R4-3 (the merge with the
+removal branch) is the removal builder's: 13.5 now gives the reviewer's corrected resolution.
+
+### 14.1 The changes
+
+| Finding | Change | Where |
+| --- | --- | --- |
+| R4-2 (High) | A request naming A that asserts `:subject/account` with any value but the string A is refused `400 InvalidValue`, setting on and off, on every writer (checked in `stored-ids`, before any writer is chosen). Only the rows whose text names the field are decoded. A save that gives an entity its own account's value is stored, and the entity is then that account's (another account is refused writing it) | `account_claims.clj` `other-account-values`, `request-rows` |
+| R4-1 (High), the general writer | The transition's own transaction also puts an attribute predicate on the scope's recorded general-writer hash (`:db.attr/preds clojure.core/nil?`, Datomic's own mechanism; that function is on every transactor's classpath and is false for any hash). An older build writes its general writer under `:triplex/commit` only when the recorded hash is not its own, and always with its hash in the same transaction, so the database refuses that transaction whole: the older build's open fails and its body is never written. This build never writes the hash under the setting | `account_claims.clj` `hash-bar`, `turn-on!` |
+| R4-1, everything else, and the fuzz case | `guard!`, the first step of every save of this build (before any check that can refuse it): when any stored function was written since this process last looked (the newest `:db/fn` transaction moved), every moved ident and any new writer ident is checked and each working body is replaced by the refusal (a new ident is moved to its twin). So the window an older build opens under a new ident, or a body written without a hash (R4-7), closes at this build's next save of any kind, including a save refused before routing | `account_claims.clj` `guard!`; `storage.clj` `commit!` |
+| R4-5 (Medium) | A plain claim committed after the setting's transaction is no account's: an account's lookup does not return it, and it never refuses an account's save of that command (stored under the scoped form) | `account_claims.clj` `after-setting?`, `find-claim`, `stored-ids` |
+| R4-8 (Low) | Every scope open of this build (`installing`) and every `turn-on!` installs the setting guard when the attribute exists without it, and the hash bar when the setting is on without it | `account_claims.clj` `ensure-setting-schema!` |
+| R4-7 (Low) | An install that read the database before the transition and writes a new hash after it is refused by the hash bar and retried on the new view (`changed?`); one that writes no hash is closed by `guard!` at the next save | as above |
+| R4-4 (Medium) | Predecessor lookup on, on every gateway, is a condition for the setting. A process with it off neither turns the setting on nor serves a save under it: `409 AccountIdsNeedPredecessorLookup` (after `guard!`'s repair, so it still closes a window). `TX2_ACCOUNT_IDS_NOPRED_FOR_TESTS=1` (test only) lets the gates keep exercising that path | `account_claims.clj` `pred-lookup-required!` |
+| R4-6 (Low) | 13.4 corrected: older builds never show the refusal's text | page |
+
+**What the window is now.**
+
+```
+older build opens after the transition
+ ├─ its general writer differs (hash not its own) ──► install refused by the database (hash bar): no window
+ ├─ its writer has an ident the database did not hold ─┐
+ └─ a body written without a hash (stale install) ─────┴─► working until THIS build's next save of any kind
+                                                            (guard!: one scan of the :db/fn datoms per save)
+```
+
+The remaining window has no bound in time when this build receives no save. The reviewer's lever was tried for it
+too: Datomic refuses an attribute predicate on its system attributes (`s6/system_preds.clj`: `:db.error/attr-pred-on-
+system-attr :db.attr/preds cannot be added to system attribute :db/fn`, the same for `:db/ident`), and an older build's
+new writer writes nothing else this build could put a predicate on. So the operations rule stays for that case: after
+the transition only builds of this pass or later open the database; breaking it costs saves of that build until this
+build's next save, which `guard!` then refuses, and their plain claims are no account's (R4-5).
+
+### 14.2 Predictions (written before the counted runs)
+
+- **In process.** The reviewer's `a-request-naming-one-account`: the planted case refused, 0 of 10 stored (5 settings,
+  setting on and off). `the-admitted-window-after-an-old-build-opens` errors at its first step in every setting: its
+  `old-open!` transaction is refused by the hash bar (`:db.error/attr-pred … clojure.core/nil?`); this is the expected
+  result and is listed as such. `an-install-read-before-the-transition-commits-after-it` passes (its install is refused
+  by the bar; `oldIdentWorksAfterTheCrash` false). The other attack4 and attack3 tests pass, apart from the third
+  review's general-writer harness arm (10 assertions in each setting that sends every save through the general
+  writer).
+- **The fuzzer, the reviewer's seeds 733 to 735 in `accounts-on-general-nopred`** (3 differences on the old head,
+  reproduced here first): 0 differences; every old-build open is refused by the bar (`oldOpensBarred` equal to the
+  old-reopen steps), and the body then written without a hash is closed by the step's next save of this build.
+- **The guard's cost (Mac, diagnostic):** setting absent, one datom read and no transaction; setting on, one scan of
+  the `:db/fn` datoms per save (11 to about 140 datoms here), under 10 µs.
+- **Setting absent:** the native log identical datom for datom to the base; the 58 stored-function identities equal in
+  6 settings (no stored function changed).
+- **The window stack (`s5/window.ts`, predecessor lookup on):** P1, `a6d02225c` with the serial options: 10 of 10
+  stored after its open (its new ident; this build has not saved since), then 0 of 10 after this build's first save
+  (the review saw 10 of 10 after three routed saves), 0 while alone, 0 after a head open. P2, `a6d02225c` under the load
+  profile: its open refused (logged `OPEN_REFUSED`), so no save of it at all; `23b7df344` refused after it. P3: the
+  account's own client saving the command an older build stored in P1's window: stored (the review saw
+  `CommandAlreadyCommittedError`). With predecessor lookup off (and the test override on the head's gateways), the
+  same.
+- **What would show this wrong:** any older-build save stored after a save of this build; any older-build open that
+  writes a body with a hash; a plain claim returned to an account after the setting; any difference with the setting
+  absent.
+
+### 14.3 The gates of the fifth pass (2026-11-25, diagnostic sizes on the Mac)
+
+**Image.** `tx2-dxs5r3:80cdfd858934` (`sha256:da284034c683…`), built by `s5/image3.sh` from `80cdfd858` and started by
+image ID. The later commits change test files, the stored-ID list and this page only (no file under `packages/`
+differs from `80cdfd858`); the in-memory runs mount the committed test files. The mixed stack's rerun used
+`tx2-dxs5r3:f76454bc66a4` (`sha256:a75406481d75…`), built from `f76454bc6` for its driver's diagnostic.
+
+**Reproduced first.** The reviewer's seeds 733, 734 and 735 in `accounts-on-general-nopred` on the fourth pass's
+gateway (`c2ed38553`'s image, the review's updated fuzzer): 3 differences, all the review's case (`:old-reopen`, the
+save of this build `400 ProtectedTypeUnsupported`, then the stale planner `200` on both scopes). Each seed stops at
+its difference (6,746 serial saves).
+
+| Gate | Result |
+| --- | --- |
+| `s6/window_gate.clj` (new) | 107 of 107 in 6 settings (accounts on, predecessor lookup off, serial, general, general with lookup off, group) |
+| The review's `attack4` | 21 passed, 0 failed, 1 error in each of its 5 settings; the error is the listed one (`the-admitted-window-after-an-old-build-opens`: its old build's open is refused by the hash bar). The planted case: 0 of 10 stored (10 refused `400`). The stale install: refused by the bar, `oldIdentWorksAfterTheCrash` false, every old save after it refused |
+| The review's `attack3` | 116 of 116 in accounts on, lookup off, serial and group; 118 of 118 with imports; in the 2 general settings 106 of 116, exactly the listed harness arm |
+| `s6/installs_gate.clj` | 123 of 123 in 4 settings |
+| `s6/stored_ids_gate.clj` | 109 of 109 in 4 settings (after the stored-ID list was reviewed for R4-5's three new lines) |
+| The fuzzer with the transition, old-build opens, stale planners, removals and faults | the review's seeds 733 to 735, `accounts-on-general-nopred`: 14,388 saves (11,688 serial, 2,700 concurrent), 0 differences, 118 old-build open steps, all 236 opens (two scopes) refused by the hash bar; seeds 731 to 733, `accounts-on`: 14,420 saves, 0 differences, 113 steps, 226 refused |
+| Setting absent: native log | identical datom for datom to the base `23b7df344` in 2 settings (7,598 and 7,600 datoms), apart from the scope's random key |
+| Setting absent: identities | the 58 stored-function identities equal to the base's in 6 settings (the head adds the same 8 as before) |
+| Datomic's own predicates on system attributes | refused (`s6/system_preds.clj`): `:db/fn` and `:db/ident` cannot take one |
+| Standing gates | outcome 426 of 426 in 5 settings; race 22; bound 127; the S5 attacks 49 and 151; creation 145, 145, 147; owners 262 each; account gate 10,000 schedules (127,848 saves), 1,000 off, 2,000 group, 0 differences |
+| The window stack (`s5/window.ts`, real `a6d02225c` and `23b7df344`), lookup on | P1 serial build: 10 of 10 stored after its open, **0 of 10 after this build's saves** (the review: 10 of 10), 0 of 172 alone for 60 s, 0 of 10 after a head open. P2: the profile build's open refused both times (`OPEN_REFUSED`, answered `503 OutcomeUnknown`; its gateway logs no cause; in the review's run of `9f210018f` the same open succeeded and stored 10 of 10, and in process the same transaction is refused by the hash bar), so none of its saves; `23b7df344` refused 5 of 5. P3: the account's own client saving the command the old build stored in P1's window: **stored** (the review: `CommandAlreadyCommittedError`), its claim not the old build's |
+| The same, lookup off (head with the test override) | the same: 10, 0, 0 of 165, 0; P2 refused twice; P3 stored |
+| The review's transition stacks (`s5/transition.ts`), lookup on and off | 45 saves each; `storedByABuildThatDoesNotKnowTheSetting: []`; every old-build save after the transition refused (26 of 26 with lookup on), after this build under the load profile opened and after a transactor restart; the 6 plain claims are the profile store's saves, which name no account (by design) |
+| The owed stack cases (`s6/transition4.ts`) | A: two gateways turn it on at once with an old build's group commits in flight: 616 old saves, 304 committed, all before the transition (t 2234), 0 after, 312 refused; B: the transactor killed 0, 25 and 80 ms after the request (the kill landed before the commit at 0 and 80 ms, after it at 25 ms): never a mix, turning on again completed it; C covering-owner and D sealed saves under the setting: stored, scoped. All true |
+| The second review's tests and the one-stored-form gate (after the R4-5 test update) | `attack2` 24, 68, 68, 59, 44 and 22 in 6 settings; ids 109 of 109 in 4 |
+| The protected fuzzer | 7,200 saves sealed and 8,346 unsealed with accounts, 0 differences |
+| The SDK stack (`s6/stack.sh`) | fault, constraints and replay all exact (12,000 saves with dropped requests and replies, 0 violations) |
+| The mixed stack (`s5/mixed-fleet.ts`) | 10 of 11 exact on `80cdfd858`'s image, then 16 of 17 on `f76454bc6`'s (12 rounds). The one case each time is `uniform G_off kill`: the save reported stored with its transaction, but the log and rows read through the other gateway 1.5 s after the transactor's restart showed nothing. The rerun reads such a case again after 10 s (diagnostic added to the driver, verdict unchanged): one stored transaction, the reported one, and one live note through both gateways. So the reading gateway had not caught up after the restart; a harness limit (reads sent without a position), not a save reported stored and absent. The other two `G_off kill` cases of the rerun were exact |
+
+Evidence (outside the repository): `evidence/DX-S6-save-line/s6d-final7-80cdfd858.tar.gz` (every counted run of this
+pass, the mixed stack's rerun included) and `s6d-repro-and-dev.tar.gz` (the reproduction of the review's 3
+differences, the development runs), with `SHA256SUMS`.
+
+**The guard's cost** (`the-guard-costs-one-scan-per-save`, diagnostic, Mac, 2,000 calls each): setting absent
+0.35 to 0.85 µs and no transaction; setting on with nothing written since, 3.4 to 8.2 µs, one scan of 3 to 12
+`:db/fn` datoms (these toy databases), no transaction.
+
+### 14.4 Each finding of the fourth review, and what remains
+
+| Finding | Now | Shown by | What remains |
+| --- | --- | --- | --- |
+| R4-1 (High) | an older build whose general writer differs cannot open the database (hash bar); any other working body is replaced at this build's next save of any kind | `window_gate` (both cases, 3 kinds of next save each, in 6 settings); the window stack (P1 closed at the first head save; P2 open refused); the fuzzer (the review's 3 differences gone, 462 refused opens) | an older build's writer under a new ident works until this build's next save; nothing bounds that in time without traffic, and Datomic offers no predicate for it (`system_preds.clj`). Operations rule: after the transition only builds of this pass or later open the database |
+| R4-2 (High) | refused `400` setting on and off, on every writer | the review's planted case 0 of 10 stored; `a-save-cannot-give-an-entity-another-account` (3 writers, both states, 6 settings) | a request naming no account (the system's) may still set any `:subject/account`: the layer in front's point 3 (13.2) |
+| R4-3 (High, the merge) | not this branch's: the removal builder writes the merge the corrected way (13.5) | the review's trial merge `9fe2e5f02` | — |
+| R4-4 (Medium) | a gateway with predecessor lookup off neither turns the setting on nor serves a save under it (`409 AccountIdsNeedPredecessorLookup`), after repairing | `a-gateway-with-predecessor-lookup-off-serves-no-save-under-the-setting` | condition stated: predecessor lookup on, on every gateway, before the setting is turned on. A request may still carry `predecessorLookup` false when the read-attribution diagnostic is on (`TX2_READ_ATTRIBUTION=1`); that switch stays off in production |
+| R4-5 (Medium) | a plain claim after the setting is no account's; the account's own save of that command is stored | `a-plain-claim-after-the-setting-is-no-accounts` (a system request and a window save); the window stack's P3; the second review's claim test, updated | — |
+| R4-6 (Low) | 13.4 corrected | page | — |
+| R4-7 (Low) | an install that writes a hash is refused by the bar and retried; one that writes no hash is closed by `guard!` | the review's `an-install-read-before-the-transition-commits-after-it`; `window_gate` (`:old-ident-no-hash`) | — |
+| R4-8 (Low) | opens and turn-on install the guard and the bar when missing | `a-database-turned-on-without-the-setting-guard` | — |
+| R4-9, R4-10 | the removal builder's | — | — |
+
+### 14.5 What the fifth pass does not test
+
+- **A real build of the one branch from before this merge (`cdfc70e02` and descendants) opening a database turned on
+  by this pass:** by reading, that build has no install wrap (R3-1 itself): with another hash (an option that changes
+  the general body) its `install-base!` is refused by the bar and its open fails; with the recorded hash it writes
+  nothing under `:triplex/commit`; a new writer ident it installs is moved at this build's next save; not run.
+- **A database restored from a backup taken between the two transactions of `turn-on!`:** the setting attribute and
+  guard without the setting; by reading, it behaves as a database whose transition never ran (the review's kill case
+  2 shows the same state in process).
+- **The hash bar under failover promotion, restore and the HA lab:** by reading they write no hash; not run.
+- **Who the caller is:** the layer in front (13.2).
+- **Times:** every time here is diagnostic (Mac, toy sizes).
+
+## 15. After the fifth review: the sixth pass (design and predictions written before the counted runs, 2026-11-26 02:12 EST)
+
+The fifth review ([REVIEW-5](../s5/REVIEW-5.md), `7d146b179`, fuzz totals `871afe05b`) found `1d9fdee6c` fit to merge
+with the setting off and three new breaks with it on (R5-1 to R5-3), and R5-4 to R5-8. This pass changes no reviewer
+file: where a reviewer's test no longer fits, it is copied under this branch's name (15.3).
+
+### 15.1 The changes
+
+| Finding | Change | Where |
+| --- | --- | --- |
+| R5-2 (High, setting on and off) | The account check (R4-2) runs on the rows as the save decoded them, in `storage/tx-data`, which every wire mode reaches (rows, compact map, ordered frame, fresh texts; import and settlement frames). The raw-text filter is gone | `account_claims.clj` `check-row-accounts!`; `storage.clj` `tx-data` |
+| R5-3 (Medium, exactness) | A plain claim committed after the setting whose entities are all this account's (the account's own command saved through an older build) answers `taken` and refuses the account's save of that command (`409 CommandConflict`). Only a plain claim of no one account's entities (the system's) is ignored. The other order, found by this pass's fuzzer (`s6/fuzz6.clj`, seed 731): a command committed scoped by the account, then a request naming no account that writes the account's entities under the same ID, is refused too (`409 CommandConflict`) | `account_claims.clj` `find-claim`, `stored-ids`, `unnamed-check!`; `storage.clj` |
+| R5-1 (High, setting on) | Under the setting, the general writer's hash goes to a second attribute without a predicate (`:triplex.scope/commit-fn-hash-ids1`), recorded with the twin's body: at the transition (the moved body's hash), by every install of this build (`rewrite-install` writes it instead of dropping it), and by every open of this build whose general writer is not the current one (`own-general!`). The four checks that need the database's general writer to be the process's own (one owner, several owners, creation, group application) read it when the setting is on (`general-hash`). The bar stays on the old attribute as the older builds' tripwire | `account_claims.clj`; `subject_save.clj`, `subject_owners.clj`, `subject_create.clj`, `group_prepare.clj` (one comparison each) |
+| R5-7 (Low) | `guard!` puts a retracted bar (or a missing guard) back at the next save, not only at the next open | `account_claims.clj` `guard!` |
+| R5-8 (Info) | No change: no path of this build writes the barred attribute under the setting; the second attribute is the one this build writes | — |
+| R5-4 (Low) | Every POST to a database runs `guard!`'s repair first (`close-window!`): saves, fences, removals on request, protection declarations, the settings route, claim lookups, row reads and queries sent by POST, and a transact whose body fails before `commit!`. A GET does not. The operations rule is still required: an older build with a new writer ident still saves until this build's next POST to that database | `account_claims.clj` `close-window!`; `main.clj` `route-handler` |
+| R5-5 (Low) | A body that is not JSON is refused `400 InvalidValue` (nothing was submitted) | `main.clj` `request-json` |
+| R5-6 (Low) | `TX2_ACCOUNT_IDS_NOPRED_FOR_TESTS=1` is logged at start and reported on `/health` (`accountIdsNopredForTests: true`); it is not refused outside in-memory databases, because the review's and this branch's stack runs with predecessor lookup off use it on PostgreSQL | `main.clj` |
+
+### 15.2 Decisions on raw request text elsewhere in the gateway (the coordinator's instruction)
+
+The mistake R5-2 found is a decision made on a row text before it is decoded: a row text is JSON inside JSON, so
+its body may write any character as an escape and still decode to the same row. The outer request is parsed by the
+JSON reader, so its own fields (operation and command IDs, accounts, entity lists) are already unescaped. A search
+of every substring, prefix and pattern test in the gateway's sources (`includes?`, `.contains`, `.indexOf`,
+`.startsWith`, `re-find`, `re-matches` on request or row text):
+
+| Decision | On what | Finding | Owner |
+| --- | --- | --- | --- |
+| An entity's account (R4-2) | was the raw row text | fixed here (R5-2) | this line |
+| Protected attributes, the protected type check, the removal frame and creation rules (`privacy/validate-write!`, `frame-check!`, `removed-creation?`) | the decoded rows | no finding | — |
+| Sealing (`envelope/protect`) | the decoded rows; the sealed row's text is written again by `privacy/encode` | no finding | — |
+| The reserved ID prefix and the stored-ID checks (`check-ids!`, `stored-ids`) | the outer request's IDs (already unescaped) | no finding | — |
+| The save-size rule (`group/bound-frame!`) | the decoded row count, and the request's wire bytes (an escaped body is larger, so it is refused sooner, never later) | no finding | — |
+| A compact row's identity (`storage/input-rows`) | the row ID in the text's prefix region (not JSON), checked equal to the decoded `:id` | no finding | — |
+| **A compact row's reference region** (the reference after the 32-character position, read raw by `reach.clj` 171-185 for reach, and its length used by `storage.clj` 358 to cut a packed row) | the raw prefix region; by reading, nothing checks that it equals the decoded `value_string` of a reference row | a client that writes its own texts could make reach follow another entity than the row's value, or misalign a packed row; not run | the compact row and reach code (`[DX-T1-8]`, `[DX-R2]`, `[DX-W1]` tags; the reach and row-format lines) |
+| **The HA lab's tenant check** (`ha_shared.clj` 84) | the request's ID lists (`newIds`, `live`, `entities`, the keys of `rowTexts`), not the decoded rows' entity IDs | by reading, a row may name another tenant's entity; lab-only route | the HA lab line (`[DX-HA1]`) |
+| The outcome classification (`storage.clj` 794-816, `outcome.clj`) | exception messages, not request text | no finding | — |
+
+### 15.3 The reviewer's tests that no longer fit, and the copies
+
+- `s5/attack4_gate.clj` `the-admitted-window-after-an-old-build-opens`: still errors at its first transaction (the bar);
+  listed as expected in `s6/expected.sh`, unchanged since the fifth pass.
+- `s5/attack5_gate.clj` `a-database-turned-on-before-the-bar`: still fits (it passes: the second attribute is left in
+  place there); its harder form, with the second attribute removed too (a database turned on before this pass has
+  none), is `s6/sixth_gate.clj` `a-database-turned-on-before-the-bar-keeps-the-per-subject-writer`.
+- `s5/attack5_gate.clj` `what-passes-guard`: still fits (its assertions hold); its form asserting every POST closes
+  the window is `s6/sixth_gate.clj` `every-post-closes-the-window`.
+- `s5/attack2_gate.clj`'s claim test (edited by the fifth pass, ruled right by the review): still fits; its system
+  claim after the setting writes a system entity only.
+- `s5/window.ts` P3 and `s5/window5.ts` P3: no copy needed; the expected result goes back to "committed once".
+
+### 15.4 Predictions (before the counted runs)
+
+- **In process**: `sixth_gate.clj` and `window_gate.clj` pass in every setting; the review's `attack5` passes in all
+  its settings (its R5-2, R5-1 and R5-3 cases included); `attack4` and `attack3` fail exactly as listed.
+- **The fuzzer with escaped texts and the committed-twice check** (`s6/fuzz6.clj`, the fourth review's seeds 731 to
+  733, `accounts-on` and `accounts-on-general-nopred`): 0 differences, 0 commands committed twice, every compact text
+  rewritten in one of three forms (two of them escaped).
+- **Setting absent**: the native log identical datom for datom to the base `23b7df344` and to the one branch
+  `65a851d1b`, apart from the scope key; the stored-function identities equal (58 to the base, 70 to the one branch's
+  tree in the same settings where both exist). The R4-2 refusal and the non-JSON 400 leave that log unchanged.
+- **The window stack of the fifth review** (`s5/window5.ts` on `s5/stack6-run.sh`, real `a6d02225c` and `23b7df344`):
+  P1 the serial build stores 10 of 10 after its open and all of its saves while this build sends nothing (no request
+  of this build: the window stays open, the review's 3,381 in 30 s is the baseline), then **0 of 10** after this
+  build's lookup, read, fence and settings call (the review: 10 of 10), 0 after a body that is not JSON (answered
+  400), 0 after the rest; P2 the profile build's open refused; P3 the command stored in the window and sent again
+  through this build: **committed once** (refused; the review: twice). Predecessor lookup off (test override): the same.
+- **What would show this wrong**: any entity given another account in any wire mode; any command with two committed
+  transactions; a per-subject save taking the general writer after its own build's open under the setting; any
+  difference with the setting absent.
+
+### 15.5 Answer codes that change for a caller of the one branch (`65a851d1b`, the fourth pass merged)
+
+With the setting absent (every database today):
+
+| Request | One branch | This head |
+| --- | --- | --- |
+| A save naming account A that sets `:subject/account` on any entity to anything but A (any wire mode, any JSON form) | stored | `400 InvalidValue` (R4-2, R5-2) |
+| A transact whose body is not JSON | `503 OutcomeUnknown` | `400 InvalidValue` (R5-5) |
+| `GET /health` | — | adds `accountIdsNopredForTests: true` only when that test variable is set (R5-6) |
+
+With the setting on (no database yet):
+
+| Request | Before | This head |
+| --- | --- | --- |
+| A save, or turning the setting on, on a gateway with predecessor lookup off | stored | `409 AccountIdsNeedPredecessorLookup` (R4-4) |
+| The account's save of a command an older build stored in its window (a plain claim of its own entities after the setting) | stored again (R4-5's fix) | `409 CommandConflict`; its lookup answers `taken` (R5-3) |
+| A request naming no account that writes one account's entities under a command that account committed scoped | stored again | `409 CommandConflict` (R5-3, the other order) |
+| A plain claim of no one account's entities after the setting (the system's) | refused the account's save of that ID (fourth pass) | ignored by the account (R4-5, kept) |
+| Any POST to the database (fences, removals, protection, settings, lookups and reads by POST) under a setting value this build does not know | answered by its route | `409 SettingUnknown` (the repair runs first and reads the setting) |
+| An older build's open whose general writer differs | its open succeeded | its install transaction is refused by the database (`:db.error/attr-pred`); its open fails |
+
+### 15.6 Results (chain 9 on `ebe28aff2`, image `tx2-dxs5r3:ebe28aff2ec0`, `sha256:e86cd6e711c7…`, 2026-11-30 10:20 to 12:18 EST)
+
+Every run below used the image built from `ebe28aff2`, started by image ID. Times are diagnostic (Mac). The only
+uncommitted file when the image was built was this page, which is not in the image.
+
+**In process, every setting** (tests / passed assertions / failed / errors):
+
+| Gate | Settings | Result |
+| --- | --- | --- |
+| `s6/sixth_gate.clj` (this pass) | 6 | 8 tests in each; 112 to 132 assertions; 0 failed, 0 errors |
+| `s6/window_gate.clj` | 6 | 7 / 107 / 0 / 0 in each |
+| `s5/attack5_gate.clj` (the review's, unchanged) | 5 | 7 tests; 38 to 43 assertions; 0 failed, 0 errors |
+| `s5/attack4_gate.clj` | 5 | 5 / 21 / 0 / 1 in each: the one listed error, `the-admitted-window-after-an-old-build-opens` |
+| `s5/attack3_gate.clj` | 7 | 0 failed in 5; 10 failed in the 2 general-writer settings, all in the listed `r2-2-race-on-each-writer` |
+| installs, stored IDs | 4 each | 5 / 123 / 0 / 0 and 6 / 109 / 0 / 0 |
+
+Each run passed only because exactly the listed checks failed (`s6/expected.sh`).
+
+**The fuzzer with escaped texts** (`s6/fuzz6.clj`, seeds 731 to 733):
+
+| Setting | Serial | Concurrent | Differing | Committed twice | Older builds' opens barred | Texts escaped |
+| --- | --- | --- | --- | --- | --- | --- |
+| `accounts-on` | 11,795 | 2,700 | 0 | 0 | 262 | 349,253 of 522,985 |
+| `accounts-on-general-nopred` | 11,763 | 2,700 | 0 | 0 | 238 | 341,148 of 513,756 |
+
+**Setting absent**: the native log is identical to the base `23b7df344` and to the one branch `65a851d1b` in
+`idents-base` and `idents-server` (7,598 and 7,600 datoms), 0 differing lines apart from the scope key. Stored-function
+identities: 58 equal to the base in 6 settings; 66 in common with the one branch, 0 differ (the one branch has 4 of its
+own). `std-review`, `std-gates`, `std-older`, `std-accounts` exit 0.
+
+**The review's window stack** (`s5/window5.ts` on `s5/stack6-run.sh`, real `a6d02225c` and `23b7df344`):
+
+| Step | The review on `1d9fdee6c` | This head | Predecessor lookup off |
+| --- | --- | --- | --- |
+| P1 serial build, after its open | — | 10 of 10 | 10 of 10 |
+| P1 alone for 30 s | 3,381 stored | **0 of 47** | 0 of 49 |
+| P1 after this build's lookup, read, fence, settings | 10 of 10 | **0 of 10** | 0 of 10 |
+| P1 after a transact body that is not JSON (answered 400) | — | 0 of 10 | 0 of 10 |
+| P1 after a save refused at the account check (400) | — | 0 of 10 | 0 of 10 |
+| P1 after this build's save; after the serial build opens again | — | 0 of 10; 0 of 10 | the same |
+| P2 the profile build's open | — | refused | refused |
+| P2 the base build after it | — | 0 of 5 (rejected) | 0 of 5 |
+| P3 a command stored in the window, sent again through this build | committed twice | **committed once** (`DatomicCommandIdTaken`) | committed once |
+
+The 30-second step stored nothing, against the prediction (15.4) that the window stays open while this build sends
+nothing: the test's own claim lookup after `m1`'s save (`window5.ts` line 90, `claimForms`) is a POST through this
+build, and R5-4 closes the window there. The window is therefore measured from the serial build's open to this build's
+first POST to that database: 10 of 10 saves and `m1`'s command were stored in it.
+
+**Restart reads** (`s5/restart-read`): 6 cases, 6 stored, 0 read answers without the save.
+
+**The other stacks of the review and of this branch:**
+
+| Stack | Result |
+| --- | --- |
+| The fourth review's window stack (`s5/window.ts`) | serial build 1 of 10 stored after its open, then 0 (after this build's open, its routed saves, 108 attempts alone for 60 s); the profile build's open refused; `m1`'s own save of the command the old build tried in the window stored once (the window save was fenced, never committed) |
+| The transition stack (`s5/transition.ts`) | 45 saves; `storedByABuildThatDoesNotKnowTheSetting: []`; the plain claims listed are the profile build's saves, which name no account (as in 13 and 14) |
+| The mixed fleet (`s5/stack2-run.sh`, 6 rounds) | 11 cases, 11 exact |
+| The owed stack (`s6/transition4.ts`) | **failed**: B25 and B80 on the settings call's client deadline; see 15.7 |
+| The SDK stack (`s6/sdk-stack.ts`) | **failed** (`faultOk: false`; constraints and replay across a removal passed); see 15.7 |
+
+**What would have shown this wrong, and did not**: no entity was given another account in any wire mode or JSON form;
+no command was committed twice; no difference with the setting absent.
+
+### 15.7 Two of this branch's checks changed after they failed (named questions for the save-line reviewer)
+
+Both changes are to this branch's own checks (`s6/`), made after the checks failed in chain 9, so the reruns below do
+not close either failure. Each is put to the reviewer as a question. No gateway file changed: `ebe28aff2` and the
+head `74bd9f562` (image `tx2-dxs5r3:74bd9f562d30`, `sha256:344cf383f947…`) differ in `lab/` only.
+
+#### Question 1: the owed stack's settings call (`s6/transition4.ts`)
+
+**The three failing cases.** The case fails when either `POST /settings` call gets no answer before the client gives
+up. The client was `new DatomicClient(url)`, whose default deadline is 5,000 ms.
+
+| Run (image) | Case | The settings call | Its time | Load average (1, 5, 15 min) |
+| --- | --- | --- | --- | --- |
+| Chain 9 (`ebe28aff2ec0`), 11:51 to 11:54 | B25 | the first call (transactor killed 25 ms after it was sent), and `turnOnAgain` about 20 s after the restart | not logged; more than 5,000 ms each (the client's deadline) | not recorded during the run; 4 heavy slots were held by other agents' runs from 11:12 |
+| Chain 9, the same run | B80 | the same two calls | not logged; more than 5,000 ms each | the same |
+| Rerun 2 (`ebe28aff2ec0`), 12:06 to 12:10 | A | both calls at once, beside 6 old-build workers | not logged; more than 5,000 ms each | 18.70, 18.47, 19.52 at 12:10 |
+
+Rerun 1 (`ebe28aff2ec0`, 12:00 to 12:03) passed all six cases. Times were not logged in any of these three runs.
+
+**The state checks in the failing cases.** In B25 and B80 every state check held; only `turnOnAgain.ok` failed:
+
+| Check | B25 | B80 |
+| --- | --- | --- |
+| this build's probe save after the restart | stored | stored |
+| its claim | scoped, no plain claim | scoped, no plain claim |
+| the old build (`23b7df344`) at the end | refused (`TransactionRejected`) | refused (`TransactionRejected`) |
+
+In A (rerun 2) the checks that could be computed held:
+- this build's save was stored, with a scoped claim and no plain claim;
+- the old build committed 145 saves, and 78 were refused (each `503 OutcomeUnknown`, fenced, never committed).
+
+**The check `oldCommittedAfterTheTransition` could not be computed in A.** It needs the transition's t, which only
+the settings answer gives, and neither call answered. The 0 it printed is empty, not a pass. So A's run does not show
+whether an old build's save committed after the transition.
+
+**The change** (commit `74bd9f562`):
+
+```diff
+-  const client = new datomic.DatomicClient(url);
+-  try { return { ok: true, body: await client.request("POST", `/v1/db/${db}/settings`, { accountIds: true }) }; }
+-  catch (e: any) { return { ok: false, error: `${e?.status ?? ""} ${e?.code ?? String(e).slice(0, 120)}` }; }
++  const client = new datomic.DatomicClient(url, 60_000);
++  const start = performance.now();
++  const ms = () => Math.round(performance.now() - start);
++  try { const body = await client.request("POST", `/v1/db/${db}/settings`, { accountIds: true }); return { ok: true, body, ms: ms() }; }
++  catch (e: any) { return { ok: false, error: `${e?.status ?? ""} ${e?.code ?? String(e).slice(0, 120)}`, ms: ms() }; }
+```
+
+**Runs with the time logged** (`74bd9f562d30`, chain 10): both passed all six cases.
+
+| Run | Load before, after | A: both calls | B0, B25, B80: first call | B0, B25, B80: `turnOnAgain` |
+| --- | --- | --- | --- | --- |
+| owed-1, 12:19 to 12:22 | 20.54 19.67 19.38; 16.49 18.31 18.88 | 2,755 and 2,662 ms, both t 1542 | 216, 129, 596 ms (`503 OutcomeUnknown`) | 253, 359, 116 ms (ok) |
+| owed-2, 12:22 to 12:24 | 16.49 18.31 18.88; 13.99 16.77 18.18 | 2,600 and 2,489 ms, both t 1566 | 135, 313, 159 ms (`503 OutcomeUnknown`) | 292, 256, 88 ms (ok) |
+
+None of these calls took longer than 5,000 ms. The three slow calls are not explained. They are not shown to be
+load: no time was logged when they happened.
+
+**What a real caller sees.**
+- **No SDK method calls this route.** The settings route is an operator's call. Only lab drivers call it, through a
+  bare `DatomicClient` (`lab/bench/lib/w0-replica-driver.ts` and four `s5/`/`s6/` drivers).
+- **The deadline depends on how the client is built.**
+  - The product runtime builds its client with 35,000 ms (`packages/datomic/src/index.ts` line 47).
+  - A bare `new DatomicClient(url)` has the 5,000 ms default (`DatomicClient.ts` line 357).
+- **When the gateway is this slow, a bare-client caller gets the transport error "Gateway deadline exceeded".** That
+  error does not say whether the setting turned on. The gateway goes on with the request: in B25 the transition still
+  committed (the old build was refused after the restart).
+
+**Whether a retry is safe.** By the code and the runs, yes:
+- **The setting is one-way.** `turn-on!` writes nothing when the setting is already on, and answers the t of the
+  transaction that turned it on.
+- **Calls after the transition answered the original t.** `turnOnAgain` answered 1020 or 1024 in every run where it
+  answered.
+- **Calls at once answered one t.** Case A, two gateways at once, answered one t on both calls in chain 9 (1487),
+  owed-1 (1542) and owed-2 (1566).
+- **A retry sent while the first call is still in flight** is the same race as case A.
+
+#### Question 2: the SDK stack's unknown outcomes (`s6/sdk-stack.ts`)
+
+**What failed** (chain 9, `ebe28aff2ec0`, finished 12:13:48; load 17.84 17.33 18.62 at 12:15, not recorded during the
+run): `faultOk: false`.
+- 5,744 saves were attempted; 5,734 were answered stored and 10 were refused.
+- All 5,740 stored commits sit at contiguous positions.
+- 0 saves were reported stored but absent, 0 receipts differ, and 0 stored commands are unknown to the driver.
+
+The 10 refused answers:
+- **8 were the SDK's unknown-outcome error**, "Transaction outcome is unknown; resolve operation … before retrying",
+  each after 90,002 to 90,028 ms (the driver's `resolutionTimeoutMs`).
+- **2 were `SerializationConflict`.**
+
+**The check, not the SDK, got the 8 unknown answers wrong.** The driver's classifier looks for the class name
+`TransactionOutcomeUnknown`. The serialised cause carries only the message, so the driver counted the 8 as failed.
+This had two effects:
+- 6 of the 10 refused saves were stored, so they showed as `reportedFailedButStored: 6`. The log lists 5 of the 6 (it
+  keeps the first 5), and all 5 are unknown answers. Whether the sixth is an unknown answer or a `SerializationConflict`
+  was not recorded; the database is gone with the run.
+- Their subjects (`w4-0` to `w4-5`, `w6-3`, `w1-5` and its profile) were not set aside as uncertain, so they showed as
+  9 read-back differences.
+
+The caller was told "unknown" each time, which is a correct answer. In the fifth pass's run (`80cdfd858`), 12,000 of
+12,000 saves were stored, with no unknown answers (p99 6,052.7 ms). In this run p99 was 22,256.6 ms.
+
+**The change** (commit `74bd9f562`): the classifier also matches the message.
+
+```diff
+-  if (/TransactionOutcomeUnknown/.test(text)) return "TransactionOutcomeUnknown";
++  if (/TransactionOutcomeUnknown|Transaction outcome is unknown; resolve operation/.test(text)) return "TransactionOutcomeUnknown";
+```
+
+**Questions for the reviewer:**
+- Is the classifier change right?
+- Is an unknown answer after 90 s of resolution acceptable under this load? The SDK's resolution itself was not
+  examined in this pass.
+
+**The rerun** (`74bd9f562d30`, 12:20 to 12:32; load 18.66 19.44 19.32 before, 32.09 26.58 22.77 after) passed
+(`faultOk`, `constraintsOk`, `replayOk` all true):
+- 6,481 of 6,481 saves were stored, at contiguous positions;
+- 0 violations, and 0 read-back differences on 1,062 subjects;
+- p50 was 66.5 ms and p99 21,794.5 ms.
+
+It had no unknown answers, so it does not exercise the classifier change.
+
+### 15.8 What is open and what was not tested
+
+**Open:**
+- **The operations rule is still needed (R5-4).** An older build with a new writer ident still saves until this
+  build's next POST to that database. In the window stacks that POST closed the window within one save
+  (`window.ts`) or at the test's own claim lookup (`window5.ts`).
+- **Two raw-text findings belong to other lines (15.2).** The compact row's reference region goes to the compact row
+  and reach lines. The HA lab's tenant check goes to the HA lab line.
+- **The two questions in 15.7.**
+
+**Not tested:**
+- The compact reference-region finding was not run.
+- An older build's install racing this build's `own-general!` on a real transactor: in process only.
+- The non-JSON 400 and `/health` report on the PostgreSQL stack: only the 400 was run there (`window5.ts`), not
+  `/health`.
+- Any run at server scale: this pass ran on the Mac only, and its times are diagnostic.
 
 ## 10. The standing gate phase and the other gates
 
