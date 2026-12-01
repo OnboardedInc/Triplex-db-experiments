@@ -11,7 +11,7 @@ The example models `person:deep-1:0000001` with a text note and status. `Attribu
 3. Look up the committed transaction with `transactionByCommand`. The receipt's `txId` identifies the save and `position` names its recorded cut.
 4. Verify the current read in the isolated store reports the receipt position. Follow the earlier page's cursor after the save to read the earlier status at the same `validAt`.
 
-<<< ./snippets/release/outputs.ts
+<<< @/snippets/release/outputs.ts
 
 Run the example from the repository root after installing workspace dependencies.
 
@@ -27,7 +27,7 @@ node_modules/.bin/tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/relea
 
 Use one `Triples.transact` for all facts in a subject's save. Give the save a `commandId` that stays the same for retries of that intent. If a reply goes missing, retry the same save or look up its committed transaction. The in-memory example submits the same command twice, checks `CommandAlreadyCommittedError` and resolves the original receipt by command ID.
 
-The playground accepts `expectedPosition` and `commandId` on `save`. Send the position from `current` as `expectedPosition`. The service reads the subject's assertions at that position and uses their IDs as the `EntityState` precondition. If the facts changed, `StaleSave` tells you to read again and prepare a new intent. If you reuse the ID with a changed payload, the service returns `CommandReused`. [Local API](/local-api)
+The playground accepts `expectedPosition` and `commandId` on `save`. Send the position from `current` as `expectedPosition`. The service reads the subject's assertions at that position and uses their IDs as the `EntityState` precondition. If the facts changed, `StaleSave` tells you to read again and prepare a new intent. If you reuse the ID with a changed payload, the service returns `CommandReused`. [Local tools](/tools)
 
 ## Compose the Datomic runtime
 
