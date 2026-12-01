@@ -3,6 +3,7 @@
 # authority unless the environment says otherwise), started through ENTRY, and one TypeScript driver against it:
 #   ENTRY=serve  era3/gwcount.clj (main/-main, so serve!: the key-shred and completion worker and the start check)
 #   ENTRY=fleet  failover option B's fleet gateway (triplex.gateway.ha-observer with HA1_FLEET_HTTP=1: jetty only)
+#   ENTRY=main   main/-main itself, nothing preloaded (what a gateway loads at start on its own; no call counts)
 # One ordinary heavy token:
 #   DOCKER_HOST=unix://<lab VM socket> node lab/bin/heavy.mjs --label DX-ERA3-drive -- \
 #     bash lab/experiments/EXP-DX1/era3/gwdrive.sh NEW_ABSOLUTE_DIR REF ENTRY "ENV ..." DRIVER.ts [DRIVER ARGS...]
@@ -26,6 +27,8 @@ cp "$x/era3/gwcount.clj" "$out/run/gwcount.clj"
 printf '%s\n' '(require (quote triplex.gateway.ha-observer)) (triplex.gateway.ha-observer/-main)' > "$out/run/fleet.clj"
 start=/opt/run/gwcount.clj; envs=(-e TRIPLEX_ERASURE_DIRECTORY=/tmp/era3-authority)
 [[ $entry == fleet ]] && { start=/opt/run/fleet.clj; envs+=(-e HA1_FLEET_HTTP=1); }
+printf '%s\n' '(require (quote triplex.gateway.main)) (triplex.gateway.main/-main)' > "$out/run/main.clj"
+[[ $entry == main ]] && start=/opt/run/main.clj
 for kv in $extra; do envs+=(-e "$kv"); done
 name="tx2-dxera3-drive-$$"
 cleanup() { docker logs "$name" > "$out/gateway.log" 2>&1; docker rm -f "$name" > /dev/null 2>&1; rm -rf "$out/src"; }
@@ -35,7 +38,9 @@ docker run -d --pull never --name "$name" --label tx2.holder=DX-ERA3 --memory 2g
   -e TX2_SUBJECT_SAVE=1 -e TX2_SUBJECT_NUMERIC_OWNER=1 -e TX2_SUBJECT_ORDERED_IDS=1 -e 'DATOMIC_URI_TEMPLATE=datomic:mem://{db}' \
   -e DF01_RECORDED_PAGE=/tmp/recorded-page.json "${envs[@]}" --entrypoint /bin/bash "$image" -c \
   "cd /opt/datomic && exec java -Xmx1g -Ddatomic.objectCacheMax=128m -Ddatomic.memoryIndexMax=128m -Dtriplex.codec.spec=/opt/run/codec-spec.json -cp \"\$(DATOMIC_EXT_CLASSPATH=/opt/gateway/src bin/classpath)\" clojure.main $start" > /dev/null || exit 1
-up=0; for i in $(seq 1 120); do curl -fsS "http://127.0.0.1:$port/health" > /dev/null 2>&1 && { up=1; break; }; sleep 1; done
+up=0; for i in $(seq 1 120); do curl -fsS "http://127.0.0.1:$port/health" > /dev/null 2>&1 && { up=1; break; }
+  [[ $(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null) == true ]] || { echo "the gateway stopped before answering /health (exit $(docker inspect -f '{{.State.ExitCode}}' "$name" 2>/dev/null))"; break; }
+  sleep 1; done
 [[ $up == 1 ]] || { echo "gateway did not answer /health" >&2; exit 1; }
 echo "gateway up ($entry, $extra) $(date)"
 "$repo/node_modules/.bin/tsx" "$driver" "http://127.0.0.1:$port" "$out" "$@" > "$out/driver.log" 2>&1; status=$?

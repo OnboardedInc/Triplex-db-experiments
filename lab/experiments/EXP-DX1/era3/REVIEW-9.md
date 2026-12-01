@@ -496,3 +496,309 @@ key store's files never left their containers (`gwdrive.sh` lists their names on
   `packages/datomic/era3-sdk-one/` (the one branch's SDK source) and the build output of
   `pnpm install --store-dir <the lab store>`.
 - **Free disk on the Mac:** 15 GiB.
+
+## The final head for the merge: `cc50b7fca` against the one branch's `b75d15488`
+
+**Under review:** `origin/exp/DX-ERA6-removal-on-save-line` at `360b71cad` (code head `cc50b7fca`; the last commit is the
+page only). It is `a690a86db` plus:
+- `eeeecd108`, the merge of the one branch's `b75d15488` (the load race fix);
+- `30e95a13b`, the load hook's second commit;
+- `8a7d74402`, the fix for my condition on row 1, with its tests (`fcec7a51c`);
+- `89e0569a2`, the request's replay rule read only when needed, and `cc50b7fca`, the fix for that commit's stack
+  overflow.
+
+My branch merges `360b71cad`; outside `lab/` its tree equals `cc50b7fca`. Every run below is mine, on the Mac, with the
+runtime image by ID and the reviewed source mounted. Every time is a Mac diagnostic. Written 2026-11-30, 21:27 to
+22:05 EST.
+
+### Verdict
+
+**Fit to merge `cc50b7fca` onto the one branch (`b75d15488`) with every option off: yes.**
+
+- **My condition on row 1 is met.** With every option off, a storage failure is answered as on the one branch, on the
+  file and the PostgreSQL authority, for a read, a save and a fence.
+- **Every options-off equality holds against `b75d15488`, by my own runs:**
+  - the stored log, every reply, and the key store after a shred pass;
+  - identities: 70 of 70, and 75 of 75 after a served start;
+  - the SDK's requests, answers and step outcomes;
+  - the SDK suite (504 passed);
+  - the gateway suites (now equal; the `http-route` difference is gone);
+  - the every-option-off arm (280 checks, 0 failed).
+- **The lazy rule read is correct.** No request can reach the overflow or mix two rules. With the rule on, each request
+  reads the rule at most once.
+- **The load hook's second commit moves nothing.** No identity moves, `removal-commit`'s stored function is the same in
+  either load order, and no symbol is unbound at any of the 7 entry points.
+- **My standing gate passes on this head,** after one repair: the save line's runs now pass or fail on their listed
+  failures.
+- **New findings, none of which holds the merge** (all Low):
+  - **V8:** with every option off, the frontier on an unprotected database reads the rule. The builder's list says it
+    does not.
+  - **V9:** two corrections to the builder's page (which namespaces hold the 6 new variables; the race step's `loop`
+    line).
+  - **V10:** a bad number in a removal setting stops the gateway without naming the setting.
+- **The load fix's gate stays two commands.** The one command against `b75d15488` exits 1 for expected reasons, so it
+  is not a pass mark.
+
+| ID | Severity | Holds the merge | Finding | Smallest fix |
+| --- | --- | --- | --- | --- |
+| V8 | Low | no | With every option off, `erasure-frontier` on an unprotected database reads the rule's attribute (+1 `d/entid`); section 0 says none. The answer is unchanged | `(and cut (or (:per-account cut) @rule))` in the frontier's `cond->`, or correct the list |
+| V9 | Low | no | Section 11: the 6 new variables are 4 in `removal-commit` and 2 in `removal-scope` (the gate's `compare.py` prints only `new[:4]`). The race step's `loop` was not "0 wrong on both": the base had 5 of 1,600 escaped here | Correct the page; print every new name |
+| V10 | Low | no | A bad number in `TX2_REMOVAL_WAIT_MS`, `TX2_REMOVAL_TEST_PAUSE_MS` or `TX2_REMOVAL_WORKER_COMPLETE_MS` stops the gateway with `NumberFormatException: For input string: "abc"`, naming no setting (on `a690a86db` it stopped too, with a `NullPointerException`) | Parse through one helper that names the setting |
+
+### 1. My condition on row 1
+
+**Met.** `authority-fault?` now holds only with the per-account option (`removal-scope/enabled`). Both of its callers in
+`main.clj` (the database routes and the routes outside a database) go through it, so with every option off this
+classifier turns no SQL failure into `ErasureFrontierUnavailable`.
+
+**`row1.test.ts` is unchanged on the builder's branch:** `packages/datomic/test/row1.test.ts` at `360b71cad` is byte
+for byte my `era3/row1.test.ts`. It passes in the SDK suite (item 6).
+
+**The answers, by my own runs** (`review9one.clj` FAULT, now with a fence on the unprotected database; every option off;
+`r9one_cmp.py` compares the two sources case for case):
+
+| Case | `b75d15488` | `cc50b7fca` |
+| --- | --- | --- |
+| Unprotected database, the storage driver failing (an SQL exception in the cause chain): read | 400 `GatewayError` | the same |
+| The same: save | 503 `OutcomeUnknown` | the same |
+| The same: fence | 503 `OutcomeUnknown` | the same |
+| Protected (unsealed, sealed): read, save, a committed save, the removal, the lookup after | 400, 503 `OutcomeUnknown`, 503 `OutcomeUnknown` and stored, 503 `OutcomeUnknown`, 200 committed | the same |
+
+- **File authority:** every FAULT case identical; SRC identical (both 503 `OutcomeUnknown`, nothing stored).
+- **PostgreSQL authority:** every FAULT case identical. On `a690a86db` the same comparison fails on every FAULT case
+  (the head answered 503 `ErasureFrontierUnavailable`), so the comparison sees row 1 when it is there.
+- **The page's section 0:** rows 1 and 2 withdrawn, row 3 narrowed to PostgreSQL. Both match my runs: on PostgreSQL a
+  delivery naming a missing or unreachable source answers 503 `OutcomeUnknown` on the one branch and 409
+  `ErasureFrontierChanged` on the head, nothing stored on either; on the file authority both answer 503
+  `OutcomeUnknown`.
+
+### 2. The request's replay rule, read only when needed (`89e0569a2`, `cc50b7fca`)
+
+**What the code does now.** `main.clj` makes `rule` a delay over the request's database value (taken after
+`ensure-replay-rule!`) and binds `*replay-rule*` to that delay for the request. `replay-rule?` derefs a bound delay.
+The delay's body binds `*replay-rule*` to nil for its own call, so the inner `replay-rule?` takes its `:else` branch:
+`per-account?` (false at once with every option off) and `replay-rule-stored?` (one `d/entid` of an attribute that is
+absent with every option off).
+
+**With every option off, the rule is still read, on fewer requests.** Where the delay is forced:
+- every save, by the save line's checks (`storage/tx-data` and `commit!` ask on the rule's off path), before the save
+  is submitted;
+- every request on a protected database, by the stamp header (`(and cut (or (:per-account cut) @rule))`);
+- every `erasure-frontier` answer, on any database: its `cond->` asks `(or (:per-account cut) @rule)` without asking
+  whether `cut` exists;
+- a save that states `frameSourceK`.
+
+Each read is one `d/entid` of an absent attribute and nothing more. The answers do not change (item 6).
+
+**The old overflow cannot be reached.** It needed the delay's body to deref the delay. The body runs with the binding
+cleared, and nothing it calls (`per-account?`, `replay-rule-stored?`, `scope/entity`, `scope/value`) calls
+`replay-rule?`. No other code derefs the delay from inside its body. My runs on `cc50b7fca` logged no
+`StackOverflowError`: the SDK differential (179 rule checks across 48 saves), paired, the key store, the R2-2 group
+with the rule on and off, and the rule-on count (below).
+
+**No stale or mixed rule.** Each case:
+- **Two requests at once:** each request has its own delay, and the binding is per thread. A `future` inside a request
+  carries the binding with it. A Clojure delay computes once under its own lock, so two threads forcing one request's
+  delay read once.
+- **The rule turned on between a request's start and its read:** the delay closes over the request's database value,
+  not the connection. So it reads what the eager read on `a690a86db` read, at the same point. A request that started
+  before the rule was turned on runs with the rule off, as before; the docstring of `*replay-rule*` makes this the
+  design (one rule per request).
+- **A nested call:** inside the request, every `replay-rule?` call, whatever database value it is passed (for example
+  `(d/db conn)` in `after-refusal`), answers the request's rule. That too is unchanged from `a690a86db`.
+- **A failed read:** a delay keeps the exception and throws it again at each deref. With every option off the read is
+  an in-memory ident lookup. With the rule on, a save forces it in `tx-data` before it is submitted, so a failed read
+  cannot follow a commit.
+
+**With the rule on, every path that needs the rule reads it at most once per request.** `replay-rule-stored?` runs once
+from the delay, plus once in `ensure-replay-rule!` on a protected save, which is not the request's rule read. Counted:
+with the rule and the stamp requirement on (`gwdrive.sh serve` with `TX2_REMOVAL_REPLAY_RULE=1
+TX2_REMOVAL_STAMP_REQUIRED=1`, `f4sdk.ts`, every call counted):
+- **15 requests asked for the rule,** with 44 `replay-rule?` calls among them.
+- **14 of them read the stored rule exactly once beyond `ensure-replay-rule!`'s own read:** 12 saves and 2 others.
+- **The 15th is the declaration:** it turned the rule on through `turn-on-replay-rule!`, which reads the stored rule
+  twice itself, and it read no request rule.
+- No overflow in the log.
+
+**The builder's corrected "added reads per request" list, against my differential's call counts** (`sdkdiff.sh` on
+`cc50b7fca`, `ONE_GW_REF=b75d15488`; the one branch's SDK; head minus one branch, per database kind):
+
+| Builder's line | My count | Verdict |
+| --- | --- | --- |
+| Unprotected database: none on reads, `basis`, the frontier, fences, `begin` or Reach | reads, fences, `begin`, Reach, `operation`: 0. **The frontier: +1 `d/entid`.** `basis`: not sent to the unprotected database by the workload; by the code, 0 | **refuted for the frontier** (Low; one ident lookup, no answer changes; the cause is above) |
+| Unprotected database: a save reads the rule's attribute once | 12 saves, +12 `d/entid` | matched |
+| Protected database: every request reads the rule's attribute once | `basis`, the frontier, `operation`, `begin`, fence, Reach, read, save: +1 `d/entid` each | matched |
+| A declaration or a removal: one read of the scope entity's removal sequence | a declaration +2 `d/datoms` (`scope/entity`, `scope/value`); a removal +2 `d/datoms` and +1 `d/db` on a protected database, +1 `d/db` on the unprotected one | matched (the unprotected removal's `d/db` is the same read refused earlier) |
+| A refused save: the declined command's key lookup (`declined-keys`, one database value) | two refused saves per protected database, +2 `d/db` | matched |
+
+### 3. The load hook's second commit (`30e95a13b`), against `lr1/REVIEW-1.md` Q8 and `lr1/REVIEW-2.md`
+
+**The change, read:** `answer-path-namespaces` gains `removal-ack`, `removal-repair` and `removal-commit`, after the six.
+`removal-commit` requires `stats` and `removal-repair` instead of looking them up. `removal-scope` and `main` stay lazy
+and are loaded before any request. The inventory agrees: 186 sites, 104 symbols, the review's list 104, nothing new or
+dropped; `plants.py` OK.
+
+| Q8 point | My run | Result |
+| --- | --- | --- |
+| Identities, the old check (`idents7.sh`, 11 settings) | `cc50b7fca` against `b75d15488` | 70 of 70 equal in every setting, 2 new keys |
+| Identities after a served start (`idents9.sh` with the load review's `idents-served.clj`, 12 settings; and the gate's own `idents` step) | the same | 75 of 75 equal, 0 moved, 0 missing, installed functions equal, replies equal |
+| The 6 new variables | the same | **4 in `removal-commit`** (`commit-code`, `commit-ident`, `replay-rule-attr`, `stamp-required-attr`) **and 2 in `removal-scope`** (`fence-code`, `fence-ident`). The builder's "all 6 in `removal-commit`" is wrong: the gate's `compare.py` prints only the first four new names (`new[:4]`) |
+| `removal-commit`'s stored function loaded at start against at the first removal (`era6/commit-fn-order.clj`, run by `cljrun.sh`) | `cc50b7fca`, both orders | identical: function SHA-256 `b5be6ce8...`, code `fa79f28a...`. `commit-code` is a quoted literal with no `#()` and no syntax quote, so the text cannot depend on load order |
+| No namespace unbound at first accept, 7 entry points (`entries`) | the gate's step against `b75d15488` | 7 of 7, 104 symbols tracked, 0 unbound at `run-jetty` (the control shows 79 unbound with no hook) |
+| After the hook (`inventory`, `hook2`, `served`, `throws`) | the same | only `layout-replay/run!` unbound (the named exception); no file loaded twice; 64 of 64 answers right in 2 trials, 0 unbound at first accept; no answer carries an exception's text |
+| The paired log after a served start (`B2_GATE_PHASES=paired`, through `serve-first.clj`) | against `b75d15488` | native log, replies and key store after a shred pass identical, with removals and with none |
+
+**Three settings parsed as numbers at load** (`TX2_REMOVAL_WAIT_MS`, `TX2_REMOVAL_TEST_PAUSE_MS`,
+`TX2_REMOVAL_WORKER_COMPLETE_MS`). I started both gateways through `main/-main` with nothing preloaded
+(`gwdrive.sh ENTRY=main`) and `TX2_REMOVAL_WAIT_MS=abc`:
+- **`cc50b7fca`:** stops at start, exit 1, `NumberFormatException: For input string: "abc"`.
+- **`a690a86db` (before the hook's second commit):** also stops at start, exit 1. `serve!` already loaded
+  `removal-commit` at start (its start check reads `protection-sealed-only`, and the shred worker loads it). The worker
+  logs a `CompilerException`, and `serve!` then fails with a `NullPointerException` ("`fut` is null", `main.clj:850`).
+- **`b75d15488`:** has no such setting.
+
+**Acceptable.** The behaviour did not change (the gateway already refused to start), and the message is clearer now.
+Neither message names the setting; a one-line wrapper that names it would help an operator, and does not hold the merge.
+
+### 4. The load fix's gate as one command
+
+**Confirmed by reading `b2-keys/gate.sh`.** The `race` step's base side runs with `LR1_EXPECT=broken`. A base that
+already holds the fix cannot break, so `B2_GATE_PHASES="paired suites lines lr1"` against `b75d15488` exits 1 on
+exactly two lines (`LR1 base lost-once did not hold`, `LR1 base lost-always did not hold`). That is the builder's
+account.
+
+**My split runs:**
+- `B2_GATE_PHASES=lr1 LR1_STEPS=race` against `060ad0fdd`: **exit 0.**
+  - The base breaks: `lost-once` planted, answered 500 `GatewayError`; `lost-always` reaches Jetty, 500 with the
+    exception's text; `hooked` loads `failures`, `outcome` and `reply` during requests; `loop` 5 of 1,600 answers
+    escaped.
+  - This head: every case the typed 409 `ProtectionPolicyMismatch`, nothing planted, no namespace loaded during
+    requests, `loop` 0 of 1,600 wrong.
+- `B2_GATE_PHASES=lr1 LR1_STEPS="static inventory served entries hook2 throws idents"` against `b75d15488`: **exit 0**
+  (results in item 3).
+- `B2_GATE_PHASES=paired` against `b75d15488`: exit 0.
+
+**Is the merge agent's procedure enough?** It runs the race control at `060ad0fdd` and the comparison steps against the
+previous head. **Yes, on two conditions:**
+1. **Both commands must exit 0.** The one command against the one branch's head must not be the pass mark: its exit 1
+   cannot tell the two expected lines from a new failure.
+2. **The race control runs again whenever `lr1/` or `b2-keys/` changes.** The race step's head side is the same
+   source in both runs, and `060ad0fdd` is fixed history. So the split loses nothing as long as the race tools that
+   proved the detector fires are the tools in use.
+
+A base option for the race step alone (for example `LR1_RACE_BASE=060ad0fdd`) would make it one command that exits 0
+exactly when all of it holds. That is a change to the gate, not to the code under review.
+
+### 5. My standing gate on this head, and its repair
+
+**The repair (`48cd3b6cf`):** `run.sh` now takes its status for `ERA3_MAIN=s5a3` and `s5era` from `expected.py`.
+- **What `expected.py` checks:** it reads the `FAIL in`/`ERROR in` lines of a save-line test run and the `Ran ...
+  assertions` line, and matches them to the listed failures. It keys each entry on the writer (server or general, from
+  `TX2_SUBJECT_SAVE=0`) and on the rule (on or off).
+- **The listed failures** (`expected-failures.json`, two new entries):
+  - `s5a3-r22-null-frame-rule-on`: R4-9, one assertion, rule on;
+  - `s5a3-r22-race-general-writer`: `attack3_gate.clj` 387 and 388, 5 each, general writer.
+- **Exit status:** each run exits 0 exactly when its failing assertions are the listed ones and its runner line is
+  present, else 1.
+- **Checked against wrong expectations:** on the four logs of `a690a86db`, a wrong rule or writer prints `MISMATCH` and
+  exits 1.
+
+**The four R2-2 runs on `cc50b7fca`, exit 0 each:**
+
+| Writer, rule | Failing assertions | Listed |
+| --- | --- | --- |
+| server, off | 0 of 23 | none |
+| server, on | 1 | `s5a3-r22-null-frame-rule-on` |
+| general, off | 10 | `s5a3-r22-race-general-writer` |
+| general, on | 11 | both |
+
+These are the builder's numbers (23, 22, 13 and 12 of 23 passing).
+
+**The rest of the standing gate on this head:**
+
+| Step | Result |
+| --- | --- |
+| `r9one` FAULT and SRC, file and PostgreSQL, `r9one_cmp.py` | `ERA3_R9ONE_CMP OK` on both authorities; 35 and 9 oracles, 0 violations on each source; F3 differs as row 4 says |
+| Gateway suites against `b75d15488` (`ERA2_GATE_PHASES=suites`) | **equal**: base and every arm (off, subject, commit) 76 tests, 71,174 assertions, 0 failures, 1 error (the same `http-route` error on both). On `a690a86db` the head had 3 failures where the base had 1 error; `89e0569a2` removed that difference |
+| The every-option-off arm (`ERA2_GATE_PHASES=plainonly`, `ONE_COMMIT=b75d15488`) | 280 checks, 0 failed; with the rule off a replay across a removal is refused 409 `ErasureReplayDeclined`, with no stamp header and no `removalStamp` on the frontier |
+
+### 6. Stored log, replies, key store and the SDK, against `b75d15488`
+
+| Check | Result |
+| --- | --- |
+| `paired7.sh b75d15488 cc50b7fca` | every datom and every reply identical (`a-off`, `b-off`); without the decline datoms identical (subject, commit; 0 decline datoms); the source-less case identical, both answering 409 `ErasureReplayDeclined` twice |
+| The key store (`B2_GATE_PHASES=paired`, after a served start) | native log, replies, key store after a shred pass identical, with removals and with none |
+| SDK differential (`sdkdiff.sh`; the one branch's SDK, which equals `b75d15488`'s, and the head's; on `b75d15488`'s gateway and the head's; plain and save-wire) | 152 requests each. Requests, answers and step outcomes EQUAL in every pairing, and in what a caller sees (the one branch's SDK on its gateway against the head's SDK on the head's) |
+| SDK suite | 504 passed, 53 skipped, 0 failed; `tsc --noEmit` exit 0. Run again through `era3/sdk-suite.sh`: the same, exit 0 |
+
+### What changes on the page
+
+- **Section 0's reads per request:** the frontier on an unprotected database reads the rule (+1 `d/entid`). The
+  smallest fix is `(and cut (or (:per-account cut) @rule))` in the frontier's `cond->`; with the rule off the answer
+  does not change. It does not hold the merge.
+- **Section 11.2 and 11.4:** the 6 new variables are 4 in `removal-commit` and 2 in `removal-scope`.
+- **Section 11.4, the race step's `loop`:** "0 wrong of 1,600 on both" did not repeat here: the base side had 5
+  escaped answers. The step passes either way (it is a control).
+
+### The standing gate's exact commands
+
+From the reviewer worktree. `H` is the head (`cc50b7fca` here), `ONE` the one branch's head (`b75d15488`), `PRE` the one
+branch before the load fix (`060ad0fdd`, for the race control only). `OUT` is a new absolute directory per command.
+`ONE_SDK` is `packages/datomic/era3-sdk-one/src`, an untracked copy of the one branch's `packages/datomic/src` whose
+`SOURCE` file names `060ad0fdd`; the SDK is the same at `b75d15488`.
+
+```
+export DOCKER_HOST=unix://<the lab VM socket>
+x=lab/experiments/EXP-DX1; heavy="node lab/bin/heavy.mjs --label DX-ERA3-<step> --"
+# what a caller sees, and the calls per request
+ONE_GW_REF=$ONE $heavy bash $x/era3/sdkdiff.sh OUT $PRE $H $PWD/packages/datomic/era3-sdk-one/src
+$heavy bash $x/era3/sdk-suite.sh
+# stored log, replies, key store, identities
+$heavy bash $x/era3/paired7.sh OUT $ONE $H $H $H
+B2_GATE_PHASES=paired $heavy bash $x/b2-keys/gate.sh OUT $ONE
+$heavy bash $x/era3/idents7.sh OUT $ONE $H
+$heavy bash $x/era3/idents9.sh OUT $ONE $H origin/exp/DX-LR1R-answer-path-review
+# the load fix: the race control against the base before the fix, every other step against the one branch
+B2_GATE_PHASES=lr1 LR1_STEPS=race $heavy bash $x/b2-keys/gate.sh OUT $PRE
+B2_GATE_PHASES=lr1 LR1_STEPS="static inventory served entries hook2 throws idents" $heavy bash $x/b2-keys/gate.sh OUT $ONE
+# section 0's answers on both sources and both authorities
+for s in $ONE $H; do
+  ERA3_MAIN=r9one ERA3_SOURCE_REF=$s $heavy bash $x/era3/run.sh OUT-file-$s off "f3 fault src"
+  ERA3_PG=1 ERA3_MAIN=r9one ERA3_SOURCE_REF=$s $heavy bash $x/era3/run.sh OUT-pg-$s off "fault src"
+done
+python3 -I $x/era3/r9one_cmp.py OUT-file-$ONE OUT-file-$H file
+python3 -I $x/era3/r9one_cmp.py OUT-pg-$ONE OUT-pg-$H pg
+# the removal gate's suites and every-option-off arm
+ERA2_GATE_PHASES=suites $heavy bash $x/era2/gate.sh OUT $ONE
+ERA2_GATE_PHASES=plainonly ONE_COMMIT=$ONE $heavy bash $x/era2/gate.sh OUT $ONE
+# the R2-2 group on each writer, rule off and on
+s5="TX2_SUBJECT_PREFETCH=0 TX2_SUBJECT_WIDE=1 TX2_SUBJECT_SEVERAL_OWNERS=1 TX2_SUBJECT_CREATE=1 TX2_PROTECTION_UNSEALED_FOR_TESTS=1 S5_ONLY=r22"
+g="TX2_SUBJECT_SAVE=0 TX2_PROTECTION_UNSEALED_FOR_TESTS=1 S5_ONLY=r22"
+ERA3_MAIN=s5a3 ERA3_TESTS_REF=$H ERA3_EXTRA_ENV="$s5" $heavy bash $x/era3/run.sh OUT off x
+ERA3_MAIN=s5a3 ERA3_TESTS_REF=$H ERA3_EXTRA_ENV="$s5 TX2_REMOVAL_REPLAY_RULE=1" $heavy bash $x/era3/run.sh OUT off x
+ERA3_MAIN=s5a3 ERA3_TESTS_REF=$H ERA3_EXTRA_ENV="$g" $heavy bash $x/era3/run.sh OUT off x
+ERA3_MAIN=s5a3 ERA3_TESTS_REF=$H ERA3_EXTRA_ENV="$g TX2_REMOVAL_REPLAY_RULE=1" $heavy bash $x/era3/run.sh OUT off x
+```
+
+**Pass mark:** every command exits 0. `sdkdiff.sh` exits 0 when it ran; its pass mark is `compare.txt`: every
+"requests", "answers" and "step outcomes" line EQUAL. Its call counts are compared by hand against section 0's list.
+
+### Tests, evidence, cleanup for this section
+
+- **New or changed tools:**
+  - `r9one_cmp.py` (the two sources case for case);
+  - `sdk-suite.sh` (the build, the suite and the type check through the workspace's installed binaries; pnpm's `run` and
+    `exec` refuse `--store-dir`, so it makes no pnpm call);
+  - `cljrun.sh` (one Clojure script against a source);
+  - `gwdrive.sh ENTRY=main`, and it now stops waiting once the gateway has exited;
+  - the runner repair of item 5;
+  - a fence in `review9one.clj`'s unprotected FAULT case.
+- **Evidence:** `DX-ERA3-10.tar.gz` in the project's private evidence folder.
+- **Cleanup (the lab VM listed at 22:05 EST):** `docker ps -a`, `docker volume ls` and `docker network ls`, filtered on
+  `tx2.holder=DX-ERA3` and on names holding `dxera3`, list nothing.
+  - **Stopped by me:** two of my own chains that were only waiting for a heavy slot (to balance them). Nothing of
+    theirs had started.
+  - **No image was built.** Every run used the runtime image by ID.
+  - **Left in the worktree, untracked:** `packages/datomic/era3-sdk-one/` and the build output, for the next run of the
+    standing gate.
+  - **Free disk on the Mac:** 36 GiB.
