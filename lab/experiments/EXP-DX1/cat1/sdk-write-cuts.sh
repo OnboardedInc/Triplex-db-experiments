@@ -14,6 +14,6 @@ function run_sdk_write_cuts() {
   docker cp "$target/cuts.json" "$container:/run/cat2-sdk-cuts.json" || return "$?"
   docker cp lab/experiments/EXP-DX1/cat1/sdk_cuts.clj "$container:/run/cat2-sdk-cuts.clj" || return "$?"
   docker cp lab/experiments/EXP-DX1/cat1/native_oracle.clj "$container:/run/cat2-oracle.clj" || return "$?"
-  docker exec -w /run "$container" /opt/datomic/bin/run -Xms96m -Xmx400m -XX:+UseSerialGC \
+  docker exec -w /run -e DX_CAT2_SDK_CUTS=/run/cat2-sdk-cuts.json "$container" /opt/datomic/bin/run -Xms96m -Xmx400m -XX:+UseSerialGC \
     -Dclojure.main.report=stderr -i /run/cat2-oracle.clj /run/cat2-sdk-cuts.clj > "$target/compare.log" 2>&1
 }
