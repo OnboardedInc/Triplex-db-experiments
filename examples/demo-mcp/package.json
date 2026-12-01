@@ -21,7 +21,7 @@
     "@triplex-build/triplex": "workspace:^",
     "@triplex-build/triplex-datomic": "workspace:^",
     "effect": "catalog:",
-    "zod": "4.6.5"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:"
