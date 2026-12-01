@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { liveGate } from "../../../../examples/playground/live-gate.ts";
-import { loadFixture } from "../../../../examples/playground/fixture.ts";
+import { attrs, loadFixture } from "../../../../examples/playground/fixture.ts";
+import { personId } from "../../../../examples/playground/model.ts";
 import { publicPlayground } from "../../../../examples/playground/r2.ts";
 import { manifestReader } from "../../../../examples/playground/bundle.ts";
 import { parseSnapshot } from "../../../../examples/playground/snapshot.ts";
@@ -32,6 +33,43 @@ type SnapshotInput = {
 };
 const get = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+const epoch = () => Number(execFileSync("date", ["+%s"], { encoding: "utf8" }).trim());
+
+async function checkConsole(url: string) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  const page = await response.text();
+  assert.equal(response.status, 200);
+  assert(
+    page.includes("<title>Triplex Console</title>") && /src="\/assets\/[^\"]+\.js"/.test(page),
+  );
+  const account = loadFixture().fixture.accounts[0]!;
+  const read = await fetch(url + "/api/tools/read_subject", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ account: account.id, subject: 1, attribute: attrs.note }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const answer = (await read.json()) as {
+    subjectId: string;
+    facts: { value: unknown }[];
+    position: number;
+  };
+  assert.equal(read.status, 200, JSON.stringify(answer));
+  assert.equal(answer.subjectId, personId(account, 0));
+  assert.deepEqual(
+    answer.facts.map((fact) => fact.value),
+    ["Synthetic-gate-edit"],
+  );
+  return {
+    page: { status: response.status, title: "Triplex Console" },
+    readSubject: {
+      status: read.status,
+      subjectId: answer.subjectId,
+      position: answer.position,
+      note: answer.facts[0]!.value,
+    },
+  };
+}
 
 export async function roundTrip(input: CloneInputs & SnapshotInput) {
   const { out, tier, source } = input;
@@ -99,6 +137,8 @@ export async function fromClone(input: CloneInputs, checkout: string, snapshot?:
     ...(snapshot ? ["--tier", snapshot.tier, "--data", snapshot.source] : []),
     "--port",
     "0",
+    "--console-port",
+    "0",
     "--write-port",
     "0",
     "--read-port",
@@ -107,6 +147,7 @@ export async function fromClone(input: CloneInputs, checkout: string, snapshot?:
   const owner = join(checkout, ".runtime/playground/owner.json");
   const output = await open(join(out, "start.txt"), "wx");
   const starting = performance.now();
+  const startEpoch = epoch();
   const child = spawn("pnpm", args, {
     cwd: checkout,
     env,
@@ -122,17 +163,24 @@ export async function fromClone(input: CloneInputs, checkout: string, snapshot?:
   });
   await output.close();
   let api = "";
+  let consoleUrl = "";
   let readyMs: number | undefined;
+  let readyEpoch: number | undefined;
+  let stopEpoch: number | undefined;
+  let stoppedEpoch: number | undefined;
   try {
     while (performance.now() - starting < 360_000) {
       signal.throwIfAborted();
       assert.equal(status, undefined, "The cloned playground exited before readiness");
       if (existsSync(owner)) {
         const current = await readFile(owner, "utf8")
-          .then((text) => JSON.parse(text) as { prefix: string; port: number })
+          .then(
+            (text) => JSON.parse(text) as { prefix: string; port: number; consolePort?: number },
+          )
           .catch(() => undefined);
-        if (current?.port && current.prefix === prefix) {
+        if (current?.port && current.consolePort && current.prefix === prefix) {
           api = "http://127.0.0.1:" + current.port;
+          consoleUrl = "http://127.0.0.1:" + current.consolePort;
           const response = await fetch(api + "/health", {
             signal: AbortSignal.timeout(2000),
           }).catch(() => undefined);
@@ -146,6 +194,7 @@ export async function fromClone(input: CloneInputs, checkout: string, snapshot?:
       await delay(500, undefined, { signal });
     }
     assert(api, "The cloned playground did not become ready");
+    readyEpoch = epoch();
     readyMs = performance.now() - starting;
     const actions = await liveGate(api, manifest?.checksum ?? loadFixture().checksum, {
       ...(named ? { plan: named.plan } : {}),
@@ -154,14 +203,22 @@ export async function fromClone(input: CloneInputs, checkout: string, snapshot?:
     await writeFile(join(out, "actions.json"), JSON.stringify(actions, null, 2) + "\n", {
       flag: "wx",
     });
+    if (!snapshot) {
+      const consoleResult = await checkConsole(consoleUrl);
+      await writeFile(join(out, "console.json"), JSON.stringify(consoleResult) + "\n", {
+        flag: "wx",
+      });
+    }
     await snapshot?.chromium(api, checkout);
   } finally {
     try {
+      stopEpoch = epoch();
       const stopped = await run("pnpm", ["--config.store-dir=" + store, "playground", "stop"], {
         cwd: checkout,
         env,
         timeout: 170_000,
       });
+      stoppedEpoch = epoch();
       await writeFile(join(out, "stop.txt"), stopped.stdout + stopped.stderr, { flag: "wx" });
       const deadline = AbortSignal.timeout(15_000);
       for (;;) {
@@ -195,6 +252,9 @@ export async function fromClone(input: CloneInputs, checkout: string, snapshot?:
   }
   assert.deepEqual(await stack.inventory(), { ps: [], volume: [], network: [], image: [] });
   await assert.rejects(fetch(api + "/health", { signal: AbortSignal.timeout(2000) }));
+  await assert.rejects(fetch(consoleUrl + "/api/health", { signal: AbortSignal.timeout(2000) }));
+  assert.equal(get(checkout, "rev-parse", "HEAD"), head);
+  assert.equal(get(checkout, "status", "--porcelain"), "");
   assert.equal(get(repo, "rev-parse", "HEAD"), head);
   assert.equal(get(repo, "status", "--porcelain"), "");
   await writeFile(
@@ -207,6 +267,10 @@ export async function fromClone(input: CloneInputs, checkout: string, snapshot?:
         head,
         slot: input.slot,
         prefix,
+        startEpoch,
+        readyEpoch,
+        stopEpoch,
+        stoppedEpoch,
         readyMs,
         timingClass: "Mac diagnostic",
         ...(named ? { checkpoint: named.checkpoint, objects: named.objects } : {}),

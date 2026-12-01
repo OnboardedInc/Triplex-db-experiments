@@ -16,7 +16,7 @@ const configs = new WeakMap<Demo, Config>();
 export function configOf(demo: Demo) {
   let c = configs.get(demo);
   if (!c) {
-    c = new Config(demo.writer, demo.scope, demo.db);
+    c = new Config(demo.writer, demo.scope, demo.db, demo.layout);
     configs.set(demo, c);
   }
   return c;

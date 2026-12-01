@@ -1,6 +1,14 @@
 # Triplex playground for local agents
 
-Run `pnpm playground start` from the repository root using Node 22.18+, pnpm 10.11 and a running Docker daemon. Use the loopback address printed after seeding. The process stays in the foreground. Run `pnpm playground stop` from another terminal to remove its database and service. Downloaded dependency caches can be reused.
+From a clean checkout, use Node 22.18 or newer, pnpm 10.11.0 and a running local Docker daemon. From the repository root, run:
+
+```sh
+pnpm playground start
+```
+
+The first run installs the workspace dependencies, downloads Docker and Datomic inputs, builds the playground and Console, and loads the small invented fixture. Keep the command running and open either printed loopback URL. The Console serves its tool API at `POST /api/tools/:name` and prints a command to register its matching MCP server. Run that command from the same checkout. If a default port is occupied, pass `--port 0 --console-port 0 --write-port 0 --read-port 0` to allocate ports automatically.
+
+In another terminal at the same repository root, run `pnpm playground stop` to close both listeners and remove the stack and its volumes. Dependency downloads and build caches can be reused.
 
 Start a prepared snapshot with `pnpm playground start --tier NAME --data SOURCE`. `SOURCE` is the directory or HTTPS base containing its `manifest.json`. `PLAYGROUND_DATA_URL` can supply the source instead. Startup verifies the archive and compares generated records at two historical cuts and the current cut before enabling the actions. Use `pnpm playground start --tier full --replay --data SOURCE` for the compact history bundle.
 
@@ -26,7 +34,7 @@ PLAYGROUND_TEST_URL=http://127.0.0.1:4186 pnpm exec playwright test --config=pla
 pnpm playground stop
 ```
 
-On the Mac lab use the reserved clone gate. Run it from the committed playground checkout with `LAB_PNPM_STORE` set to the lab's pnpm store and `PLAYGROUND_RUN_DIR` set to a fresh output path. It passes the actual CLI through an exclusive engine reservation and checks teardown.
+On the Mac lab use the reserved clone gate. Run it from the committed playground checkout with `LAB_PNPM_STORE` set to the lab's pnpm store and `PLAYGROUND_RUN_DIR` set to a fresh output path. It passes the actual CLI through an exclusive engine reservation and supplies `PLAYGROUND_LAB_GRANT` to the launcher for that checkout and slot.
 
 ```sh
 node lab/bin/heavy.mjs --label DX-PLAY1-r2-roundtrip -- node lab/bin/engine.mjs play1 \

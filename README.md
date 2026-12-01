@@ -79,6 +79,10 @@ and never ask about history or provenance. Triplex is a system of record, not a 
 
 ## Installation and evaluation
 
+### Local Datomic playground
+
+From a clean clone of this repository, run `pnpm playground start` with Node 22.18 or newer, pnpm 10.11.0, and Docker running. The launcher builds and starts the playground API and Triplex Console, seeds invented data, and prints the loopback URLs and a command to connect an MCP client. Run `pnpm playground stop` from another terminal in the checkout to remove the stack. See the [playground guide](AGENTS-PLAYGROUND.md) for API examples and the removal-on-request walkthrough.
+
 Install the core package and its Effect peer dependency from npm:
 
 ```sh
@@ -608,6 +612,7 @@ and the full database dashboard lives under [`packages/dashboard`](packages/dash
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm build
 pnpm check
 pnpm pack:check
 ```

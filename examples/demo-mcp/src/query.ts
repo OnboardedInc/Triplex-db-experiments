@@ -30,8 +30,8 @@ const SAFE = 9_007_199_254_740_991n;
 const isVar = (x: unknown) => typeof x === "string" && x.startsWith("?");
 
 export const refusalText = {
-  store: (records: number) =>
-    `Refused. This question would read every record. This engine keeps facts by entity and has no index by attribute or value. The gateway would read rows until its limit of 100,000 rows or 16 MiB and answer QueryInputBudgetExceeded. This database holds ${records.toLocaleString("en-US")} records. Ask it of one subject, or of up to 16 subjects, or name the entity in every pattern.`,
+  store: (records?: number) =>
+    `Refused. This question would read every record. This engine keeps facts by entity and has no index by attribute or value. The gateway would read rows until its limit of 100,000 rows or 16 MiB and answer QueryInputBudgetExceeded. ${records === undefined ? "" : `This database holds ${records.toLocaleString("en-US")} records. `}Ask it of one subject, or of up to 16 subjects, or name the entity in every pattern.`,
   tx: "A pattern's fourth element binds a transaction. The console evaluates this source on a copy of the subject's facts, which has no journal. Open the entity's Journal tab.",
   many: "One request reads at most 16 subjects at one position.",
   bindings: "This answer has more than 10,000 bindings. Add a clause or a limit.",
@@ -138,7 +138,7 @@ export function runQuery(demo: Demo, input: { query: unknown; from: From; basis?
     const q = query as unknown as { find: unknown[]; where: unknown[]; rules?: { body: unknown[] }[]; aggregate?: unknown[] };
     // Every refusal is decided before any request is made.
     if (input.from === "store") {
-      if (storeRefusal(q)) throw new QueryRefused(refusalText.store(demo.connection.recordsAtBringUp));
+      if (storeRefusal(q)) throw new QueryRefused(refusalText.store(demo.connection.playground ? undefined : demo.connection.recordsAtBringUp));
     } else {
       for (const c of clauses(q.where, q.rules ?? [])) if (c.length >= 4 && !(typeof c[0] === "string" && PREDICATES.has(c[0])) && c[0] !== "not" && c[0] !== "or") throw new QueryRefused(refusalText.tx);
       if ("subjects" in input.from && (!input.from.subjects.subjects.length || input.from.subjects.subjects.length > 16)) throw new QueryRefused(refusalText.many);

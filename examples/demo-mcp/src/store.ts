@@ -36,6 +36,7 @@ export const stateFile = () =>
 export type Connection = {
   version: "triplex-demo-connection/1";
   kind: "1b" | "toy";
+  playground?: { validAt: number };
   database: string;
   scope: string;
   writeUrl: string;
@@ -93,12 +94,12 @@ const round = (n: number) => Math.round(n * 100) / 100;
 const SEED_VALID_FROM = 1_700_000_000_000;
 
 type Store = ManagedRuntime.ManagedRuntime<Triples, never>;
-function store(client: DatomicClient, scope: DatabaseScope, readAtLeast?: ReadAtLeast): Store {
+function store(client: DatomicClient, scope: DatabaseScope, layout: "lean" | "legacy", readAtLeast?: ReadAtLeast): Store {
   const definition = Runtime.define({
     name: "datomic",
     storage: Layer.succeed(
       StorageAdapter,
-      makeDatomicStorageAdapter(client, scope, { layout: "lean", serverRecordTime: true, ...(readAtLeast ? { readAtLeast } : {}) }),
+      makeDatomicStorageAdapter(client, scope, { layout, serverRecordTime: true, ...(readAtLeast ? { readAtLeast } : {}) }),
     ),
     queries: Layer.succeed(QueryExecutor, makeDatomicQueryExecutor(client, scope, readAtLeast ? { readAtLeast } : {})),
   });
@@ -157,9 +158,12 @@ export class Demo {
     this.writer.onAcknowledged = (db, position) => {
       if (db === this.db) this.readFloor.raise(position);
     };
-    this.writeStore = store(this.writer, this.scope);
-    this.readStore = store(this.reader, this.scope, this.readFloor);
+    this.writeStore = store(this.writer, this.scope, this.layout);
+    this.readStore = store(this.reader, this.scope, this.layout, this.readFloor);
   }
+
+  get layout() { return this.connection.playground ? "legacy" as const : "lean" as const; }
+  validNow() { return this.connection.playground?.validAt ?? Date.now(); }
 
   close() {
     void this.writeStore.dispose();
@@ -223,6 +227,13 @@ export class Demo {
     if (!Number.isSafeInteger(subjectNumber) || subjectNumber < account.firstPerson || subjectNumber >= account.firstPerson + account.people)
       throw new DemoError("UnknownSubject", `${account.account} has subjects ${account.firstPerson} to ${account.firstPerson + account.people - 1}`);
     const ns = account.namespace;
+    // [DX-BLD1] Why: match the generated fixture's keys at the same gateways.
+    // Rejected: copying fixtures into the separate lab toy or rewriting their IDs.
+    if (this.connection.playground) {
+      const root = ns + String(subjectNumber).padStart(7, "0");
+      return { account: account.account, subjectNumber, root, profile: root,
+        task: account.account.startsWith("wide-") ? root : root + "/placement:1/task:1" };
+    }
     return {
       account: account.account,
       subjectNumber,
@@ -277,7 +288,7 @@ export class Demo {
       const c = this.connection;
       const subjects = c.roster.reduce((n, r) => n + r.people, 0);
       return {
-        kind: c.kind === "1b" ? "the sealed 1 billion record database (working copy)" : "the toy database (working copy)",
+        kind: c.playground ? "the playground database (working copy)" : c.kind === "1b" ? "the sealed 1 billion record database (working copy)" : "the toy database (working copy)",
         database: c.database,
         accounts: c.roster.length,
         subjects,
@@ -299,7 +310,7 @@ export class Demo {
         workingCopyMadeAt: c.workingCopyMadeAt ?? null,
         serverReadyAt: c.readyAt ?? null,
         memory: c.memory ?? null,
-        note: "Records are Datomic datoms counted by a fresh peer at bring-up (db-stats). Each save after that adds a few dozen.",
+        note: c.playground ? "The playground count covers initial facts seeded during this run." : "Records are Datomic datoms counted by a fresh peer at bring-up (db-stats). Each save after that adds a few dozen.",
         position,
       };
     });
@@ -312,10 +323,11 @@ export class Demo {
    */
   listAccounts(checkDirectories = false) {
     return this.measure(async () => {
-      const directories = this.connection.roster.map((r) => r.namespace + "directory");
+      const directory = (r: Connection["roster"][number]) => this.connection.playground ? r.account : r.namespace + "directory";
+      const directories = this.connection.roster.map(directory);
       const { position } = await this.head();
       const rows = checkDirectories
-        ? await this.reader.rows(this.db, { entityIds: directories, basis: { recordedPosition: position, validAt: Date.now() } })
+        ? await this.reader.rows(this.db, { entityIds: directories, basis: { recordedPosition: position, validAt: this.validNow() } })
         : undefined;
       return {
         source: checkDirectories
@@ -326,7 +338,8 @@ export class Demo {
           namespace: r.namespace,
           subjects: r.people,
           subjectNumbers: `${r.firstPerson} to ${r.firstPerson + r.people - 1}`,
-          ...(rows ? { directoryFound: rows.some((x) => x.entity_id === r.namespace + "directory" && x.value_string === r.account) } : {}),
+          ...(rows ? { directoryFound: rows.some((x) => x.entity_id === directory(r) &&
+            (this.connection.playground ? x.attribute === ":account/name" : x.value_string === r.account)) } : {}),
         })),
         position,
       };
@@ -343,7 +356,7 @@ export class Demo {
       const { position } = await this.head();
       const rows = await this.reader.rows(this.db, {
         entityIds: chosen.map((p) => p.root),
-        basis: { recordedPosition: position, validAt: Date.now() },
+        basis: { recordedPosition: position, validAt: this.validNow() },
       });
       return {
         account: account.account,
@@ -353,7 +366,7 @@ export class Demo {
           return {
             subject: p.subjectNumber,
             subjectId: p.root,
-            status: one(":placement/status")?.value_string ?? null,
+            status: one(this.connection.playground ? ":person/status" : ":placement/status")?.value_string ?? null,
             placements: own.filter((r) => r.attribute === ":person/placement").length,
             lastRecordedAt: iso(Math.max(...own.map((r) => r.recorded_at))),
           };
@@ -370,6 +383,11 @@ export class Demo {
       if (input.subject !== undefined) throw new DemoError("InvalidInput", "Give root, or account and subject, not both");
       const root = input.root.trim();
       if (!root || root.length > 300) throw new DemoError("InvalidInput", "Give a root entity ID");
+      if (this.connection.playground) {
+        const r = this.connection.roster.find((r) => root.startsWith(r.namespace));
+        const n = r && /^(\d{7})$/.exec(root.slice(r.namespace.length));
+        return { root, account: r?.account ?? null, subjectNumber: n ? Number(n[1]) : null, ns: r?.namespace ?? "" };
+      }
       const m = /^acct\/(account-\d{3})\//.exec(root);
       const r = m ? this.connection.roster.find((x) => x.account === m[1]) : undefined;
       const n = /\/pl:(\d{8})$/.exec(root);
@@ -384,7 +402,7 @@ export class Demo {
     return this.measure(async () => {
       const p = this.subjectOf(input);
       const position = basis?.position ?? (basis?.wire.recordedAt !== undefined ? undefined : (await this.head()).position);
-      const world = await this.world(p.root, basis?.wire ?? { recordedPosition: position!, validAt: Date.now() });
+      const world = await this.world(p.root, basis?.wire ?? { recordedPosition: position!, validAt: this.validNow() });
       const ns = p.ns;
       const facts = Demo.facts(world.triples, ns).filter((f) => !attribute || f.attribute === attribute);
       return {
@@ -408,7 +426,7 @@ export class Demo {
       const p = this.subjectOf(input);
       const ns = p.ns;
       const { position } = await this.head();
-      const now = Date.now();
+      const now = this.validNow();
       const [current, trueThen, believedThen] = await Promise.all([
         this.world(p.root, { recordedPosition: position, validAt: now }),
         this.world(p.root, { recordedPosition: position, validAt: when }),
@@ -462,7 +480,7 @@ export class Demo {
       const rows = await this.reader.rows(this.db, {
         entityIds: [e.entity],
         history: true,
-        basis: { recordedPosition: position, validAt: Date.now() },
+        basis: { recordedPosition: position, validAt: this.validNow() },
       });
       const entries = rows
         .filter((r) => r.attribute === attribute)
@@ -608,7 +626,7 @@ export class Demo {
       const { position } = await this.head();
       const found = await this.reader.readHistoricalWorlds(this.scope, chosen.map((p) => p.root), {
         recordedPosition: position,
-        validAt: Date.now(),
+        validAt: this.validNow(),
       });
       if (!found) throw new DemoError("ReadDeclined", "The read gateway declined this batch; try again");
       return {
@@ -619,7 +637,7 @@ export class Demo {
           subjectId: w.root,
           entities: w.entities,
           facts: w.triples.length,
-          status: w.triples.find((t) => t.entityId === w.root && t.attribute === ":placement/status")?.value.value ?? null,
+          status: w.triples.find((t) => t.entityId === w.root && t.attribute === (this.connection.playground ? ":person/status" : ":placement/status"))?.value.value ?? null,
         })),
         totalFacts: found.worlds.reduce((n, w) => n + w.triples.length, 0),
         position: found.position,
@@ -693,7 +711,7 @@ export class Demo {
       const entries = Object.keys(changes).sort().map((a) => [a, typed ? typed.values.get(a) ?? [] : Demo.text(changes[a])] as const);
       if (!entries.length || entries.length > 20) throw new DemoError("InvalidInput", "Give 1 to 20 changes");
       for (const [a] of entries) this.validateTarget(t, a);
-      const at = Date.now();
+      const at = this.validNow();
       const { live } = await this.liveRows(t.entity);
       const ops: TransactOp[] = [];
       for (const [attribute, values] of entries) {
@@ -719,7 +737,7 @@ export class Demo {
       this.validateTarget(t, attribute);
       const next = typed?.value ?? Demo.text(value)[0]!;
       const from = parseInstant(validFrom, "validFrom");
-      if (from >= Date.now()) throw new DemoError("InvalidInput", "A correction starts in the past; use save_facts for now");
+      if (from >= this.validNow()) throw new DemoError("InvalidInput", "A correction starts in the past; use save_facts for now");
       const { position: before, live } = await this.liveRows(t.entity);
       const prior = live.filter((r) => r.attribute === attribute && r.valid_from <= from && (r.valid_to === null || r.valid_to > from));
       if (!prior.length) throw new DemoError("NothingToCorrect", `${attribute} had no value on ${iso(from)} for ${t.entity}`);
@@ -757,7 +775,7 @@ export class Demo {
     this.requireWorkingCopy();
     return this.measure(async () => {
       this.validateTarget(t, attribute);
-      const at = Date.now();
+      const at = this.validNow();
       const { live } = await this.liveRows(t.entity);
       const current = live.filter((r) => r.attribute === attribute && r.valid_from <= at && (r.valid_to === null || r.valid_to > at));
       if (!current.length) throw new DemoError("NothingToRetire", `${attribute} has no current value on ${t.entity}`);

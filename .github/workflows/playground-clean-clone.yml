@@ -18,8 +18,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Install the checked out workspace
-        run: pnpm install --store-dir "$RUNNER_TEMP/playground-pnpm-store" --frozen-lockfile
       - name: Start, exercise and stop the playground
         env:
           PLAYGROUND_PNPM_STORE: ${{ runner.temp }}/playground-pnpm-store
@@ -49,7 +47,8 @@ jobs:
             fi
             wait "$start_pid" || status=1
             if ! inventory > "$work/after" || ! cmp "$work/before" "$work/after" ||
-                test -e .runtime/playground || curl --silent --output /dev/null --max-time 2 "$url/health"; then
+                test -e .runtime/playground || curl --silent --output /dev/null --max-time 2 "$url/health" ||
+                curl --silent --output /dev/null --max-time 2 "$console/api/health"; then
               status=1
             fi
             cat "$work/start.log"
@@ -57,13 +56,16 @@ jobs:
           }
 
           url=http://127.0.0.1:4186
+          console=http://127.0.0.1:4187
           pnpm --config.store-dir="$PLAYGROUND_PNPM_STORE" playground start > "$work/start.log" 2>&1 &
           start_pid=$!
           trap cleanup EXIT
           for attempt in {1..360}; do
-            if curl --silent --fail --output /dev/null --max-time 2 "$url/health"; then break; fi
+            if curl --silent --fail --output /dev/null --max-time 2 "$url/health" &&
+                curl --silent --fail --output /dev/null --max-time 2 "$console/api/health"; then break; fi
             kill -0 "$start_pid"
             sleep 2
           done
           curl --silent --fail --output /dev/null --max-time 2 "$url/health"
+          curl --silent --fail --max-time 2 "$console/" | grep -q '<title>Triplex Console</title>'
           node examples/playground/live-gate.ts "$url"

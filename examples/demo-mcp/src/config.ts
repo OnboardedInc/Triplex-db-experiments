@@ -56,12 +56,12 @@ export class Config {
   private seen: Discovery | undefined;
   private known = { snapshots: new Map<string, { parentId: string | null; revisionIds: string[]; rootCid: string }>(), objects: new Set<string>(), types: new Set<string>(), revisions: new Set<string>() };
 
-  constructor(client: GuardedClient, scope: string, db: string) {
+  constructor(client: GuardedClient, scope: string, db: string, layout: "legacy" | "lean" = "lean") {
     this.client = client;
     this.db = db;
     const definition = Runtime.define({
       name: "datomic",
-      storage: Layer.succeed(StorageAdapter, makeDatomicStorageAdapter(client, scope, { layout: "lean", serverRecordTime: true })),
+      storage: Layer.succeed(StorageAdapter, makeDatomicStorageAdapter(client, scope, { layout, serverRecordTime: true })),
       queries: Layer.succeed(QueryExecutor, makeDatomicQueryExecutor(client, scope)),
     });
     const triplex = definition.layer({ scope: scope as never, capabilities: Capabilities.none });

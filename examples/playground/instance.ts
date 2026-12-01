@@ -66,6 +66,18 @@ export async function openInstance(options: InstanceOptions) {
       gatewaySource: urls.source,
       urls,
       seedCounts: playground.seedCounts,
+      consoleConnection: async () => {
+        const current = playground!;
+        const basis = await current.writer.basis(current.db);
+        return {
+          database: current.db,
+          scope: current.scope,
+          head: Number(basis.position.v),
+          physicalT: Number(basis.t.v),
+          fixture: current.fixture,
+          initialFacts: current.seedCounts.initialFacts,
+        };
+      },
       snapshotCheckpoint: playground.snapshotCheckpoint.bind(playground),
       settleSnapshot: playground.settleSnapshot.bind(playground),
     };
