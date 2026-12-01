@@ -176,7 +176,11 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
           moveLive: false,
           attributes: [{ key: ":review/outcome", valueType: "text" }],
         },
-        (b) => assert.equal(b.type.name, review.type),
+        (b) => {
+          assert.equal(b.type, review.type);
+          assert.equal(b.refs.test.id, b.release.id);
+          assert.equal(b.liveReceipt, null);
+        },
       );
       const releases = await call("list_releases", { limit: 10 }, (b) =>
         assert.equal(b.refs.test.id, defined.release.id),
