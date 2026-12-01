@@ -652,7 +652,10 @@
                 ;; [DX-ERA6, the merge with b75d15488] read when first needed (a save that states frameSourceK, an answer of
                 ;; a protected database, a check under the binding below), so a request that needs no rule reads none: with
                 ;; every option off a log or read route does exactly the one branch's reads
-                rule (delay ((requiring-resolve 'triplex.gateway.removal-commit/replay-rule?) db))
+                ;; The read runs with `*replay-rule*` cleared: forced inside the binding below, it would otherwise find
+                ;; this delay bound and force itself again (a stack overflow)
+                rule (delay (with-bindings {(requiring-resolve 'triplex.gateway.removal-commit/*replay-rule*) nil}
+                              ((requiring-resolve 'triplex.gateway.removal-commit/replay-rule?) db)))
                 source (get input "erasureSourceDatabase")
                 _ (when (and source (not (and (string? source) (re-matches #"s2-[A-Za-z0-9_-]+" source))))
                     (codec/invalid "Invalid source scope for protected delivery"))
