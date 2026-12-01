@@ -38,6 +38,19 @@ the writer configuration given in the linked wrapper. XQ10's questions arm also 
 100 ms ID-list queue. Its final arm enables `TX2_INDEX_HINTS` and intentionally allows changes to four hint values
 when comparing the option-on implementation with the older XQ10 reference. The setting inventory stays at 70 keys.
 
+The [scorecard readiness gate](../v01/READINESS.md) also records a caller-selected
+13-setting identity comparison with 70 keys per setting. Its arms are `base`, `server`, `server-wide`,
+`server-wide-hints`, `serial-retire`, `owner-head`, `questions`, `prefetch`, `several`, `create`, `index`,
+`accounts` and `import`. The last five extend the standard INT5 setting list. The documentation records the
+same main-first namespace inventory, with the account guard still loaded lazily.
+For the five additional arms, DX-TH1 ran the INT5 collector with the named writer settings from S3, S4, XQ10
+and S6. All five 70-key maps matched between the starting reference and the merged hygiene image.
+
+[S6's install gate](../s6/installs_gate.clj), [window gate](../s6/window_gate.clj) and
+[stored-ID gate](../s6/stored_ids_gate.clj) explicitly require `account-claims` and check persisted `:db/fn`
+bodies and their twin idents in fresh scopes. Their checks cover transitions to account IDs and old writers;
+the expected body and twin predicates apply per installed writer and carry no fixed namespace-key count.
+
 ## Why the LR1 review reports 73
 
 The separate load-race branch's `lr1/idents-hook.clj` loads `main` and then `reply`, `outcome`, `failures`,
@@ -67,7 +80,8 @@ All 43 existing maps matched the reference on the pre-merge hygiene image and af
 `060ad0fdd656b124c60944bf74f35e3a54b316d2`. The full collector's two maps also matched before the merge. After
 the merge each has 78 keys. The added keys are `triplex.gateway.account-claims/hash-attr` and
 `triplex.gateway.account-claims/hash2-attr`. The value of `triplex.gateway.layout-replay/c-code` also differs.
-The replay source file is byte-identical on the two refs. The legacy collector does not load that namespace.
+The replay source file is byte-identical on the two refs, and the cause of the code-form hash difference
+was outside this comparison. The legacy collector does not load that namespace.
 
 Run the script with `/opt/datomic/bin/run /path/to/full-idents.clj` in a fresh process on the pinned gateway image
 with `DATOMIC_EXT_CLASSPATH=/opt/gateway/src` and the chosen writer environment. Use the same settings, Java version

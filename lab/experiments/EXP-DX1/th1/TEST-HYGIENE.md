@@ -7,24 +7,24 @@ and change feed described in [scope](../../../SCOPE.md), [north star](../../../N
 The starting reference was `65a851d1b0fa38efd2809d98b149bc789aca1df2`. This branch incorporates the one-branch
 tip `060ad0fdd656b124c60944bf74f35e3a54b316d2`. Mac durations are diagnostic.
 
-| Item                          | Before                                                                                                                                                                       | Change                                                                                                   | After                                                                                                                                                                                                                                                                                                                                                              | Files                                   |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
-| 1. Feed HTTP route            | 92 tests, 236,381 assertions, 0 failures and 1 error. The baseline threw at `json.clj:82` on a byte array.                                                                   | Decode the byte body as UTF-8 before parsing it.                                                         | Merged image, 92 tests, 236,383 assertions, 0 failures and 0 errors. The separate sweep-shapes setting was 1 test and 89 assertions, also clean.                                                                                                                                                                                                                   | `feed_test.clj`                         |
-| 2. Dev JVM Metaspace          | The all-160 MiB run lost the stack with Metaspace exhaustion during the 200-scenario reach case. The writer's last GC sample was 151,787 KiB used and 160,128 KiB committed. | Use 768 MiB for the gateway, 512 MiB for the transactor and a 4 GiB container in the dev slot.           | Raising both gateways alone still lost the stack during layout differential. Role-separated logs identify the 160 MiB **transactor** as the process that terminated. The two higher caps allowed all 300 layout scenarios to complete on one boot. The writer and transactor's concurrent PSS was 3.10 GiB during history, above the old 2.75 GiB container limit. | `lab/config/slots.json`                 |
-| 3. History seed size          | The original first subject seed frame, for subjects 0–53, was rejected eight times with HTTP 400 `InvalidValue`.                                                             | Use a 500-fact seed bound and open both replica fixtures as lean from the start.                         | The reduced batches seeded all 1,000 subjects. The next operation exposed an independent fixture setup error, `replica-layout`, because reopening the seeded legacy scope could not change its layout. The corrected lean fixture still needs a complete run.                                                                                                      | `history-grouping.test.ts`              |
-| 4. Writer heap helper import  | Repository root gave `ERR_MODULE_NOT_FOUND`, with 1 failed and 5 passed. All 6 passed in the package directory.                                                              | Resolve the helper relative to the test module.                                                          | All 6 passed from each directory. The unit SDK runs each reached 489 passed, with the live cases disabled.                                                                                                                                                                                                                                                         | `writer-heap.test.ts`                   |
-| 5. Index timing               | The reported gateway duration of 2,071 ms exceeded the old bound of 2,064.6 ms. A fresh focused run passed the old assertion in this attempt.                                | Check the duration against the request budget and check that the completion timestamp is a safe integer. | Live verification pending.                                                                                                                                                                                                                                                                                                                                         | `commit-fast.test.ts`                   |
-| 6. Layout differential        | The brief records a 900 s timeout on the monolithic case and completion in three slices. The fresh full baseline lost its gateway before reaching this case.                 | Register successive cases of up to 100 scenarios with the existing timeout per case.                     | The three corrected cases passed in 810.757 s, 707.086 s and 736.714 s on one boot, with 95,028 comparisons and 5,664 accepted reach/row-closure pairs. The separate cold-neighbor case used its old timeout in that attempt.                                                                                                                                      | `layout-differential.test.ts`           |
-| 7. Stored-function identities | The existing collectors returned 70 keys each in 43 settings across their five runners.                                                                                      | Add a separate all-installer collector and document each runner.                                         | All 43 original maps matched exactly both before and after the upstream merge. The new maps matched before the merge and surfaced two added keys and one changed value from the upstream integration. See the [identity inventory](IDENTITY-CHECKS.md).                                                                                                            | `full-idents.clj`, `IDENTITY-CHECKS.md` |
-| 8. Standing check holders     | `DX-TH1` is outside the scorecard and production allow-lists. The production and downstream scorecard guards rejected it before creating an attempt.                         | Propose caller-owned fixtures and a separate read-only verification step.                                | Proposal only.                                                                                                                                                                                                                                                                                                                                                     | This page                               |
+| Item                          | Before                                                                                                                                                                       | Change                                                                                                   | After                                                                                                                                                                                                                                                        | Files                                   |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| 1. Feed HTTP route            | 92 tests, 236,381 assertions, 0 failures and 1 error. The baseline threw at `json.clj:82` on a byte array.                                                                   | Decode the byte body as UTF-8 before parsing it.                                                         | Merged image, 92 tests, 236,383 assertions, 0 failures and 0 errors. The separate sweep-shapes setting was 1 test and 89 assertions, also clean.                                                                                                             | `feed_test.clj`                         |
+| 2. Dev JVM Metaspace          | The all-160 MiB run lost the stack with Metaspace exhaustion during the 200-scenario reach case. The writer's last GC sample was 151,787 KiB used and 160,128 KiB committed. | Use 768 MiB for the gateway, 512 MiB for the transactor and a 5 GiB container in the dev slot.           | Raising only the gateway caps still lost the stack during layout differential. Role-separated logs show the 160 MiB transactor terminated. Raising both JVM caps cleared that failure. The three-role live runs required a higher container limit as well.   | `lab/config/slots.json`                 |
+| 3. History seed size          | The original first subject seed frame, for subjects 0–53, was rejected eight times with HTTP 400 `InvalidValue`.                                                             | Use a 500-fact seed bound and open both replica fixtures as lean from the start.                         | Both complete 1,000-subject arms passed the exact history and replica comparisons. The final plain case took 1,131.695 s and save-wire took 1,063.653 s.                                                                                                     | `history-grouping.test.ts`              |
+| 4. Writer heap helper import  | Repository root gave `ERR_MODULE_NOT_FOUND`, with 1 failed and 5 passed. All 6 passed in the package directory.                                                              | Resolve the helper relative to the test module.                                                          | All 6 passed from each directory. The unit SDK runs each reached 489 passed, with the live cases disabled.                                                                                                                                                   | `writer-heap.test.ts`                   |
+| 5. Index timing               | The reported gateway duration of 2,071 ms exceeded the old bound of 2,064.6 ms. A fresh focused run passed the old assertion in this attempt.                                | Check the duration against the request budget and check that the completion timestamp is a safe integer. | The revised condition passed in both observed live modes.                                                                                                                                                                                                    | `commit-fast.test.ts`                   |
+| 6. Layout differential        | The exact original test on the starting image hit its 900 s deadline. The full all-160 MiB attempt had lost its stack earlier, so the isolated baseline control ran later.   | Register successive cases of up to 100 scenarios with the existing timeout per case.                     | Both complete invocations passed the cold-neighbor case and all 300 scenarios, with 95,028 comparisons and 5,664 accepted reach/row-closure pairs per mode.                                                                                                  | `layout-differential.test.ts`           |
+| 7. Stored-function identities | The existing collectors returned 70 keys each in 43 settings across their five runners.                                                                                      | Add a separate all-installer collector and document each runner.                                         | All 43 standard maps matched exactly before and after the upstream merge. Five additional readiness arms also matched. The new maps report two added keys and one changed value across the upstream merge. See the [identity inventory](IDENTITY-CHECKS.md). | `full-idents.clj`, `IDENTITY-CHECKS.md` |
+| 8. Standing check holders     | `DX-TH1` is outside the scorecard and production allow-lists. The production and downstream scorecard guards rejected it before creating an attempt.                         | Propose caller-owned fixtures and a separate read-only verification step.                                | Proposal only.                                                                                                                                                                                                                                               | This page                               |
 
 ## Test acceptance for independent review
 
 - The feed route must still return 200, database `s2-Zg` and continuation point `"102"` for the same mock peer and
   GET request with `fromT=100`, `limit=2` and `waitMs=0`. The test decodes the response's UTF-8 byte body before
   checking those exact fields.
-- The history fixture still seeds the same worlds in both attempt-scoped databases. Only the seed transaction
-  size changes, from at most 2,000 facts to at most 500. Both scopes now use the lean layout from first open, as
+- The history fixture still seeds the same worlds in both attempt-scoped databases. The seed transaction
+  size changes from at most 2,000 facts to at most 500. Both scopes now use the lean layout from first open, as
   required by the replica journal the test exercises. The assertions on seed completion, growth operations, pinned
   positions, replica row bytes and semantic fingerprints run against the actual receipts and reads.
   A focused save-wire run on the lean fixture reached the replica bootstrap and reproduced a 5 s client deadline
@@ -41,7 +41,7 @@ tip `060ad0fdd656b124c60944bf74f35e3a54b316d2`. Mac durations are diagnostic.
   valid timing samples, and readback of the marker. The new bound accepts a reported gateway duration within the
   request budget even when it exceeds that attempt's client elapsed time plus 5 ms.
 - The layout test runs the same scenario indexes and advances the same RNG stream to each case's first scenario.
-  The default cases cover 0–99, 100–199 and 200–299, with 900 seconds each. Each case now requires at least one
+  The default cases cover 0–99, 100–199 and 200–299, with 900 seconds each. The `DX_B5_SCENARIO_START` and `DX_B5_SCENARIOS` overrides still select the requested range. Each case now requires at least one
   accepted fast reach and an equal row-closure count. Previously those two conditions covered the entire selected
   range. Fresh lean and legacy scopes and every per-scenario assertion remain part of each test.
   The small journal-neighbor case now allows 30 s for two cold scope opens. It previously used Vitest's 5 s default
@@ -49,16 +49,82 @@ tip `060ad0fdd656b124c60944bf74f35e3a54b316d2`. Mac durations are diagnostic.
 - The identity collector emits the current JVM's sorted key/value map. It makes no pass decision and creates no
   database. The existing collectors and comparisons retain their acceptance rules.
 
+## Run configuration and source checks
+
+The dev defaults live under `slots.datomic.dev` in [slots.json](../../../config/slots.json). The dev JVM flags
+are `-XX:MaxMetaspaceSize=768m` for the gateway and `-XX:MaxMetaspaceSize=512m` for the transactor. The dev slot
+has one gateway and a transactor. The two live-suite attempts used those JVM caps and a 5 GiB container, with a
+separate read gateway to cover `record-time-peer.test.ts`. Both earlier 4 GiB attempts with the extra peer
+recorded a cgroup OOM kill. The writer and transactor together reached 3.45 GiB proportional set size during
+the final plain run, with another 0.58 GiB for the read peer in the same sample. The 5 GiB dev default adopts
+the tested container limit. The resident was left parked. The exclusive slots, pair slots and scorecard profiles
+retain their caps.
+
+The plain run selected every SDK file returned by `git grep -l DATOMIC_INTEGRATION HEAD -- packages/datomic/test`
+in one Vitest process from `packages/datomic`. The save-wire run collected the entire SDK directory from the
+repository root in one Vitest process with `TRIPLEX_DATOMIC_FAST_PATHS=save-wire`. Both used `DATOMIC_INTEGRATION=1`,
+fresh databases and a live read endpoint. The recorder retained discovered file names, exact Vitest verdicts and
+the test blob index for each run. It checked the gateway source digest against the image-build receipt and verified
+the launched container's immutable image ID and reservation holder. Class-memory records came from each gateway's
+in-process `Metaspace` MXBean peak and the transactor's GC log. Container peak and OOM events were captured independently.
+
+The literal source diff against the incorporated one-branch tip shows one file,
+`packages/datomic/gateway/src/triplex/gateway/feed_test.clj`. That is the Clojure test in item 1. The same diff
+excluding that test is empty. The acceptance contract and its pinned files are unchanged by this branch.
+
+## Gate results
+
+The gateway image, `sha256:e39d0e6dabd28962ab942dd58fa6db37913749ed02a244aca2ecdb41ef41a6e0`, was built
+from merge commit `7c5855ef81c1e1f57f6bc7cdeb244979d165a83d`. Later commits change only SDK tests, lab settings,
+lab replica-client configuration and reporting. Both live launch checks matched the image's baked gateway source
+digest to the checkout. Both SDK test indexes were captured at `bc6a78c2e0c3ca08a9bb870273929ba6428416fa`.
+The last slot edit sets the dev container to the 5 GiB limit that both private runs already used.
+
+- Gateway Clojure suites. The standard run finished 92 tests and 236,383 assertions, with zero failures and zero
+  errors. The separate sweep-shapes run finished 1 test and 89 assertions, also clean.
+- Package-directory plain live run. All 18 integration files passed, with 66 tests. Vitest's name filter also
+  selected `historical-reach.test.ts`, bringing the total to 19 files and 68 tests. Zero failures or skips.
+  The 300 layout scenarios passed in 370.667 s, 357.549 s and 349.663 s per slice. Their RNG boundary states
+  join exactly, with 95,028 comparisons and 5,664 accepted reach/row-closure pairs in total. The history case
+  passed in 1,131.695 s. The run included the 5,000-commit reader visibility check.
+- Package-directory unit invocation. All 489 enabled cases passed. With integration disabled, 55 cases
+  skipped across the 93 collected files.
+- Original layout control. The exact test blob from the starting reference ran against its baked gateway image.
+  A dedicated writer and transactor with the higher JVM caps isolated the timer from the original Metaspace failure.
+  The cold-neighbor case passed and the original 300-scenario case stopped at 900.004 s on its 900 s deadline.
+  Cgroup `oom` and `oom_kill` were both zero. This isolated reproduction followed the fix.
+- Repository-root save-wire run. All 93 SDK files and all 544 tests passed, with zero failures or skips. This
+  includes the same 18 integration files and 66 tests in those files. The three layout cases finished in
+  419.189 s, 428.289 s and 431.643 s, with the same RNG states and exact comparison counts as plain. The
+  history case passed in 1,063.653 s.
+
+The peak cgroup charges were 5,307,768,832 bytes (4.943 GiB) plain and 4,873,699,328 bytes (4.539 GiB)
+with save-wire. Both reported zero `max`, `oom` and `oom_kill` events. Metaspace headroom is the configured
+per-JVM cap minus observed committed peak. The read gateway used a smaller heap and object cache than the
+writer, while both had the same Metaspace cap.
+
+| Mode      | Role            | Used MiB | Committed MiB | Cap MiB | Headroom MiB |
+| --------- | --------------- | -------: | ------------: | ------: | -----------: |
+| Plain     | Writer gateway  |  364.345 |       383.250 |     768 |      384.750 |
+| Plain     | Read gateway    |   70.385 |        74.750 |     768 |      693.250 |
+| Plain     | Transactor (GC) |  467.297 |       486.500 |     512 |       25.500 |
+| Save-wire | Writer gateway  |  302.268 |       318.562 |     768 |      449.438 |
+| Save-wire | Read gateway    |   71.586 |        76.000 |     768 |      692.000 |
+| Save-wire | Transactor (GC) |  464.718 |       484.500 |     512 |       27.500 |
+
 ## Holder lists
 
 - [v01/mac.ts](../v01/mac.ts) takes `DX_V01_MAC_HOLDER`, defaults to `DX-V01`, and accepts `DX-V01` and
-  `DX-THIN1`. It forwards the holder to [thin1/managed.ts](../thin1/managed.ts) for the run, and the engine uses it
-  for reservation ownership, the guest fixture and image cleanup. The default fixture stages a clean checkout and
-  writes a toy tape in an owned volume.
+  `DX-THIN1`. It forwards the holder to [thin1/managed.ts](../thin1/managed.ts), which checks it again and has
+  separate `DX-RD1` handling for its prepared read study. The runner uses the holder for reservation ownership,
+  guest fixture admission and image cleanup. The default fixture stages a clean checkout and writes a toy tape in
+  an owned volume.
 - [prep1/manage.py](../prep1/manage.py) takes `DX_CHK1_HOLDER` in production mode, defaults to `DX-REAL2`, and admits
-  only the listed production holders. The holder selects the private image tag and engine reservation and also
-  authorizes specific experiment flags. [production-gate.ts](../prep1/production-gate.ts) creates and seeds a toy
-  database, writes the tapes and compares the committed fields with the tape-derived oracle.
+  `DX-REAL2`, `DX-THIN1`, `DX-W3`, `DX-W4`, `DX-S1`, `DX-S2`, `DX-S3`, `DX-IMP2`, `DX-S4` and `DX-XQ4`. The holder
+  selects the image tag and engine reservation and also authorizes specific experiment flags. For example, only
+  the `DX-W4` and `DX-S1` production holders can set `DX_W4_SUBJECT_HINTS`.
+  [production-gate.ts](../prep1/production-gate.ts) creates and seeds a toy database, writes the tapes and compares
+  the committed fields with the tape-derived oracle.
 
 Both standing runs can preserve read-only access to the shared inputs by taking any syntactically valid caller holder
 for the **default** profile, deriving a fresh private tag and volume from the attempt, and keeping the engine owner,
@@ -66,3 +132,21 @@ source and cleanup checks. The special profiles can keep their current admission
 writes to their private fixtures. For a strictly read-only check, expose the field and receipt verification against
 an immutable fixture and its source-bound tape as a separate step, with a database client limited to read routes.
 That step can verify the saved result. A fresh standing run still needs to submit the tapes. This change is a proposal.
+
+## Evidence and remaining review
+
+[SHA256SUMS](SHA256SUMS) indexes two compressed archives in the private DX-TH1 evidence directory.
+
+| Archive                     | Contents                                                                                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dx-th1-diagnostics.tar.gz` | Starting-image failures, focused reproductions, holder guard refusals, gateway suite logs, primary identity comparisons and the earlier memory attempts.                        |
+| `dx-th1-final.tar.gz`       | Terminal Vitest reports, input and source receipts, role and cgroup measurements, the original layout control, the five extra identity settings and the prefix cleanup listing. |
+
+The index timing counterexample was replayed using the values from the brief. The original assertion passed in
+the fresh focused run, so the timing failure itself was not observed again. The change in accepted duration
+is recorded above for an independent ruling. The holder runs stopped at their admission guards because this
+task asked for a proposal. The scope of execution was Mac correctness on private stacks, with the shared dev
+resident and measuring stacks left alone.
+
+Cleanup after these runs yielded `tx2-dxth1- containers 0` and `tx2-dxth1- volumes 0` in the prefix listing.
+The owned images were removed after checking for containers referencing their image IDs.
