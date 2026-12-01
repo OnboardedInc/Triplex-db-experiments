@@ -9,7 +9,7 @@ reads, XQ6 the exact sweep; Mac toy evidence only): their options in "Proposed d
 put on the branch" with every gate on the final head and the contradictions found, and "Next server session" rewritten
 in the owner's order of 2026-11-24 with costs; and again that evening after three more (XQ7 the question reader,
 ACT7 settlement at 1 billion, HA2 failover recovery time): their rows in the merge and defaults tables, their gates, and
-steps 2b, 8, 10a to 10c, 17 and 18 of the session list; and on 2026-11-25 (morning) after the evening merge (ACT6 release limits, SCALE2 many accounts, S4 with S2, S3 and IMP2, RPT1 the reporting copy; the B2 key-deletion fix, pushed alone first; then XQ10 questions connected): step 0 (the stored-function identities, below) first, the faults the independent reviews reported, the options table, the merges, their gates with the image each ran, and "Next server session" rewritten with four totals. Updated on 2026-11-30 after the save line's sixth pass merged with the account setting off (section "The save line's sixth pass merged"). Updated again on 2026-11-30 after the load race fix merged (section "The load race fix merged"). Updated again on 2026-11-30 after the Publish line merged with every option off (section "The Publish line merged"). Updated again on 2026-11-30 after removal on request merged with every option and switch off (section "Removal on request merged"). Updated again on 2026-12-01 after the row-text fix merged (section "The row-text fix merged"). Updated again on 2026-12-01 after the transport check merged, with a correction to the row-text section (section "The transport check merged"). Updated again on 2026-12-01 after the test repairs merged, with a second correction to the row-text section (section "The test repairs merged"). One row per
+steps 2b, 8, 10a to 10c, 17 and 18 of the session list; and on 2026-11-25 (morning) after the evening merge (ACT6 release limits, SCALE2 many accounts, S4 with S2, S3 and IMP2, RPT1 the reporting copy; the B2 key-deletion fix, pushed alone first; then XQ10 questions connected): step 0 (the stored-function identities, below) first, the faults the independent reviews reported, the options table, the merges, their gates with the image each ran, and "Next server session" rewritten with four totals. Updated on 2026-11-30 after the save line's sixth pass merged with the account setting off (section "The save line's sixth pass merged"). Updated again on 2026-11-30 after the load race fix merged (section "The load race fix merged"). Updated again on 2026-11-30 after the Publish line merged with every option off (section "The Publish line merged"). Updated again on 2026-11-30 after removal on request merged with every option and switch off (section "Removal on request merged"). Updated again on 2026-12-01 after the row-text fix merged (section "The row-text fix merged"). Updated again on 2026-12-01 after the transport check merged, with a correction to the row-text section (section "The transport check merged"). Updated again on 2026-12-01 after the test repairs merged, with a second correction to the row-text section (section "The test repairs merged"). Updated again on 2026-12-01 after the read options merged, off by default (section "The read options merged, off by default"). One row per
 priority: the bar, the latest measured value at 1 billion records and on the
 fresh database (430 million records, ten deep accounts of 100,000 subjects), the settings it was measured with, the
 verdict and the next step. Mac clocks are never used here; every number below is from a rented bare-metal server
@@ -328,6 +328,43 @@ answer outside its own route. It is not a proposal to make it a default (that is
 | `exp/DX-ACT8-publish-beside-saves` | in independent review |
 | `exp/DX-XQ2-index-cost` | a measurement, not a build |
 | every review branch (`exp/DX-ACT10-publish-review`, `exp/DX-S5-save-line-review`, …) | reviews, not builds |
+
+## The pinned-read options are on by default (DX-RD7, with the hardened cut lookup and the writers' audit gate)
+
+**[DX-RD8] On `exp/DX-RD8-pinned-read-default-off` both options are off unless set to `1`** (unset and `0` off,
+any other value refuses to start); the rest of this section describes `exp/DX-RD7-pinned-read-hardening`. Which of the
+two merges is the owner's decision; `rd8/DEFAULT-OFF.md` has the rule table and the checks.
+
+From the merge of `exp/DX-RD7-pinned-read-hardening`, a gateway started without the two settings runs both pinned-read
+options (rd6/REVIEW-2.md said yes to the flip with the hardening and the audit gate, under four standing gates).
+
+**What a caller sees change: no answer.** Pinned reads (`/v1/.../read`, the batch and sweep routes, `/v2/.../reach`
+and `reach-many` with a `recordedPosition` or `recordedAt` basis) answer the same rows; they get faster: an unchanged
+subject is answered from the current database, and a grouped-save position is found with one seek instead of a walk.
+`/v1/db/<db>/write-options` reports `pinnedShortcut: true` and `pinnedCutLookup: true`.
+
+**What an operator sees change:**
+
+| Setting | Before | Now |
+| --- | --- | --- |
+| `TX2_PINNED_SHORTCUT`, `TX2_PINNED_CUT_LOOKUP` unset | off | **on**, the cut lookup with its guard |
+| `=1` | on (the cut lookup without the guard) | on, with the guard |
+| `=0` | off | off: the gateway is the one branch's before the flip, byte for byte (standing gate G3) |
+| any other value (`true`, `on`, empty) | silently off (only `1` turned them on) | **the gateway refuses to start** and names the variable |
+| `/v2/admin/scan-stats`, `pinnedShortcut` | `enabled`, `currentAnswers`, `asOfAnswers` | the same, plus `cutLookupGuard` (`installed`, `accepted`, `neverWritten`, `fallbacks`) when the cut lookup is on: a run shows the guard was active and how often it fell back |
+| `stack/up.sh` (`DX_PINNED_SHORTCUT`, `DX_PINNED_CUT_LOOKUP`, default `0`) | passes 0 unless asked | unchanged: its stacks, the scorecard's included, stay off unless asked; changing its default is a separate decision |
+| The lab launchers that left the settings out when they meant off | — | now pass `0`: `ha1/stack.ts`, `erase1/local.mjs`, `thin1/slot.ts` (the review's fixes), `xq4/container.sh` (the cut lookup followed nothing), `imp2/gate-run.sh` (the option-off digest), and `demo/server-up.sh`'s G7 check now reads unset as on |
+
+**How to turn each option off:** start the gateway with `TX2_PINNED_SHORTCUT=0` (the short-cut: every pinned subject
+read through the past view) and `TX2_PINNED_CUT_LOOKUP=0` (the cut lookup and its guard: a grouped position resolved on
+the past view). The two are independent. Through `stack/up.sh`: `DX_PINNED_SHORTCUT=0 DX_PINNED_CUT_LOOKUP=0` (its
+default today).
+
+**Standing gates from this merge** (each one command, one exit code, one summary line; `rd7/HARDENING.md` section 7):
+G1 the writers' audit (`rd7/audit-gate.sh`, rules (a) to (e), and its production half inside every production gate);
+G2 stored-function identities with the settings unset, 1 and 0 (`rd7/g2-idents.sh`); G3 the option-off stored log
+against the merge base (`rd7/g3-paired.sh`); G4 the review's attacks under the default (`rd7/g4-attacks.sh`) on any
+change to the pinned code.
 
 ## What the night's merges put on the branch
 
@@ -1816,8 +1853,8 @@ lists only `feed_test.clj`). Paths are under `evidence/DX-INT14/gates/` (private
 to trace).**
 - **What happens:** in a parallel run with save-wire, "gives up with the busy error when the read's deadline would
   pass" got `Error: Gateway deadline exceeded` where it expects `DatomicHttpError`.
-- **When it was seen:** twice, in the test repairs reviewer's run and in this merge's (`a-sdk-root-wire-t1.out`). Never
-  in a plain run. Never with the file alone: 3 of 3 each time (`a-read-busy-alone-wire-*.out`).
+- **When it was seen:** twice, in the test repairs reviewer's run and in this merge's (`a-sdk-root-wire-t1.out`). INT15
+  also saw it once in a root plain run. The isolated file passed all three tests in each repeat (`a-read-busy-alone-wire-*.out` for INT14 and `a-read-busy-alone-plain-*.out` for INT15).
 - **The two readings:** either the test assumes a timing it cannot rely on under load, or a caller really gets a
   different error class depending on which deadline fires first. The second would be a fault in the SDK's error
   contract.
@@ -1869,6 +1906,108 @@ it must) is made only with that output kept, its path beside the statement.
   seed folders were moved into the evidence (`b-livegate-*/oracle-seeds/`).
 - **Checkouts:** the base checkout at `96ff4eaf9` is removed after the push; the merge's checkout stays as the next
   merge's base.
+
+## The read options merged, off by default (2026-12-01)
+
+`origin/exp/DX-RD8-pinned-read-default-off` `9892d9205` merged onto `756bea034` (merge commit `363a52844`), every option
+and switch off. The confirming review (`exp/DX-RD6-pinned-read-review` `154647be8`, `rd8/REVIEW-1.md` with its two
+addenda) ruled it fit to merge as the default-off form; R8-1 and R8-4 are closed on this head, R8-5 is information only.
+
+| Merge | Commit | What it brings |
+| --- | --- | --- |
+| `exp/DX-RD8-pinned-read-default-off` `9892d9205` | `363a52844` | **No conflict.** Product: `group_cut_guard.clj` (new, 66 lines), `main.clj` (+5/-1: `group-cut-guard` loads last, after `removal-scope`), `pinned_test.clj` (+2/-1). Lab: `rd6/`, `rd7/` (the audit gate, its plant proof, G2, G4), `rd8/` (the paired run with both options unset, the mixed fleet, the fleet floor), `demo/server-up.sh` (only `1` counts as on), the launchers that pass `0` or `1` |
+| This page | this page's commit | |
+
+**What changes with every option off:** nothing a caller sees. With `TX2_PINNED_SHORTCUT` and `TX2_PINNED_CUT_LOOKUP`
+unset or `0`, the gateway runs the one branch's read path. With `1`, the short-cut and the guarded cut lookup run. Any
+other value refuses to start (the start-up table below).
+
+**Open, from the review (none holds the merge):**
+- **R8-5, information:** the plant proof binds a run to its database by name and transaction count, not by content.
+- **The one setting where the two rules differ in effect:** `TX2_PINNED_CUT_LOOKUP=1` in a JVM that loads the read code
+  without `main.clj` gets the unguarded lookup. No tool on the merged tree does this (review section 4).
+
+### Gates on the merged head
+
+Every option and switch off. Images, all started by ID:
+- the head's engine image `sha256:00fdecedda09d60aae4901239d452a44aaaf139769776e0df3755ead3c5c4d88`, built from
+  `363a52844` (`evidence/DX-INT15/head/datomic-image-receipt.json`);
+- for the base's inventory stack, the test repairs merge's engine image `sha256:a8b23f585c64…`
+  (`evidence/DX-INT14/head/datomic-image-receipt.json`; `3eb11bb23`'s packages equal `756bea034`'s), from the base
+  checkout at `756bea034`.
+
+The comparison base is `756bea034`. No s6 image was built: the save line's sources (`s5/`, `s6/`) and the SDK are
+unchanged, and the gateway's one change is a namespace that does nothing with both options off (G2, the paired runs and
+the identities below). Paths are under `evidence/DX-INT15/gates/` (private evidence) unless named.
+
+**The read options line's standing gate (`rd8/REVIEW-1.md` section 7, the eight commands, against `756bea034`):**
+
+| # | Gate | Pass mark | The line, its evidence |
+| --- | --- | --- | --- |
+| 1 | `rd8/paired-unset.sh` | exit 0, one summary line | `DX-RD8_PAIRED pass {"compares":2,"identical":2,"base":"756bea034","thisEnv":"(pinned-read options unset)"}` (`r-paired-t1.out:1`); `B2_PAIRED_COMPARE removals native log identical \| replies identical \| key store after a shred pass identical`, `none` the same (`r-paired-t1/gate.log`) |
+| 2 | `rd7/g2-idents.sh` | exit 0 | `DX-RD7_G2 pass {"settings":12,"settingsEqual":12,"identities":72,…}` (`r-g2-t1.out:1`) |
+| 3 | The key gate's `lr1` steps but `race` ; `race` alone, control `060ad0fdd` | exit 0 each | `LR2C_INVENTORY lazy lookups: 186 sites, 104 symbols; review's list 104; new []` (`r-lr1rest-t1.out:2`), 12 settings `vars 81 base, 81 pin; equal 81; differ 0; missing 0; new 0` (`:50-59`), `LR1R_COMPARE OK` (`:60`) ; control `LR1_SUMMARY {:case "loop", :ok true, :hook false, :detail {:hook false, :wrong 1, …}}` (`r-race-060-t1.out:10`), head `LR1_SUMMARY {:case "loop", :ok true, :hook true, :detail {:hook true, :wrong 0, :answers {[409 "ProtectionPolicyMismatch"] 1600}}}` (`:28`) |
+| 4 | The reader byte for byte (the reviewer's `rd8/r1/mixed-run.sh`, copied byte for byte from `154647be8`; writer and reference `756bea034`'s sources; "one" pair against this head with `4efbf5e02`'s `group_cut_guard.clj`) | exit 0; fleet floor; 0 bytes | fleet A (off against both `1`): `"compared":70116`, `"differences":0`, refused 4,221, so 65,895 answered; the on reader `cutLookupGuard {installed: true, …}`; its database's audit 7,146 transactions, 0 violations. Fleet B (off against unset): `"compared":93482`, `"differences":0`, refused 7,014, 86,468 answered; the unset reader `enabled: false`, no guard; audit 10,290 transactions, 0 violations. `DX-RD8R1_DRIVER_EXIT fleet A 0`, `fleet B 0` (`r-mixed-t1.out:1-4`). Sweeps: `"pair":"unset","bytesDiffer":0,"requests":14757`, scan-stats 1,321 bytes each; `"pair":"one","bytesDiffer":0,"requests":14757`, 1,410 bytes each (`:5,7`) |
+| 5 | `rd7/audit-gate.sh` (G1) | exit 0 | `DX-RD7_AUDIT_GATE pass`: 22 databases, 19,525 transactions, 0 violations, 348 removal transactions, 0 retracting a subject's datom; server, serial, import, group, accounts-serial each pass (group `s5Differing 1`, which the harness leaves to the save line's gate); the fold test `"folded":3`, warm against cold and against before the fold 0 and 0; the production gate's database 2 databases, 942 transactions, 0 violations (`r-audit-t1/summary.txt`) |
+| 6 | `rd7/r3-plants.sh` (the standing proof) and each plant's own line | `DX-RD7_R3_PLANTS pass`; each plant's own line `planted: true` with its target rule | `DX-RD7_R3_PLANTS pass {"head":"363a5284444aceb34d575b9eb78ae856ef9257da","runs":15,…}` (`r-plants-t1.out`, last line). Each run's own line, read from its own log (`r-plants-own-lines.txt`): `clean`, `root-clean` `planted: false`, `rules: []`; `birth-raw` `planted: true`, `rules: []`; `fold-gate` `DX-RD6R3_FOLD_GATE … "rooted":4 … "rootsGone":4`, 4 folds under the exception, `rules: []`; `e-reset` `planted: true`, `rules: ["e: a subject's revision asserted at or below the one it replaces"]`; the other ten (`d-old-value`, `born-rename`, `fold-other`, `fold-self`, `born-pre-datom`, `fold-retire`, `fold-mark-inline`, `mark-inline`, `fold-swap-markers`, `fold-root-mask`) `planted: true`, `rules: ["d: a subject's rows changed without its revision moving"]`; each line names the database and transaction count its `DX-RD7_R3_RUN` line was bound to: `R3_BIND all 15 runs bound to their own line: True` (`r-plants-binding.txt`) |
+| 7 | `G4 suite` (both options `1`) | exit 0 | `DX-RD7_G4 pass`: 9 settings, 8 tests each, 0 failures, 0 errors; in every setting `installed: true, cutLookup: true, shortcut: true`; planted breaks failing 2 per setting, 3 in `grouped`; `problems: []` (`r-g4-t1.out`) |
+| 8 | The start-up table (the reviewer's `rd8/r1/flip-run.sh`) | 7 start, 9 refuse | started: `both-unset`, `both-0`, `cut-0-only`, `shortcut-0-only` (all `enabled: false`, no guard), `shortcut-1` (short-cut on, no guard), `cut-1-only` (guard installed, short-cut off), `both-1` (both on, guard installed); refused with `IllegalArgumentException) at triplex.gateway.group-cut-guard/setting (group_cut_guard.clj:20)`, exit 1: `shortcut-false`, `-empty`, `-on`, `-true`, `-01`, `-space1`, `cut-false`, `-empty`, `-off` (`r-flip-t1.out`) |
+
+**Every option off, equal to the base `756bea034`:**
+
+| Gate | The line, its evidence |
+| --- | --- |
+| Key gate `paired suites` | `B2_SUITES base B2_SUITES {:test 93, :pass 236390, :fail 0, :error 0}`, `B2_SUITES this B2_SUITES {:test 93, :pass 236390, :fail 0, :error 0}`, sweep-shapes `{:test 1, :pass 89, :fail 0, :error 0}` on both (`a-b2-ps-t1.out:31-34`); paired `B2_PAIRED_COMPARE removals native log identical \| replies identical \| key store after a shred pass identical`, `none` the same (`:11,16`); exit 0 |
+| Gateway suites | `INT15_SUITES base-plain exit 0 B2_SUITES {:test 93, :pass 236390, :fail 0, :error 0}`, `INT15_SUITES this-plain exit 0` the same, `INT15_SUITES base and head equal` (`a-gw-suites-t1.out`) |
+| Identities, 13 settings ; `era3/idents7.sh` ; `era3/idents9.sh` (`IDENTS_NO_NEW_KEYS=1`) | `DX-XQ10_IDENTS_COMPARE equal`, `72 before, 72 after; equal 72; differ 0; missing 0; new keys 0` (`a-idents-compare.txt`) ; `IDENTS7_VERDICT OK` (`a-idents7-t1.out:19`) ; `IDENTS9_SUMMARY settings 12 with a moved, missing or differently installed identity: 0`, `IDENTS9_VERDICT OK` (`a-idents9-t1.out:39-40`) |
+| `era3/paired7.sh` | `PAIRED7_VERDICT OK` (`a-paired7-t1.out:54`) |
+| SDK differential | 26 `EQUAL` lines; `datomic.api calls that differ in total (one branch, head): {}` four times (`a-sdkdiff-t1/compare.txt`) |
+| SDK suite from the package directory ; from the root, save-wire | `Tests  509 passed \| 55 skipped (564)` (`a-sdk-pkg-t1.out:24`) ; the same (`a-sdk-root-wire-t1.out:21`) |
+| SDK suite from the root, plain | **the named `read-busy` failure, below** |
+| Self-test ; unit ; launch guard ; plans ; core ; tsc | `{"test":29,"pass":54160,"fail":0,"error":0,"type":"summary"}` ; `# tests 87`, `# pass 87`, `# fail 0` ; `cases=142 mismatches=0` ; `INT15_PLANS OK` ; `Tests  863 passed (863)` ; exit 0 (`a-selftest-t1.out`, `a-unit-t1.out`, `a-guard-t1.out`, `a-plans-t1.out`, `a-core-t1.out`, `a-sdk-tsc-t1.out`) |
+| Full SDK live gate, plain | Exit 0. `Test Files  17 passed \| 1 skipped (18)`, `Tests  65 passed \| 1 skipped (66)` (`b-livegate-plain-t1/gate.out:5–6`). |
+| Full SDK live gate, save-wire | Exit 0. `Test Files  17 passed \| 1 skipped (18)`, `Tests  65 passed \| 1 skipped (66)` (`b-livegate-wire-t1/gate.out:5–6`). |
+| 13 SDK live files, plain | Exit 0. `Test Files  13 passed (13)`, `Tests  53 passed (53)`, zero skipped (`b-e2e-plain-t1/vitest.out:5–6`). |
+| 13 SDK live files, save-wire | Exit 0. `Test Files  13 passed (13)`, `Tests  53 passed (53)`, zero skipped (`b-e2e-wire-t1/vitest.out:5–6`). |
+| y6 and base comparison | Both exit 0. `Test Files  1 passed (1)`, `Tests  1 passed (1)` (`b-y6-t1.out`). The JSON diff against INT14 is empty (`b-y6-vs-base.txt`, exit in `ALL-DONE`). |
+| Journal requests | Exit 0. `journal page requests 1417 1417 equal with names only: True`, `journal page statuses Counter({200: 1416, 409: 1}) Counter({200: 1416, 409: 1})`, `413 anywhere 0 0` (`compare-journal.out`). |
+| Masked requests | Exit 0. `756bea034 vs 363a52844 tests in both: 23 {'m0': 13, 'm3': 5, 'm1': 4, 'none': 1}`, `only in A: []`, `only in B: []` (`compare-masked.out`). The remaining case is da01. |
+| da01, rule (c) | Both recordings report `DA01_ORDER first-refused: ['b'] stored-first: ['a']` (`da01-order.out`). With the recorded writer order, the names-only mask and the `timeoutMs` number, exit 0, `DA01_TIMEOUT requests 57 57`, `DA01_TIMEOUT statuses [(200, 55), (409, 2)] [(200, 55), (409, 2)] equal`, `DA01_TIMEOUT bodies under names-only plus the timeoutMs number, writers as recorded: equal` (`evidence/DX-MRG1/int15/da01-recorded.out`). Exchanging the writers is the negative control here, exit 1 with `DIFFER` and `DA01_TIMEOUT unmatched body counts 3 3` (`evidence/DX-MRG1/int15/da01-negative.out`). |
+| Held gate, options off, with ID scan | Exit 0 on attempt 2. `[act8] PASS {"between":{"publishes":49,"positions":475,"reads":3800},"racing":{"before":143,"after":14,"reads":157},"notices":6764}`. ID scan `"duplicates":[],"intrusions":0` (`e-g4off-t2.out:23–24`). |
+| 200 forms | Exit 0 on attempt 5. `"forms":200,"subjects":72,"precondition":"progress"`, `"deliveredTwice":[21672,0]` (`e-r3c-t5.out:3`). These counts match INT14 (`evidence/DX-INT14/gates/e-r3c-t1.out:3`). |
+| Default toy scorecard | Exit 0 on `e09f2171f`, `**Per card: pass.**` (`evidence/DX-MRG1/int15/resume-1/SCORECARD-v0.1.md:595`). `DX_V01_PREP1_MIXED {:test 1, :pass 41, :fail 0, :error 0}` (`campaign/PREP1-MIXED-TEST.log` inside the fixture archive). The prior image builds stopped at extraction verification. The environment owner moved an extra log outside the extraction. A read-only comparison then found all 792 pinned files and zero other files before this rerun (`evidence/DX-MRG1/int15/resume-1/extraction-inventory.out`). |
+
+### Named observations judged under rulings
+
+- **Stored-function inventory.** Both profiles have 80 keys on each side, with `only-base [] only-head []` and
+  raw comparison exit 1 (`b-inventory-cmp.txt`). The sole difference is `triplex.gateway.layout-replay/c-code`:
+  base `code:d83b1e0bfd2a62ce8a40bf215c578e165d49c4b4b42efa012f251e5e4891a66e`, head
+  `code:82ddb80653fee365b75771195e1eee9073cf2e1577680dffe33fa921fc52a2d4`. The source forms both printed with exit 0.
+  Raw form lengths are 23,145 bytes each. Masking only reader-generated names prints
+  `CCODE_DIFF with only reader-generated names masked: equal` (exit 0). The negative control prints
+  `CCODE_DIFF with only reader-generated names masked: DIFFER` (exit 1). Advancing the reader counter by 1,000
+  on the base, exit 0, changes its hash to `code:024ed39da388fb1bc00fc2ca277e1c1081bca0c5d879d967abaef2f40c386898`.
+  The minimum generated number is 2,499 in both forms. Evidence is `evidence/DX-INT15/ccode/` (`head.out`,
+  `base.out`, `diff.out`, `diff-negative.out`, `hashes.txt` and `base-advanced-1000.out`). The prior record is
+  `th1/IDENTITY-CHECKS.md:92` and the test repairs review's T3. The identity's sensitivity to load order is an open finding.
+- **`read-busy`.** The first root plain run printed `Tests  1 failed | 508 passed | 55 skipped (564)`. The deadline
+  case expected `DatomicHttpError` and got `Error: Gateway deadline exceeded` (`a-sdk-root-t1.out:24–38`). The SDK
+  and core diff is empty (`SDK_DIFF exit 0 lines 0`, `sdk-diff-empty.txt)). The isolated file printed
+  `Tests  3 passed (3)` in each of three plain runs (`a-read-busy-alone-plain-1.out` to `-3.out`). The two root
+  plain repeats exited 0 and each printed `Tests  509 passed | 55 skipped (564)` (`d-sdk-root-plain-2.out`,
+  `d-sdk-root-plain-3.out`). Load averages went from 18.73/26.60/28.39 to 18.64/24.01/27.13 in repeat 2, and from
+  18.64/24.01/27.13 to 19.56/24.02/27.10 in repeat 3, with seven containers at all four readings
+  (`d-sdk-root-plain-load.txt`). The same deadline failure has been seen in plain and save-wire root runs. It remains open.
+
+### Base-created database
+
+**Not measured.** The diagnostic exited 7 because the base image receipt was missing (`m-oldbase.out`).
+The handoff does not make this measurement a merge gate.
+
+### Cleanup
+The scorecard's isolated stacks use attempt-specific volumes and release them at the end of the fixture.
+The base inventory image was removed during the handoff (`queue.log`). The push proof and final cleanup record
+are kept in the merge evidence and progress report.
 
 ## Next server session (one driver, in this order; none has run)
 

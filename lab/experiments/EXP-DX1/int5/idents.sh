@@ -7,7 +7,10 @@ root=$(cd "${1:?tree}" && pwd); out=${2:?out}
 image=${3:-sha256:58970a61d426654f5011613e885675c35089d3c8282d713e8a4578775a739a15}
 image=$(docker image inspect --format '{{.Id}}' "$image")
 here=$(cd "$(dirname "$0")" && pwd)
-name=tx2-dxint5-idents-$$
+# [DX-RD7] INT5_IDENTS_PREFIX names this caller's containers (default as before), so one agent's cleanup by prefix
+# never matches another's.
+name=${INT5_IDENTS_PREFIX:-tx2-dxint5-idents}-$$
+[[ $name =~ ^tx2-dx[a-z0-9-]+$ ]] || { echo "idents.sh: bad INT5_IDENTS_PREFIX" >&2; exit 2; }
 : > "$out"
 server="TX2_SUBJECT_SAVE=1 TX2_SUBJECT_NUMERIC_OWNER=1 TX2_SUBJECT_ORDERED_IDS=1"
 settings=(
@@ -24,7 +27,9 @@ settings=(
 for entry in "${settings[@]}"; do
   label=${entry%%:*} envs=()
   if [[ -n ${INT5_ONLY:-} && " $INT5_ONLY " != *" $label "* ]]; then continue; fi
-  for kv in ${entry#*:}; do envs+=(-e "$kv"); done
+  # [DX-RD6 second review] an extra setting of several assignments writes them joined by @ (INT5_EXTRA_SETTINGS is split
+  # on spaces)
+  for kv in $(printf '%s' "${entry#*:}" | tr '@' ' '); do envs+=(-e "$kv"); done
   line=$(docker run --name "$name" --pull never --memory 1500m "${envs[@]}" \
     -e TX2_PREDECESSOR_LOOKUP=1 -e TRIPLEX_TRACE_LEVEL=off \
     -v "$root/packages/datomic/gateway/src:/opt/gateway/src:ro" -v "$root/packages/datomic/src/codec-spec.json:/opt/gateway/codec-spec.json:ro" \
