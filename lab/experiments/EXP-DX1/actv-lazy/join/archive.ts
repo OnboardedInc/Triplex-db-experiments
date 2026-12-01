@@ -501,7 +501,7 @@ export class Archive {
     // Rejected: checking after the last yield (a caller that stops early never reaches it).
     await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
     if (frontier.frames === "bytes") {
-      const output = await this.storedFrames(sequence, frontier, identity, at);
+      const output = await this.storedFrames(sequence, frontier, identity, at, frontier.erasureSeq ?? marker.erasureSeq);
       // [DX-ACT11 (b)] Values started after a removal are checked against the stamp they were computed under.
       await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
       return { frontier, output, frames: "bytes" as FrameMode };
@@ -513,6 +513,9 @@ export class Archive {
         { length: Math.min(32, Math.ceil((frontier.through - j) / step)) },
         (_, i) => j + i * step,
       );
+      // [DX-ORD5] Why: a load after a suspension must follow a fresh check. Rejected: checking only at entry.
+      if (j > 0)
+        await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
       const rows = await this.db.rows<Page>(
         ids.map((i) => pageKey(sequence, i)),
         at,
@@ -561,6 +564,9 @@ export class Archive {
       const keys = Array.from({ length: Math.min(32, frontier.frame! - first + 1) }, (_, i) =>
         framePageKey(sequence, first + i),
       );
+      // [DX-ORD5] Why: a load after a suspension must follow a fresh check. Rejected: checking only at entry.
+      if (first > 1)
+        await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
       const rows = await this.db.rows<FramePage>(keys, at);
       for (const [i, k] of keys.entries()) {
         const p = rows.get(k)?.value;
@@ -608,12 +614,12 @@ export class Archive {
   // [DX-ACT4] Reads every frame page of a byte-framed release in order and joins split subjects: each page must start
   // where the previous one ended, chain to its hash, and a piece with `part` must continue the same subject at exactly
   // the number of changes already joined. Returns each changed subject once, with its changes only.
-  private async storedFrames(sequence: number, frontier: Progress, identity: string, at: number) {
+  private async storedFrames(sequence: number, frontier: Progress, identity: string, at: number, stamp: number | undefined) {
     const output: Changes[] = [];
-    for await (const row of this.framesStream(sequence, frontier, identity, at)) output.push(row);
+    for await (const row of this.framesStream(sequence, frontier, identity, at, stamp)) output.push(row);
     return output;
   }
-  private async *framesStream(sequence: number, frontier: Progress, identity: string, at: number) {
+  private async *framesStream(sequence: number, frontier: Progress, identity: string, at: number, stamp: number | undefined) {
     let previous = identity,
       through = 0,
       tail = 0,
@@ -623,6 +629,8 @@ export class Archive {
       const keys = Array.from({ length: Math.min(32, frontier.frame! - first + 1) }, (_, i) =>
         framePageKey(sequence, first + i),
       );
+      // [DX-ORD5] Why: a load after a suspension must follow a fresh check. Rejected: checking only at entry.
+      if (first > 1) await recheckErasure(this.source.s.comp, stamp, removalAccount(this.source.s));
       const rows = await this.db.rows<FramePage>(keys, at);
       for (const [i, k] of keys.entries()) {
         const p = rows.get(k)?.value;
@@ -687,6 +695,9 @@ export class Archive {
           keys = Array.from({ length: width / step }, (_, i) =>
             pageKey(r.seq, leaf * width + i * step),
           );
+        const stamp = (await this.db.row<Progress>(progressKey(r.seq), at))?.value.erasureSeq ?? marker.erasureSeq;
+        // [DX-ORD5] Why: a load after a suspension must follow a fresh check. Rejected: checking only at entry.
+        await recheckErasure(s.comp, stamp, removalAccount(s));
         for (const page of (await this.db.rows<Page>(keys, at)).values()) {
           assert(
             page.value.identity === identity &&
@@ -701,11 +712,6 @@ export class Archive {
               parsed.release === r.release &&
               canonical(parsed.basis) === canonical(b),
           );
-          // [DX-ACT11 (b)] Values started after a removal are checked against the stamp they were computed under (on a
-          // database with protection declared at the Publish; otherwise there is no stamp to read).
-          const stamp = marker.erasureSeq === undefined ? undefined
-            : (await this.db.row<Progress>(progressKey(r.seq), at))?.value.erasureSeq ?? marker.erasureSeq;
-          await recheckErasure(s.comp, stamp, removalAccount(s));
           return row.json;
         }
       },

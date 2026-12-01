@@ -440,11 +440,11 @@ export class RecordedNotices {
       this.activation = undefined;
     }
   }
-  private async *orderedPackets(at: number) {
+  private async *orderedPackets(at: number, state?: Cursor) {
     const b = this.archive,
       a = b.source,
       db = b.db;
-    const state = (await db.get<Cursor>(stateKey, at)).value;
+    state ??= (await db.get<Cursor>(stateKey, at)).value;
     // [DX-ACT11 (b)] The stream as it stands: after a restart, only the restarted stream's packets.
     let previous = genesisOf(a.db.prefix, state.epoch, state.restart),
       entries = 0;
@@ -488,8 +488,12 @@ export class RecordedNotices {
     return this.orderedPackets(at);
   }
   async packets(at: number) {
+    const a = this.archive.source;
+    const state = (await this.archive.db.get<Cursor>(stateKey, at)).value;
     const recorded: Packet[] = [];
-    for await (const packet of this.orderedPackets(at)) recorded.push(packet);
+    for await (const packet of this.orderedPackets(at, state)) recorded.push(packet);
+    // [DX-ORD5] Why: a load after a suspension must follow a fresh check. Rejected: checking only at entry.
+    await recheckErasure(a.s.comp, state.erasureSeq, removalAccount(a.s));
     return recorded;
   }
   async deliver(sink: Documents, at: number) {
