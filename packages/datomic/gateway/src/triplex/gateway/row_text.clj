@@ -14,8 +14,8 @@
     carries them (a born-retired row's text has them null). Numbers compare as the double they denote, two integers
     exactly. In the text modes the row IS the text's decoding, so only the header part applies.
 
-  Loaded lazily (requiring-resolve from storage/input-rows), after every namespace whose stored code is compared: a
-  new form in storage.clj would renumber the generated names of namespaces loaded after it (index-hints)."
+  Required by storage.clj, last in its ns form (review R1-1: resolved lazily, a save arriving while the first save
+  loaded this file could call it unbound). It requires only codec, lean and slim."
   (:require [triplex.gateway.codec :as codec] [triplex.gateway.lean :as lean] [triplex.gateway.slim :as slim]))
 
 (set! *warn-on-reflection* true)

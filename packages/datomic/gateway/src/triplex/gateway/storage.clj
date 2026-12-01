@@ -9,7 +9,12 @@
             ;; [DX-S3] Last, so that it loads after every namespace whose stored code it must not move.
             [triplex.gateway.subject-owners :as owners]
             ;; [DX-S4] After subject-owners, for the same reason.
-            [triplex.gateway.subject-create :as create])
+            [triplex.gateway.subject-create :as create]
+            ;; [DX-RT1, review R1-1] Loaded with storage, so no save can call the row-text check before it is loaded (a
+            ;; lazily resolved check let a save arriving during the first save's load call it unbound: a valid save
+            ;; refused 400). Last, after every namespace above whose stored code is compared; identities measured
+            ;; equal (rt1/ROW-TEXT.md, second pass). It requires only codec, lean and slim, which storage has loaded.
+            [triplex.gateway.row-text :as row-text])
   (:import [java.util UUID]))
 
 (set! *warn-on-reflection* false)
@@ -38,8 +43,8 @@
   (if-not (= "texts" (get input "rowMode"))
     (let [rows (mapv decode-row (get input "rows"))]
       ;; [DX-RT1] S5 R6-1: every check reads these rows; what is stored is `rowTexts`. Each new row's text must be its
-      ;; row (row_text.clj), so nothing else is stored. Resolved at call time: loaded after every stored function.
-      ((requiring-resolve 'triplex.gateway.row-text/rows-mode!) input rows new-ids)
+      ;; row (row_text.clj), so nothing else is stored.
+      (row-text/rows-mode! input rows new-ids)
       rows)
     (do
       (when-not lean (codec/invalid "Compact row mode requires a lean scope"))
@@ -64,7 +69,7 @@
                                                               (= (:entity_type row) (:entity_type retirement)))))
                       (codec/invalid "Compact row binding mismatch"))
                     ;; [DX-RT1] S5 R6-3: the header (reference region, valid times) and the position frame are the row's.
-                    ((requiring-resolve 'triplex.gateway.row-text/frame!) text row)
+                    (row-text/frame! text row)
                     (merge row (select-keys retirement [:retracted_at :retracted_position :retract_tx_id])))
                   (get by-id id))) order)))))
 (def long-fields #{:recorded_position :retracted_position :schema_version})

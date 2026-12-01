@@ -6,6 +6,16 @@ review ([REVIEW-6](../s5/REVIEW-6.md), section "For the fix branch"; the reviewe
 from `514f79eff`). Started 2026-11-30 13:53 EST, written 2026-11-30 16:20 EST. Mac figures are toy-size and diagnostic (load
 average 13 to 19). At most two heavy slots of this work ran at a time.
 
+## Second pass: the first review's findings (R1-1, R1-2, R1-4, R1-5, R1-6)
+
+The independent review ([REVIEW-1](REVIEW-1.md), `exp/DX-RT1R-row-text-review` at `74f8948ca`; its tests are on this
+branch unchanged) ruled the first pass (`09e7724ac`) not fit to merge as pinned. Started 17:34 EST. This section is the
+second pass; the sections after "First pass" below are the first pass's page, unchanged except where marked.
+
+SECONDPASS
+
+# First pass
+
 ## Verdict
 
 **Fixed: R6-1, R6-3 and R6-4. Ready for its own independent review and then a merge onto the one branch.**
