@@ -146,6 +146,12 @@ function firstPassTree() {
   const dirs = ["act1", "act2", "actv-delta", "actv-lazy", "import1", "int1", "notify1", "scale1"].map((d) => "lab/experiments/EXP-DX1/" + d);
   const tar = execFileSync("git", ["-C", repo, "archive", "08d819c81", "lab/bench", ...dirs], { maxBuffer: 256 << 20 });
   execFileSync("tar", ["-x", "-C", tree], { input: tar });
+  // The account's stamp (join/index.ts `selector`) hashes account.ts among its files, and of those only account.ts
+  // differs between the first pass and this head: the copy runs this head's account.ts (the first pass's differs in its
+  // Publish cap only, which the first phase's releases pass), so the account is stamped as this build stamps it and the
+  // second phase runs on it without a re-enrolment (an install()-enrolled account cannot be re-stamped). The recorder,
+  // the ledger, the frames and the estimate are the first pass's.
+  fs.copyFileSync(path.join(repo, "lab/experiments/EXP-DX1/actv-lazy/join/account.ts"), path.join(tree, "lab/experiments/EXP-DX1/actv-lazy/join/account.ts"));
   fs.symlinkSync(path.join(repo, "packages"), path.join(tree, "packages"));
   fs.symlinkSync(path.join(repo, "node_modules"), path.join(tree, "node_modules"));
   fs.mkdirSync(path.join(tree, "lab/experiments/EXP-DX1/era9"), { recursive: true });
