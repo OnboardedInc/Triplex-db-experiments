@@ -522,6 +522,45 @@ failures, 0 errors; the planted breaks fail the audit (2 per setting, 3 in group
 **Diff.** `git diff ca0bed01e -- packages` on this head is empty (0 lines), so G2 and G3 stand from the second pass
 (neither reads `audit.clj`). G4 is rerun because its verdict includes the audit.
 
+## 10. R8-1 (2026-12-01): the plant proof reads each plant's own line
+
+The confirming review of the default-off branch (`rd8/REVIEW-1.md`, R8-1) found that `rd7/r3-plants.sh` judged a
+plant by the gate's exit code alone. The gate also exits 1 when the plant's log holds no audit line, so a plant that
+stopped before its audit ran counted as caught (the review saw two plants stop at their `case` form and still exit 1).
+The same commit is on both branches (`exp/DX-RD7-pinned-read-hardening` and `exp/DX-RD8-pinned-read-default-off`).
+
+**The proof now** (`rd7/r3-plants.sh`, the table of runs and their target rules is in the script):
+
+| A run counts as | Only when |
+| --- | --- |
+| **caught** (a plant) | its own `DX-RD6R3_PLANT` line (its name) is in its log with `planted: true`; the audit's failures are exactly the rule it targets (`d` for ten plants, `e` for `e-reset`); the gate read at least one database and one transaction, and exits 1 with a failing database |
+| **passed** (clean, root-clean, `birth-raw` a real birth, `fold-gate` real folds) | its own result line is there (`birth-raw` with `planted: true`; `fold-gate` with folds counted under the exception); the gate read at least one database and one transaction, no rule is broken, and the gate exits 0 |
+
+Anything else fails the proof and names the run, with the reason (no line of its own, the break not written, the
+audit did not run, caught by another rule, the gate's exit). It prints one `DX-RD7_R3_RUN` line per run and a final
+`DX-RD7_R3_PLANTS pass|fail` line, and exits with that verdict. `rd6/r3/r3.clj` is the reviewer's from `d89479cb1`,
+unchanged: it adds the fifth review's `fold-swap-markers` and `fold-root-mask`. 15 runs: 11 plants (`d-old-value`,
+`e-reset`, `born-rename`, `fold-other`, `fold-self`, `born-pre-datom`, `fold-retire`, `fold-mark-inline`,
+`mark-inline`, `fold-swap-markers`, `fold-root-mask`) and 4 legitimate shapes.
+
+**Shown** (2026-12-01, 02:12 to 02:16 EST, the lab runtime image with each head's gateway sources mounted):
+
+| Run | Result |
+| --- | --- |
+| Every run on the default-off head (`b92b070a3`) | **exit 0**: 11 of 11 plants caught for their own rule (all `planted: true`; `e-reset` by (e), the rest by (d); stale reach reads 0 to 3), 4 of 4 legitimate runs passed (12 to 28 audited transactions, 0 failures) |
+| Every run on the hardening head (`0e4541000`) | **exit 0**: the same 11 caught, the same 4 passed |
+| `fold-retire` from a copy of `rd6/r3` with its case renamed (`R3_DIR`), with `clean` | **exit 1, `failed: ["fold-retire"]`**: no `DX-RD6R3_PLANT` line of its own, the audit did not run (0 databases). The gate itself exited 1 here, which the old proof counted as caught |
+| `e-reset` pointed at rule (d) (`R3_TARGETS="e-reset=d"`), with `clean` | **exit 1, `failed: ["e-reset"]`**: "caught by rules ['e'], not its target (d)" |
+
+**The same weakness elsewhere** (a verdict that a step which did not run could also produce):
+
+| Script | Verdict |
+| --- | --- |
+| `rd7/audit-gate.sh` (G1) | **carries its verdict**: each memory setting needs exactly one audit line and the fuzzer's own `pass: true`; the fold test needs its `DX-RD7_FOLD` line with `pass: true`; the production part needs exactly one audit line; and every step's exit status is folded in. A step that did not run fails it |
+| `rd7/g4-attacks.sh` (G4) | **fixed**: it checked only the tests whose audit line was present, so a planted test that never opened its scope was not noticed. It now requires each planted test present and caught in every setting (the two raw-retraction tests, and the grouped one in `grouped`) and at least one product-writer scope audited. Checked on the earlier G4 logs: they pass; with one planted test's lines removed, it fails naming the test in each setting |
+| `rd7/g2-idents.sh` (G2), `rd7/g3-paired.sh` (G3) | **carry their verdicts**: G2 needs 12 settings compared and 12 equal; G3 needs at least 2 comparisons, all identical |
+| `rd7/clj-run.sh` | **carries**: its exit is each JVM's (the harness exits by its own verdict); the line it prints is display only |
+
 ## 5. Reproduce
 
 One ordinary heavy token per in-memory command (the audit command takes its own); `DOCKER_HOST` names the lab VM;
