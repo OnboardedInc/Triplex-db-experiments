@@ -1,134 +1,36 @@
-# Current state
+# Measured results and known limits
 
-This document is the concise maturity contract for Triplex as of September 2026. The README
-explains how to use the system, [Host integration](/host-integration) defines application
-boundaries, [Custom runtimes](/custom-runtimes) defines adapter composition, and the roadmap tracks
-work that is not complete.
+The 0.1 release decision accepted the earlier performance results as close enough for internal use. Open performance bars move to 0.2. The results below come from identified earlier bare-metal runs. A matched scorecard at both ages on the release candidate was not measured in the available evidence.
 
-## Delivered
+## Read the two database ages and the workload
 
-- One `Triples` service for atomic writes, triple-pattern reads, batched entity reads, history,
-  raw Datalog, stable query pages, dependency state, and the ordered transaction journal.
-- First-class bitemporality. Facts have independent recorded and valid intervals, and direct reads
-  and Datalog use one shared temporal basis.
-- Atomically unique command receipts, causal metadata, typed assertion/retraction changes, commit
-  positions, compare-and-retract preconditions, indexed snapshot-stable entity timelines, and
-  durable consumer checkpoints.
-- Backend-independent Datalog semantics for patterns, joins, predicates, negation, disjunction,
-  aggregates, ordering, pagination, and the intentionally constrained binary recursive-rule form.
-  Query preflight rejects unsupported or ambiguous programs before backend execution.
-- Immutable entity snapshots as a projection, distinct from immutable configuration release
-  snapshots.
-- Public `Runtime.define` and `Runtime.fromKv` builders, structured `DatabaseScope` identities,
-  typed capability providers, deterministic fixtures, and a testkit `runtimeConformance` helper.
-  Snapshot and emitter providers are explicit requirements; base stores use `Capabilities.none`.
-- A browser-safe canonical encoding and domain-separated SHA-256 `ContentId` foundation shared by
-  entity snapshots, config graphs, derivations, validation observations, and decisions.
-- Typed configuration nodes, catalogs, releases, refs, impact queries, reactors, evaluation proofs,
-  an immutable in-memory reference store, and a transactional Triples-backed `ConfigStore`.
-- An ontology DSL that separates global attribute identity/type from usage-local requiredness,
-  cardinality, uniqueness, and reference-target constraints.
-- Queryable validation observations plus opt-in atomic enforcement of required, cardinality,
-  uniqueness, and reference-target constraints.
-- Content-addressed Datalog derivations with explicit candidate identity, source provenance,
-  immutable materialization runs, freshness positions, temporal wakeups, pure reconciliation, and
-  read-only hypothetical overlays.
-- Standalone demos for basic linked facts and the application-owned compliance/work boundary, plus
-  a Foldkit/Tailwind browser dashboard that exercises facts, reflected entity-type tables,
-  config-rendered form previews, raw Datalog, derivations, the journal, and full configuration
-  object/revision/release history through one app-lifetime Effect layer.
-- An Effect v4 agent CLI with schema-decoded commands and stable JSON output for SQLite and
-  PostgreSQL. It explores entities, bitemporal facts, Datalog, causal history, configuration
-  revisions/releases/refs/impact, applies attributed idempotent transactions, and moves refs.
-- A backend-neutral configuration-derived HTTP package with exact-keyword runtime schemas, REST
-  CRUD, OpenAPI, immutable version resolution, host authorization, bounded exact-cut pages, and
-  atomic constraint-enforced writes over both in-memory KV and SQLite.
-- A baseline SQL v1 migration, additive v2 numeric range index, host-owned migration entrypoints, Changesets configuration and
-  release automation, dist-only exports, package tarball checks (including the installed CLI), and
-  Effect dependencies aligned through the root pnpm catalog.
-- Additive Cloudflare v2 snapshot and v3 numeric index migrations, and a Cloudflare runtime implementation
-  using only public core and SQL exports. Existing facts are preserved; snapshot backfill is
-  explicit, and pre-upgrade Cloudflare pagination cursors must be restarted.
-- PostgreSQL layers for standalone pools, an ambient host-owned `SqlClient`, and validated
-  database-scoped pools. Ambient composition shares Effect SQL's fiber-local transaction so host
-  rows, Triplex facts/journal, command claims, commit positions, and host outbox rows commit or roll
-  back together without an internal second pool.
-- The VitePress documentation is published as a Cloudflare assets-only Worker through the
-  repository's Effect-native Alchemy stack at <https://triplex.build>.
-- A private portable host package now defines immutable tenant database identity, authorization,
-  CAS lifecycle contracts, route fencing, and a schema-decoded v1 data protocol. The Cloudflare
-  package exposes a complete `CloudflareTriples` layer using one Durable Object SQLite handle for
-  storage and Datalog, and passes the shared backend corpus both in its native-SQL harness and in
-  workerd against a real SQLite-backed Durable Object.
-- A private Cloudflare reference host wires an authenticated gateway, a durable CAS registry, one
-  SQLite Durable Object per database, idempotent provisioning, suspension/resume/deletion fencing,
-  request budgets, and a separately state-named Alchemy v2 stack with retention protection. Its
-  default workerd test exercises two-tenant isolation, restart persistence, lifecycle fencing, and
-  generation-safe recreation.
+The fresh database held about 430 million Datomic records and ten deep accounts of 100,000 subjects each. The aged copy held 1,000,251,169 records. The aged workload used many saves on a subset of subjects, so a repeated read and a read of a random subject could exercise different work.
 
-## Backend maturity
+`p50` is the median time. `p99` is the time at or below which 99 percent of observations fell. Goodput counts correct completed reads per second. A value under one threshold covers that clause only. A row can still miss a different threshold or lack the workload or samples needed to judge it.
 
-| Backend       | Bitemporal `Triples` | Shared conformance | Default CI | Intended use today             |
-| ------------- | -------------------- | ------------------ | ---------- | ------------------------------ |
-| In-memory KV  | Yes                  | Yes                | Yes        | Tests, browser, ephemeral data |
-| SQLite        | Yes                  | Yes                | Yes        | Supported local persistence    |
-| PostgreSQL    | Yes                  | Yes                | Yes        | Pre-1.0 production candidate   |
-| Cloudflare DO | Yes                  | Harness + workerd  | Yes        | Experimental reference hosting |
-| FoundationDB  | Yes                  | Native opt-in      | No         | Experimental                   |
+## Nine scorecard rows at both ages
 
-PostgreSQL includes validated logical database IDs, deterministic safely quoted schema names, and
-per-pool-connection schema binding. Its host-owned-client and database-scoped paths are covered by
-Docker integration tests in CI, including rollback and concurrent multi-connection isolation. It
-remains a pre-1.0 production candidate until operational use establishes its backup, migration,
-observability, and scale characteristics.
+| Priority and bar                                                                                                                                                                                                                                                                                                                                                 | Fresh, about 430 million                                                                                                                                                                                                            | Aged, about one billion                                                                                                                                                                                                                                                                                                        | Likely cause and 0.2 check                                                                                                                                                                                                                                                    |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **P1 Pinned reads.** At 256 readers, zero wrong reads, goodput at least the 64-reader level, writer p99 ≤ 1.25× without reads, and no save waits over 2 s. The aged read p99 bars are ≤ 100 ms in memory and ≤ 300 ms out of memory. At 1,024 readers, goodput ≥ 0.9× the 256-reader level, writer p99 ≤ 2× baseline, zero wrong reads and recovery within 60 s. | **Missed.** The fresh card dropped from 1,560.8 reads/s at 64 readers to 893.2/s at 256. Read p99 was 860.16 ms at 256 and 2,375.68 ms at 1,024. A memory split was not measured.                                                   | **Missed on the card.** The one-core reader got 18.3 reads/s and p99 13,584.375 ms at 256. The separate tuned reader with 256 readers and saves measured p99 99.33 ms on repeated reads at the old cut and 112.13 ms near the head. The run did not classify reads by residency, so the split bars were not measured.          | The old cut lookup walked records written after the cut, and one read permit limited throughput. Repeat the ladder with both pinned options, separate reads by memory residency and measure sustained writers and recovery.                                                   |
+| **P2 Commits.** With 256 readers, p50 ≤ 10 ms and p99 ≤ 50 ms for saves of 5–10 and 11–25 facts, and p99 ≤ 100 ms for 26–50. Require exact immediate read-back, original receipts on retries and bounded queues.                                                                                                                                                 | **Partial.** The bounded tape with readers measured 5.60 / 22.53 ms p50 / p99. A separate subject-save run at 394 offered rows/s measured a 41.5 ms p99 in its second half. A qualifying verdict by save size was not measured.     | **Partial, with misses.** The 90 s subject-save card measured p50 / p99 of 5.663 / 57.599, 8.959 / 40.959, 9.343 / 44.031 and 11.391 / 46.591 ms at 50, 235, 394 and 620 offered rows/s. The tuned 256-reader test measured p99 52.48 and 64.77 ms at two pins. A qualifying steady-state comparison by size was not measured. | Queueing behind earlier saves explained much of the fresh reference tail. The aged short cells and the separate reader test leave the steady-state cause open. Repeat at the same subject-save shape, with longer windows, enough commits in each band and lost-reply checks. |
+| **P3 Ordered feed.** Zero gaps or per-subject order violations, exact resume without duplicate effects, and p99 ≤ 250 ms to durable processing with 256 readers.                                                                                                                                                                                                 | **Partial.** 1,260 ordered changes matched. Dispatch-to-observation p99 was 98.303 ms across the tape. Durable processing and crash resume were not measured.                                                                       | **Partial.** 1,260 ordered changes matched. Dispatch-to-observation p99 was 30.6 ms at 256 readers and 288.767 ms for the whole tape. Durable processing and crash resume were not measured.                                                                                                                                   | The feed and notice work share resources with reads and saves. The aged fixture also had irregular old journal entries. Measure durable checkpoint lag and crash replay while readers, saves and notices run together.                                                        |
+| **P4 Current pulls.** Weighted p50 ≤ 5 ms, p99 ≤ 25 ms, large-pull p99 ≤ 50 ms, 4,400 correct pulls/s on the reference 8-CPU machine, and depth-10 latency and bytes ≤ 1.1× depth 1.                                                                                                                                                                             | **Partial, with a miss.** The card's 1,000 pulls measured 4.543 / 50.175 ms p50 / p99. Weighted throughput and history-depth comparison were not measured.                                                                          | **Partial, with a miss.** The card's 1,000 pulls measured 4.351 / 44.543 ms p50 / p99. Weighted throughput and history-depth comparison were not measured.                                                                                                                                                                     | The earlier pull window included queued stress reads and pauses in the reader. Run the weighted mix after the stress queue drains and repeat at matched history depths 1, 3 and 10.                                                                                           |
+| **P5 Publish.** Per 100,000-subject account, permanent exact answers and owed notices within 1 s of seeing the release, and live read and save p99 ≤ 1.5× without Publish. The original sweep floor is 100 s.                                                                                                                                                    | **Partial, with a miss.** A separate run returned correct answers inside 1 s for 100 of 100 small releases and 120 of 120 large releases. Save p99 reached 1.7–2.3× at 39.4 saves/s. The held fresh card did not measure Publish.   | **Not measured.** The aged card had no qualifying Publish window. Live ratios, the time to a first correct answer and background completion were not measured there.                                                                                                                                                           | Short whole-store pauses also showed up in comparison windows. Measure the same live load with and without Publish, and record how long answers and individual notices take to finish writing.                                                                                |
+| **P6 Quiet account.** Loaded p99 ≤ 1.25× the same account alone or within the metric's absolute bar, such as 50 ms for saves. Require zero wrong reads and no expiries.                                                                                                                                                                                          | **Mixed.** Quiet loaded save p99 at 235, 394 and 620 offers/s was 43.91, 54.00 and 61.79 ms. The first met the absolute save bar. The next two missed both clauses. A qualifying paired read and feed result was not measured.      | **Partial.** Quiet loaded save p99 was 12.159, 20.735, 17.535 and 21.247 ms at 50, 235, 394 and 620 offered rows/s. Each save cell had 315 samples per side against a requirement of 500. A qualifying paired read and feed result was not measured.                                                                           | Shared read permits and earlier save turns can delay a quiet account. Match the quiet-account cells with at least 500 saves per side and count missed offers, read and feed lag.                                                                                              |
+| **P7 Cost at rest.** ≤ 64 resident bytes per untouched subject outside PostgreSQL. Cold first-read p99 ≤ 100 ms. Report idle bytes and threads by role.                                                                                                                                                                                                          | **Partial.** Cold first-read p99 was 66.559 ms. The restore-to-empty estimate was 142.6 bytes per roster subject across three roles. The untouched-subject memory slope was not measured.                                           | **Partial.** Cold first-read p99 was 86.015 ms. The restore-to-empty estimate was 695.792 bytes per roster subject across three roles. The untouched-subject memory slope was not measured.                                                                                                                                    | The estimates include fixed process and cache costs. Hold activity constant and measure the added memory between matched subject counts.                                                                                                                                      |
+| **P8 Import beside live traffic.** Import 16 million facts for a deep account and 4.5 million subjects for a wide one. Target ≥ 3,000 facts/s with other accounts' read and save p99 ≤ 1.5× baseline.                                                                                                                                                            | **Rate met, ratio missed.** A separate paced run reached 3,671 facts/s. The worst read ratio was 1.46× and the busy save ratio was 3.05×. The full deep and wide cases were not measured.                                           | **Partial.** The card reached 3,266.074 facts/s with worst per-account save and read p99 of 19.982 and 6.271 ms. The matched ratios and full deep and wide cases were not measured.                                                                                                                                            | Database index work coincided with the fresh busy-save tail. Run both full import shapes under a matched control with the same live traffic.                                                                                                                                  |
+| **P9 Machine loss and planned moves.** Zero acknowledged saves lost, writes resume within 60 s, pinned reads continue, and a planned move pauses writes for ≤ 30 s. Keep old receipts, read positions and feed cursors usable.                                                                                                                                   | **Recovery missed in a separate drill.** With option B, zero of 2,830 acknowledged saves were lost and reads continued. The first protected save took 603.4 s. A separate planned move took 14.1 s with no lost acknowledged saves. | **Not measured.** The aged card had no qualifying two-machine drill. Loss, recovery, read continuity and move duration were not measured there.                                                                                                                                                                                | Option B waits for a second copy. Copying and checking the seed dominated recovery. Rerun the two-machine drill at both ages and check old receipts, read positions and cursors.                                                                                              |
 
-Cloudflare now has the complete one-line `Triples` composition and passes the shared corpus against
-both a fast Durable Object API-compatible native SQLite harness and Cloudflare's workerd runtime.
-The reference host also passes its local workerd isolation and restart corpus. It remains
-experimental until credentialed deployment, upgrade, retention, limit, and provider-failure gates
-pass. The host and Alchemy stack have not been promoted or published. FoundationDB requires a
-non-empty subspace by default and scopes clears to it, but still depends on native infrastructure
-outside the normal test matrix.
+## Source and profile for the historical runs
 
-## Honest limitations
+| Run                              | Source and profile                                                                                                                                                                                   |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fresh card                       | `92f8e6c30`, ordered writer and six save credits, with a Java 25 transactor, separate write-ahead log device and one read core on the headline profile.                                              |
+| Aged card                        | `090c189a8`, rendered by `6c4f9e4fe`, `server-32` with a 32 GiB transactor object cache and one read core. The headline used 90 s cells, rolling six save credits and one commit per subject's save. |
+| Tuned pinned reads               | Separate `RD3` test at one billion, with both pinned options, three read cores, a 3 GiB reader cache and about 23 subject saves/s.                                                                   |
+| Publish, import and machine loss | Separate historical tests. Fresh Publish ran the `f5f8c09ff` runner, the fresh import comparison used `0f12be1de`, and the separate fresh two-machine drill used `b03e806fd`.                        |
 
-- Seven public packages are published under the `@triplex-build` organization scope. The GitHub
-  repository is `bjacobso/triplex`.
-- The superseded `@bjacobso` bootstrap packages are not the installation path for new consumers.
-- `SubscriptionManager` discovers dependencies and reports possible invalidations. It does not
-  push result deltas or automatically re-run queries.
-- Entity snapshots, validation results, and derivation materializations are projections. Callers
-  must inspect their source position and freshness; projection failure cannot roll back an already
-  committed source transaction.
-- Public runtime composition does not include automatic durable KV snapshot persistence. The
-  shared Triples conformance suite does not certify capability behavior, crash durability,
-  cross-process isolation, or migration safety.
-- Exact derivation provenance currently supports patterns, predicates, and negation. Recursive
-  rules, disjunction, aggregation, pagination, dynamic attributes, and transaction-binding clauses
-  are rejected where a complete explanation cannot be preserved.
-- Config decision verification proves internal content integrity given a trusted decision root. It
-  does not independently prove that an external actor chose the right rule or answer.
-- Constraint enforcement is opt-in and serialized through the commit-position boundary. Direct
-  adapter writes, authorization, general Datalog invariants, inbox/outbox delivery, timers, retries,
-  and application workflow lifecycle are host responsibilities.
-- The HTTP API intentionally omits PATCH, filters, relationship expansion, raw Datalog, writable
-  historical schemas, automatic migrations, empty entities, and mutation of scheduled facts.
-- The schema is intentionally greenfield. Databases created by pre-baseline development builds
-  must be recreated or migrated by application-owned tooling.
-- The Cloudflare host is a reference implementation, not a production support claim. Backup and
-  restore, provider limit measurements, staged migration/rollout drills, credentialed Alchemy
-  reconciliation, and lost-acknowledgement/node-failure exercises remain explicit gates.
+## Limits that affect use of 0.1
 
-## Release follow-up
-
-1. Configure npm trusted publishing for all seven packages and verify a tokenless `next` publish.
-2. Verify the published packages in a clean registry-only consumer, including peer dependencies,
-   provenance, CLI, and exports.
-3. Deprecate the superseded `@bjacobso` canaries with migration guidance.
-
-Cloudflare and FoundationDB are private for the first release. Their source stays in the monorepo
-and continues to compile, but Changesets cannot publish them accidentally.
-
-The six pre-stable `@bjacobso` canary packages must be deprecated after the corresponding
-`@triplex-build` stable packages are available. The old artifacts remain available so existing
-canary installs receive a migration message instead of breaking.
+Read a protected subject by identity on a supported route. Protected value lookup is refused, and the playground's removal action on this source remains unavailable. The older loader's irregular journal also needs its own recovery check before a consumer relies on replay from before the aged cut. [Removal on request](/removal) · [Roadmap](/roadmap)
