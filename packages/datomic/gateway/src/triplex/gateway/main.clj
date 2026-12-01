@@ -619,11 +619,51 @@
 (defn- route-handler-guarded [request]
   (try (route-handler request)
        (catch Throwable t (response 500 {:code "GatewayError" :message ((requiring-resolve 'triplex.gateway.reply/message) t nil)}))))
+;; [DX-LR2, review F4 and F6] Why: the last guard of every handler Jetty is given (this one, ha-observer's wrapper,
+;; ha-shared's) must not call what may have failed: reply/message (or failures/note! under it) throwing in a last catch
+;; left the handler and Jetty answered its HTML page with the exception's class and message. So it answers a literal
+;; fixed text, byte for byte (response 500 {:code "GatewayError" :message reply/fixed}), and logs at `where` inside its
+;; own try. Rejected: reply/message here (the function that failed); a copy of the literal per handler.
+(defn last-answer [where ^Throwable t]
+  (try ((requiring-resolve 'triplex.gateway.failures/note!) where nil t)
+       (catch Throwable _ nil))
+  {:status 500
+   :headers {"Content-Type" "application/json; charset=utf-8"}
+   :body "{\"code\":\"GatewayError\",\"message\":\"The gateway could not complete the request\"}"})
 ;; [DX-N1R F1] the last answer is around the trace wrapper too: an exception it raises answers the same fixed JSON
 (defn handler [request]
   (try (trace/handler route-handler-guarded request)
-       (catch Throwable t (response 500 {:code "GatewayError" :message ((requiring-resolve 'triplex.gateway.reply/message) t nil)}))))
+       (catch Throwable t (last-answer "handler" t))))
+;; [DX-LR1] The namespaces a request or a worker resolves lazily (requiring-resolve) on a path that can run in two
+;; threads at once, loaded before a gateway entry point starts a worker or accepts a request.
+;; Why: requiring-resolve resolves first and requires only when that fails, and the compiler interns a defn's var
+;; before it compiles the body and binds it. So at a namespace's first use a second thread can get the var while the
+;; first is still loading the namespace, and call it unbound: an IllegalStateException in the answer path itself
+;; (reply/message, outcome/kind), which turns a typed refusal into 503 OutcomeUnknown, 500, or, when every lookup loses,
+;; Jetty's own error page with the exception's text (the derived-copies builder's series: 4 of 657,579 oracles).
+;; Loaded here, after every namespace main requires: a stored function's code is built when its own namespace loads,
+;; before this point, so no stored-function identity moves (lr1/gate: identities against the one branch).
+;; Rejected: requiring them from an early namespace (it moves the stored functions' generated names, as on 2026-11-25);
+;; a lock around every lookup (every answer would pay it); catching the unbound call (the catch is the path that fails).
+(def answer-path-namespaces
+  "Every gateway namespace resolved lazily at request or worker time that main does not load: the reply texts, the
+  outcome rule, the failure lines, the account IDs (its install hooks are the ones a scope's open loads first; with
+  the account setting absent they transact exactly what they are given), the PostgreSQL key pool, the import bound."
+  '[triplex.gateway.reply triplex.gateway.outcome triplex.gateway.failures triplex.gateway.account-claims
+    triplex.gateway.key-pool triplex.gateway.import-bound])
+
+(defn load-answer-path!
+  "[DX-LR1] Loads `answer-path-namespaces`; idempotent. serve! calls it first, and so does every entry point that
+  starts Jetty without serve! (ha-observer's fleet mode, ha-shared, the engine's dedicated reader: lr1/ENTRY-POINTS.md)."
+  []
+  ;; [DX-LR2, review F3] Why: the lock requiring-resolve's serialized-require takes, so two callers at once (or a
+  ;; lookup beside it) load each file once. Rejected: plain require (two threads in the hook both load every file).
+  (locking clojure.lang.RT/REQUIRE_LOCK
+    (doseq [n answer-path-namespaces] (require n))))
+
 (defn serve! [serve-handler port]
+  ;; [DX-LR1] before the key-shred worker starts and before Jetty accepts a request
+  (load-answer-path!)
   (envelope/start!)
   (d/create-database (db-uri "tx2-health"))
   ;; [EXP-DX1] Why: synchronize existing databases before accepting HTTP, not from their first read.
