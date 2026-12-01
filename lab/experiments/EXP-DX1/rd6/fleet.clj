@@ -102,12 +102,12 @@
                                                                                    :got (subs (pr-str v) 0 (min 600 (count (pr-str v))))}) %)))))
             (when (< (:differences @stats) 40)
               (emit "DX-RD6_FLEET_DIFF" {:reader k :route label :input input :off (pr-str reference) :got (pr-str v)})))
-        ;; One or both refused (a reader behind the pin or the removal frontier): availability, counted by reader and code.
+        ;; [DX-TH3] Why: no response bytes were compared if either reader refused.
+        ;; Rejected: counting only different refusals (identical refusals can fill the entire comparison count).
         (or (refused? v) (refused? reference))
-        (when (not= v reference)
-          (swap! stats update-in [:unavailable (str k ": " (if (refused? v) (str (second v) " " (nth v 2)) "answered")
-                                                   " / off: " (if (refused? reference) (str (second reference) " " (nth reference 2)) "answered"))]
-                 (fnil inc 0)))
+        (swap! stats update-in [:unavailable (str k ": " (if (refused? v) (str (second v) " " (nth v 2)) "answered")
+                                                 " / off: " (if (refused? reference) (str (second reference) " " (nth reference 2)) "answered"))]
+               (fnil inc 0))
         :else nil))))
 
 (defn reader-loop! [name ^Random rng stop]

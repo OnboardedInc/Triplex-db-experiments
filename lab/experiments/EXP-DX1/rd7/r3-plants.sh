@@ -8,10 +8,10 @@
 #   - its own result line is in its log (DX-RD6R3_PLANT with this plant's name), with planted true,
 #   - the audit's failures are exactly the rule the plant targets (the table below), and
 #   - the gate exits 1 with at least one failing database.
-# A legitimate run (clean, root-clean, a real birth, a real fold) counts as passed only when its own result line is
-# there, the audit ran (the gate read at least one database and one transaction), it reports no failure, and the gate
-# exits 0. Anything else fails the proof, naming the run. One summary line per run (DX-RD7_R3_RUN) and a final verdict
-# line (DX-RD7_R3_PLANTS pass|fail); the exit status is that verdict. One ordinary heavy token per run, one at a time:
+# Both kinds of run must match the gate's audit of the run's own database. Legitimate runs (clean, root-clean,
+# a real birth, a real fold) must report no failure and exit 0. One summary line per run (DX-RD7_R3_RUN), and one
+# final line (DX-RD7_R3_PLANTS for the standing proof, DX-RD7_R3_DIAGNOSTIC for an override), with its own exit status.
+# One ordinary heavy token per run, one at a time:
 #   DOCKER_HOST=<lab VM socket> bash lab/experiments/EXP-DX1/rd7/r3-plants.sh OUT IMAGE [HEAD_CHECKOUT]
 # HEAD_CHECKOUT (default: this checkout) supplies rd7/audit.clj and the S5 harness. R3_PLANTS picks runs by name
 # (default: all below). For the proof's own tests only: R3_DIR runs another copy of rd6/r3 (for example one with a
@@ -47,12 +47,16 @@ spec() {
     *) return 1 ;;
   esac
 }
-plants=${R3_PLANTS:-clean d-old-value e-reset born-rename fold-other fold-self born-pre-datom fold-retire birth-raw fold-mark-inline mark-inline fold-swap-markers fold-root-mask root-clean fold-gate}
-for p in $plants; do spec "$p" > /dev/null || { echo "unknown run $p" >&2; exit 2; }; done
+default_plants='clean d-old-value e-reset born-rename fold-other fold-self born-pre-datom fold-retire birth-raw fold-mark-inline mark-inline fold-swap-markers fold-root-mask root-clean fold-gate'
+selection=${R3_PLANTS-$default_plants}
+read -r -a plants <<< "${selection//$'\n'/ }"
+read -r -a targets <<< "${R3_TARGETS:-}"
+for p in ${plants[@]+"${plants[@]}"}; do spec "$p" > /dev/null || { echo "unknown run $p" >&2; exit 2; }; done
 : > "$out/verdicts.txt"
-for p in $plants; do
-  read -r mode setting plant target < <(spec "$p")
-  for kv in ${R3_TARGETS:-}; do [[ ${kv%%=*} == "$p" ]] && target=${kv#*=}; done
+for p in ${plants[@]+"${plants[@]}"}; do
+  read -r mode setting plant expected_target < <(spec "$p")
+  target=$expected_target
+  for kv in ${targets[@]+"${targets[@]}"}; do [[ ${kv%%=*} == "$p" ]] && target=${kv#*=}; done
   [[ $plant == - ]] && plant=
   node lab/bin/heavy.mjs --label "DX-RD7-r3-$p" -- bash "$r3/clj-run.sh" "$out/$p" "$head" "$image" "$mode" "$setting" $plant \
     > "$out/$p.out" 2>&1
@@ -60,61 +64,84 @@ for p in $plants; do
   log=$out/$p/$mode-$setting${plant:+-$plant}.log
   RD7_PLANT=r3-$p RD7_SETTINGS=" " bash "$here/audit-gate.sh" "$out/$p-gate" "$log" > "$out/$p-gate.out" 2>&1
   gate=$?
-  python3 - "$p" "$mode" "${plant:-}" "$target" "$run" "$gate" "$log" "$out/$p-gate/summary.txt" >> "$out/verdicts.txt" <<'PY'
+  python3 - "$p" "$mode" "$plant" "$target" "$expected_target" "$run" "$gate" "$log" "$out/$p-gate/summary.txt" <<'PY' | tee -a "$out/verdicts.txt"
 import json, os, sys
-name, mode, plant, target, run, gate, log, summary = sys.argv[1:9]
-gate = int(gate)
+name, mode, plant, target, expected_target, run, gate, log, summary = sys.argv[1:]
+run, gate = int(run), int(gate)
 tag = "DX-RD6R3_FOLD_GATE" if mode == "fold-gate" else "DX-RD6R3_PLANT"
-own = None
+own_lines = []
 if os.path.exists(log):
     for line in open(log, errors="replace"):
         if line.startswith(tag + " "):
             j = json.loads(line.split(" ", 1)[1])
             if mode == "fold-gate" or j.get("plant") == (plant or "clean"):
-                own = j
+                own_lines.append(j)
+own = own_lines[0] if len(own_lines) == 1 else None
 stack = {}
 if os.path.exists(summary):
     body = open(summary).read().split(" ", 2)
     if len(body) == 3:
         stack = json.loads(body[2]).get("stack", {})
 dbs, txs, failing = stack.get("databases") or 0, stack.get("transactions") or 0, stack.get("failing")
-rules = sorted({r.split(":", 1)[0] for r in (own or {}).get("rules", [])})
+own = own or {}
+own_rules = own.get("rules")
+rules = sorted({r.split(":", 1)[0] for r in own_rules or []})
 why = []
-if own is None:
-    why.append(f"no {tag} line of its own (the run stopped before its result; runner exit {run})")
+if len(own_lines) != 1:
+    why.append(f"expected one {tag} line of its own, found {len(own_lines)} (runner exit {run})")
 if not (dbs > 0 and txs > 0):
     why.append(f"the audit did not run (gate read {dbs} databases, {txs} transactions{': ' + stack['why'] if stack.get('why') else ''})")
+database, transactions = own.get("database"), own.get("transactions")
+matches = [d for d in stack.get("databaseAudits", []) if d.get("database") == database]
+# [DX-TH3] Why: the audited database must be the one this fixture ran. Rejected: any nonempty audit or matching totals.
+if not isinstance(database, str) or not database or type(transactions) is not int or transactions <= 0:
+    why.append("the run did not report its database and a positive transaction count")
+elif len(matches) != 1 or type(matches[0].get("transactions")) is not int or matches[0]["transactions"] != transactions:
+    why.append(f"expected one gate audit of {database} with {transactions} transactions, got {matches}")
+elif not isinstance(own_rules, list) or matches[0].get("rules") != own_rules:
+    why.append(f"the gate's rules for {database} differ from the run's rules")
+if expected_target != "pass" and target == "pass":
+    why.append(f"cannot reclassify a plant targeting ({expected_target}) as a legitimate run")
 if target == "pass":
-    if own is not None and rules:
+    if rules:
         why.append(f"a legitimate run broke rules {rules}")
-    if failing not in (0,) or gate != 0:
-        why.append(f"gate exit {gate}, failing databases {failing}")
-    if own is not None and mode == "plant" and plant == "birth-raw" and own.get("planted") is not True:
+    if failing != 0 or gate != 0 or run != 0:
+        why.append(f"runner exit {run}, gate exit {gate}, failing databases {failing}")
+    if mode == "plant" and plant == "birth-raw" and own.get("planted") is not True:
         why.append("the birth was not written (planted false)")
-    if own is not None and mode == "fold-gate" and not own.get("folds"):
+    if mode == "fold-gate" and not own.get("folds"):
         why.append("no fold was counted under the exception")
 else:
-    if own is not None and own.get("planted") is not True:
+    if own.get("planted") is not True:
         why.append("planted false: the break was not written")
-    if own is not None and rules != [target]:
+    if rules != [target]:
         why.append(f"caught by rules {rules or 'none'}, not its target ({target})")
-    if gate != 1 or not failing:
-        why.append(f"gate exit {gate}, failing databases {failing}")
+    if gate != 1 or run != 1 or not failing:
+        why.append(f"runner exit {run}, gate exit {gate}, failing databases {failing}")
 ok = not why
-line = {"run": name, "target": target, "verdict": "pass" if ok else "fail", "gateExit": gate, "runnerExit": int(run),
-        "planted": (own or {}).get("planted"), "rules": rules, "auditedDatabases": dbs, "auditedTransactions": txs,
-        "failingDatabases": failing, "staleReads": (own or {}).get("reachCacheStale"), "why": why}
+line = {"run": name, "target": target, "verdict": "pass" if ok else "fail", "gateExit": gate, "runnerExit": run,
+        "database": database, "transactions": transactions, "planted": own.get("planted"), "rules": rules,
+        "auditedDatabases": dbs, "auditedTransactions": txs, "failingDatabases": failing,
+        "staleReads": own.get("reachCacheStale"), "why": why}
 print("DX-RD7_R3_RUN " + json.dumps(line, separators=(",", ":")))
 PY
-  tail -1 "$out/verdicts.txt"
 done
-python3 - "$out/verdicts.txt" "$(git -C "$head" rev-parse --short HEAD)" <<'PY' | tee "$out/summary.txt"
-import json, sys
+python3 - "$out/verdicts.txt" "$(git -C "$head" rev-parse HEAD)" ${plants[@]+"${plants[@]}"} <<'PY' | tee "$out/summary.txt"
+import json, os, sys
 runs = [json.loads(l.split(" ", 1)[1]) for l in open(sys.argv[1]) if l.startswith("DX-RD7_R3_RUN ")]
+requested = sys.argv[3:]
+reported = [r["run"] for r in runs]
 failed = [r["run"] for r in runs if r["verdict"] != "pass"]
-ok = bool(runs) and not failed
-print("DX-RD7_R3_PLANTS " + ("pass" if ok else "fail") + " " + json.dumps(
-    {"head": sys.argv[2], "runs": len(runs), "caught": sorted(r["run"] for r in runs if r["target"] != "pass" and r["verdict"] == "pass"),
+ok = (bool(sys.argv[2]) and bool(requested) and len(set(requested)) == len(requested)
+      and requested == reported and not failed)
+# [DX-TH3] Why: a proof self-test cannot stand in for the unmodified matrix.
+# Rejected: labeling selected cases or replacement fixtures as the standing proof.
+overrides = {k: os.environ[k] for k in ("R3_DIR", "R3_TARGETS", "R3_PLANTS", "R3_SRC") if k in os.environ}
+tag = "DX-RD7_R3_DIAGNOSTIC" if overrides else "DX-RD7_R3_PLANTS"
+print(tag + " " + ("pass" if ok else "fail") + " " + json.dumps(
+    {"head": sys.argv[2], "runs": len(runs), "requested": requested, "missing": sorted(set(requested) - set(reported)),
+     "missingControls": sorted({"clean", "root-clean"} - set(reported)), **overrides,
+     "caught": sorted(r["run"] for r in runs if r["target"] != "pass" and r["verdict"] == "pass"),
      "legitimatePassed": sorted(r["run"] for r in runs if r["target"] == "pass" and r["verdict"] == "pass"),
      "failed": failed}, separators=(",", ":")))
 sys.exit(0 if ok else 1)
