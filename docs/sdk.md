@@ -34,6 +34,8 @@ The playground accepts `expectedPosition` and `commandId` on `save`. Send the po
 Use the host's gateway URL and database scope to construct the Datomic layer. A scope is the runtime identity of the database you have been granted. This example constructs a layer for a test scope and prints the runtime name. The layer opens the connection when an Effect program uses it.
 
 ```ts check
+/// <reference types="node" />
+
 import { makeDatomicRuntime } from "@triplex-build/triplex-datomic";
 import { Capabilities, DatabaseScope } from "@triplex-build/triplex/runtime";
 
