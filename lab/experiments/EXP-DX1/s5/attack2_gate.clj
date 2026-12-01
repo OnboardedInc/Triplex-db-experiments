@@ -445,7 +445,10 @@
               mixed (let [i (with-account (increment conn name M (str "mixed-clock-" (swap! counter inc))) acct)
                           ids (set (take 1 (get i "newIds")))]
                       ;; two record clocks in one commit of a strict scope (the test scopes are strict)
-                      (update i "rows" (fn [rs] (mapv #(if (ids (get-in % ["id" "v"])) (assoc % "recorded_at" {"t" "double" "v" 999.5}) %) rs))))
+                      ;; [DX-RT1] with its texts computed again, so each text is its row's and the two clocks reach
+                      ;; the commit (a text left at the old clock is refused 400 by the row-text check first)
+                      ((requiring-resolve 'triplex.gateway.selftest/row-input)
+                       (update i "rows" (fn [rs] (mapv #(if (ids (get-in % ["id" "v"])) (assoc % "recorded_at" {"t" "double" "v" 999.5}) %) rs)))))
               span0 (assoc (with-account (increment conn name M (str "span0-" (swap! counter inc))) acct) "span" 0)
               cases {"two record clocks in one strict commit" mixed "span 0" span0}
               results (into {} (for [[k input] cases]

@@ -8,7 +8,8 @@
 
 (defn check! [ok message] (when-not ok (throw (ex-info message {}))))
 (defn frame [name owner value prior position]
-  (assoc (walk/postwalk-replace {fixture/root owner}
+  ;; [DX-RT1] moved to the owner with its texts computed again (wfix1 for-owner)
+  (assoc (offers/for-owner owner
            (offers/edit-frame name name value 2.0 nil prior)) "sourceK" position))
 (defn held-plan [name entered release build]
   (fn [db data input & sequence]

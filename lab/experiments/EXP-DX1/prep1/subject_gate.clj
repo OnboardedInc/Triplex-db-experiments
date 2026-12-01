@@ -188,7 +188,8 @@
                                     "rows" (mapv storage/wire-row old) "newIds" (mapv :id old)})
               _ (is (= [200 nil] (reference/outcome (reference/send name seed))))
               offers (mapv (fn [i owner]
-                             (assoc (walk/postwalk-replace {fixture/root owner}
+                             ;; [DX-RT1] moved to the owner with its texts computed again (wfix1 for-owner)
+                             (assoc (reference/for-owner owner
                                       (reference/edit-frame (op i) (str "newer-" i) (str "after-" i)
                                                              0.0 nil (fact-id i)))
                                     "sourceK" 1)) ids owners)

@@ -29,10 +29,25 @@
 (defn feed [name after limit] (get-in (route name "v2" "transactions" {"after" after "limit" limit}) [:body "transactions"]))
 (defn outcome [reply] [(:status reply) (get-in reply [:body "code"])])
 
+(defn for-owner
+  "A built frame moved from the fixture's owner to `owner`. [DX-RT1, the merge's card] The owner is rewritten in the rows
+  (and inside each journal record's JSON text, so a record names its row's entity), and the row texts are then
+  computed again from the rewritten rows (selftest/row-input): every text is its row's. Rewriting a built frame's rows
+  without its texts left texts naming the fixture's owner beside rows naming `owner`; the gateway stored the texts as
+  sent until the row-text check (rt1/ROW-TEXT.md) refused them."
+  [owner input]
+  (if (= owner fixture/root)
+    input
+    (let [swap #(walk/postwalk-replace {fixture/root owner} %)
+          row (fn [wire] (let [r (swap (storage/decode-row wire))]
+                           (storage/wire-row (cond-> r (string? (:value_json r))
+                                               (update :value_json (fn [text] (json/write-str (swap (json/read-str text)))))))))]
+      (rows/row-input (assoc (swap (dissoc input "rows" "rowTexts")) "rows" (mapv row (get input "rows")))))))
+
 (defn save
   ([id add retire] (save id fixture/root add retire))
   ([id owner add retire]
-   (walk/postwalk-replace {fixture/root owner} (fixture/input {:id id :add add :remove retire}))))
+   (for-owner owner (fixture/input {:id id :add add :remove retire}))))
 
 (defn ready-batch [name conn leader offers]
   ;; [DX-WFIX1] Why: observe actual queue admission before opening the native turn.
