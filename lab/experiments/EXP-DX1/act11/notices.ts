@@ -325,6 +325,84 @@ async function settledReadCase(scope: "same-account" | "unscoped") {
 const settledReadCases = [await settledReadCase("same-account")];
 if (RULE === "account") settledReadCases.push(await settledReadCase("unscoped"));
 
+async function laterBatchCase() {
+  const name = "dx-scale-decision-" + randomUUID() + "-0";
+  const { db } = await peer.create(String(runtimeApi.DatabaseScope.test(name)), "lean", true, 35_000);
+  const attribute = ":file/expiresOn", expiry = "2023-07-21";
+  const initial = await protect(db, [attribute]);
+  const acct: Account = { index: 22, key: keyFor(22), kind: "publish", people: 2 };
+  const first = heldFacts(acct, 0);
+  const file = first.find((r) => r.a === attribute)!;
+  file.v = { type: "string", value: expiry };
+  await peer.transact(db, { ...command("act11/later-batch/seed", [...first, ...heldFacts(acct, 1)] as never, [], false), groupAccount: acct.key } as never);
+  const pin = await peer.begin(db);
+  await peer.release(db, pin.handle);
+  const store = await openStore(name, "act2-deep", "write", {
+    account: acct.key, prefix: `acct/${acct.key}/`, people: acct.people, cut: pin.position, namespace: true,
+    seal: sha256(canonical(["act11-later-batch", RUN])), verifyThrough: async () => {}, committed: () => {},
+  });
+  const account = new JoinedAccount(store);
+  await account.installHeld(valid);
+  const document = largeRelease(W0.R1.doc, parseShape("forms=2048,policies=2048,permille=1000,fields=1"));
+  await account.publish("act11-later-batch-publish", document, valid, "owed");
+  const sequence = (await account.notices.observe()).value.sequence;
+  assert.equal((await account.receipt(sequence)).marker.storage, "owed");
+  const archive = await Archive.open(account, new BulkQueue(1), "values", "bytes");
+  const progress = await archive.runValues(sequence);
+  assert.equal(progress.status, "stored");
+  const batchSize = 32;
+  assert(progress.frame! > batchSize, `later batch needs more than ${batchSize} frames, got ${progress.frame} for ${acct.people} subjects`);
+
+  const pageLoads: string[][] = [];
+  const rows = archive.db.rows.bind(archive.db);
+  archive.db.rows = (keys, at) => {
+    if (keys.some((key) => key.startsWith(`answer:${sequence}:f`))) pageLoads.push([...keys]);
+    return rows(keys, at);
+  };
+  // [DX-ORD4] Why: split the second subject across batches so the next call after the first yield needs more pages.
+  // Rejected: adding more subjects with small rows (the in-batch check would stop either build on that next call).
+  const control = archive.storedStream(sequence);
+  const controlFirst = await control.next();
+  assert(!controlFirst.done && pageLoads.length === 1);
+  assert.equal(pageLoads[0]?.length, batchSize);
+  const controlSecond = await control.next();
+  assert(!controlSecond.done && controlSecond.value.subject !== controlFirst.value.subject);
+  assert.equal(pageLoads.length, 2);
+  assert.equal(pageLoads[1]?.[0], `answer:${sequence}:f${batchSize + 1}`);
+  await control.return();
+  pageLoads.length = 0;
+
+  const stream = archive.storedStream(sequence);
+  const firstRow = await stream.next();
+  assert(!firstRow.done && text(firstRow.value.changes).includes(expiry));
+  assert.deepEqual(firstRow.value, controlFirst.value);
+  assert.equal(pageLoads.length, 1);
+  assert.equal(pageLoads[0]?.length, batchSize);
+  const removal = await removeOne(db, file.e, attribute, "later-batch");
+  const frontier = await peer.request<{ seq: number; accountSeq?: number }>(
+    "GET", `/v2/db/${db}/erasure-frontier?account=${encodeURIComponent(acct.key)}`,
+  );
+  assert.equal(removal.seq, frontier.seq);
+  assert(removal.seq > initial.seq);
+  if (RULE === "account") assert.equal(frontier.accountSeq, removal.seq);
+
+  let result = "returned";
+  try {
+    await stream.next();
+  } catch (e) {
+    if (!(e instanceof ErasureChanged)) throw e;
+    result = e.name;
+  } finally {
+    await stream.return();
+  }
+  const after = pageLoads.slice(1);
+  const pass = result === "ErasureFrontierChanged" && after.length === 0;
+  console.log(`ACT11_LATER_BATCH ${RULE} ${pass ? "PASS" : "FAIL"} ${text({ result, pageLoadsAfterMove: after.length, firstLoadAfterMove: after[0]?.[0], frames: progress.frame, sequence, removalSeq: removal.seq })}`);
+  return pass;
+}
+
+const laterBatch = await laterBatchCase();
+
 const removals = [
   await removeOne(w0db, OTHER + "/doc:a", "expiresOn", "w0"),
   await removeOne(heldDb, NOTE, ":person/note", "held"),
@@ -590,4 +668,4 @@ console.log("ACT11_COST " + text(cost));
 peer.close();
 // The exit status carries the verdict: 0 exactly when the fault is absent, every lane goes on (ACT11_WAYON PASS) and,
 // under `account`, B is untouched (ACT11_ISOLATION PASS). On the base it is 1, by design.
-process.exit(!fault && wayon && isolation !== "FAIL" && settledReadCases.every(Boolean) ? 0 : 1);
+process.exit(!fault && wayon && isolation !== "FAIL" && settledReadCases.every(Boolean) && laterBatch ? 0 : 1);
