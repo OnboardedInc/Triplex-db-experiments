@@ -1,0 +1,75 @@
+---
+description: Find an invented subject in the Console, compare its facts and inspect the receipt for an edit.
+---
+
+# Find a subject and inspect a change
+
+Open the address labeled **Triplex Console**. The Console and [local API](/local-api) use the
+same playground database. A gateway is the process that sends a request to Datomic. The Console
+shows which commit position each answer came from. [What a position means](/pinned-reads)
+
+```text
+Browser → Console server → read or write gateway → Datomic → PostgreSQL
+```
+
+## Open the root record for subject 1 of account deep-1
+
+1. On **Home**, find **Browse the data**, select account `deep-1` and choose **Open**.
+2. In **Go to subject**, enter `1` and choose **Open**. The numbered page uses
+   `acct/deep-1/pl:00000001`. The playground's live tool reply for that ID contained zero facts.
+3. Open `/entities/person%3Adeep-1%3A0000001` on the Console address. That route uses the correct
+   fixture ID, `person:deep-1:0000001`.
+4. Turn on **Read as subject** to include related records, such as tasks. The root record is the
+   subject's main record and points to its related records.
+
+## Compare the current note, its history and its journal
+
+1. In **Facts**, select the root record in the entity tree and find `:person/note`. The small
+   fixture starts with `Log-11a2vw8` at the playground's current valid time.
+2. Select the row to open **History**. Compare the values and valid intervals. A valid interval
+   says when a fact applied, such as the dates an older note was in effect.
+3. Open **Journal** to see the selected record's saves, newest first. A journal entry shows the
+   position, record time, actor, command and changes. Record time says when the store learned a fact.
+
+## Save a note and find its receipt in the journal
+
+1. In **Facts**, find the root record's `:person/note` and select **Edit**.
+2. Enter `Console docs note` and keep **now**. The **Transaction** tab previews the tool call and
+   the changes. A transaction is one save the store commits as a unit.
+3. Select **Commit**. The receipt confirms the save and shows its position. The notification
+   can also show the time, command ID and whether the value read at that position matched.
+4. Open **Journal** from the notification or on the record page. Open the row at the receipt's
+   position to inspect the saved changes.
+
+If another save changed the record first, reload the facts and review your edit before committing
+again. In the live tool check, `save_facts` returned position `94`, the value
+`Console docs note`, and `readbackMatches: true`. The journal included the same save.
+
+## Query the note and read the timings
+
+1. Open **Query**. Set **From** to **One subject**, choose `deep-1`, and enter subject `1`.
+2. Paste the Triplex Datalog query below. The JSON describes the facts to match and the values
+   to return. This query asks for the current note.
+3. Choose **Run**. **Table** shows the value. **JSON** shows the full reply and its position.
+   **Plan** shows how the query ran when the reply includes a plan.
+4. Use **Pin this position** to run another read at that point in the commit sequence.
+
+```json
+{
+  "find": ["?note"],
+  "where": [["person:deep-1:0000001", ":person/note", "?note"]]
+}
+```
+
+| Timing     | What the Console measures                                                      |
+| ---------- | ------------------------------------------------------------------------------ |
+| Store      | Total time spent in the gateway for the requests that produced the answer.     |
+| Console    | Time spent computing the answer in the Console server, when it does that work. |
+| Round trip | Elapsed time on the machine running the Console server.                        |
+
+## What the live tool check covers
+
+The Console served its built page and JavaScript. Its tool server returned the facts, note
+history, query result, save receipt and journal from the running playground. The completed
+checks used HTTP. The account selection, table and tab clicks, edit sheet, receipt notification
+and position button still need a browser walkthrough. [Local actions and Console tools](/tools)
