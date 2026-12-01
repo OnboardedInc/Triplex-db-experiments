@@ -7,7 +7,7 @@
 //   node --disable-warning=ExperimentalWarning --experimental-transform-types --test lab/experiments/EXP-DX1/era9/v1.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Documents, pack, type Op, type Row } from "../notify1/store.ts";
+import { Documents, frameSentFields, pack, sentBytes, type Op, type Row } from "../notify1/store.ts";
 import { frameEstimate } from "../actv-lazy/join/frames.ts";
 import {
   headKey, keptPartIds, largestCursor, ledgerCapacity, ledgerChangeUnits, ledgerKey, ledgerPartChars, ledgerPartKey,
@@ -124,6 +124,16 @@ test("every option off, the clear caps by the estimate in force, and what the co
   let k = 0;
   while (k < 64 && frameEstimate(parts(k + 1)).fits) k++;
   console.log("V1_TEST clear-caps " + JSON.stringify({ everyOptionOff: before, ifPricedWithWhatIsSent: { wholeMax: lo, partsMax: k } }));
+  // every option off: one subject's whole ledger at the largest the check admits, replaced by one as large, beside the
+  // cursor change: the one branch's estimate, and the bytes counted as sent less the smallest margin era9/price.ts
+  // measured between the count and the bytes sent (2,991)
+  delete process.env.TX2_DERIVED_SEAL;
+  const v = "A".repeat(before.wholeMax);
+  const e = frameEstimate([{ op: "retract", id: "f".repeat(26) }, db.put(ledgerKey(S), v), { op: "retract", id: "f".repeat(26) }, db.put("notice-progress", largestCursor)]);
+  process.env.TX2_DERIVED_SEAL = "1";
+  const counted = frameSentFields + 2 * sentBytes(db.prefix + ledgerKey(S), canonical(v)) + 2 * sentBytes(db.prefix + "notice-progress", canonical(largestCursor)) - 2991;
+  console.log("V1_TEST whole-at-the-cap " + JSON.stringify({ ledgerChars: before.wholeMax, estimatedWire: e.wire, estimatedUs: e.us, countedLessMargin: counted,
+    usWithThem: e.us + Math.ceil((70 * Math.max(0, counted - e.wire)) / 1024) }));
 });
 
 for (const docs of [0, 9, 10, 25, 26, 57, 58, 100, 200]) {
