@@ -151,7 +151,6 @@ async function playgroundReservation(dockerHost: string, context?: string) {
     // Rejected: allowing an unreserved run from a lab checkout, or requiring lab files in the release.
     const source = join(repo, "SOURCE");
     if (
-      existsSync(join(repo, "lab")) ||
       !existsSync(source) ||
       !/^[a-f0-9]{40}$/.test((await readFile(source, "utf8")).trim())
     )
