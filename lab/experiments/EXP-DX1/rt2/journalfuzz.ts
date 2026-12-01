@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import http from "node:http";
+import { Layer, ManagedRuntime } from "effect";
 import { core, datomic, Effect, openProduct, runtimeApi } from "../s2/product.ts";
 
 const [url, work, targetArg, seedArg, mode, protection = "sealed"] = process.argv.slice(2);
@@ -123,6 +124,21 @@ const options: Record<string, unknown> = { orderedSaves: true, saveSizeRule: tru
   ...(mode === "import" ? { writeClass: "import" } : {}), ...(clock === "client" ? { serverRecordTime: false } : {}) };
 const store = await openProduct(proxied, `rt2-fuzz-${mode}-${clock}-${protection}-${seedArg}`, options);
 const direct = new datomic.DatomicClient(url, 60_000);
+// [third pass] The nested saves need the adapter the runtime's Triples uses (an adapter withTransaction around
+// Triples.transact joins it only when both are the same adapter), which makeDatomicRuntime keeps inside its layer. So
+// they run on a second runtime over the same database, built as the SDK's live file journal-fast.test.ts builds one:
+// makeDatomicStorageAdapter with the store's options (as makeDatomicRuntime passes them), through the same proxy.
+const nestedOptions = { layout: "lean", serverRecordTime: true, ...options };
+const nestedClient = new datomic.DatomicClient(proxied, 35_000, 64 * 1024 ** 2, nestedOptions);
+const nestedAdapter: any = datomic.makeDatomicStorageAdapter(nestedClient, store.scope, nestedOptions);
+const nestedRuntime: any = (ManagedRuntime as any).make(runtimeApi.Runtime.define({
+  name: "rt2-nested",
+  storage: Layer.succeed(runtimeApi.StorageAdapter, nestedAdapter),
+  queries: Layer.succeed(runtimeApi.QueryExecutor, datomic.makeDatomicQueryExecutor(nestedClient, store.scope, nestedOptions)),
+}).layer({ scope: store.scope, capabilities: runtimeApi.Capabilities.none }));
+const nestedTriples: any = await nestedRuntime.runPromise(Effect.service(core.Triples));
+await nestedRuntime.runPromise(nestedTriples.currentPosition());
+if (mode === "rows") (nestedClient as any).layouts.delete(store.db);
 const declared = await direct.declareProtection(store.db, [":p/secret"], protection === "sealed").then(() => "declared", (e: any) => `failed ${e?.code ?? e?.message ?? e}`);
 if (mode === "rows") (store.client as any).layouts.delete(store.db);
 
@@ -187,9 +203,9 @@ while (newRows < target) {
   const spiRows: { id: string; entityId: string; attribute: string; value: any }[] = [];
   const exit = !nestedNow
     ? await store.exit(Effect.flatMap(core.Triples, (s: any) => s.transact(ops, meta)))
-    : await store.exit(Effect.gen(function* () {
-        const a: any = yield* runtimeApi.StorageAdapter;
-        const t: any = yield* core.Triples;
+    : await nestedRuntime.runPromiseExit(Effect.gen(function* () {
+        const a: any = nestedAdapter;
+        const t: any = nestedTriples;
         return yield* a.withTransaction(Effect.gen(function* () {
           later.length = 0; spiRows.length = 0; // a retried attempt runs this body again
           const first: any = yield* t.transact(ops, meta);
@@ -221,6 +237,8 @@ while (newRows < target) {
         }));
       }));
   if (nestedNow) nestedTried++;
+  // a nested save goes through the second client, which the wire record does not see: its new rows are counted here
+  if (nestedNow && exit._tag === "Success") newRows += exit.value.triples.length + later.reduce((n, l) => n + l.triples.length, 0) + spiRows.length;
   for (const w of store.wire) if (w.ack) newRows += (w.input.newIds ?? []).length;
   store.wire.length = 0;
   if (exit._tag === "Success") {
@@ -277,5 +295,5 @@ log("DONE", { mode, clock, protection, declared, fastPaths: process.env.TRIPLEX_
   nested, nestedTried, nestedSaves, journalsInNested, spiWrites, bornRetired,
   validTimeProbe, domainRejects, target, attempts, saves, failed, otherFailures, newRows, retired, onlyRetire, refusals: refusals.length, firstRefusals: refusals.slice(0, 5), clientErrors,
   savesByForm: forms, firstSaveForm, firstRequests, routes: routes(), readbackSubjects: subjects, rowsCompared, readbackDiffs: diffs.length, firstDiffs: diffs.slice(0, 8) });
-direct.close(); await store.close();
+direct.close(); await nestedRuntime.dispose(); nestedClient.close(); await store.close();
 process.exit(refusals.length === 0 && otherFailures === 0 && diffs.length === 0 && declared === "declared" && saves > 0 ? 0 : 1);
