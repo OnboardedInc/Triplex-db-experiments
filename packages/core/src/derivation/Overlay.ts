@@ -15,6 +15,7 @@ import type {
 import { KvTriples } from "../kv/layers/KvTriplesLive.js";
 import { Triples, type TriplesService } from "../store/Triples.js";
 import type { Triple, TripleInput } from "../Triple.js";
+import type { TripleValue } from "../Value.js";
 import type {
   CandidateConflictError,
   Definition,
@@ -87,7 +88,11 @@ const overlayFactIdentity = (
     }),
   );
 
-const inputFrom = (triple: Triple): TripleInput => ({
+type WritableTriple = Triple & { value: TripleValue };
+const hasWritableValue = (triple: Triple): triple is WritableTriple =>
+  triple.value.type !== "erased";
+
+const inputFrom = (triple: WritableTriple): TripleInput => ({
   entityId: triple.entityId,
   attribute: triple.attribute,
   value: triple.value,
@@ -161,6 +166,13 @@ export const evaluateOverlay = (
     const visibleBase = [...baseById.values()].filter(
       (triple) => !retractionIds.has(String(triple.id)),
     );
+    // [DX-BLD1] Why: the overlay can seed only writable values.
+    // Rejected: quietly dropping removed values, which could change the answer to a negated clause.
+    if (!visibleBase.every(hasWritableValue)) {
+      return yield* new InvalidOverlayError({
+        message: "Hypothetical evaluation cannot copy a removed value into the overlay",
+      });
+    }
     const temporalBoundaries = [
       ...visibleBase.flatMap((triple) =>
         Option.isSome(triple.validTo) ? [triple.validTo.value] : [],
