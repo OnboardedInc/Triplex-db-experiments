@@ -326,7 +326,14 @@ async function initialize() {
     new Date(reply["earlyAt"]).toISOString().slice(0, 10) +
     " → " +
     new Date(reply["currentAt"]).toISOString().slice(0, 10);
-  el("erase-reason").textContent = reply["eraseUnavailable"];
+  const removal = reply["removalExample"];
+  if (removal) {
+    const { accountId, personId } = removal;
+    el("erase-reason").textContent = "Uses a separate, invented value in the playground key store.";
+    button("erase").disabled = false;
+    button("erase").onclick = () =>
+      void action("erase", "Removal receipt", { accountId, personId });
+  }
   const baseline = reply["firstRelease"];
   if (baseline?.schema?.label)
     el("progress").textContent = "Seeded release · " + baseline.schema.label;

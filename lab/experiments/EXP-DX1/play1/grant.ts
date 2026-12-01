@@ -14,7 +14,8 @@ const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
 export async function labPrefix(checkout: string, host: string, context?: string) {
-  if (!host.includes("/.colima/triplex2/")) return undefined;
+  if (!host.includes("/.colima/triplex2/"))
+    throw new Error("PLAYGROUND_LAB_GRANT applies only to the private lab daemon");
   const file = process.env["PLAYGROUND_LAB_GRANT"];
   if (!file || context !== undefined || process.platform !== "darwin")
     throw new Error("The private lab daemon requires the engine.mjs play1 gate");
@@ -42,7 +43,7 @@ export async function labPrefix(checkout: string, host: string, context?: string
   // [DX-INT1] Why: the integration smoke gate uses the same live reservation checks with its own holder.
   // Rejected: impersonating the playground builder for the integrated round trip.
   if (
-    (owner.holder !== "DX-PLAY1" && owner.holder !== "DX-THIN1") ||
+    !["DX-PLAY1", "DX-THIN1", "DX-BLD1"].includes(owner.holder) ||
     owner.lane !== "datomic" ||
     !/^s[123]$/.test(owner.slot) ||
     owner.experiment !== "DX-PLAY1-playground" ||

@@ -14,16 +14,22 @@ import { extname, join, normalize } from "node:path";
 import { loadConnection, stateFile } from "./store.ts";
 import { byName, catalogue, errorOf, runTool, toJson } from "./tools.ts";
 
-const port = Number(process.argv[2] ?? 28580);
-if (!Number.isSafeInteger(port) || port < 1024 || [15442, 17019, 5432, 6379, 4222, 4566, 16686].includes(port))
+let port = Number(process.argv[2] ?? 28580);
+if (!Number.isSafeInteger(port) || port > 65535 || (port !== 0 && port < 1024) || [15442, 17019, 5432, 6379, 4222, 4566, 16686].includes(port))
   throw new Error("Choose a free port above 1023 that is not one of the lab's reserved ports");
-process.env["TRIPLEX_CONSOLE_URL"] ??= `http://127.0.0.1:${port}`;
 
 const dist = normalize(join(import.meta.dirname, "../../console/dist"));
+const managedPlayground = process.env["PLAYGROUND_MANAGED_CONSOLE"] === "1";
+if (managedPlayground) {
+  // [DX-BLD1] Why: acknowledge readiness only when this server can serve its own build.
+  // Rejected: a second check for the server's compiled assets in the parent launcher.
+  if (!process.connected) throw new Error("The playground console has lost its launcher");
+  if (!existsSync(join(dist, "index.html"))) throw new Error("The Triplex Console build is missing");
+}
 const loopback = new Set(["127.0.0.1", "localhost", "[::1]"]);
 // The console's own origin, plus the Vite dev server (28581), which proxies /api here.
 const devPorts = (process.env["TRIPLEX_CONSOLE_DEV_PORTS"] ?? "28581").split(",").map((p) => p.trim()).filter(Boolean);
-const allowedPorts = new Set([String(port), ...devPorts]);
+const allowedPorts = new Set(devPorts);
 
 function originAllowed(origin: string | undefined) {
   if (origin === undefined) return undefined;
@@ -63,7 +69,7 @@ function connectionView() {
   return {
     ...rest,
     file: stateFile(),
-    label: c.kind === "1b" ? "The 1 billion record database (working copy)" : "Small database on this Mac (working copy)",
+    label: c.playground ? "Playground (working copy)" : c.kind === "1b" ? "The 1 billion record database (working copy)" : "Small database on this Mac (working copy)",
     subjects: c.roster.reduce((n, r) => n + r.people, 0),
     recordTimeRange: {
       first: iso(Number(c.clocks?.["seedRecordedAt"] ?? NaN)),
@@ -103,7 +109,7 @@ function serveStatic(req: IncomingMessage, res: ServerResponse) {
 <a href="/api/catalogue">/api/catalogue</a>, <a href="/api/connection">/api/connection</a>, POST /api/tools/:name.</p>`);
 }
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   try {
     if (!hostAllowed(req.headers.host)) return send(res, 403, { error: { code: "HostRefused", message: "Use http://127.0.0.1:" + port } });
     const origin = originAllowed(req.headers.origin);
@@ -138,6 +144,21 @@ createServer(async (req, res) => {
   } catch (error) {
     send(res, 500, errorOf(error));
   }
-}).listen(port, "127.0.0.1", () =>
-  console.log(`Triplex Console server on http://127.0.0.1:${port}/ (connection file ${stateFile()}; app ${existsSync(join(dist, "index.html")) ? "built" : "not built"})`),
-);
+}).listen(port, "127.0.0.1", () => {
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Console listener has no TCP port");
+  port = address.port;
+  allowedPorts.add(String(port));
+  process.env["TRIPLEX_CONSOLE_URL"] ??= `http://127.0.0.1:${port}`;
+  console.log(`Triplex Console server on http://127.0.0.1:${port}/ (connection file ${stateFile()}; app ${existsSync(join(dist, "index.html")) ? "built" : "not built"})`);
+  process.send?.({ port });
+});
+
+// [DX-BLD1] Why: a managed playground console closes if its launcher goes away.
+// Rejected: leaving an orphan listener holding the stopped database's connection.
+if (managedPlayground) {
+  process.once("disconnect", () => {
+    server.close();
+    server.closeAllConnections();
+  });
+}

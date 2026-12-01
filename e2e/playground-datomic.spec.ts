@@ -26,7 +26,9 @@ test("read, compare, update, replay and publish in the Datomic playground", asyn
   await expect(page.locator("#feed-rows")).toContainText("publish:", { timeout: 10_000 });
   await page.getByText("Request and reply JSON", { exact: true }).click();
   await expect(page.locator("#reply-json")).toContainText("receipt");
-  await expect(page.getByRole("button", { name: "Erase protected value" })).toBeDisabled();
+  await page.getByRole("button", { name: "Remove the protected example" }).click();
+  await expect(page.getByRole("status")).toContainText("Receipt");
+  await expect(page.locator("#records")).toContainText('"type":"erased"');
   await page.getByRole("button", { name: "Person names" }).click();
   await page.getByRole("button", { name: "Run query" }).click();
   await expect(page.locator("#records")).toContainText("Vexari");
