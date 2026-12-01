@@ -451,6 +451,85 @@
                        :feedHas9007199254740993 (str/includes? (:text fd) "9007199254740993")}]
                 (line r)))))))))
 
+;; ---------------------------------------------------------------- 4c'. the retirement records, the client clock, order (review 2)
+
+(defn- client-clock
+  "The save as a client clock sends it: one record time on every new row, every retirement and every claim (commit.clj
+  refuses a strict scope's commit with two clocks, untyped), above the scope maximum the earlier saves set."
+  [input]
+  (let [t (double (+ (System/currentTimeMillis) 60000)) fresh (set (get input "newIds"))]
+    (-> (rewrite-rows input (constantly true)
+                      #(cond-> % (fresh (:id %)) (assoc :recorded_at t) (:retracted_at %) (assoc :retracted_at t)))
+        (update "claims" (fn [cs] (mapv #(assoc % "timestamp" t) cs)))
+        (assoc "assignRecordTime" false))))
+
+(deftest journal-rule-shapes-3
+  (when (run? "journal3")
+    (with-redefs-fn {(requiring-resolve 'triplex.gateway.envelope/wrapping-key) (delay (byte-array 32 (byte 7)))}
+      (fn []
+        ;; a retract record's value under the client's clock (the rule leaves it to the commit function, which replaces
+        ;; it only under the server's clock); the unchanged retirement first, as the control
+        (doseq [[label copy?] [["a client-clock retirement, the journal unchanged (control: stored)" false]
+                               ["a client-clock retire record carries a value its row never had (a copy of the sealed value)" true]]
+                sealed-retired [false true]]
+          (reference/in-scope
+            (fn [name conn]
+              (let [declared (reference/route name "v1" "protection" {"attributes" [":p/secret"] "sealed" true})
+                    S (str "acct/a7/subject/z" (swap! counter inc))
+                    secret (str "plain-retract-" (swap! counter inc))
+                    field (if sealed-retired ":p/secret" ":a/f0")
+                    first-input (save conn [{:owner S :field ":p/secret" :type :string :value secret :pred nil}
+                                            {:owner S :field ":a/f0" :type :string :value "old" :pred nil}])
+                    first-reply (reference/send name (compact-all first-input))
+                    old-id (business-id first-input S field)
+                    input (save-with conn [{:owner S :field ":a/f1" :type :string :value "new" :pred nil}]
+                                     [{:owner S :field field :pred {:id old-id :value (if sealed-retired secret "old") :type :string}}])
+                    input (cond-> input copy?
+                            (rewrite-rows #(and (journal-change? %) (= old-id (get (change-of %) "tripleId")))
+                                          #(assoc % :value_json (json/write-str (assoc (change-of %) "value" {"type" "string" "value" (str secret " copied")})))))
+                    reply (reference/send name (compact-all (client-clock input)))
+                    copies (fn [] {:plainInStore (stored-containing conn (str secret " copied"))
+                                   :feedHasPlain (str/includes? (:text (feed name)) (str secret " copied"))})
+                    before (copies)
+                    removal (reference/route name "v1" "erase" {"commandId" (str "rm-rt1r-" (swap! counter inc)) "selectors" [{"entityId" S "attribute" ":p/secret"}]})
+                    after (copies)
+                    r {:case label :retiredField field :declared (:status declared) :first (outcome first-reply) :save (outcome reply)
+                       :before before :removal [(:status removal) (get-in removal [:body "code"])] :after after
+                       :read (read-rows name S)}]
+                (line r)
+                (is (= 200 (:status first-reply)))
+                (when-not copy? (is (= 200 (:status reply)) [label field "a client-clock retirement is stored"]))
+                (is (zero? (:plainInStore after)) [label field "no plain copy of a sealed value after its removal"])))))
+        ;; the retirement records, order and op, under the server's clock
+        (doseq [[label f] [["the change records in reverse order, before the business rows"
+                            (fn [input S old-id] (let [ids (set (map :id (filter journal-change? (rows-of input))))]
+                                                   (update input "newIds" (fn [xs] (vec (concat (reverse (filter ids xs)) (remove ids xs)))))))]
+                           ["a retract record for a live row this save does not retire"
+                            (fn [input S old-id] (let [c (first (filter journal-change? (rows-of input)))]
+                                                   (add-row input (assoc c :id (str (:id c) "r")
+                                                                         :value_json (json/write-str (assoc (change-of c) "op" "retract" "tripleId" old-id "attribute" ":a/f0"))))))]
+                           ["an assert record for an older row (not new in this save)"
+                            (fn [input S old-id] (let [c (first (filter journal-change? (rows-of input)))]
+                                                   (add-row input (assoc c :id (str (:id c) "a")
+                                                                         :value_json (json/write-str (assoc (change-of c) "tripleId" old-id "attribute" ":a/f0"
+                                                                                                            "value" {"type" "string" "value" "old"}))))))]
+                           ["a client record with the gateway's own op erase"
+                            (fn [input S old-id] (rewrite-rows input journal-change? #(assoc % :value_json (json/write-str (assoc (change-of %) "op" "erase")))))]
+                           ["a change record that is a JSON array, not an object"
+                            (fn [input S old-id] (rewrite-rows input journal-change? #(assoc % :value_json (json/write-str [(change-of %)]))))]
+                           ["a change record without op"
+                            (fn [input S old-id] (rewrite-rows input journal-change? #(assoc % :value_json (json/write-str (dissoc (change-of %) "op")))))]]]
+          (reference/in-scope
+            (fn [name conn]
+              (let [S (str "acct/a7/subject/q" (swap! counter inc))
+                    first-input (save conn [{:owner S :field ":a/f0" :type :string :value "old" :pred nil}])
+                    first-reply (reference/send name (compact-all first-input))
+                    old-id (business-id first-input S ":a/f0")
+                    input (save conn [{:owner S :field ":a/f1" :type :string :value "new" :pred nil}])
+                    reply (reference/send name (compact-all (f input S old-id)))
+                    r {:case label :first (outcome first-reply) :save (outcome reply) :read (read-rows name S)}]
+                (line r)))))))))
+
 ;; ---------------------------------------------------------------- 4d. rows written by the old fixture encoder (review 2)
 
 (defn- old-row-text
