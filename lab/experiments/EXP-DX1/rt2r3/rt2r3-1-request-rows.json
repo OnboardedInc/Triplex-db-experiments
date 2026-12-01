@@ -1,0 +1,603 @@
+{
+ "claims": [
+  {
+   "commandId": "rt2r3-c93000689",
+   "timestamp": 1000.0,
+   "txId": "_tx/010000000000000002RP4ZKW00"
+  }
+ ],
+ "entities": [
+  "acct/a3/subject/e93000687",
+  "acct/a3/subject/m93000688"
+ ],
+ "newIds": [
+  "010000000000000002RP4ZK000",
+  "010000000000000002RP4ZK001",
+  "010000000000000002RP4ZK002",
+  "010000000000000002RP4ZK003",
+  "010000000000000002RP4ZK004",
+  "010000000000000002RP4ZK005",
+  "010000000000000002RP4ZP000",
+  "010000000000000002RP4ZP001",
+  "010000000000000002RP4ZP002",
+  "010000000000000002RP4ZP003",
+  "010000000000000002RP4ZP004",
+  "rt2r3j93000695"
+ ],
+ "operationId": "rt2r3-op93000690",
+ "position": 2,
+ "rowTexts": {
+  "010000000000000002RP4ZK000": "2001a010000000000000002RP4ZK0000000000000000000----------------0000-[\"0000000000000001\",\"010000000000000002RP4ZK000\",\"acct\\/a3\\/subject\\/e93000687\",\":a\\/f0\",\"string\",\"v\",null,null,null,null,1000.0,0.0,null,null,null,1,\"_tx\\/010000000000000002RP4ZKW00\"]",
+  "010000000000000002RP4ZK001": "2001a010000000000000002RP4ZK0010000000000000000----------------0000P[\"0000000000000001\",\"010000000000000002RP4ZK001\",\"_tx\\/010000000000000002RP4ZKW00\",\":_tx\\/position\",\"number\",null,null,null,null,null,1000.0,0.0,null,null,\"_Transaction\",1,\"_tx\\/010000000000000002RP4ZKW00\"]",
+  "010000000000000002RP4ZK002": "2001a010000000000000002RP4ZK0020000000000000000----------------0000-[\"0000000000000001\",\"010000000000000002RP4ZK002\",\"_tx\\/010000000000000002RP4ZKW00\",\":_tx\\/instant\",\"datetime\",null,null,null,1000.0,null,1000.0,0.0,null,null,\"_Transaction\",1,\"_tx\\/010000000000000002RP4ZKW00\"]",
+  "010000000000000002RP4ZK003": "2001a010000000000000002RP4ZK0030000000000000000----------------0019acct/a3/subject/e93000687-[\"0000000000000001\",\"010000000000000002RP4ZK003\",\"_tx\\/010000000000000002RP4ZKW00\",\":_tx\\/changed-entity\",\"ref\",\"acct\\/a3\\/subject\\/e93000687\",null,null,null,null,1000.0,0.0,null,null,\"_Transaction\",1,\"_tx\\/010000000000000002RP4ZKW00\"]",
+  "010000000000000002RP4ZK004": "2001a010000000000000002RP4ZK0040000000000000000----------------0000-[\"0000000000000001\",\"010000000000000002RP4ZK004\",\"_tx\\/010000000000000002RP4ZKW00\",\":_tx\\/command-id\",\"string\",\"rt2r3-c93000689\",null,null,null,null,1000.0,0.0,null,null,\"_Transaction\",1,\"_tx\\/010000000000000002RP4ZKW00\"]",
+  "010000000000000002RP4ZK005": "2001a010000000000000002RP4ZK0050000000000000000----------------0000-[\"0000000000000001\",\"010000000000000002RP4ZK005\",\"_tx\\/010000000000000002RP4ZKW00\",\":_tx\\/change\",\"json\",null,null,null,null,\"{\\\"op\\\":\\\"assert\\\",\\\"tripleId\\\":\\\"010000000000000002RP4ZK000\\\",\\\"entityId\\\":\\\"acct\\\\\\/a3\\\\\\/subject\\\\\\/e93000687\\\",\\\"attribute\\\":\\\":a\\\\\\/f0\\\",\\\"value\\\":{\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"v\\\"},\\\"validFrom\\\":0.0,\\\"recordedAt\\\":1000.0,\\\"assertionTxId\\\":\\\"_tx\\\\\\/010000000000000002RP4ZKW00\\\"}\",1000.0,0.0,null,null,\"_Transaction\",1,\"_tx\\/010000000000000002RP4ZKW00\"]",
+  "010000000000000002RP4ZP000": "2001a010000000000000002RP4ZP0000000000000000000----------------0000-[\"0000000000000002\",\"010000000000000002RP4ZP000\",\"acct\\/a3\\/subject\\/m93000688\",\":a\\/f0\",\"string\",\"w\",null,null,null,null,1000.0,0.0,null,null,null,1,\"_tx\\/010000000000000002RP4ZPW00\"]",
+  "010000000000000002RP4ZP001": "2001a010000000000000002RP4ZP0010000000000000000----------------0000P[\"0000000000000002\",\"010000000000000002RP4ZP001\",\"_tx\\/010000000000000002RP4ZPW00\",\":_tx\\/position\",\"number\",null,null,null,null,null,1000.0,0.0,null,null,\"_Transaction\",1,\"_tx\\/010000000000000002RP4ZPW00\"]",
+  "010000000000000002RP4ZP002": "2001a010000000000000002RP4ZP0020000000000000000----------------0000-[\"0000000000000002\",\"010000000000000002RP4ZP002\",\"_tx\\/010000000000000002RP4ZPW00\",\":_tx\\/instant\",\"datetime\",null,null,null,1000.0,null,1000.0,0.0,null,null,\"_Transaction\",1,\"_tx\\/010000000000000002RP4ZPW00\"]",
+  "010000000000000002RP4ZP003": "2001a010000000000000002RP4ZP0030000000000000000----------------0019acct/a3/subject/m93000688-[\"0000000000000002\",\"010000000000000002RP4ZP003\",\"_tx\\/010000000000000002RP4ZPW00\",\":_tx\\/changed-entity\",\"ref\",\"acct\\/a3\\/subject\\/m93000688\",null,null,null,null,1000.0,0.0,null,null,\"_Transaction\",1,\"_tx\\/010000000000000002RP4ZPW00\"]",
+  "010000000000000002RP4ZP004": "2001a010000000000000002RP4ZP0040000000000000000----------------0000-[\"0000000000000002\",\"010000000000000002RP4ZP004\",\"_tx\\/010000000000000002RP4ZPW00\",\":_tx\\/change\",\"json\",null,null,null,null,\"{\\\"op\\\":\\\"assert\\\",\\\"tripleId\\\":\\\"010000000000000002RP4ZP000\\\",\\\"entityId\\\":\\\"acct\\\\\\/a3\\\\\\/subject\\\\\\/m93000688\\\",\\\"attribute\\\":\\\":a\\\\\\/f0\\\",\\\"value\\\":{\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"w\\\"},\\\"validFrom\\\":0.0,\\\"recordedAt\\\":1000.0,\\\"assertionTxId\\\":\\\"_tx\\\\\\/010000000000000002RP4ZPW00\\\"}\",1000.0,0.0,null,null,\"_Transaction\",1,\"_tx\\/010000000000000002RP4ZPW00\"]",
+  "rt2r3j93000695": "2000ert2r3j930006950000000000000000----------------0019acct/a3/subject/m93000688-[\"0000000000000001\",\"rt2r3j93000695\",\"_tx\\/010000000000000002RP4ZKW00\",\":_tx\\/changed-entity\",\"ref\",\"acct\\/a3\\/subject\\/m93000688\",null,null,null,null,1000.0,0.0,null,null,\"_Transaction\",1,\"_tx\\/010000000000000002RP4ZKW00\"]"
+ },
+ "rows": [
+  {
+   "attribute": {
+    "t": "string",
+    "v": ":a/f0"
+   },
+   "entity_id": {
+    "t": "string",
+    "v": "acct/a3/subject/e93000687"
+   },
+   "entity_type": null,
+   "id": {
+    "t": "string",
+    "v": "010000000000000002RP4ZK000"
+   },
+   "recorded_at": {
+    "t": "double",
+    "v": 1000.0
+   },
+   "recorded_position": {
+    "t": "long",
+    "v": "1"
+   },
+   "schema_version": {
+    "t": "long",
+    "v": "1"
+   },
+   "tx_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZKW00"
+   },
+   "valid_from": {
+    "t": "double",
+    "v": 0.0
+   },
+   "value_string": {
+    "t": "string",
+    "v": "v"
+   },
+   "value_type": {
+    "t": "string",
+    "v": "string"
+   }
+  },
+  {
+   "attribute": {
+    "t": "string",
+    "v": ":_tx/position"
+   },
+   "entity_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZKW00"
+   },
+   "entity_type": {
+    "t": "string",
+    "v": "_Transaction"
+   },
+   "id": {
+    "t": "string",
+    "v": "010000000000000002RP4ZK001"
+   },
+   "recorded_at": {
+    "t": "double",
+    "v": 1000.0
+   },
+   "recorded_position": {
+    "t": "long",
+    "v": "1"
+   },
+   "schema_version": {
+    "t": "long",
+    "v": "1"
+   },
+   "tx_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZKW00"
+   },
+   "valid_from": {
+    "t": "double",
+    "v": 0.0
+   },
+   "value_number": {
+    "t": "double",
+    "v": 1.0
+   },
+   "value_string": null,
+   "value_type": {
+    "t": "string",
+    "v": "number"
+   }
+  },
+  {
+   "attribute": {
+    "t": "string",
+    "v": ":_tx/instant"
+   },
+   "entity_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZKW00"
+   },
+   "entity_type": {
+    "t": "string",
+    "v": "_Transaction"
+   },
+   "id": {
+    "t": "string",
+    "v": "010000000000000002RP4ZK002"
+   },
+   "recorded_at": {
+    "t": "double",
+    "v": 1000.0
+   },
+   "recorded_position": {
+    "t": "long",
+    "v": "1"
+   },
+   "schema_version": {
+    "t": "long",
+    "v": "1"
+   },
+   "tx_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZKW00"
+   },
+   "valid_from": {
+    "t": "double",
+    "v": 0.0
+   },
+   "value_datetime": {
+    "t": "double",
+    "v": 1000.0
+   },
+   "value_string": null,
+   "value_type": {
+    "t": "string",
+    "v": "datetime"
+   }
+  },
+  {
+   "attribute": {
+    "t": "string",
+    "v": ":_tx/changed-entity"
+   },
+   "entity_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZKW00"
+   },
+   "entity_type": {
+    "t": "string",
+    "v": "_Transaction"
+   },
+   "id": {
+    "t": "string",
+    "v": "010000000000000002RP4ZK003"
+   },
+   "recorded_at": {
+    "t": "double",
+    "v": 1000.0
+   },
+   "recorded_position": {
+    "t": "long",
+    "v": "1"
+   },
+   "schema_version": {
+    "t": "long",
+    "v": "1"
+   },
+   "tx_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZKW00"
+   },
+   "valid_from": {
+    "t": "double",
+    "v": 0.0
+   },
+   "value_string": {
+    "t": "string",
+    "v": "acct/a3/subject/e93000687"
+   },
+   "value_type": {
+    "t": "string",
+    "v": "ref"
+   }
+  },
+  {
+   "attribute": {
+    "t": "string",
+    "v": ":_tx/command-id"
+   },
+   "entity_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZKW00"
+   },
+   "entity_type": {
+    "t": "string",
+    "v": "_Transaction"
+   },
+   "id": {
+    "t": "string",
+    "v": "010000000000000002RP4ZK004"
+   },
+   "recorded_at": {
+    "t": "double",
+    "v": 1000.0
+   },
+   "recorded_position": {
+    "t": "long",
+    "v": "1"
+   },
+   "schema_version": {
+    "t": "long",
+    "v": "1"
+   },
+   "tx_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZKW00"
+   },
+   "valid_from": {
+    "t": "double",
+    "v": 0.0
+   },
+   "value_string": {
+    "t": "string",
+    "v": "rt2r3-c93000689"
+   },
+   "value_type": {
+    "t": "string",
+    "v": "string"
+   }
+  },
+  {
+   "attribute": {
+    "t": "string",
+    "v": ":_tx/change"
+   },
+   "entity_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZKW00"
+   },
+   "entity_type": {
+    "t": "string",
+    "v": "_Transaction"
+   },
+   "id": {
+    "t": "string",
+    "v": "010000000000000002RP4ZK005"
+   },
+   "recorded_at": {
+    "t": "double",
+    "v": 1000.0
+   },
+   "recorded_position": {
+    "t": "long",
+    "v": "1"
+   },
+   "schema_version": {
+    "t": "long",
+    "v": "1"
+   },
+   "tx_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZKW00"
+   },
+   "valid_from": {
+    "t": "double",
+    "v": 0.0
+   },
+   "value_json": {
+    "t": "string",
+    "v": "{\"op\":\"assert\",\"tripleId\":\"010000000000000002RP4ZK000\",\"entityId\":\"acct\\/a3\\/subject\\/e93000687\",\"attribute\":\":a\\/f0\",\"value\":{\"type\":\"string\",\"value\":\"v\"},\"validFrom\":0.0,\"recordedAt\":1000.0,\"assertionTxId\":\"_tx\\/010000000000000002RP4ZKW00\"}"
+   },
+   "value_string": null,
+   "value_type": {
+    "t": "string",
+    "v": "json"
+   }
+  },
+  {
+   "attribute": {
+    "t": "string",
+    "v": ":a/f0"
+   },
+   "entity_id": {
+    "t": "string",
+    "v": "acct/a3/subject/m93000688"
+   },
+   "entity_type": null,
+   "id": {
+    "t": "string",
+    "v": "010000000000000002RP4ZP000"
+   },
+   "recorded_at": {
+    "t": "double",
+    "v": 1000.0
+   },
+   "recorded_position": {
+    "t": "long",
+    "v": "2"
+   },
+   "schema_version": {
+    "t": "long",
+    "v": "1"
+   },
+   "tx_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZPW00"
+   },
+   "valid_from": {
+    "t": "double",
+    "v": 0.0
+   },
+   "value_string": {
+    "t": "string",
+    "v": "w"
+   },
+   "value_type": {
+    "t": "string",
+    "v": "string"
+   }
+  },
+  {
+   "attribute": {
+    "t": "string",
+    "v": ":_tx/position"
+   },
+   "entity_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZPW00"
+   },
+   "entity_type": {
+    "t": "string",
+    "v": "_Transaction"
+   },
+   "id": {
+    "t": "string",
+    "v": "010000000000000002RP4ZP001"
+   },
+   "recorded_at": {
+    "t": "double",
+    "v": 1000.0
+   },
+   "recorded_position": {
+    "t": "long",
+    "v": "2"
+   },
+   "schema_version": {
+    "t": "long",
+    "v": "1"
+   },
+   "tx_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZPW00"
+   },
+   "valid_from": {
+    "t": "double",
+    "v": 0.0
+   },
+   "value_number": {
+    "t": "double",
+    "v": 2.0
+   },
+   "value_string": null,
+   "value_type": {
+    "t": "string",
+    "v": "number"
+   }
+  },
+  {
+   "attribute": {
+    "t": "string",
+    "v": ":_tx/instant"
+   },
+   "entity_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZPW00"
+   },
+   "entity_type": {
+    "t": "string",
+    "v": "_Transaction"
+   },
+   "id": {
+    "t": "string",
+    "v": "010000000000000002RP4ZP002"
+   },
+   "recorded_at": {
+    "t": "double",
+    "v": 1000.0
+   },
+   "recorded_position": {
+    "t": "long",
+    "v": "2"
+   },
+   "schema_version": {
+    "t": "long",
+    "v": "1"
+   },
+   "tx_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZPW00"
+   },
+   "valid_from": {
+    "t": "double",
+    "v": 0.0
+   },
+   "value_datetime": {
+    "t": "double",
+    "v": 1000.0
+   },
+   "value_string": null,
+   "value_type": {
+    "t": "string",
+    "v": "datetime"
+   }
+  },
+  {
+   "attribute": {
+    "t": "string",
+    "v": ":_tx/changed-entity"
+   },
+   "entity_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZPW00"
+   },
+   "entity_type": {
+    "t": "string",
+    "v": "_Transaction"
+   },
+   "id": {
+    "t": "string",
+    "v": "010000000000000002RP4ZP003"
+   },
+   "recorded_at": {
+    "t": "double",
+    "v": 1000.0
+   },
+   "recorded_position": {
+    "t": "long",
+    "v": "2"
+   },
+   "schema_version": {
+    "t": "long",
+    "v": "1"
+   },
+   "tx_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZPW00"
+   },
+   "valid_from": {
+    "t": "double",
+    "v": 0.0
+   },
+   "value_string": {
+    "t": "string",
+    "v": "acct/a3/subject/m93000688"
+   },
+   "value_type": {
+    "t": "string",
+    "v": "ref"
+   }
+  },
+  {
+   "attribute": {
+    "t": "string",
+    "v": ":_tx/change"
+   },
+   "entity_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZPW00"
+   },
+   "entity_type": {
+    "t": "string",
+    "v": "_Transaction"
+   },
+   "id": {
+    "t": "string",
+    "v": "010000000000000002RP4ZP004"
+   },
+   "recorded_at": {
+    "t": "double",
+    "v": 1000.0
+   },
+   "recorded_position": {
+    "t": "long",
+    "v": "2"
+   },
+   "schema_version": {
+    "t": "long",
+    "v": "1"
+   },
+   "tx_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZPW00"
+   },
+   "valid_from": {
+    "t": "double",
+    "v": 0.0
+   },
+   "value_json": {
+    "t": "string",
+    "v": "{\"op\":\"assert\",\"tripleId\":\"010000000000000002RP4ZP000\",\"entityId\":\"acct\\/a3\\/subject\\/m93000688\",\"attribute\":\":a\\/f0\",\"value\":{\"type\":\"string\",\"value\":\"w\"},\"validFrom\":0.0,\"recordedAt\":1000.0,\"assertionTxId\":\"_tx\\/010000000000000002RP4ZPW00\"}"
+   },
+   "value_string": null,
+   "value_type": {
+    "t": "string",
+    "v": "json"
+   }
+  },
+  {
+   "attribute": {
+    "t": "string",
+    "v": ":_tx/changed-entity"
+   },
+   "entity_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZKW00"
+   },
+   "entity_type": {
+    "t": "string",
+    "v": "_Transaction"
+   },
+   "id": {
+    "t": "string",
+    "v": "rt2r3j93000695"
+   },
+   "recorded_at": {
+    "t": "double",
+    "v": 1000.0
+   },
+   "recorded_position": {
+    "t": "long",
+    "v": "1"
+   },
+   "schema_version": {
+    "t": "long",
+    "v": "1"
+   },
+   "tx_id": {
+    "t": "string",
+    "v": "_tx/010000000000000002RP4ZKW00"
+   },
+   "valid_from": {
+    "t": "double",
+    "v": 0.0
+   },
+   "value_datetime": null,
+   "value_json": null,
+   "value_number": null,
+   "value_string": {
+    "t": "string",
+    "v": "acct/a3/subject/m93000688"
+   },
+   "value_type": {
+    "t": "string",
+    "v": "ref"
+   }
+  }
+ ],
+ "scopeWide": false,
+ "sourceK": 0,
+ "span": 2
+}
