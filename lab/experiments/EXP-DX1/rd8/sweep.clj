@@ -5,7 +5,7 @@
     unset pair: the base build with nothing set (8084) against this head with nothing set (8085, both options off);
     on pair:    the previous head with nothing set (8086, both on there) against this head with both set to 1 (8087).
   Requests: write-options, every pinned read and world read of the sweep, and /v2/admin/scan-stats at the end. The
-  head position is asked of the fleet's 'on' reader (8082), which is in neither pair. Prints one DX-RD8_SWEEP line;
+  head position is asked of the fleet's writer (8080), which is in neither pair. Prints one DX-RD8_SWEEP line;
   exits 1 on any byte difference in either pair."
   (:require [clojure.data.json :as json] [clojure.string :as str] [datomic.api :as d])
   (:import [java.net URI] [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers]
@@ -35,7 +35,7 @@
         db (d/db conn)
         ids (vec (sort (for [x (d/datoms db :aevt :triplex.entity/id) :let [v (:v x)]
                              :when (re-matches #"acct/fleet/(subject|form)/.+" v)] v)))
-        top (Long/parseLong (str (get-in (json/read-str (second (raw (at 8082) :get (str "/v1/db/" name "/write-options") nil))) ["position"])))
+        top (Long/parseLong (str (get-in (json/read-str (second (raw (at 8080) :get (str "/v1/db/" name "/write-options") nil))) ["position"])))
         requests (vec (concat
                         [[:get (str "/v1/db/" name "/write-options") nil]]
                         (for [p (sweep-positions top) part (partition-all 40 ids)]
