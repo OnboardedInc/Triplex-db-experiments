@@ -127,9 +127,10 @@ describe.skipIf(process.env["DATOMIC_INTEGRATION"] !== "1")("optimistic commits"
 // Rejected: inferring a maintenance event from unbound log words.
 describe.skipIf(process.env["DATOMIC_INTEGRATION"] !== "1")("gateway timing and indexing", () => {
   it("binds a new indexing job and timing samples to this database and attempt", async () => {
+    const requestTimeoutMs = 35000;
     const client = new DatomicClient(
       process.env["DATOMIC_GATEWAY_URL"] ?? "http://127.0.0.1:8490",
-      35000,
+      requestTimeoutMs,
     );
     const scope = DatabaseScope.test(`dx2-index-${randomUUID()}`),
       a = makeDatomicStorageAdapter(client, scope);
@@ -163,8 +164,8 @@ describe.skipIf(process.env["DATOMIC_INTEGRATION"] !== "1")("gateway timing and 
       ).toHaveLength(2);
       for (const sample of samples) expect(sample.gatewayMicros).toBeGreaterThanOrEqual(0);
       expect(samples.find((s) => s.path.endsWith("/transact"))!.transactMicros).toBeGreaterThan(0);
-      const basis = await client.basis(db),
-        started = performance.now();
+      const basis = await client.basis(db);
+      const started = performance.now();
       const event = await client.request<{
         job: string;
         database: string;
@@ -173,15 +174,17 @@ describe.skipIf(process.env["DATOMIC_INTEGRATION"] !== "1")("gateway timing and 
         completed: boolean;
         completedAtMs: number | null;
       }>("POST", `/v2/db/${db}/request-index`, { waitMs: 30000 });
+      const elapsed = performance.now() - started;
       expect(event.database).toBe(db);
       expect(event.job).toMatch(/^[0-9a-f-]{36}$/);
       expect(BigInt(event.requestedT)).toBeGreaterThanOrEqual(BigInt(basis.t.v));
       expect(Number.isSafeInteger(event.requestedAtMs)).toBe(true);
       expect(event.completed).toBe(true);
+      expect(Number.isSafeInteger(event.completedAtMs)).toBe(true);
       expect(event.completedAtMs!).toBeGreaterThanOrEqual(event.requestedAtMs);
-      expect(event.completedAtMs! - event.requestedAtMs).toBeLessThanOrEqual(
-        performance.now() - started + 5,
-      );
+      // [DX-TH2] Why: tie the reported duration to this call while allowing clock-rate drift.
+      // Rejected: the request timeout (an unrelated duration could fit it).
+      expect(event.completedAtMs! - event.requestedAtMs).toBeLessThanOrEqual(elapsed * 1.02 + 5);
       expect(
         (await client.rows(db, { entityIds: ["indexed"], basis: { validAt: 0 } })).map(
           (r) => r.value_string,

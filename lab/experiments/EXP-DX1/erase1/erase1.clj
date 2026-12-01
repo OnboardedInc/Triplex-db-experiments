@@ -386,6 +386,9 @@
   (case mode
     "gateway" (if server-scope (main/serve! handle 8080)
               (do
+                ;; [DX-LR2] Why: the diagnostic server also serves gateway routes and starts the key worker.
+                ;; Rejected: relying on the serve! call in the other arm.
+                (main/load-answer-path!)
                 (envelope/start!)
                 (d/create-database (main/db-uri "tx2-health"))
                 ;; [DX-ERASE1] Why: bare-metal diagnostics bind to the prepared loopback interface.

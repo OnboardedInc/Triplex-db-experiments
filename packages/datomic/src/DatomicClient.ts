@@ -405,6 +405,8 @@ export class DatomicClient {
   reachSession = randomUUID();
   readonly reachCache: ByteCache<CachedEntity>;
   private readonly reachReplySequence = new WeakMap<object, number | null>();
+  /** [DX-ERA2 fifth pass, Z7] The newest removal stamp seen per database, from any response that carries one. */
+  readonly removalStamps = new Map<string, number>();
   // [DX-RD4] The gateway's echo of an at-least read whose body is not a map (reach), keyed by the parsed reply.
   private readonly atLeastEcho = new WeakMap<object, number>();
   private readonly reachSequence = new Map<string, number>();
@@ -786,17 +788,29 @@ export class DatomicClient {
               const atLeastHeader = res.headers["x-tx2-at-least"];
               if (typeof atLeastHeader === "string" && data && typeof data === "object")
                 this.atLeastEcho.set(data, Number(atLeastHeader));
+              // [DX-ERA2 fifth pass, B5] the removal stamp when the gateway sends one: it changes at a removal's commit
+              // under the commit boundary, while the erasure sequence waits for the publication.
               const erasureHead = res.headers["x-triplex-erasure-seq"];
+              const removalHead = res.headers["x-triplex-removal-stamp"];
+              const stampHead = removalHead ?? erasureHead;
+              // [DX-ERA6, after the eighth review] the stamp a save states (removalSeen) is learned only from the header a
+              // gateway running the replay rule sends on every answer of a protected database. A gateway with the rule
+              // off sends none, so this client then sends exactly the one branch's requests (no removalSeen).
+              if (typeof removalHead === "string" && /^\d+$/.test(removalHead)) {
+                const stampDb = /^\/v\d+\/db\/([^/]+)\//.exec(path)?.[1];
+                if (stampDb !== undefined)
+                  this.removalStamps.set(stampDb, Math.max(this.removalStamps.get(stampDb) ?? 0, Number(removalHead)));
+              }
               if (
-                erasureHead !== undefined &&
+                stampHead !== undefined &&
                 (path.endsWith("/reach") || path.endsWith("/reach-many"))
               ) {
-                const sequence = Number(erasureHead);
+                const sequence = Number(stampHead);
                 this.reachReplySequence.set(
                   data,
                   Number.isSafeInteger(sequence) &&
                     sequence >= 0 &&
-                    String(sequence) === erasureHead
+                    String(sequence) === stampHead
                     ? sequence
                     : null,
                 );
@@ -1270,8 +1284,30 @@ export class DatomicClient {
     return this.request<CrossIndexAnswer>("POST", `/v2/db/${db}/find`, request);
   }
   // [DX-S6] A declaration is idempotent (declaring the same attributes again answers the same state): resend on unknown.
+  // [DX-ERA6] The one branch's, request for request, with every option off: the sealed default of switch (iii) goes in
+  // the commit that flips (iii) (the owner's decision 3 of 2026-11-25 turns on with its switch, not before).
   declareProtection(db: string, attributes: readonly string[], sealed = false) {
     return this.resend(() => this.request("POST", `/v2/db/${db}/protection`, { attributes, sealed }));
+  }
+  /**
+   * [DX-ERA2 sixth pass, V3] The database's removal stamp, read once when this client holds none (one small request:
+   * `?stampOnly=1` leaves out the removed identities). An unprotected database answers 0. A gateway that does not know
+   * the parameter answers the whole frontier, which carries the same fields.
+   */
+  // [DX-ERA6, after the eighth review] No save path calls this any more (a stamp arrives on the answers a client already
+  // receives). For a caller that does: a read that fails (an older gateway, a refusal, a timeout) sets nothing and
+  // throws nothing, and only a `removalStamp` the gateway states is kept (a gateway with the rule off states none).
+  async ensureRemovalStamp(db: string): Promise<void> {
+    if (this.removalStamps.has(db)) return;
+    let result: { protected?: boolean; seq?: number; removalStamp?: number };
+    try {
+      result = await this.request("GET", `/v2/db/${db}/erasure-frontier?stampOnly=1`);
+    } catch {
+      return;
+    }
+    const stamp = Number(result.removalStamp);
+    if (result.removalStamp !== undefined && Number.isSafeInteger(stamp) && stamp >= 0)
+      this.removalStamps.set(db, Math.max(this.removalStamps.get(db) ?? 0, stamp));
   }
   async erasureFrontier(db: string): Promise<ErasureFrontier> {
     const result = await this.request<ErasureFrontier>("GET", `/v2/db/${db}/erasure-frontier`);
@@ -1616,6 +1652,7 @@ export class DatomicClient {
               : {
                   erasureSourceDatabase: ticket.sourceDatabase,
                 }),
+            ...(ticket.accounts === undefined ? {} : { erasureAccounts: ticket.accounts }),
           }
         : {}),
       ...(this.cacheOptions.writeClass ? { writeClass: this.cacheOptions.writeClass } : {}),
