@@ -1144,3 +1144,10 @@ The orchestrator's reading of the rest, for Sam to correct: a server session of 
 - **Confirmed:** design and architecture agents are Astra 6.2 (`gpt-6.2-astra`) at medium.
 - **Decision 4 (commit author):** it does not matter; commits may carry his name. The identity in use (`Sam`, the machine-local address) stays.
 - **Question from him:** what he must give for the provider API key. Answered in the session (he can create nothing: the connector can create a key restricted to the rented machine's address, if he approves that).
+
+## 2026-12-01 11:08 local, Sam, verbatim (quoting the orchestrator's question)
+
+> "Decision for you: may I create and delete that key through the connector (my recommendation), or do you want to create it yourself?" -> yes you can
+
+- **Decision:** the orchestrator may create, through the provider's connector, one API key for the next server session's self-delete timer, and delete it when the session ends. As proposed to him: named for the session, its allowed addresses set to the rented machine's public address only, able to delete (not read-only), copied only into the machine's root-only file; the timer's install must print `HTTP 200` before anything else runs, otherwise the machine is deleted.
+- **Reading (orchestrator's):** this answers the key question only. The session's money was approved on 2026-11-30 (about 20 US dollars); the order of work he agreed then stands (the read options merged first, written predictions before any run, one machine, the provider's scheduled deletion at order time).
