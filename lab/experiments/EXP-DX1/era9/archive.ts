@@ -52,14 +52,15 @@ const [F, F2] = (process.env.ARCHIVE_FORMS ?? "200,20").split(",").map(Number) a
 assert(F2 < F);
 const writer = new DatomicClient(process.env.DATOMIC_URL!, 600_000);
 const log = (kind: string, data: object = {}) => {
-  const line = JSON.stringify({ kind, at: new Date().toISOString(), ...data });
+  const line = text({ kind, at: new Date().toISOString(), ...data });
   console.log(line);
   fs.appendFileSync(path.join(out, "archive.jsonl"), line + "\n");
 };
 const checks: [string, boolean, unknown][] = [];
+const text = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x));
 const check = (name: string, ok: boolean, detail: unknown = {}) => {
   checks.push([name, ok, detail]);
-  console.log("ARCHIVE_CHECK " + name + " " + (ok ? "ok" : "FAILED") + " " + JSON.stringify(detail).slice(0, 1500));
+  console.log("ARCHIVE_CHECK " + name + " " + (ok ? "ok" : "FAILED") + " " + text(detail).slice(0, 1500));
 };
 const dbOf = (scope: string) => "s2-" + Buffer.from(String(runtimeApi.DatabaseScope.test(scope))).toString("base64url");
 const short = (e: unknown) => String((e as Error).message ?? e).replace(/\s+/g, " ").slice(0, 300);
@@ -97,7 +98,7 @@ const S = Array.from({ length: PEOPLE }, (_, i) => W0.placementId(i));
 const [S0, S1] = [S[0]!, S[1]!];
 // subject 0's protected document dates, as text (what must never appear in clear in the archive)
 const dates = [...new Set(person(a, 0).filter((f) => f.a === ":file/expiresOn")
-  .flatMap((f) => JSON.stringify(f.v).match(/\d{4}-\d{2}-\d{2}/g) ?? []))];
+  .flatMap((f) => text(f.v).match(/\d{4}-\d{2}-\d{2}/g) ?? []))];
 log("setup", { account: key, forms: [F, F2, F], people: PEOPLE, subject0Dates: dates.length });
 
 const stepRelease = async (tag: string, forms: number) => {
@@ -180,7 +181,7 @@ const badForm = [...rows2, ...rows3].filter(({ key, value }) => {
 });
 check("rows-form", badForm.length === 0 && rows2.length > 0, { rows: rows2.length + rows3.length, bad: badForm.slice(0, 3) });
 const clearIn = [
-  ...[...rows2, ...rows3].filter((r) => hasDate(JSON.stringify(r.value))).map((r) => r.key),
+  ...[...rows2, ...rows3].filter((r) => hasDate(text(r.value))).map((r) => r.key),
   ...[after1, after2, after3].flatMap((m) => S.flatMap((s) => m[s]!.raw.filter(hasDate).map(() => "ledger of " + s))),
   ...[removed.s0, removed.s1].flatMap((l) => l.raw.filter(hasDate).map(() => "ledger after the removal")),
 ];
