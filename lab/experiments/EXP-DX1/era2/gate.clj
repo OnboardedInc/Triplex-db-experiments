@@ -629,7 +629,9 @@
   (let [db (d/db conn) cut (privacy/cut name db true) scope (triplex.gateway.scope/entity db)
         ents (:entities cut) bks (:buckets cut)
         native-e (into {} (d/q '[:find ?k ?s :where [?e :triplex.removal/entity ?k] [?e :triplex.removal/seq ?s]] db))
-        native-b (into {} (d/q '[:find ?k ?s :where [?e :triplex.removal/account ?k] [?e :triplex.removal/seq ?s]] db))
+        ;; [DX-ERA10] the protection policy's counter is moved by policy additions, not derived from the log
+        native-b (dissoc (into {} (d/q '[:find ?k ?s :where [?e :triplex.removal/account ?k] [?e :triplex.removal/seq ?s]] db))
+                         "_triplex/policy")
         bad (concat (for [k (into (set (keys ents)) (keys native-e)) :when (not= (get ents k 0) (get native-e k 0))] [:entity k])
                     (for [k (into (set (keys bks)) (keys native-b)) :when (not= (get bks k 0) (get native-b k 0))] [:account k]))]
     (check! label (empty? bad) "every native counter equals the log's" (take 5 bad))

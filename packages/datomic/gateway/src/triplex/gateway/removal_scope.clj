@@ -108,14 +108,24 @@
 
 (defn fence-op? [op] (and (vector? op) (= fence-ident (first op))))
 
+;; [DX-ERA10, the lock design review's finding 5] The policy's own counter: an account key holding "/", which `bucket`
+;; never returns and a ticket's account list refuses (`ticket-accounts`), so no save, ticket or removal names it. A
+;; policy addition moves it (removal-commit/add-attributes!, in the compare-and-set's own transaction); every write on
+;; a database guarded per account carries its value as read beside the policy it was planned with (`:policy-seq`, set
+;; by removal-commit/served), so a save planned before an addition and committed after it is refused at the serial
+;; point by the installed fence, unchanged.
+(def policy-account "_triplex/policy")
+
 (defn fence-op
   "One fence for a write: every entity it writes; for a derived write, every account its ticket names and the unscoped
-  account."
+  account; and the protection policy's counter (`policy-account`)."
   [state rows accounts]
   ;; Three elements: the writers read the third element of every vector operation.
+  ;; No function literal or name-generating macro added here (this file loads before the stored functions' texts).
   [fence-ident :v1
-   (into (mapv (fn [e] [:entity e (entity-seq state e)]) (into (sorted-set) (map :entity_id) rows))
-         (when accounts (map (fn [a] [:account a (bucket-seq state a)]) (into (sorted-set unscoped) accounts))))])
+   (conj (into (mapv (fn [e] [:entity e (entity-seq state e)]) (into (sorted-set) (map :entity_id) rows))
+               (when accounts (map (fn [a] [:account a (bucket-seq state a)]) (into (sorted-set unscoped) accounts))))
+         [:account policy-account (get state :policy-seq 0)])])
 
 (defn ticket-accounts
   "The accounts a derived write's ticket names (erasureAccounts), or nil for a database-wide ticket."

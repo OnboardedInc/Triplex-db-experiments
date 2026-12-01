@@ -268,6 +268,10 @@
                (assoc :committed-pending true))))
          ;; [DX-ERA2 sixth pass] the database's own policy, not the log's copy
          :attrs (:attrs policy) :sealed (:sealed policy) :added (:added policy)
+         ;; [DX-ERA10, finding 5] the policy counter, read from the same database value as the policy: every write
+         ;; planned with this policy fences on it (removal-scope/fence-op), so an addition committed after the plan
+         ;; refuses the write at the serial point
+         :policy-seq (removal-scope/native-account-seq db removal-scope/policy-account)
          :per-account true
          ;; [DX-ERA2 fifth pass] the value every write of this request fences on (-1, or -2 with the commit boundary)
          :erasure-sentinel (scope/value db (scope/entity db) :triplex.scope/erasure-seq)
@@ -1626,7 +1630,11 @@
   copy is rewritten from it. Returns the database value after it."
   [name conn db p extra]
   (let [next (assoc p "attributes" (into (vec (get p "attributes")) extra) "added" (into (vec (get p "added")) extra))]
-    (transact! conn [[:db/cas (scope/entity db) :triplex.scope/protection-policy (stored-text db) (json/write-str next)]])
+    ;; [DX-ERA10, finding 5] the policy counter moves in the same transaction: a write planned with the policy before
+    ;; this one is refused at the serial point (removal-scope/fence-op) and planned again under this one
+    (transact! conn (into [[:db/cas (scope/entity db) :triplex.scope/protection-policy (stored-text db) (json/write-str next)]]
+                          (removal-scope/counter-ops nil [[removal-scope/policy-account
+                                                           (inc (removal-scope/native-account-seq db removal-scope/policy-account))]])))
     (println (json/write-str {"schema" "triplex.protection-policy-added.v1" "database" name "added" (count extra)}))
     (let [db (erase/sync! conn)]
       ;; [DX-ERA2 seventh pass] the copy follows the stored policy even when another writer changed the head between
@@ -1952,7 +1960,9 @@
     (let [ents (or (:entities state) {}) bks (or (:buckets state) {})
           native (fn [attr] (d/q '[:find ?k ?s :in $ ?a :where [?e ?a ?k] [?e :triplex.removal/seq ?s]] db attr))]
       (concat (removal-scope/counter-ops (for [[k v] (native :triplex.removal/entity) :when (and (not= 0 v) (not (contains? ents k)))] [k 0]) nil)
-              (removal-scope/counter-ops nil (for [[k v] (native :triplex.removal/account) :when (and (not= 0 v) (not (contains? bks k)))] [k 0]))))
+              ;; [DX-ERA10] the policy counter is not derived from the log and never goes back (finding 5)
+              (removal-scope/counter-ops nil (for [[k v] (native :triplex.removal/account) :when (and (not= 0 v) (not (contains? bks k))
+                                                                                                    (not= k removal-scope/policy-account))] [k 0]))))
     []))
 
 (defn rebuild!
