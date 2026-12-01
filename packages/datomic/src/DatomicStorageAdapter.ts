@@ -621,11 +621,16 @@ export const makeDatomicStorageAdapter = (
               // [DX-S6b] A replay names its first attempt's frame: a removal after it declines the replay (R2-2). An
               // optimistic attempt sends no source, so it states its frame here: the newest position this client had
               // seen (S5 R3-6: a value saved after a removal the client had seen is never declined for that removal).
+              // [DX-ERA6, after the eighth review] exactly the one branch's when the client holds no removal stamp (a
+              // gateway with the replay rule off never sends one); holding one, the stamp dates the optimistic attempt.
               ...(state.frameSourceK !== undefined
                 ? { frameSourceK: state.frameSourceK }
-                : state.optimistic && !state.orderedSave
+                : state.optimistic && !state.orderedSave && state.removalSeen === undefined
                   ? { frameSourceK: state.sourceK }
                   : {}),
+              // [DX-ERA2 fifth pass, Z7; DX-ERA6] the removal stamp this client held when the save was framed (on a replay,
+              // the first attempt's): removals after it that name a subject it writes decline it, also without a source
+              ...(state.removalSeen === undefined ? {} : { removalSeen: state.removalSeen }),
               // [DX-S4] A block save declares its identity bounds (one history probe on the general writer).
               ...(creationSaves && state.orderedSave ? { declareIdentityBounds: true } : {}),
               position: state.position,
@@ -763,6 +768,8 @@ export const makeDatomicStorageAdapter = (
             // save must be framed after it. An optimistic save's source is the last position this client saw, which
             // can precede the removal and would decline every later creation of the family; read the head once.
             // Rejected: replaying here (the caller's values were chosen before the removal).
+            // [DX-ERA2 seventh pass, X5; DX-ERA6] final for this commit: the SDK never sends it again (under a newer stamp
+            // or otherwise); the gateway records the declined command, so a resend under it is declined too.
             if (error.code === "ErasureReplayDeclined") {
               try {
                 const seen = Number((await client.basis(db)).position.v);
@@ -855,6 +862,9 @@ export const makeDatomicStorageAdapter = (
       let operationId = randomUUID();
       // [DX-S6b] The source the first attempt sent; every replay carries it (S5 R2-2).
       let frameSource: number | null | undefined;
+      // [DX-ERA6] The removal stamp the first attempt held; every replay carries it (the merged rule: a save is framed at
+      // the earliest of its first attempt's source, its own source and this stamp).
+      let frameRemovalSeen: number | undefined;
       const diagnostic: import("./DatomicClient.js").DatomicCommitSample | undefined =
         client.onCommit
           ? {
@@ -973,7 +983,11 @@ export const makeDatomicStorageAdapter = (
             }>(() =>
               client.observeRequests(observation, () =>
                 optimistic
-                  ? Promise.resolve({
+                  ? // [DX-ERA6, after the eighth review] no read first (the sixth pass read the stamp here, so every
+                    // option off sent a request the one branch does not, and a failed read failed the save): an
+                    // optimistic commit states the stamp it holds (from the answers that gave it its rows, with the
+                    // rule on), else its newest seen position as its frame, as the one branch's
+                    Promise.resolve({
                       handle: "",
                       position: lastSeenPosition,
                       prefetch: {
@@ -1001,6 +1015,11 @@ export const makeDatomicStorageAdapter = (
             replaySafe: transactionOptions?.replaySafe === true,
             serverRecordTime: strictRecordClocks && options.serverRecordTime !== false,
             optimistic,
+            ...(frameRemovalSeen !== undefined
+              ? { removalSeen: frameRemovalSeen }
+              : client.removalStamps.has(db)
+                ? { removalSeen: client.removalStamps.get(db)! }
+                : {}),
             restart: { needed: false },
             sourceK,
             handle: snapshot.handle,
@@ -1057,7 +1076,11 @@ export const makeDatomicStorageAdapter = (
                       ),
                       Effect.suspend(() => {
                         client.commitDiagnostics.replays++;
-                        frameSource ??= state.sourceK;
+                        // [DX-ERA6, after the eighth review] the one branch's (its first source) unless the first
+                        // attempt was optimistic and dated by a stamp, which every replay then carries
+                        frameSource ??=
+                          state.optimistic && !state.orderedSave && state.removalSeen !== undefined ? null : state.sourceK;
+                        frameRemovalSeen ??= state.removalSeen;
                         if (error instanceof DatomicOperationNotApplied) operationId = randomUUID();
                         for (const id of hint?.tripleIds ?? []) {
                           cache.delete(id);

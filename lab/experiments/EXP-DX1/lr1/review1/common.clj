@@ -5,7 +5,7 @@
 
 (def lazy-syms
   "The 44 distinct symbols of the gateway's 75 requiring-resolve sites (grep on the pinned source; 34 and 62 before
-  the save line's sixth pass joined the one branch)."
+  the save line's sixth pass joined the one branch), and the removal line's 60 (104 symbols in all)."
   '[datomic.config/prefetch-enabled? triplex.gateway.account-claims/account-for triplex.gateway.account-claims/apply-ids
     triplex.gateway.account-claims/check-ids! triplex.gateway.account-claims/find-claim triplex.gateway.account-claims/installing
     triplex.gateway.account-claims/on? triplex.gateway.account-claims/plain triplex.gateway.account-claims/route-data
@@ -23,7 +23,40 @@
     triplex.gateway.account-claims/check-row-accounts! triplex.gateway.account-claims/close-window!
     triplex.gateway.account-claims/general-hash triplex.gateway.account-claims/guard!
     triplex.gateway.account-claims/unnamed-check! triplex.gateway.commit/code triplex.gateway.commit/load-profile
-    triplex.gateway.commit/source-hash triplex.gateway.predecessor/enabled triplex.gateway.schema/attr])
+    triplex.gateway.commit/source-hash triplex.gateway.predecessor/enabled triplex.gateway.schema/attr
+    ;; [DX-ERA6, the load hook's second commit] removal on request (this branch merged with b75d15488) added these 60
+    ;; symbols: removal-commit, removal-repair and removal-ack (the hook loads them, last), removal-scope, main and
+    ;; account-claims' encode (main loads removal-scope and itself; the hook loads account-claims).
+    triplex.gateway.account-claims/encode triplex.gateway.main/connection triplex.gateway.main/db-uri
+    triplex.gateway.removal-ack/acknowledged! triplex.gateway.removal-ack/journal
+    triplex.gateway.removal-commit/*frame-input* triplex.gateway.removal-commit/*replay-rule*
+    triplex.gateway.removal-commit/adopt-policy! triplex.gateway.removal-commit/after-refusal
+    triplex.gateway.removal-commit/before-move-back! triplex.gateway.removal-commit/boundary-moved?
+    triplex.gateway.removal-commit/check-source! triplex.gateway.removal-commit/check-writes!
+    triplex.gateway.removal-commit/clear-rows triplex.gateway.removal-commit/complete-pending!
+    triplex.gateway.removal-commit/complete-stale! triplex.gateway.removal-commit/consistent?
+    triplex.gateway.removal-commit/creation-removal triplex.gateway.removal-commit/decline-check!
+    triplex.gateway.removal-commit/declined-keys triplex.gateway.removal-commit/declined-lookup-keys
+    triplex.gateway.removal-commit/drop-copy-attributes! triplex.gateway.removal-commit/ensure-replay-rule!
+    triplex.gateway.removal-commit/erase! triplex.gateway.removal-commit/log-cut
+    triplex.gateway.removal-commit/may-turn-on triplex.gateway.removal-commit/protect!
+    triplex.gateway.removal-commit/protection-sealed-only triplex.gateway.removal-commit/publish-for-read!
+    triplex.gateway.removal-commit/rebuild! triplex.gateway.removal-commit/rebuild-log!
+    triplex.gateway.removal-commit/reconcile! triplex.gateway.removal-commit/refuse-inconsistent!
+    triplex.gateway.removal-commit/refuse-pending! triplex.gateway.removal-commit/replay-rule
+    triplex.gateway.removal-commit/replay-rule-route! triplex.gateway.removal-commit/replay-rule?
+    triplex.gateway.removal-commit/served triplex.gateway.removal-commit/stale-counter-ops
+    triplex.gateway.removal-commit/stamp-required! triplex.gateway.removal-commit/stamp-required-permitted
+    triplex.gateway.removal-commit/start-check! triplex.gateway.removal-commit/ticket-intent-ops
+    triplex.gateway.removal-commit/turn-on! triplex.gateway.removal-commit/turn-on-replay-rule!
+    triplex.gateway.removal-commit/typed-failure triplex.gateway.removal-commit/unsealed-declare!
+    triplex.gateway.removal-repair/retire-log! triplex.gateway.removal-repair/shred-after-failure!
+    triplex.gateway.removal-scope/add-entry-on triplex.gateway.removal-scope/bucket-guarded
+    triplex.gateway.removal-scope/enabled triplex.gateway.removal-scope/ensure-ticket!
+    triplex.gateway.removal-scope/entry-buckets triplex.gateway.removal-scope/entry-ops
+    triplex.gateway.removal-scope/log-tries! triplex.gateway.removal-scope/per-account?
+    triplex.gateway.removal-scope/selector-buckets triplex.gateway.removal-scope/verify-data!
+    triplex.gateway.removal-scope/without-fence-ops])
 
 (defn sym-state [s]
   (let [n (symbol (namespace s))]

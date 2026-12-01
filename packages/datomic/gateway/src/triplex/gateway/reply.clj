@@ -1,5 +1,5 @@
 (ns triplex.gateway.reply
-  "[DX-N1, N3] What a refused request's reply may say. Loaded lazily (requiring-resolve) by the places that answer a
+  "[DX-N1, N3; on DX-ERA2 too] What a refused request's reply may say. Loaded lazily (requiring-resolve) by the places that answer a
   refusal, so no early-loaded file gains a definition.
 
   A typed refusal is an ExceptionInfo the gateway threw with a string :code; its message is the gateway's own (a fixed
@@ -20,9 +20,10 @@
   fixed)
 
 (defn message
-  "The message of a refused request's reply: a typed refusal's own; else the fixed text, `e` logged at `reply`."
-  [e name]
-  (if (typed? e) (.getMessage ^Throwable e) (hidden "reply" name e)))
+  "The message of a refused request's reply: a typed refusal's own; else the fixed text, `e` logged at `where`
+  (default `reply`)."
+  ([e name] (message e name "reply"))
+  ([e name where] (if (typed? e) (.getMessage ^Throwable e) (hidden where name e))))
 
 (def ^:private commit-texts
   {"ErasureFrontierChanged" "This request must use the current erasure sequence"
@@ -31,7 +32,9 @@
    "ImportPredecessorMissing" "The import's predecessor is not in the scope"
    "ClockExhausted" "The scope's record clock is exhausted"
    "CasConflict" "The save conflicts with a concurrent change; retry against the current state"
-   "IdentityConflict" "An identity in the save is already held"})
+   "IdentityConflict" "An identity in the save is already held"
+   ;; [DX-ERA6] the save line's mapping of a creation that raced a removal of its family (storage/commit!)
+   "ErasureReplayDeclined" "A removal of a field this save writes came after the save was framed; it is not replayed"})
 
 (defn commit-message
   "The message of a native transaction refused in storage/commit! (`data` is the refusal's status, code and maximum).
