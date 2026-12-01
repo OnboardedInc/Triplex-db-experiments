@@ -44,6 +44,9 @@ Keep history positions separate from feed ticks. A tick is a decimal string that
 in Datomic's physical log. The feed reads from that tick inclusively. A history position counts
 Triplex commits. [Change feed](/change-feed)
 
+The `erase` demonstration uses a separate toy removal database. The fixture accounts for the
+other actions share one database.
+
 ## Console tools that read data
 
 Use `account: "deep-1"` and `subject: 1` where the table says **subject**. Where a tool accepts a
