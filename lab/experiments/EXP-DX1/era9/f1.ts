@@ -3,7 +3,8 @@
 // expired, so Y holds a kept expired-document notice), the setting declared on every database, TX2_NOTICE_LEDGER=parts,
 // the archive on by the option itself (no account setting). Cases (F1_CASES, comma separated):
 //   keep:F   a release of F forms, settled and recorded; X's and Y's document values removed (keys deleted); a second
-//            release of F forms: X and Y start again in a new generation (Y with its kept notice), Z goes on.
+//            release of F-1 forms (a different release, so the account has a new event; one item of each subject
+//            retires): X and Y start again in a new generation (Y with its kept notice), Z goes on.
 //   over:F   a release of F forms whose sealed ledger would exceed the cap: the Publish is refused (ReleaseTooLarge, a
 //            typed answer) and nothing is written (the account's notice sequence does not move).
 // keep at the largest release the cap admits (f1.test.ts: 660 synthetic forms, 4 parts) is the fourth review's stuck
@@ -20,7 +21,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { DatomicClient } from "../../../../packages/datomic/dist/index.js";
 import { runtimeApi } from "../../../bench/lib/triplex.ts";
 import { W0, triplexValue } from "../../../bench/lib/w0-world.ts";
-import { counters, derivedSealOn } from "../../../bench/lib/derived-seal.ts";
+import { counters, derivedSealOn, isRemoved, open, placeOf } from "../../../bench/lib/derived-seal.ts";
 import { readLedgers, sealedPartsMax } from "../actv-lazy/join/ledger-parts.ts";
 import { openStore, fact, type Store } from "../actv-lazy/store.ts";
 import { JoinedAccount } from "../actv-lazy/join/account.ts";
@@ -98,6 +99,14 @@ const state = async (acc: Acc) => {
     kept: ((docs.get("recorded-kept:" + s)?.value as string[] | undefined) ?? []).length,
   } satisfies One])) as Record<string, One>;
 };
+/** A subject's ledger units, and how many open as removed. */
+const removedOf = async (acc: Acc, s: string) => {
+  const at = await acc.noticeArchive.store.head();
+  const l = (await readLedgers(acc.noticeArchive.db, [s], at)).get(s)!;
+  const comp = acc.noticeArchive.source.s.comp;
+  const o = await open(comp.backend!.url, l.items, l.items.map(() => placeOf(comp, s)));
+  return { units: l.items.length, removed: o.filter((v) => isRemoved(v)).length };
+};
 const cursorArchive = async (acc: Acc) => (await acc.noticeArchive.db.rows<Record<string, unknown>>(["notice-progress"], await acc.noticeArchive.store.head())).get("notice-progress")?.value?.archive === true;
 const keyFile = (id: string) => "assertion-" + createHash("sha256").update(id).digest("hex") + ".key";
 const keyFiles = () => (fs.existsSync(path.join(dumpDir, "authority")) ? fs.readdirSync(path.join(dumpDir, "authority"), { recursive: true }).map(String) : []);
@@ -123,19 +132,21 @@ for (const spec of (process.env.F1_CASES ?? "keep:200,keep:660,over:700").split(
         gone = ids.every((id) => !keyFiles().some((f) => f.endsWith(keyFile(id))));
         if (!gone) await sleep(200);
       }
-      const seq2 = await publish(acc, "2", F);
+      const removedUnits = await removedOf(acc, X);
+      const seq2 = await publish(acc, "2", F - 1);
       const second = await step(acc, seq2);
       const s2 = await state(acc);
       const archived = await cursorArchive(acc);
-      log("case", { spec, cap, first, second, removal: { seq: erased.seq, assertions: ids.length, keysGone: gone }, after1: s1, after2: s2, cursorArchive: archived });
+      log("case", { spec, cap, first, second, removal: { seq: erased.seq, assertions: ids.length, keysGone: gone }, removedUnits, after1: s1, after2: s2, cursorArchive: archived, sequences: [seq1, seq2] });
       check(spec, "recorded", first.recorder === "recorded" && second.recorder === "recorded" &&
         ![first.settlement, second.settlement].some((x) => String(x).startsWith("FAILED")), { first, second });
       check(spec, "no-stop", SUBJECTS.every((s) => s1[s]!.stopped === null && s2[s]!.stopped === null),
         Object.fromEntries(SUBJECTS.map((s) => [s, [s1[s]!.stopped, s2[s]!.stopped]])));
       check(spec, "at-most-cap", SUBJECTS.every((s) => s1[s]!.parts <= cap && s2[s]!.parts <= cap),
         { cap, parts: Object.fromEntries(SUBJECTS.map((s) => [s, [s1[s]!.parts, s2[s]!.parts]])) });
-      check(spec, "new-generation", gone && s2[X]!.generation === erased.seq && s2[Y]!.generation === erased.seq && s2[Z]!.generation === 0,
-        { removal: erased.seq, generations: Object.fromEntries(SUBJECTS.map((s) => [s, s2[s]!.generation])), keptY: [s1[Y]!.kept, s2[Y]!.kept] });
+      check(spec, "removed-before", gone && removedUnits.units > 0 && removedUnits.removed === removedUnits.units, { removal: erased.seq, keysGone: gone, X: removedUnits });
+      check(spec, "new-generation", seq2 > seq1 && s2[X]!.generation === erased.seq && s2[Y]!.generation === erased.seq && s2[Z]!.generation === 0,
+        { removal: erased.seq, sequences: [seq1, seq2], generations: Object.fromEntries(SUBJECTS.map((s) => [s, s2[s]!.generation])), keptY: [s1[Y]!.kept, s2[Y]!.kept] });
       check(spec, "archive-on", archived, {});
     } else if (kind === "over") {
       const before = (await acc.a.notices.observe().catch(() => undefined))?.value.sequence ?? 0;
