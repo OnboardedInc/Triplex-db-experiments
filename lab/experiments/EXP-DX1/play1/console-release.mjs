@@ -156,37 +156,6 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
       );
       assert.equal(declare.status, 409);
       assert.match(JSON.stringify(refusal), /AccountNotInEntityId/);
-      const browser = await run(
-        process.execPath,
-        [
-          "node_modules/@playwright/test/cli.js",
-          "test",
-          "--config=playwright.playground.config.ts",
-          "--grep",
-          "Console playground",
-          "--output",
-          join(out, "console-browser"),
-        ],
-        {
-          cwd: checkout,
-          timeout: 120_000,
-          env: {
-            ...process.env,
-            PLAYGROUND_TEST_URL: api,
-            PLAYGROUND_CONSOLE_TEST_URL: consoleUrl,
-          },
-        },
-      ).then(
-        (output) => ({ output, error: undefined }),
-        (error) => ({ output: error, error }),
-      );
-      await writeFile(
-        join(out, "console-browser.log"),
-        (browser.output.stdout ?? "") + (browser.output.stderr ?? ""),
-        { flag: "wx" },
-      );
-      if (browser.error) throw browser.error;
-
       const saved = await call(
         "save_facts",
         { entity: root, changes: { [note]: "Release-line Console note" } },
@@ -202,20 +171,24 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
       );
       const defined = await call(
         "define_entity_type",
-        { name: review.type, attributes: [{ key: ":review/outcome", valueType: "text" }] },
+        {
+          name: review.type,
+          moveLive: false,
+          attributes: [{ key: ":review/outcome", valueType: "text" }],
+        },
         (b) => assert.equal(b.type.name, review.type),
-      );
-      await call("list_entity_types", { ref: "live" }, (b) =>
-        assert(b.types.some((/** @type {{name:string}} */ t) => t.name === review.type)),
-      );
-      await call("describe_entity_type", { name: review.type }, (b) =>
-        assert.equal(b.type.attributes[0].key, ":review/outcome"),
       );
       const releases = await call("list_releases", { limit: 10 }, (b) =>
         assert.equal(b.refs.test.id, defined.release.id),
       );
       await call("move_live", { snapshotId: releases.refs.test.id }, (b) =>
         assert.equal(b.after.id, releases.refs.test.id),
+      );
+      await call("list_entity_types", { ref: "live" }, (b) =>
+        assert(b.types.some((/** @type {{name:string}} */ t) => t.name === review.type)),
+      );
+      await call("describe_entity_type", { name: review.type }, (b) =>
+        assert.equal(b.type.attributes[0].key, ":review/outcome"),
       );
       const created = await call(
         "create_entity",
@@ -247,6 +220,36 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
       );
       assert.equal(observed.size, 27);
       assert.deepEqual([...observed.keys()].sort(), catalogue.map((tool) => tool.name).sort());
+      const browser = await run(
+        process.execPath,
+        [
+          "node_modules/@playwright/test/cli.js",
+          "test",
+          "--config=playwright.playground.config.ts",
+          "--grep",
+          "Console playground",
+          "--output",
+          join(out, "console-browser"),
+        ],
+        {
+          cwd: checkout,
+          timeout: 120_000,
+          env: {
+            ...process.env,
+            PLAYGROUND_TEST_URL: api,
+            PLAYGROUND_CONSOLE_TEST_URL: consoleUrl,
+          },
+        },
+      ).then(
+        (output) => ({ output, error: undefined }),
+        (error) => ({ output: error, error }),
+      );
+      await writeFile(
+        join(out, "console-browser.log"),
+        (browser.output.stdout ?? "") + (browser.output.stderr ?? ""),
+        { flag: "wx" },
+      );
+      if (browser.error) throw browser.error;
     },
   };
 }

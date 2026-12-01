@@ -50,7 +50,7 @@ test.describe("Console playground", () => {
       asSubject: true,
     });
     await expect(page.getByRole("heading", { name: "Subject 1 of deep-1" })).toBeVisible();
-    await expect(page.getByText(":person/note", { exact: true })).toBeVisible();
+    await expect(page.getByText(":person/name", { exact: true })).toBeVisible();
   });
 
   test("numbered subjects retain the legacy root returned by the lookup", async ({ page }) => {
@@ -65,6 +65,8 @@ test.describe("Console playground", () => {
         json: {
           entity: root,
           entityType: "untyped",
+          position: 1,
+          timing: { serverMs: 0, roundTripMs: 0, requests: 1, calls: [] },
           facts: [],
           subject: {
             entities: 1,
