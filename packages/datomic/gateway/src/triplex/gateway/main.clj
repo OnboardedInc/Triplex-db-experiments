@@ -46,12 +46,29 @@
 ;; Rejected: lazy initial sync inside connection (a cold read would contact the transactor).
  ;; [DX-B7-S3] Why: bind every cached read to its connection generation, even when delete/recreate races an old response.
 ;; Rejected: database name or a lazily recreated config token alone (an old request can republish either).
+;; [DX-S7] S5 R6-5 Why: d/connect can wait seconds on the transactor (after a restart); under the gateway-wide lock every
+;; other database's first contact on this gateway waited behind it. Now the lock only decides who opens a database: one
+;; thread per URI connects and subscribes (outside the lock), the others wait on its promise; a failed first open is
+;; opened again by the next caller, as when each waiter took the lock in turn. Rejected: connecting outside any lock
+;; (two threads could connect and subscribe one database twice and publish two views of it).
+(def ^:private opening (atom {}))
 (defn connection-view [uri]
   (or (@connections uri)
-      (locking connections
-        (or (@connections uri)
+      (let [mine (promise)
+            [p opener?] (locking connections
+                          (if-let [view (@connections uri)]
+                            [(deliver (promise) view) false]
+                            (if-let [p (@opening uri)] [p false] (do (swap! opening assoc uri mine) [mine true]))))]
+        (when opener?
+          (try
             (let [conn (d/connect uri) watch (feed/subscribe! conn (when recent/enabled #(recent/make-state (d/basis-t (trace/span "d/db" "peer-call" (d/db conn)))))) view {:conn conn :generation (Object.) :recent (:recent watch)}]
-              (swap! connections assoc uri view) view)))))
+              (locking connections (swap! connections assoc uri view) (swap! opening dissoc uri))
+              (deliver p view))
+            (catch Throwable e
+              (locking connections (swap! opening dissoc uri))
+              (deliver p e)
+              (throw e))))
+        (let [v @p] (if (instance? Throwable v) (connection-view uri) v)))))
 (defn connection [uri] (:conn (connection-view uri)))
 (defn sync-db [uri] (let [result (trace/span "d/sync" "peer-wait" (deref (d/sync (connection uri)) 2000 ::timeout))]
                      (when (= result ::timeout) (throw (ex-info "Sync deadline exceeded" {:status 503 :code "SyncTimeout"}))) result))
