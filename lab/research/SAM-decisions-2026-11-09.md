@@ -1117,3 +1117,13 @@ The orchestrator's reading of the rest, for Sam to correct: a server session of 
 
 - **Action (orchestrator):** answered with the list of the six at work and what each is for, the finished ones that only remain in the list as history, and which two would be stopped first if he wants fewer.
 - **Reading (orchestrator's):** a question, not an instruction to stop any agent.
+
+## 2026-12-01 10:35 local, Sam, verbatim
+
+> Are you using Opus and not Codex? You should be using my Codex subscription for everything, right? Not Opus. Please do that for all of your building. Literally you're the orchestrator and you should be orchestrating only Codex agents using Sol 6.2 on high effort for most things. For design and architecture work you should be using Mastra 6.2 on medium. Gracefully wind down anything you're doing and restart it on that.
+
+- **Answer (orchestrator):** yes. All six agents at work were Opus 5.5 through the Agent tool. The rule in my notes since 2026-11-21 was "Codex first, Opus when Codex usage runs out"; Codex ran out on 2026-11-21, came back on 2026-11-26, and I did not go back to it except for two small builders today. That was my error.
+- **Decision 1:** every agent of this project is a Codex agent. Builders and reviewers: `gpt-6.2-sol` at high effort. Design and architecture: `gpt-6.2-astra` at medium effort (reading "Mastra 6.2" as Astra 6.2; my reading, to be corrected if wrong). No Opus agents.
+- **Decision 2:** work in progress is wound down gracefully (handoff notes, work pushed, running gate scripts left to finish) and restarted on Codex.
+- **Action (orchestrator):** the six Opus agents were told at 10:33 to hand over and stop; `lab/bin/agent.mjs` now launches Sol roles at high and a `design` role on Astra at medium; a sandbox probe was launched to learn what a Codex agent can run today (two builders this morning could not write the Git index or run `ps`).
+- **Reading (orchestrator's):** "everything" includes reviews, not only building. The limit of six agents at once stands.
