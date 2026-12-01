@@ -1186,3 +1186,9 @@ And, while the plan was being written:
 - **His answers to the orchestrator's twelve questions (chosen from options, in his dialog):** the release lives in a new private repository; the docs site is on Cloudflare Pages behind Cloudflare Access (GitHub Pages cannot be restricted on the organisation's Team plan); the cloud session is capped at 40 US dollars and includes machine loss on two machines; the measured profile is on by default; the lab VM may go to 24 GiB until 0.1 ships; delivery is clone and run; the docs serve SDK engineers, console explorers, agents using the local API, and operators and reviewers; **the per-account removal rule is on in 0.1**; the repository is named `triplex-db`; the docs sign-in is "google oauth login, which I already have setup" (typed by him); the 23 idle worktrees with old run output are removed; **the attribute catalogue is built in 0.1** (not the bounded-scan refusal).
 - **Plan:** approved by him at about 15:20 local; kept at `~/.claude/plans/snoopy-percolating-owl.md` and summarised in `lab/experiments/EXP-DX1/STATUS.md`.
 - **Reading (orchestrator's):** "these 3" are the three faults with every option off (SDK reads after a removal; notices and settlement stopping after a removal; one malformed save stopping history and the feed). Choosing the per-account rule and the catalogue adds the removal option fixes, the declaration fixes and a new design in the save path to 0.1.
+
+### 2026-12-01 16:41 EST
+
+> How far are we through our plan?
+
+(A question; answered with the state of each workstream of the version 0.1 plan at 16:42. No decision in it.)
