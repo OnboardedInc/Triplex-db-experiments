@@ -54,7 +54,7 @@ default once main.clj is loaded", which is no longer true here and is harmless, 
 ## 3. What was shown
 
 All on the head merged with `53f131393` (merge commit `1117eacd3`; later commits change lab files only), on my image
-`9688995d1e43…` built from it, toy size on the Mac, one heavy token at a time (2026-12-01, 00:07 to G1_END EST).
+`9688995d1e43…` built from it, toy size on the Mac, one heavy token at a time (2026-12-01, 00:07 to 00:56 EST).
 Evidence: the private evidence folder `DX-RD8/merged/`.
 
 | Check | Command | Result |
@@ -68,7 +68,7 @@ Evidence: the private evidence folder `DX-RD8/merged/`.
 | The start-up rule | the review's `rd6/r3/flip-run.sh` on the image | 6 cases start: both unset, both `0`, either one `0` alone (all `enabled: false`, no guard), `TX2_PINNED_SHORTCUT=1` alone (short-cut on, no guard) and both `1` (both on, guard installed); 9 refuse to start with exit 1 and the message above (`false`, empty, `on`, `true`, `01`, ` 1` for the short-cut; `false`, empty, `off` for the cut lookup): the cases the review ran against the on-by-default head, where the same values refused |
 | **G4 with both `1`** (the review's item 3) | `rd7/g4-attacks.sh OUT` (sets both to `1`) | **pass**: 9 settings, 8 tests each, 0 failures, 0 errors; **every setting's JVM reports the guard installed and the attacks' base lookup is the guard** (`installed: true, attacksBaseIsGuard: true`); planted breaks fail the audit (2 per setting, 3 in grouped); 30 product scopes pass |
 | **The audit gate's plants** | `rd7/r3-plants.sh OUT <image>`, one plant per call | **unchanged**: clean, root-clean and fold-gate exit 0; d-old-value, e-reset, born-rename, fold-other, fold-self, born-pre-datom, fold-retire and fold-mark-inline exit 1 |
-| **The audit gate, clean** | `rd7/audit-gate.sh OUT` | G1_TEXT |
+| **The audit gate, clean** | `rd7/audit-gate.sh`'s steps and its own summary code, run one gated heavy step at a time (the merge agent had priority; the steps and the layout are the gate's) | **pass, exit 0**: 22 databases, 19,474 transactions; (a) 0, (b) 0 / 0, (c) 0 of 348 removal transactions, (d) 0, (e) 0 in every part (server, serial, import, group, accounts-serial; and the production gate's PostgreSQL database, 2 databases, 942 transactions, R 840 of 840, S 88 of 88, wide 2 of 2, 0 expired); fold test 3 folds, 0 differences |
 
 Before the merge (head `a0ad0af0a`, on `4efbf5e02` alone, image `9eb705b0a505…`), the paired run with both unset was
 already identical to the then one branch `f3d229a76` (2 of 2), and G2 was 70 of 70 against `4efbf5e02` in all 12
