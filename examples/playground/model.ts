@@ -27,8 +27,11 @@ export function draw(index: number) {
   return (x ^ (x >>> 15)) >>> 0;
 }
 export const token = (i: number) => draw(i).toString(36).padStart(7, "0");
+// [DX-BLD1] Why: account ranges and the Console's numbered lookup share the loader's ID shape.
+// Rejected: a second ID for each subject, which would double-count it in cross-subject reads.
 export const personId = (account: Profile, n: number) =>
-  `person:${account.id}:${String(n + 1).padStart(7, "0")}`;
+  `acct/${account.id}/pl:${String(n + 1).padStart(8, "0")}`;
+export const accountEntity = (account: Profile) => `acct/${account.id}/directory`;
 export const personName = (account: Profile, n: number) =>
   "Vexari " + token(n + accountSeed(account)).toUpperCase();
 export const accountSeed = (account: Profile) => Number(account.id.split("-").at(-1)) * 8_000_000;
@@ -52,7 +55,8 @@ export function profiles(full = false, larger = false): Profile[] {
   }));
 }
 
-export const catalogId = (a: Profile, kind: string, index = 0) => `${a.id}/${kind}:${index + 1}`;
+export const catalogId = (a: Profile, kind: string, index = 0) =>
+  `acct/${a.id}/${kind}:${String(index + 1).padStart(8, "0")}`;
 
 const formCount = 8;
 const fieldsPerSubtask = 3;
@@ -60,7 +64,11 @@ const maxSubtasks = 6;
 const form = (a: Profile, i: number) => catalogId(a, "form", i % formCount);
 
 export function* catalogs(a: Profile): Generator<Subject> {
-  yield { id: a.id, facts: [fact(":account/name", a.name), [":account/test", "true", "boolean"]] };
+  const directory = accountEntity(a);
+  yield {
+    id: directory,
+    facts: [fact(":account/name", a.name), [":account/test", "true", "boolean"]],
+  };
   for (const [kind, count] of [
     ["employer", 1],
     ["client", a.clients],
@@ -71,7 +79,7 @@ export function* catalogs(a: Profile): Generator<Subject> {
         id: catalogId(a, kind, n),
         facts: [
           fact(`:${kind}/name`, kind + " " + token(accountSeed(a) + n)),
-          ref(`:${kind}/account`, a.id),
+          ref(`:${kind}/account`, directory),
         ],
       };
   for (let n = 0; n < formCount; n++) {
@@ -81,7 +89,7 @@ export function* catalogs(a: Profile): Generator<Subject> {
       facts: [
         fact(":form/name", "Circuit " + (n + 1)),
         int(":form/version", 1),
-        ref(":form/account", a.id),
+        ref(":form/account", directory),
       ],
     };
     for (let step = 0; step < maxSubtasks; step++) {

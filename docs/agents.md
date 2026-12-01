@@ -43,7 +43,7 @@ MCP client → Console stdio                      → Datomic gateway
    historical field name `personId` for the subject ID.
 
    ```json
-   { "accountId": "deep-1", "personId": "person:deep-1:0000001" }
+   { "accountId": "deep-1", "personId": "acct/deep-1/pl:00000001" }
    ```
 
 3. Look at `structuredContent.ok`, `structuredContent.position` and the `:person/note` row in
@@ -51,7 +51,7 @@ MCP client → Console stdio                      → Datomic gateway
 4. Call `read_subject` on Console MCP to read the same note by its root record ID.
 
    ```json
-   { "root": "person:deep-1:0000001", "attribute": ":person/note" }
+   { "root": "acct/deep-1/pl:00000001", "attribute": ":person/note" }
    ```
 
 5. Find the note in `facts` in the Console's JSON text reply. Keep the returned `position` and
@@ -78,7 +78,7 @@ MCP client → Console stdio                      → Datomic gateway
 
 ```json
 {
-  "entity": "person:deep-1:0000001",
+  "entity": "acct/deep-1/pl:00000001",
   "changes": { ":person/note": "Console MCP docs note" }
 }
 ```

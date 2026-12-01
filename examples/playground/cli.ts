@@ -243,6 +243,7 @@ async function start() {
     await writeFile(file, JSON.stringify(owner), { mode: 0o600 });
     console.log("Starting the Datomic stack and loading synthetic data…");
     const ready = await instance.ready;
+    if (ready.questionIndex) console.log(JSON.stringify({ questionIndex: ready.questionIndex }));
     const { openConsole } = await import("./console.ts");
     consoleServer = await openConsole(
       state,

@@ -156,7 +156,11 @@ const server = createServer(async (req, res) => {
       });
     const path = (req.url ?? "/").split("?")[0]!;
     if (req.method === "GET" && path === "/api/catalogue")
-      return send(res, 200, catalogue(managedPlayground));
+      return send(
+        res,
+        200,
+        catalogue(managedPlayground ? loadConnection().unavailableTools : undefined),
+      );
     if (req.method === "GET" && path === "/api/connection") {
       try {
         return send(res, 200, connectionView());

@@ -50,6 +50,9 @@ export async function openInstance(options: InstanceOptions) {
     const { Timings } = await import("./timings.ts");
     playground = new Playground(fixture, urls, options.prefix);
     await playground.seed(signal);
+    const questionIndex = options.consoleQuestions
+      ? await playground.buildQuestionIndex()
+      : undefined;
     signal.throwIfAborted();
     if (options.serveActions !== false) {
       await playground.seedRemovalExample();
@@ -66,6 +69,7 @@ export async function openInstance(options: InstanceOptions) {
       gatewaySource: urls.source,
       urls,
       seedCounts: playground.seedCounts,
+      questionIndex,
       consoleConnection: async () => {
         const current = playground!;
         const basis = await current.writer.basis(current.db);

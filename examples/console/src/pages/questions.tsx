@@ -1436,6 +1436,55 @@ export function QuestionsPage() {
   return <ConnectedQuestionsPage />;
 }
 
+function CompareAccountCount({ run, accounts }: { run: Run; accounts: string[] }) {
+  const [account, setAccount] = useState("");
+  const cut = run.last?.holdsFor;
+  // [DX-BLD1] Why: each gateway question is scoped to one account.
+  // Rejected: comparing latest reads that can resolve to different cuts.
+  const comparison = useTool<AskAnswer>(
+    "ask_across_subjects",
+    {
+      ...run.question,
+      account,
+      mode: "toEnd",
+      basis: cut && { position: cut.position, validAt: cut.validAtMs },
+    },
+    { enabled: Boolean(account && cut) },
+  );
+  return (
+    <div className="mt-3 space-y-2">
+      <label className="flex items-center gap-2 text-sm">
+        Compare account
+        <select
+          value={account}
+          onChange={(e) => setAccount(e.target.value)}
+          className="rounded border bg-background p-1"
+        >
+          <option value="">Choose account</option>
+          {accounts
+            .filter((name) => name !== run.question.account)
+            .map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+        </select>
+      </label>
+      {account &&
+        (comparison.isError ? (
+          <ErrorAlert error={comparison.error} />
+        ) : comparison.data ? (
+          <p role="status" data-testid="compare-count">
+            {account}: {n(comparison.data.count ?? 0)} subjects match
+            {comparison.data.complete ? "." : " so far."}
+          </p>
+        ) : (
+          <p role="status">Counting subjects in {account}…</p>
+        ))}
+    </div>
+  );
+}
+
 function ConnectedQuestionsPage() {
   const tools = useTools();
   const connection = useConnection();
@@ -2309,6 +2358,9 @@ function ConnectedQuestionsPage() {
                       ? "subjects match, exactly."
                       : "subjects match so far; the count is not complete."}
                   </div>
+                  {run.complete && roster.length > 1 && (
+                    <CompareAccountCount run={run} accounts={roster.map((r) => r.account)} />
+                  )}
                 </div>
               )}
 

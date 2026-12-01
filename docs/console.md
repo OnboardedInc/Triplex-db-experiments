@@ -16,7 +16,7 @@ Browser → Console server → read or write gateway → Datomic → PostgreSQL
 
 1. On **Home**, find **Browse the data**, select account `deep-1` and choose **Open**.
 2. In **Go to subject**, enter `1` and choose **Open**. The Console looks up the subject number in
-   the connected account and opens `person:deep-1:0000001`.
+   the connected account and opens `acct/deep-1/pl:00000001`.
 3. Turn on **Read as subject** to include related records, such as tasks. The root record is the
    subject's main record and points to its related records.
 
@@ -55,7 +55,7 @@ again. In the live tool check, `save_facts` returned position `94`, the value
 ```json
 {
   "find": ["?note"],
-  "where": [["person:deep-1:0000001", ":person/note", "?note"]]
+  "where": [["acct/deep-1/pl:00000001", ":person/note", "?note"]]
 }
 ```
 
@@ -70,6 +70,13 @@ again. In the live tool check, `save_facts` returned position `94`, the value
 In **Ask your assistant**, open `remove_on_request` and choose **Try it here**. Enter account
 `deep-1` and subject `1`. The Console shows **Removal complete** after the playground verifies
 the erased marker. The receipt covers the separate protected example. [Removal on request](/removal)
+
+## Compare a question across two accounts
+
+Open **Ask across subjects** and choose `deep-1` and **Subjects (root records)**. Choose
+**Count** and **Ask**. With no conditions the small fixture has 16 subjects. Once the count
+is complete, choose `wide-2` under **Compare account** to see its 160 subjects at the
+same recorded position and valid time.
 
 ## What the live tool check covers
 

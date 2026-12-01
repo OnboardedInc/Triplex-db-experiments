@@ -49,6 +49,7 @@ export type Connection = {
     actionUrl?: string;
     removalExample?: { account: string; subject: number; personId: string };
   };
+  unavailableTools?: Record<string, string>;
   database: string;
   scope: string;
   writeUrl: string;
@@ -195,7 +196,7 @@ export class Demo {
   }
 
   get layout() {
-    return this.connection.playground ? ("legacy" as const) : ("lean" as const);
+    return "lean" as const;
   }
   validNow() {
     return this.connection.playground?.validAt ?? Date.now();
@@ -284,7 +285,7 @@ export class Demo {
     // [DX-BLD1] Why: match the generated fixture's keys at the same gateways.
     // Rejected: copying fixtures into the separate lab toy or rewriting their IDs.
     if (this.connection.playground) {
-      const root = ns + String(subjectNumber).padStart(7, "0");
+      const root = `${ns}pl:${pad8(subjectNumber)}`;
       return {
         account: account.account,
         subjectNumber,
@@ -402,8 +403,7 @@ export class Demo {
    */
   listAccounts(checkDirectories = false) {
     return this.measure(async () => {
-      const directory = (r: Connection["roster"][number]) =>
-        this.connection.playground ? r.account : r.namespace + "directory";
+      const directory = (r: Connection["roster"][number]) => r.namespace + "directory";
       const directories = this.connection.roster.map(directory);
       const { position } = await this.head();
       const rows = checkDirectories
@@ -484,18 +484,7 @@ export class Demo {
         throw new DemoError("InvalidInput", "Give root, or account and subject, not both");
       const root = input.root.trim();
       if (!root || root.length > 300) throw new DemoError("InvalidInput", "Give a root entity ID");
-      if (this.connection.playground) {
-        const r = this.connection.roster.find((r) => root.startsWith(r.namespace));
-        const n = r && /^(\d{7})$/.exec(root.slice(r.namespace.length));
-        return {
-          root,
-          account: r?.account ?? null,
-          subjectNumber: n ? Number(n[1]) : null,
-          ns: r?.namespace ?? "",
-        };
-      }
-      const m = /^acct\/(account-\d{3})\//.exec(root);
-      const r = m ? this.connection.roster.find((x) => x.account === m[1]) : undefined;
+      const r = this.connection.roster.find((x) => root.startsWith(x.namespace));
       const n = /\/pl:(\d{8})$/.exec(root);
       return {
         root,
@@ -1358,8 +1347,9 @@ export function subjectKey(
 ) {
   if (entity.startsWith("_triplex/"))
     return { subject: "configuration", account: null, root: null };
-  const m = /^acct\/(account-\d{3})\/(?:(console)\/|([a-z0-9-]+):(\d{8}))/.exec(entity);
-  if (!m) return { subject: entity, account: null, root: null };
+  const m = /^acct\/([A-Za-z0-9_-]+)\/(?:(console)\/|([a-z0-9-]+):(\d{8}))/.exec(entity);
+  if (!m || !roster.some((r) => r.account === m[1]))
+    return { subject: entity, account: null, root: null };
   const account = m[1]!;
   if (m[2]) return { subject: `${account} / console counters`, account, root: null };
   const prefix = m[3]!,

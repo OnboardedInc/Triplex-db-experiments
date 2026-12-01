@@ -22,7 +22,7 @@ export type Checkpoint = {
   middle: number;
 };
 export type SnapshotManifest = {
-  version: 3;
+  version: 4;
   format: "postgres17-custom";
   datomic: string;
   codec: string;
@@ -191,7 +191,7 @@ export function snapshotSamples(plan: SeedPlan) {
       if (event.kind === "save")
         for (const cut of cuts) {
           if (event.validAt > cut.at) continue;
-          const person = event.target.split("/")[0]!;
+          const person = event.target.split("/", 3).join("/");
           const expected = cut.byPerson.get(person)?.get(event.target);
           if (!expected) throw new Error("Sample save target was not generated");
           for (const [key, value] of Object.entries(event.changes)) expected.set(key, value);
@@ -204,7 +204,7 @@ export function parseSnapshot(bytes: Buffer, tier: string): SnapshotManifest {
   const manifest = JSON.parse(bytes.toString("utf8")) as SnapshotManifest;
   if (
     !manifest ||
-    manifest.version !== 3 ||
+    manifest.version !== 4 ||
     manifest.format !== "postgres17-custom" ||
     manifest.datomic !== datomicVersion ||
     !digest.test(manifest.codec) ||
@@ -283,7 +283,7 @@ export async function writeSnapshot(
     await source.close();
   }
   const manifest = {
-    version: 3,
+    version: 4,
     format: "postgres17-custom",
     datomic: datomicVersion,
     ...metadata,

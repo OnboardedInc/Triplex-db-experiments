@@ -425,17 +425,21 @@ export class Stack {
         `DATOMIC_URI_TEMPLATE=${uriTemplate}`,
         "-e",
         `GATEWAY_SOURCE_SHA256=${source}`,
-        // [DX-BLD1] Why: make the existing question endpoints available to the Console profile.
-        // Rejected: enabling them for offline seeds or lab writer probes with different profiles.
-        ...(this.#opts.consoleQuestions && role === "read"
-          ? ["-e", "TX2_ID_LISTS=1", "-e", "TX2_SWEEP=1", "-e", "TX2_CROSS_INDEX=1"]
+        // [DX-BLD1] Why: the lean scope keeps the native action and feed available.
+        // Rejected: switching layout without enabling its native read paths.
+        "-e",
+        "TX2_LEAN_NATIVE_LOG=1",
+        "-e",
+        "TX2_LEAN_NATIVE_QUERY=1",
+        ...(this.#opts.consoleQuestions
+          ? [
+              "-e",
+              "TX2_CROSS_INDEX=1",
+              ...(role === "read" ? ["-e", "TX2_ID_LISTS=1", "-e", "TX2_SWEEP=1"] : []),
+            ]
           : []),
         ...(probe
           ? [
-              "-e",
-              "TX2_LEAN_NATIVE_LOG=1",
-              "-e",
-              "TX2_LEAN_NATIVE_QUERY=1",
               ...(role === "write"
                 ? [
                     "-e",

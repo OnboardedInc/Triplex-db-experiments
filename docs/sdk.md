@@ -4,7 +4,7 @@ Use `Triples` from `@triplex-build/triplex` to save facts and read the journal, 
 
 ## Run the checked in-memory example
 
-The example gives the invented subject `person:deep-1:0000001` a text note and status. `Attribute.text` names a stored field and encodes strings for it. `EntityType.make` groups the fields under one subject type. The example uses a fresh store in memory.
+The example gives the invented subject `acct/deep-1/pl:00000001` a text note and status. `Attribute.text` names a stored field and encodes strings for it. `EntityType.make` groups the fields under one subject type. The example uses a fresh store in memory.
 
 1. **Create the subject.** Seed the note and `Active` in one `Triples.transact`. Keep the first read page's continuation, the token for the same query at the same read position and valid time.
 2. **Save a replacement.** Retract `Active` and assert `Review` in one save. Pass `EntityState` with the complete set of live assertion IDs you observed. The save fails as a whole if that set changed.

@@ -17,6 +17,19 @@ test("committed fixture regenerates byte for byte with deep, wide and dated synt
   const [deep, wide, ...small] = fixture.accounts;
   assert(deep && wide && small.length === 3);
   const person = deep.people[0]!;
+  for (const account of fixture.accounts) {
+    const prefix = `acct/${account.id}/`;
+    for (const [index, root] of account.people.entries()) {
+      assert.equal(root.id, prefix + "pl:" + String(index + 1).padStart(8, "0"));
+      assert.equal(expected(root, fixture.earlyAt)[attrs.account], prefix + "directory");
+    }
+    for (const entity of [...account.catalog, ...account.people.flatMap((p) => p.owned)]) {
+      assert(entity.id.startsWith(prefix));
+      for (const [, value, kind] of entity.facts) {
+        if (kind === "ref") assert(value.startsWith(prefix));
+      }
+    }
+  }
   assert(person.owned.reduce((n, e) => n + e.facts.length, 0) >= 140);
   for (const kind of [
     "/placement:",

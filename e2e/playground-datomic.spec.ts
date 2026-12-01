@@ -46,7 +46,7 @@ test.describe("Console playground", () => {
     const response = await read;
     expect(response.status()).toBe(200);
     expect(response.request().postDataJSON()).toMatchObject({
-      entity: "person:deep-1:0000001",
+      entity: "acct/deep-1/pl:00000001",
       asSubject: true,
     });
     await expect(page.getByRole("heading", { name: "Subject 1 of deep-1" })).toBeVisible();
@@ -90,11 +90,31 @@ test.describe("Console playground", () => {
     await expect(page.getByText(":placement/status", { exact: true })).toBeVisible();
   });
 
-  test("the Questions page explains the playground's unavailable route", async ({ page }) => {
+  test("the Questions page loads kinds from the playground", async ({ page }) => {
     await page.goto(consoleUrl + "/questions");
-    await expect(
-      page.getByText(/The question index needs account-prefixed entity IDs/),
-    ).toBeVisible();
+    await expect(page.getByTestId("kind-picker")).toContainText("Subjects");
+  });
+
+  test("Questions compares the same subject count across two accounts at one cut", async ({
+    page,
+  }) => {
+    await page.goto(consoleUrl + "/questions");
+    await page.getByTestId("account-picker").click();
+    await page.getByRole("option", { name: "deep-1" }).click();
+    await expect(page.getByTestId("kind-picker")).toContainText("Subjects");
+    await page.getByRole("button", { name: "Count", exact: true }).click();
+    const first = page.waitForResponse((r) => r.url().endsWith("/api/tools/ask_across_subjects"));
+    await page.getByTestId("ask").click();
+    const firstReply = await (await first).json();
+    await expect(page.getByTestId("count-answer")).toContainText("16");
+    const second = page.waitForResponse((r) => r.url().endsWith("/api/tools/ask_across_subjects"));
+    await page.getByLabel("Compare account").selectOption("wide-2");
+    const secondReply = await (await second).json();
+    expect(secondReply.holdsFor).toMatchObject({
+      position: firstReply.holdsFor.position,
+      validAt: firstReply.holdsFor.validAt,
+    });
+    await expect(page.getByTestId("compare-count")).toHaveText("wide-2: 160 subjects match.");
   });
 
   test("Console removal displays a verified completion", async ({ page }) => {

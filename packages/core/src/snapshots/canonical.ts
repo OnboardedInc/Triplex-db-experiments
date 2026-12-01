@@ -108,6 +108,10 @@ export const triplesToAttributeMap = (triples: readonly Triple[]): SnapshotAttri
   const map: Record<string, SnapshotValue[]> = {};
 
   for (const triple of triples) {
+    // [DX-BLD1] Why: the SQL blob format has no removal marker.
+    // Rejected: omitting the fact and recording the result as an exact snapshot.
+    if (triple.value.type === "erased")
+      throw new TypeError("SQL snapshots cannot encode a removal marker");
     const attr = triple.attribute;
     const sv = tripleValueToSnapshotValue(triple.value);
     if (!map[attr]) {

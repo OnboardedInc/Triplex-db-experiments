@@ -9,7 +9,7 @@ const Subject = EntityType.make("PlaygroundSubject", {
     status: Attribute.use(Attribute.text(":person/status"), { required: true }),
   },
 });
-const subject = EntityId.make("person:deep-1:0000001");
+const subject = EntityId.make("acct/deep-1/pl:00000001");
 const validAt = Date.UTC(2020, 1, 11);
 const { note, status } = Subject.attributes;
 const query: DatalogQuery = {

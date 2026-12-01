@@ -39,7 +39,7 @@ The [gateway](/console) sends the database request to Datomic.
    `personId` for the subject ID.
 
    ```json
-   { "accountId": "deep-1", "personId": "person:deep-1:0000001" }
+   { "accountId": "deep-1", "personId": "acct/deep-1/pl:00000001" }
    ```
 
 2. Find `:person/note` in `records` and keep the reply's `position`. A recorded position marks

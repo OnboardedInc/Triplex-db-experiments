@@ -6,20 +6,13 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const account = "deep-1";
-const root = "person:deep-1:0000001";
+const root = "acct/deep-1/pl:00000001";
 const note = ":person/note";
 const early = "2020-01-06T00:00:00.000Z";
 const question = { find: ["?note"], where: [[root, note, "?note"]] };
 const number = { account, subject: 1 };
 const review = { type: "Review", account };
-const across = {
-  list_kinds: { account },
-  describe_kind: { account, prefix: "pl:" },
-  indexed_attributes: { account },
-  list_ids: { account, prefix: "pl:" },
-  ask_across_subjects: { account, kind: { prefix: "pl:" }, result: "count" },
-};
-
+const kind = { prefix: "pl:", shape: "pl:{8 digits}" };
 /** @param {{api: string, consoleUrl: string, checkout: string, out: string, head: string}} scope */
 export async function openReleaseConsole({ api, consoleUrl, checkout, out, head }) {
   const file = join(out, "release-console.json");
@@ -55,7 +48,8 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
       ),
     );
     assert.equal(response.status, 200, name + ": " + JSON.stringify(body.error));
-    if (body.available !== false) assert.equal(body.database?.id, connection.database, name);
+    assert.notEqual(body.available, false, name);
+    assert.equal(body.database?.id, connection.database, name);
     verify(body);
     return body;
   }
@@ -116,46 +110,113 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
         (b) => assert.deepEqual(b.candidates[0].result, { "?note": "Synthetic-gate-edit" }),
       );
 
-      for (const [name, input] of Object.entries(across)) {
-        const listed = catalogue.find((tool) => tool.name === name)?.unavailable;
-        await call(name, input, (body) => {
-          assert.equal(body.available, false);
-          assert.equal(body.reason, listed);
-          assert.match(body.reason, /account-prefixed entity IDs/);
+      const position = actions.load.position;
+      const basis = { position };
+      // [DX-BLD1] Why: ask the native route for the same fixture roots at the same cut.
+      // Rejected: treating internally consistent answers from one index as independent proof.
+      const native = async (/** @type {string} */ edn) => {
+        const response = await fetch(api + "/api/native", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ query: edn, position }),
         });
-      }
-      const databaseUrl = "/v2/db/" + connection.database;
-      const ids = await fetch(connection.readUrl + databaseUrl + "/ids", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ account, prefix: "pl:", limit: 1 }),
+        const data = await response.json();
+        assert.equal(response.status, 200, JSON.stringify(data.error));
+        assert.equal(data.position, position);
+        assert.equal(data.truncated, false);
+        return data.records.map((/** @type {{v:string}[]} */ row) => row.map((cell) => cell.v));
+      };
+      const names = (
+        await native(
+          '[:find ?id ?name :in $ $rules :where [?p :triplex.entity/id ?id] [?f :f/live ?p] [?f :f/attr ?a] [?a :triplex.attr/key ":person/name"] [?f :f.v/string ?name]]',
+        )
+      )
+        .filter((/** @type {string[]} */ [id]) => /^acct\/deep-1\/pl:\d{8}$/.test(id))
+        .sort((/** @type {string[]} */ a, /** @type {string[]} */ b) => a[0].localeCompare(b[0]));
+      const nativeFields = await native(
+        `[:find ?field :in $ $rules :where [?p :triplex.entity/id "${root}"] [?f :f/live ?p] [?f :f/attr ?a] [?a :triplex.attr/key ?field]]`,
+      );
+      const nativeIndexed = nativeFields
+        .flat()
+        .filter((/** @type {string} */ field) => [":person/name", ":person/status"].includes(field))
+        .sort();
+      const nativeIds = names.map((/** @type {string[]} */ [id]) => id);
+      assert.equal(names.length, 16);
+      assert.deepEqual(nativeIndexed, [":person/name", ":person/status"]);
+
+      const kinds = await call("list_kinds", { account, basis }, (body) => {
+        assert.equal(body.position, position);
+        const roots = body.kinds.find(
+          (/** @type {{prefix:string,shape?:string}} */ entry) =>
+            entry.prefix === kind.prefix && entry.shape === kind.shape,
+        );
+        assert.equal(roots.ids, nativeIds.length);
+        assert.equal(roots.countExact, true);
       });
-      assert.equal(ids.status, 200);
-      const idPage = await ids.json();
-      assert.deepEqual(idPage.ids, []);
-      const declare = await fetch(connection.readUrl + databaseUrl + "/index-declaration", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          version: 1,
-          attributes: [{ attribute: ":person/status", code: "status", family: "string" }],
-        }),
+      const described = await call(
+        "describe_kind",
+        { account, ...kind, sample: 1, basis },
+        (body) => {
+          assert.equal(body.position, position);
+          assert.equal(body.sampled, 1);
+          const name = body.attributes.find(
+            (/** @type {{attribute:string}} */ field) => field.attribute === ":person/name",
+          );
+          assert.deepEqual(name.examples, [names[0][1]]);
+        },
+      );
+      const indexed = await call("indexed_attributes", { account, kind }, (body) => {
+        assert.equal(body.position, position);
+        assert.equal(body.declared, true);
+        assert.deepEqual(
+          body.attributes.map((/** @type {{attribute:string}} */ entry) => entry.attribute).sort(),
+          nativeIndexed,
+        );
       });
-      const refusal = await declare.json();
+      const listed = await call("list_ids", { account, ...kind, basis }, (body) => {
+        assert.equal(body.position, position);
+        assert.equal(body.complete, true);
+        assert.deepEqual(body.ids, nativeIds);
+      });
+      const asked = await call(
+        "ask_across_subjects",
+        {
+          account,
+          kind,
+          basis,
+          result: "count",
+          route: "index",
+          where: [{ attribute: ":person/name", op: "prefix", value: "Vexari " }],
+        },
+        (body) => {
+          assert.equal(body.position, position);
+          assert.equal(body.countComplete, true);
+          assert.equal(
+            body.count,
+            names.filter((/** @type {string[]} */ [, name]) => name.startsWith("Vexari ")).length,
+          );
+        },
+      );
       await writeFile(
-        join(out, "question-layout.json"),
+        join(out, "question-equality.json"),
         JSON.stringify(
           {
-            ids: { status: ids.status, body: idPage },
-            declaration: { status: declare.status, body: refusal },
+            position,
+            nativeIds,
+            nativeIndexed,
+            nativeSampleName: names[0][1],
+            nativeCount: names.length,
+            kinds: kinds.kinds,
+            described: described.attributes,
+            indexed: indexed.attributes,
+            listed: listed.ids,
+            asked: { count: asked.count, route: asked.route },
           },
           null,
           2,
         ),
         { flag: "wx" },
       );
-      assert.equal(declare.status, 409);
-      assert.match(JSON.stringify(refusal), /AccountNotInEntityId/);
       const saved = await call(
         "save_facts",
         { entity: root, changes: { [note]: "Release-line Console note" } },

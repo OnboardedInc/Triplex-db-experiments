@@ -4,7 +4,7 @@ Publish activates a release for an account. A release is a saved set of definiti
 
 ## Read the first answer at the activation position
 
-The `publish` response includes the selected subject's answer at the save receipt's `position` and the fixture's current [valid time](/concepts). In the invented fixture, a policy with `reviewStatus` set to `Review` gives `Clear` for `person:deep-1:0000001` when its status is `Active`. It gives `Review required` for a subject with status `Review`.
+The `publish` response includes the selected subject's answer at the save receipt's `position` and the fixture's current [valid time](/concepts). In the invented fixture, a policy with `reviewStatus` set to `Review` gives `Clear` for `acct/deep-1/pl:00000001` when its status is `Active`. It gives `Review required` for a subject with status `Review`.
 
 ```text
 Playground -> Write gateway -> Store release and move reference

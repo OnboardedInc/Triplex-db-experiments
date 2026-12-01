@@ -29,7 +29,7 @@ through the checkout only.
 The first start installs and builds the workspace from its pinned lockfile, the file that
 specifies the dependency versions. The launcher downloads and checks the Datomic distribution
 and prepares the Docker images. It seeds the database by writing the small invented data set
-from the checkout.
+from the checkout, then builds the question index for names and statuses before the Console opens.
 
 The lab run with assigned ports printed these lines.
 

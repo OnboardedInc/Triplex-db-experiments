@@ -8,7 +8,41 @@ import * as TypeExpr from "../src/config/TypeExpr.js";
 import * as TypeSchema from "../src/config/TypeSchema.js";
 import * as Attribute from "../src/config/Attribute.js";
 import * as EntityType from "../src/config/EntityType.js";
-import { tripleValueToSnapshotValue, canonicalize } from "../src/snapshots/canonical.js";
+import {
+  tripleValueToSnapshotValue,
+  canonicalize,
+  triplesToAttributeMap,
+} from "../src/snapshots/canonical.js";
+
+it("refuses to encode a removal marker as a SQL entity snapshot", async () => {
+  const original = await Effect.runPromise(
+    Effect.gen(function* () {
+      const store = yield* Triples;
+      const saved = yield* store.transact([
+        {
+          op: "assert",
+          entityId: EntityId.make("snapshot-example"),
+          attribute: ":example/value",
+          value: integer(1n),
+        },
+      ]);
+      return saved.triples[0]!;
+    }).pipe(Effect.provide(KvTriples.layer)),
+  );
+  expect(() =>
+    triplesToAttributeMap([
+      {
+        ...original,
+        value: {
+          type: "erased",
+          valueType: "integer",
+          erasedAt: 1,
+          erasureTxId: "removal-example",
+        },
+      },
+    ]),
+  ).toThrow("SQL snapshots cannot encode a removal marker");
+});
 
 describe("Exact signed 64-bit values", () => {
   it("constructs both boundaries and canonicalizes decimal input without Number", () => {

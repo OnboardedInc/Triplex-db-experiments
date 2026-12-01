@@ -19,7 +19,7 @@ combines the scheme, host and port in the printed Console address. [MCP and stdi
 
 ## Playground actions
 
-Use `accountId: "deep-1"` and `personId: "person:deep-1:0000001"` wherever the table says
+Use `accountId: "deep-1"` and `personId: "acct/deep-1/pl:00000001"` wherever the table says
 **subject**. The fixture keeps the historical field name `personId` for the subject ID. An
 account groups subjects, and an attribute names a fact, such as `:person/note`. The `validAt`
 field sets the [time the facts apply](/pinned-reads), such as the earlier date for a note.
@@ -70,20 +70,20 @@ query language. This example asks it to return the IDs of two invented subjects.
 
 ```text
 [:find ?first ?second :in $ $rules :where
- [?a :triplex.entity/id "person:deep-1:0000001"]
- [?b :triplex.entity/id "person:deep-1:0000002"]
+ [?a :triplex.entity/id "acct/deep-1/pl:00000001"]
+ [?b :triplex.entity/id "acct/deep-1/pl:00000002"]
  [?a :triplex.entity/id ?first]
  [?b :triplex.entity/id ?second]]
 ```
 
 The lab run returned `totalRows: 1`. The first row held the two IDs as
-`{ "t": "string", "v": "person:deep-1:0000001" }` and
-`{ "t": "string", "v": "person:deep-1:0000002" }`.
+`{ "t": "string", "v": "acct/deep-1/pl:00000001" }` and
+`{ "t": "string", "v": "acct/deep-1/pl:00000002" }`.
 
 ## Console tools that read data
 
 Use `account: "deep-1"` and `subject: 1` where the table says **subject**. Where it says
-**entity**, pass `entity: "person:deep-1:0000001"` for the subject's root record. `root` accepts
+**entity**, pass `entity: "acct/deep-1/pl:00000001"` for the subject's root record. `root` accepts
 that same record ID in tools such as `read_subject`. A **basis** says which facts a read can see,
 for example `{ "position": 89 }` on a run that has reported position 89.
 
@@ -109,13 +109,13 @@ inputs, allowed values and defaults. [Pinned reads](/pinned-reads) · [Console t
 | `change_feed`          | Optional `after`, `account`, `limit`, `actor`, `summary`, `waitMs`, or `entity` and `before` for an entity journal.                                | Transactions, with `next` for another feed page or `nextBefore` for an entity journal. Summary without `after` gives `InvalidInput`.                            |
 | `evaluate_derivation`  | Subject or `root`, `derivation` with `name`, `query`, `identity`, optional `basis` and `compareToPosition`.                                        | Computed answers and supporting facts. An unsupported query shape gives `QueryRefused`.                                                                         |
 
-## Console tools that need the cross-subject routes
+## Console tools for questions across subjects
 
-The five tools below are marked unavailable in the playground Console. Their gateway routes
-require account-prefixed entity IDs, and the playground uses `person:` IDs. Use
-`POST /api/native` to run the two-subject example above on the same fixture.
+The playground builds a question index over `:person/name` and `:person/status` before it opens
+the Console. Each question runs inside one account at a named position and valid time.
+In the Console you can compare a complete count with another account at that same cut.
 
-| Tool                  | Main inputs and example                                                                                                                                | Result when the routes are available                                                                                                                          |
+| Tool                  | Main inputs and example                                                                                                                                | Result                                                                                                                                                        |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `list_kinds`          | `account: "deep-1"`, optional `basis` and `ceilingMs`.                                                                                                 | ID prefix groups and their counts. A stopped count reports `countExact: false`. An unknown account gives `UnknownAccount`.                                    |
 | `describe_kind`       | `account: "deep-1"`, `prefix` from `list_kinds`, optional `shape`, `basis`, `sample`.                                                                  | Fields and example values seen on a sample. An unknown account gives `UnknownAccount`.                                                                        |

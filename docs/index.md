@@ -16,7 +16,7 @@ data set. A larger optional release data set is still pending. [Getting started]
 
 1. Find the address labeled **Triplex Console** in the startup output.
 2. Open `/accounts/deep-1/subjects/1` at that address. The Console resolves this number to
-   `person:deep-1:0000001`, the subject's root record.
+   `acct/deep-1/pl:00000001`, the subject's root record.
 3. Find `:person/note`, try a change and inspect its receipt. A receipt confirms a save and
    gives its position in the commit sequence. [Console tour](/console)
 

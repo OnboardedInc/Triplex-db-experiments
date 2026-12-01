@@ -1226,7 +1226,9 @@ export async function runTool(
 ): Promise<object> {
   const t = byName.get(name);
   if (!t) throw new DemoError("UnknownTool", `No tool named ${name}`);
-  const unavailable = unavailableReason(name, Boolean(demo.connection.playground));
+  const unavailable = Object.hasOwn(demo.connection.unavailableTools ?? {}, name)
+    ? demo.connection.unavailableTools?.[name]
+    : undefined;
   if (unavailable) return { available: false, reason: unavailable };
   const input = z.object(t.input).parse(rawInput ?? {});
   const out = (await caller.run({ actor }, () => t.run(demo, input as never))) as Record<
@@ -1250,23 +1252,7 @@ export const toJson = (value: unknown) =>
   JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2);
 
 /** The catalogue as the web app and the Assistant page read it. */
-const questionTools = new Set([
-  "list_kinds",
-  "describe_kind",
-  "indexed_attributes",
-  "list_ids",
-  "ask_across_subjects",
-]);
-
-// [DX-BLD1] Why: the gateway enumerates acct/<account>/ IDs and refuses to index a scope with person: IDs.
-// Rejected: treating empty ID ranges as an answer about the playground's subjects.
-function unavailableReason(name: string, playground: boolean) {
-  return playground && questionTools.has(name)
-    ? "The question index needs account-prefixed entity IDs. This playground uses a different ID format. Use the playground’s native query to ask across its subjects."
-    : undefined;
-}
-
-export function catalogue(playground = false) {
+export function catalogue(unavailableTools?: Record<string, string>) {
   return {
     version: "triplex-console-catalogue/1",
     server: "triplex-demo",
@@ -1278,7 +1264,9 @@ export function catalogue(playground = false) {
       sentences: t.sentences,
       description: t.description,
       changes: t.changes,
-      unavailable: unavailableReason(t.name, playground),
+      unavailable: Object.hasOwn(unavailableTools ?? {}, t.name)
+        ? unavailableTools?.[t.name]
+        : undefined,
       annotations: annotations(t),
       inputSchema: z.toJSONSchema(z.object(t.input), { io: "input", unrepresentable: "any" }),
     })),

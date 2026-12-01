@@ -280,6 +280,7 @@ export async function local(
     "keep-bundle"?: boolean;
     roundtrip?: string;
     "clean-clone"?: string;
+    "release-console"?: boolean;
     data?: string;
     sha256?: string;
     store?: string;
@@ -296,7 +297,7 @@ export async function local(
     process.platform === "darwin" &&
       (holder === "DX-PLAY1" ||
         (holder === "DX-THIN1" && options.portable) ||
-        (holder === "DX-BLD1" && options["clean-clone"])),
+        (holder === "DX-BLD1" && options.portable && (options["clean-clone"] || options.snapshot))),
   );
   assert(
     (process.env.TX2_DOCKER_HOST ?? DOCKER_HOST) === DOCKER_HOST,

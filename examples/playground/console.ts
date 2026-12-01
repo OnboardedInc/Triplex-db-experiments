@@ -33,7 +33,7 @@ export async function openConsole(
     sealed: { head: live.head, physicalT: live.physicalT, records: live.initialFacts },
     roster: live.fixture.accounts.map(({ id, count }) => ({
       account: id,
-      namespace: `person:${id}:`,
+      namespace: `acct/${id}/`,
       firstPerson: 1,
       people: count,
     })),
