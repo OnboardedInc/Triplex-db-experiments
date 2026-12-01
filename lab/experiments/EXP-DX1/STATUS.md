@@ -8316,3 +8316,61 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   `evidence/ORCH-disk/`); Mac swap 13 GB used with 43% memory free.
 - **Running Codex agents (six):** `DX-MRG1`, `DX-CAT2`, `DX-SDK3`, `DX-ORD3`, `DX-DOC3`, `DX-DOC4`. Owed next: the
   session plan's catalogue amendment (resume `DX-SRV6`), merge 4's gates after merge 3, the catalogue's steps 3 and 4.
+
+## 2026-12-01 18:36 EST: merge 3 of 8 on the one branch, merge 4 in its gates; notices readers hardened; the SDK's automatic retry dropped for 0.1; private repository created empty
+
+- **One branch `exp/DX-INT1` is `4e357e546`** (neutral test names; remote read 17:30). `NEUTRAL_WORDS would change
+  0` is a standing gate. Four suites fail on that head and on its base `42e855240` with the same messages; they hold
+  cases for findings closed by later merges (row-text: merge 6; removal suites: merge 4) or moved to 0.2 (save
+  review 6).
+- **Merge 4 (removal option fixes with the declaration fixes, `bb8bebd80`):** merged locally without conflicts,
+  every option off. Passed: both builder gates, the review's cases, paired comparisons, served identities, load
+  checks, gateway suites, PostgreSQL `r9one`. **Ruling (d), this merge only:** in the SDK differential's call
+  counts exactly `{"datomic.api/entid": [2651, 2650]}` is accepted in each of the four comparisons (26 lines
+  `EQUAL`, base-against-base control empty; cause: finding V8 of `era7/REMOVAL-OPTION-FIXES.md`, an unprotected
+  database's frontier no longer looks up the replay rule's attribute). Pending: the 80-key inventory, all 18 live
+  files in both modes, the removal suites before and after, the scorecard, the push.
+- **Notices after a removal (`exp/DX-ACT11-notices-after-removal` `9223ffa37`):** the recheck
+  (`exp/DX-ORD3-order-recheck` `a984e8ea3`) found later batch loads, the count reader's load, the packet collector
+  and a delivery helper without a check; six edits (`1e45ffbc7`) close them: `ACT11_LATER_BATCH` goes from `FAIL`
+  (`"pageLoadsAfterMove":1`; the orchestrator's own run of the committed case on the earlier library) to `PASS`
+  under both rules. The order rule and the 0.2 list are in `act11/READ-ORDER-CONTRACT.md` (`c65d18db1`): the
+  authority's answer to a check is the read's position in the order; the ledger readers stay open for 0.2. Gates
+  on `c65d18db1`: in-process 27 files 137 passed 0 failed 5 skipped; held gate exit 0 with 6,764 notices, no
+  duplicate IDs, 0 intrusions; 200 forms exit 0 with `deliveredTwice` `[21672,0]`; storm exit 0. The confirming
+  check (`exp/DX-ORD6-later-loads-check` `30ce24aa0`): six edits correct; Medium: the count reader hands out after
+  its awaited load without a second check (`DX-ORD7` adds it); Low: two private helpers, covered by the public
+  function's recheck. **None of this code is in the private release tree; it is the lab's Publish runner.** Put to
+  Sam: option A (the rule above, recommended, in use) or B (no hand-out after the publication instant, needs a
+  shared lock, 0.2 at the earliest).
+- **SDK retry: dropped for 0.1.** Three builds and three reviews (`fd4264368`, `7b5fb5925`, `1d3f5c86f`; reviews
+  `4f58d6101`, `dd306c399`, `8ad80ad39`) produced ten findings; the last round changed behaviour with the option
+  off (send order, clock allocation). The redesign (`exp/DX-SDK6-minimal-retry-design` `f9ca61293`, Astra)
+  recommends manual resubmission: a queued save cannot be withdrawn on the base, a refused save can leave its
+  snapshot held, and eligibility cannot be told from outside the caller's code. **Built instead
+  (`exp/DX-SDK7-pending-delay` `6bdd67e9e`):** the SDK exposes the gateway's wait time on the typed 409
+  (`retryAfterMs`, read from the `Retry-After` header for exactly this error) and exports
+  `isProtectedAttributePending`; 41 lines in `DatomicClient.ts`, nothing in the adapter, the queue or the clocks;
+  type checks and both stack-free suites pass; recorded requests equal the base in both modes; 13 live files pass
+  in both modes; the held-declaration case stores one fact with one journal entry. Open, on base and head alike:
+  with client-assigned record time a resubmission by the same client answers `CommitOrderGap` (server-assigned
+  record time, the decided default, works). **This departs from the declaration review's first condition for the
+  per-account rule; put to Sam as a decision (A: this, recommended; B: keep building a retry; C: rule off in 0.1).**
+  Known faults found on the way, on the one branch today, for 0.2: a rolled-back child save can leave a queue
+  reservation that reorders later sends; a refused save without a command identity leaves its snapshot held.
+- **Catalogue (`DX-CAT2`):** steps 1 and 2 built; all 18 SDK live files pass in plain mode with the option on (66
+  tests, none skipped); save-wire mode waits for a slot.
+- **Release line (`exp/DX-REL4-release-line` `abf9b27c0`):** both reviewed docs branches merged; export 0
+  diagnostics; site verifies 18 pages; 13 playground actions and 27 console calls at 200; numbered subject route
+  and removal fixed; five question tools said "unavailable" because the playground's IDs lack the account prefix
+  the question index needs. Sent back: the fixture gets prefixed IDs, a new snapshot under a new object key, the
+  index filled at start, 27 of 27 with real results. One SQL snapshot type error remains.
+- **Server session plan 4 amended (`bec6a8c6c`):** 12.83 to 29.79 US dollars; the history pass removed; the
+  catalogue pair measures save-path cost on an unadmitted copy with a 2 ms limit (proposal to Sam).
+- **Outside the lab:** the empty Cloudflare Pages project `triplexdb` (16:44) and the empty PRIVATE repository
+  `OnboardedInc/triplex-db` (18:36) exist. Nothing is deployed or pushed to either.
+- **Lab:** free disk fell to 13 GiB at 17:11 (71 images, 43.7 GB); untagged images and build cache older than 3 h
+  removed and the VM trimmed: 48 GiB free at 17:13. Swap 21.7 GB used at 18:29, load average 22, 38% memory free;
+  the nightly window's rule (quit Chrome, Slack, Paste at 19:00) will be applied tonight unless one is frontmost.
+- **Running Codex agents:** `DX-MRG1` (merge 4), `DX-CAT2`, `DX-BLD1`, `DX-ORD7`. The journal rule's save-wire
+  live step waits for memory room in the script queue.
