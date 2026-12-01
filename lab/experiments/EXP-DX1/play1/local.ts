@@ -473,6 +473,7 @@ export async function local(
     });
     if (options.roundtrip || checkout) {
       const head = git(["rev-parse", "HEAD"]);
+      assert(head, "Round trip needs an exact source head");
       assert.equal(git(["status", "--porcelain"]), "", "Round trip needs committed source");
       const clone = {
         out,

@@ -39,9 +39,7 @@ async function checkConsole(url: string) {
   const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
   const page = await response.text();
   assert.equal(response.status, 200);
-  assert(
-    page.includes("<title>Triplex Console</title>") && /src="\/assets\/[^\"]+\.js"/.test(page),
-  );
+  assert(page.includes("<title>Triplex Console</title>") && /src="\/assets\/[^"]+\.js"/.test(page));
   const account = loadFixture().fixture.accounts[0]!;
   const read = await fetch(url + "/api/tools/read_subject", {
     method: "POST",
