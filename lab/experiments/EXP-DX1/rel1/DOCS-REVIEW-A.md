@@ -60,3 +60,15 @@ Findings quote the draft at `0e7758599`. Each finding is counted under its prima
 | PB4 | W7 | 26, “The console's demo MCP release tools have their own flow.” | Define MCP and give the console reference tools their own heading. |
 
 **Fixed:** PB1–PB4. Checked the playground action schema and `publish` and `readRelease` service methods, and the demo tool definitions. **Open:** Release-candidate restart, shared feed and notice behavior are still unverified.
+
+## removal.md
+
+| ID | Rule | Draft line and quote | Fix |
+| --- | --- | --- | --- |
+| RM1 | A2 | 21, “the `erase` action returns `ErasureUnavailable`” | Document the scoped demo from `488212098` and the HTTP 200 receipt and marker readback reported at `fbf23a10f`. |
+| RM2 | A3 | 5, “Field names are kept permanently.” | Put permanent names and the rule against value lookup where users choose fields and selectors. Keep the new-field migration procedure. |
+| RM3 | W6 | 17, “A selector can identify one assertion, one subject's protected fields, or one protected field on a subject.” | Show the exact selector keys in a table. |
+| RM4 | W5 | 23, “Checks and known limits” | Keep the walkthrough and the release limit in the guide. Retain historical scope in the review notes below. |
+| RM5 | W8 | 21, “The per-account rule guards saves and derived writes” | Describe it as a release target until the candidate's effective settings are checked. |
+
+**Fixed:** RM1–RM5. The historical SDK unit check used a sealed write tied to its scope and attempt. The small per-account fixture at `d5650bdeb` covered save retries, read races and receipt and journal recovery. The draft's 2,000 subjects and 20 later additions describe declaration-scan coverage, separate from the playground. The earlier `b808f2ea2` storage diagnostic used 700 subjects and 94,848 facts and distinguished latest, fresh historical, held and log reads. **Open:** The toy result is on the playground branch. Its integration and removal under one-billion-record candidate traffic still need verification.
