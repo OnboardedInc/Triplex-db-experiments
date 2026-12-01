@@ -376,7 +376,9 @@ reviewer's narrowed oracle; F1 partly closed, with V1 open (medium); the frame p
   exemption's case run: a release of 700 forms (the first pass refused it) and a subset of it, X holding 200 expired
   documents, both recorded, no stop (4.4, `big`); a subject stopped `LedgerFull` by the first pass's own recorder gets
   out at its next release, no removal, and the first pass's rows go at the change after (4.4, `legacy`).
-- **Item 4, every option off: nothing changes against `ed7df9601`** (⟨⟩).
+- **Item 4, every option off: nothing changes against `ed7df9601`**: identities, paired runs, the key gate's paired
+  phase, the load fix's two commands, the SDK suite plain and `save-wire` (4.5). The SDK's live files: waiting for room
+  (two live stacks of other agents were up) when this was pushed; their result follows in the next push.
 - **Where this line meets `exp/DX-ACT11-notices-after-removal`:** 4.7.
 
 ### 4.1 Item 1
@@ -573,7 +575,7 @@ from `ed7df9601` by one early return under the option (F1's change to it is gone
 | The load fix's two commands (`B2_GATE_PHASES=lr1`: `race` against `060ad0fdd`; `static inventory served entries hook2 throws idents`) | exit status and printed lines | both exit 0; every `LR1_SUMMARY` `:ok true`; `LR2C_INVENTORY lazy lookups: 199 sites, 113 symbols; review's list 113; new []`, `LR2C_INVENTORY OK`, `LR2C_PLANT OK` |
 | The SDK suite, plain and `TRIPLEX_DATOMIC_FAST_PATHS=save-wire` (`era3/sdk-suite.sh`) | exit status (build, vitest, tsc) | each: `datomic build exit 0`, `Test Files  79 passed \| 17 skipped (96)`, `Tests  509 passed \| 53 skipped (562)`, `tsc exit 0`. The 53 skipped are the live files' tests, which skip without `DATOMIC_INTEGRATION`: next row |
 | The Mac unit tests with no gateway (the join and notify tests, `derived-seal.test.ts`), `28ab13290` | each file's `node --test` exit | 20 files, 0 failed |
-| The SDK's live files, plain and `save-wire`, on a stack of my own built from the head | vitest's exit status | ⟨live⟩ |
+| The SDK's live files, plain and `save-wire`, on a stack of my own built from the head | vitest's exit status | not yet run at this push: held while two live stacks of other agents were up (the rule of 2026-12-01) |
 
 **The ways the SDK builds a save, and which live file makes each** (its source, not a generator; with every option off
 this pass changes none of them, and the gateway's check it adds runs only on a database that requires sealed derived
