@@ -7,14 +7,20 @@
  ;; [DX-B7] Why: old selftests predate mandatory row texts and the explicit layout/name parameters.
 ;; Rejected: bypassing the current commit API or removing the existing signed-zero/speculative assertions.
 (defn row-text [row]
+  ;; [DX-RT1, review R1-2] The marker and the position row's payload as the SDK writes them (rowText.ts `encode`): `P`
+  ;; and a null `value_number` on a `:_tx/position` row, `-` on any other. Before, this fixture wrote `-` and the position
+  ;; there (so did every save of AGE1's loader, which used it); the gateway now refuses such a text, and the SDK's reader
+  ;; refuses it unless TRIPLEX_DATOMIC_LOADER_POSITION_ROWS=1.
   (let [id (:id row) ref (if (= "ref" (:value_type row)) (:value_string row) "")
+        position? (= ":_tx/position" (:attribute row))
         bits #(format "%016x" (Double/doubleToRawLongBits (double %)))]
     (str "2" (format "%04x" (.length ^String id)) id (bits (:valid_from row))
          (if-let [to (:valid_to row)] (bits to) "----------------")
-         (format "%04x" (.length ^String ref)) ref "-"
+         (format "%04x" (.length ^String ref)) ref (if position? "P" "-")
          (json/write-str (mapv (fn [column]
                                 (let [v (get row column)]
                                   (cond (= column :recorded_position) (format "%016d" v)
+                                        (and position? (= column :value_number)) nil
                                         (storage/negative-zero? v) "-0" :else v))) lean/columns)))))
 (defn row-input [input]
   (assoc input "rowTexts" (into {} (map (fn [wire]

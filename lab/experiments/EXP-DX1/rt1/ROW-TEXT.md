@@ -6,6 +6,271 @@ review ([REVIEW-6](../s5/REVIEW-6.md), section "For the fix branch"; the reviewe
 from `514f79eff`). Started 2026-11-30 13:53 EST, written 2026-11-30 16:20 EST. Mac figures are toy-size and diagnostic (load
 average 13 to 19). At most two heavy slots of this work ran at a time.
 
+## Second pass: the first review's findings (R1-1, R1-2, R1-4, R1-5, R1-6)
+
+The independent review ([REVIEW-1](REVIEW-1.md), `exp/DX-RT1R-row-text-review` at `74f8948ca`; its tests are on this
+branch unchanged) ruled the first pass (`09e7724ac`) not fit to merge as pinned. Started 17:34 EST, written 21:02 EST, from
+the one branch `b75d15488` (read from the remote at 19:52 EST, merged at 19:53). This section is the
+second pass; the sections after "First pass" below are the first pass's page, unchanged except where marked.
+
+### Verdict (second pass)
+
+**Fixed: R1-1, R1-2, R1-4, R1-5 and R1-6, on the one branch's head `b75d15488` (the load fix merged). Ready for its
+next review and a merge.** R1-3 is the second branch's (`exp/DX-RT2-journal-text-protected`, its own page).
+
+- **R1-1 (High, the blocker), a first save refused because it called the check unloaded.**
+  - The fix: `storage.clj` requires the check, last in its `ns` form. Nothing resolves it lazily any more.
+  - Before (lazy, restart form): 1 of 2,352 first saves refused `400`, and 6 rounds lost to the reply path.
+  - After (merged head): **2,400 of 2,400 stored, 0 refused, 0 setup failures** in 300 fresh gateways.
+  - Identities: **70 of 70 in 14 settings, and 75 of 75 in 12 after a served start**.
+  - LR2's inventory: **44 symbols, no new lazy one**.
+- **R1-2 (High), a stored text carrying more than its row.**
+  - The fix: every mode now requires the SDK's marker, one 17-element array and nothing after it.
+  - Result: every review case refused, 8 of 8 per form and clock; 0 plain copies.
+  - **The fixture encoder is corrected, not exempted.**
+- **R1-6 (Low), an integer spelled beside a double, rows mode.** Refused; the SDK never spells it.
+- **R1-4 (Medium), the audit.** It has `marker` and `body` rules, and fails closed on an unreadable declaration.
+- **R1-5, the merge conflict.** Resolved as the review asked.
+- **SDK-built saves are not refused:**
+  - the review's generator: 0 of 7,432;
+  - the fuzz: 0 of 5,196 saves, 120,068 rows;
+  - the SDK suite: 489 / 53 / 0;
+  - the PostgreSQL stacks under faults: 0 violations in 24,000 saves, plain and `save-wire`.
+- **One gate change to know about.** The review's `race` and `race-route` tests are on the branch, unchanged, but are
+  not in the gate. They remove the namespace, a state no product path reaches. On the eager form they fail every
+  call, and on the hook they would fail as on the pin.
+
+### R1-1: the check is loaded with `storage`, before any save can call it
+
+**The fix: an eager `require`, not the hook.** `storage.clj` now requires `triplex.gateway.row-text` last in its `ns`
+form and calls `row-text/rows-mode!` and `row-text/frame!` directly. Nothing resolves the check lazily any more, so no
+save can find it interned and unbound, and LR2's lazy-symbol list and `main/answer-path-namespaces` need no entry.
+
+**Why the eager require can be right here.** The coordinator's condition: prefer it only if stored-function identities
+are equal under both checks. Both were run on this branch's code.
+
+| Check | Settings | Base | This branch, eager | Result |
+| --- | --- | --- | --- | --- |
+| The 70-key check (`s3/idents.sh`, as `rt1/idents14.sh`) | 14: base, server, server-wide, server-wide-hints, serial-retire, owner-head, questions, prefetch, several, several-serial, create, index, accounts, import (the merge agent's 13 and `prefetch`) | `060ad0fdd` | `cb152e098` | **70 of 70 equal in each of the 14; 0 differ, 0 missing, 0 new** (`DX-S3_IDENTS_COMPARE equal`) |
+| The same 70-key check on the merged head | the same 14 | `b75d15488` | `e71be3a7c` | **70 of 70 equal in each of the 14; 0 differ, 0 missing, 0 new** |
+| The load fix's check after a served start (LR2's `review1/idents-served.clj`, which loads `account_claims.clj`; key gate `lr1` phase) | 12 | `b75d15488` (with this branch's fixture encoder, below) | `e71be3a7c` | **75 of 75 equal in each of the 12; 0 differ, 0 missing, 0 new**; installed stored functions equal in every scope (lean 3 to 6, legacy 1 to 4); `LR1R_COMPARE OK`; account-claims' 5 keys equal loaded first or by the hook |
+
+A first measurement, before the 14-setting run, compared the lazy form with the eager form in 8 settings: 70 of 70
+equal in each.
+
+**Why `storage` is a safe place.**
+- **Where it sits in the load order.** `main.clj` requires `triplex.gateway.storage` in its own `ns` form, so storage
+  (and with it row-text) is loaded when `main` is loaded, before `serve!` runs and before Jetty accepts a request.
+  Every other entry point that can reach a save (`ha_observer.clj`, `ha_shared.clj`, the engine's dedicated reader,
+  the lab's servers) also loads storage in its `ns` form. Nothing loads storage lazily: no `requiring-resolve`,
+  `resolve` or `load` names it.
+- **Why that closes the race by construction.** A caller can reach `storage/tx-data` only after storage's `ns` form has
+  finished, and that form finishes only after row-text is loaded. So there is no window in which the check is interned
+  but unbound.
+- **Why last.** Stored functions take their generated names from what has been loaded before them. Row-text is required
+  after every namespace whose stored code is compared (`subject-owners`, `subject-create`), and it requires only
+  `codec`, `lean` and `slim`, which storage has already loaded. So it adds no namespace earlier in the order. The two
+  identity checks above confirm it.
+- **What would make it unsafe.**
+  1. Moving the require earlier in storage's `ns` form, or giving row-text a require that is not loaded yet. Either
+     could load a namespace before a stored function's code and move its generated name.
+  2. A request path that loads storage itself lazily. Then storage, not row-text, would have the R1-1 window.
+  3. Calling the check through `requiring-resolve` again.
+  LR2's standing inventory catches the third (a new `requiring-resolve` must be listed) and the second (a new `load`,
+  `require` outside an `ns` form or lookup must be classified). The identity gate catches the first.
+
+**Why not the hook.** It would also have worked: the reviewer showed LR2's gate passing with row-text in the hook. But
+the hook keeps a lazy lookup on the path of every successful save and needs two places kept in step (the namespace
+list and the lazy-symbol list). The eager require removes the lookup.
+
+**The review's race tests fail on this branch, and they would fail on the hook as well** (`rt1r/attack.clj` `race`
+and `race-route`, unchanged, run at `d890c30d6`, before LR2).
+- **What they do:** before each round they remove the check's namespace (`remove-ns`, and drop it from the loaded
+  libraries), then 8 threads call the check at once.
+- **On this branch:** `race` 1,600 of 1,600 calls unbound and `race-route` 800 of 800 saves refused, in every setting
+  (on the card one round also met `failures/note!` unbound, and with group commit 2 saves were answered `503`, both
+  answer-path namespaces the in-process test loads lazily).
+- **Why every call:** the call to `frame!` sits in an inner function whose class takes its vars when it is first used,
+  at the first compact save. After `remove-ns` that lookup creates an empty namespace with an unbound `frame!`, and with
+  the check required by storage nothing ever loads the file again.
+- **Why this is not a product state:** no gateway code removes or unbinds a namespace (LR2's inventory counts every
+  `remove-ns`, `ns-unmap` and `.unbindRoot` and finds none in the gateway). With storage loaded, the same first use
+  finds the loaded namespace and its bound var.
+- **The hook would fail them too, by reading:** with the hook the call is still `requiring-resolve`, which resolves
+  before it takes the load lock. After the unload it is the pin's race again (the review: 22 of 2,400 calls unbound, 4
+  of 800 saves refused). The hook runs at `serve!`, which the in-process test does not call.
+- **So they stay on the branch, unchanged, as a record of the fault, and are not in the gate.** R1-1's product-shaped
+  check is the restart form below: fresh gateways, simultaneous first saves, nothing unloaded.
+
+**The restart form** (`rt1/restart.sh`). 300 fresh gateway JVMs (`triplex.gateway.main`, in-memory storage), 4 side by
+side. Each answers 8 simultaneous first saves right after it reports healthy (4 compact, 4 rows mode, each on its own
+new scope), then is killed.
+
+| Tree | Rounds | Saves | Stored | Refused | Rounds whose setup failed |
+| --- | --- | --- | --- | --- | --- |
+| Lazy check (`1c3d93a24`, before LR2) | 294 of 300 | 2,352 | 2,351 | **1** (`400 TransactionRejected`, a rows-mode first save) | **6** |
+| Merged head, eager (`e71be3a7c`, 19:54 to 20:07 EST) | **300 of 300** | 2,400 | **2,400** | **0** | **0** |
+
+**The 6 setup failures were not the test's own setup.** They were the gateway's reply path. Each round creates its 8
+scopes first. In 6 rounds one creation was answered "could not complete", and that gateway's log holds a failure line
+with `"where":"reply"` and `java.lang.IllegalStateException`: the reply text's namespace (`triplex.gateway.reply`,
+resolved lazily) called unbound by a request arriving while another loaded it. That is the race LR2's hook closes:
+`triplex.gateway.reply` is in `main/answer-path-namespaces`. The driver of that run crashed on those rounds, which is
+why 6 rounds are missing. The driver now records a failed setup as its own count (`8ad63d3b3`), and the summary fails
+on any missing round. **On the merged head: 0 setup failures, and 0 failure lines of any kind in the four gateways' logs**
+(the lazy run's logs held 7).
+
+**LR2's standing gate on the merged head** (`b2-keys/gate.sh`, `B2_GATE_PHASES="paired suites lines lr1"`), this side
+`e71be3a7c`, base `b75d15488` with this branch's fixture encoder (`selftest.clj`, so both sides send the same
+requests; a local commit, `64bc15c7c`, not pushed).
+
+| Phase or step | Result |
+| --- | --- |
+| paired, with and without removals, unsealed and sealed | **native log, replies and key store after a shred pass identical** |
+| suites | base and this identical: 92 tests, 236,380 assertions, 0 failures, 1 error (feed-test `http-route`, the known one); `sweep-shapes-test` 1, 89, 0, 0 |
+| lines | `B2_LINES` 10 checks, 0 failed; replies 9 and 15 checks (file, PostgreSQL), 0 failed; replies2 17 and 17, 0 failed |
+| lr1 static | **`LR2C_INVENTORY OK`: 44 symbols, the review's list 44, new `[]`**; every plant caught (`LR2C_PLANT OK`). Nothing of this branch is resolved lazily |
+| lr1 race, this side | inventory, lost-once, lost-always, hooked, loop: **all hold** (loop 1,600 of 1,600 typed `409`) |
+| lr1 race, base side | **lost-once and lost-always did not hold**: the base already has the load fix, so the race cannot be planted there (`:planted false`). Rerun against the base before the fix (`060ad0fdd` with this branch's fixture encoder, `fc641261d`, local): **exit 0**; the base breaks as the step expects (lost-once `500`, lost-always escapes), this side holds every case |
+| lr1 inventory | after the hook only `layout-replay/run!` unbound (the named exception) |
+| lr1 served (2 trials) | **0 not bound at accept**, 64 answers, 0 wrong, in each |
+| lr1 entries | **all 7 entry points** (main, observer, fleet, shared, reader, erase1, seed-smoke): 0 unbound at Jetty's first accept, 44 tracked |
+| lr1 hook2, throws | hold |
+| lr1 idents | 75 of 75 in 12 settings (the table above) |
+
+The one command exits `1`, on the two base-side race cases only.
+
+### R1-2: a stored text can no longer carry more than its row
+
+**The fix** (`row_text.clj` `frame?`, every mode).
+- After the 16 position digits, the rest of the text must be exactly one JSON array of 17 top-level elements whose
+  closing bracket is the text's last character. A string-aware bracket scan checks this without a second parse; the
+  decode that follows proves the array is JSON.
+- The marker must be the one the SDK writes: `P` on a `:_tx/position` row and `-` on any other. That is
+  `packages/datomic/src/rowText.ts` `encode`: `version === "2" && row.attribute === ":_tx/position" ? "P" : "-"`.
+- A position row's payload (element 6) must be `null`, as `encode` writes it. The SDK's reader refuses any other
+  payload by default.
+
+**The fixture encoder is corrected, not exempted.** `selftest/row-text` now writes `P` and a null payload on position
+rows.
+- **Who used it:** almost every lab gate builds its inputs with it, the save line's frame included (`s5/fuzz.clj`,
+  `wfix1`, `b2-keys/paired.clj`), and so did AGE1's loader (`age1/src/triplex/age/tape.clj`, `native.clj`).
+- **What it wrote before:** `-` and the position as payload on every position row.
+
+**The aged databases.**
+- **What they hold:** recorded by `prep1/AGED-CACHE.md`, whose live gate read the aged journal.
+  - Every AGE1 save carries one `:_tx/position` row in the fixture's old shape: positions 87,003 to 28,309,866, that
+    is 28,222,864 rows.
+  - The first 87,002 positions (the SCALE1 seed, written through the SDK) are canonical.
+- **Does the SDK accept them today? No, not by default.** `rowText.ts` `decodeRowTextColumns` throws "Journal position
+  payload must be null", and `decodeRowText` throws "Noncanonical row text header", unless
+  `TRIPLEX_DATOMIC_LOADER_POSITION_ROWS=1` (`loaderPositionRows.ts`, opt-in for tools). That is why the aged
+  database's change feed and journal reads throw through the SDK across AGE1's history (AGED-CACHE.md's table).
+- **The gateway decodes them** (`lean/decode` overrides a position row's payload). The new check judges only new
+  saves, so nothing already stored is refused. The audit's new `marker` and `body` rules report those rows.
+- **Not read here:** I did not read the aged database itself; it is not on the Mac.
+
+**Before and after.** These are the review's own cases, unchanged: `rt1r/attack.clj` `tails`, `tails2`, `spellings`
+and `other`, every option off, on this branch's code at `45047356c`.
+
+| Case (4 wire forms × server and client clock unless stated) | Before (the review, on the pin and the trial merge) | After |
+| --- | --- | --- |
+| Bytes after the array | stored as sent under the client clock (4 of 4); the reach answer is not JSON | **refused `400`, nothing stored, 8 of 8** |
+| A fabricated row after the array | stored under the client clock (4 of 4); reach and row pages return it | **refused, 8 of 8**; reach returns no fabricated row |
+| An 18th column | stored, both clocks (8 of 8) | **refused, 8 of 8** |
+| The marker is `"` | stored, both clocks (8 of 8) | **refused, 8 of 8** |
+| A journal change record (an 18th column, bytes after the array, a marker; each under both clocks) | stored; the SDK's feed reader refused the page | **refused, 6 of 6**; 0 stored texts the SDK's reader refuses |
+| A `:subject/account` row of the same entity after the array, request naming `a7` | stored; reach gave the entity account `b8` | **refused, 2 of 2** |
+| A sealed value in plain in a same-entity tail, then removal | 1 plain copy before and after the removal; reach served it | **refused, 2 of 2**; 0 plain copies |
+| Totals | — | **6 tests, 109 assertions passed, 0 failed** |
+
+**SDK-built saves are not refused** (the fixes of R1-2 and R1-6 together):
+- my fuzz (`rt1/run.sh fuzz`): 5,196 saves and 120,068 new rows, among them a position row in every journal (`P`, null
+  payload), **0 refused**;
+- the review's generator (`rt1r/gen-run.sh`, every option off and the card, every wire form through the product path
+  over real HTTP): **7,432 saves, 241,922 new rows, 0 refused, every mode exit 0**. These are the review's own counts.
+
+### R1-6: an integer spelling beside a double
+
+**The fix.** In rows mode a double column (`value_number`, `value_boolean`, `value_datetime`, `recorded_at`,
+`valid_from`, `valid_to`) is compared with the number the request spelled, as the request's JSON reader read it.
+- Two doubles compare by their raw bits.
+- Any other two numbers compare by exact value, so `9007199254740993` is not `9007199254740992.0`.
+- The SDK spells the row and the text with the same JavaScript number formatting, so it never differs; the fuzz and
+  the generator above confirm it.
+
+**Before and after (the review's `spellings`, every option off).**
+
+| Spelling | Before | After |
+| --- | --- | --- |
+| A long integer beside its double, rows mode | stored; `/v1/read` answered `9007199254740993` | **refused `400`** |
+| The same, compact map | stored | stored: there the text is the row; the request states that number and nothing else |
+| `1.50` and `15e-1` beside `1.5` | stored as `1.5` | stored as `1.5`, the same double and the same read |
+| `0` beside `-0`, rows mode | `400` | `400` |
+| `-0.0` beside `-0` | stored | stored (the same double) |
+| `"-0"` beside `0`, rows mode | `400` | `400` |
+| A string spelled with escapes | stored, read `ABC` | stored, read `ABC` |
+
+### R1-4: the audit
+
+`rt1/audit.clj` has two new rules, and a third change:
+- **`marker`:** `P` on a position row, `-` on any other.
+- **`body`:** one array of 17 elements and nothing after it; a position row's payload null. It reads the logical text,
+  so the gateway's own compressed forms pass.
+- **An unreadable declaration fails:** a database that holds a protection ledger but whose declaration cannot be read
+  reports `declarationUnreadable` and counts as failed. The `sealed` rule is never dropped silently.
+
+The planted-rows test now plants 10 kinds. The journal rule of R1-3, as a read check, is on the second branch
+(`rt2/journal_audit.clj`, its page), with the journal rule itself.
+
+### R1-5: the merge conflict
+
+Merging `060ad0fdd` (16:48) produced the one conflict the review named, in `main.clj` `request-json`. It was resolved
+as the review says: one copy of the save line's not-JSON refusal, then this branch's not-an-object refusal
+(`grep -c "The request body is not JSON"` = 1). `storage.clj` merged cleanly.
+
+### The gates on the merged head
+
+All on `e71be3a7c` (the merge of `b75d15488` plus this page; no code changed after it) unless stated. Mac, toy-size,
+diagnostic.
+
+| Gate | Result |
+| --- | --- |
+| This page's gate (`rt1/gate.sh`, 01:07:43 to 01:08:56 UTC, 73 s) | **exit 0**. rawtext6: 3 tests, **21 passed**, 0 failed, in each of every option off, the card and group commit. Neighbours and audit: 4 tests, 138 passed, 0 failed, 43 cases, × 3. The review's R1-2 and R1-6 cases (`tails`, `tails2`, `spellings`, `other`): 6 tests, 109 passed, 0 failed, × 3 |
+| The review's `race` and `race-route` (not in the gate; above) | at `d890c30d6`: 1,600 of 1,600 unbound and 800 of 800 refused after `remove-ns`, every setting |
+| LR2's static inventory | **`LR2C_INVENTORY OK`, 44 symbols, new `[]`** |
+| LR2's key gate, `paired suites lines lr1`, against `b75d15488` (with this branch's fixture encoder) | paired: native log, replies and key store **identical**, with and without removals. Suites **equal to the base**: 92 tests, 236,380 assertions, 0 failures, 1 error (feed-test `http-route`, the known one). Lines 0 failed. lr1: everything on this side holds; exit `1` only on the base-side race cases (the base has the fix). The race step against the base before the fix: **exit 0** |
+| Identities | 70 of 70 in 14 settings; 75 of 75 in 12 settings after a served start (tables above) |
+| The restart form | 2,400 of 2,400 stored, 0 refused, 0 setup failures (above) |
+| The SDK suite (`rt1/sdk-suite.sh`, at `bb0aa3a5f`) | **489 passed, 53 skipped, 0 failed** (the SDK's code is byte-identical to `b75d15488`) |
+| The SDK fuzz (`rt1/run.sh fuzz alloff`) | **5,196 saves, 120,068 new rows (14,228 protected), 0 refused**, every wire form (rows, compact, ordered, fresh); position rows carry `P` and a null payload |
+| The SDK end to end on PostgreSQL under faults, plain and `save-wire`, with the audit (`rt1/stack.sh`, image `tx2-dxrt1:bb0aa3a5f990`, `sha256:7b1efeae633d…`, the card's options) | **plain:** 12,000 saves, 12 faults (gateway and transactor kills, stops, terms), **12,000 ok, 0 unknown, 0 violations of 4 kinds**, positions contiguous, 1,887 subjects read back with 0 differences, constraints and replay ok; audit 2 databases, 129,913 rows, **0 disagreeing**. **`save-wire`:** the same counts (12,000 ok, 12 faults, 0 unknown, 0 violations, 1,887 subjects, 0 differences); audit 129,958 rows, **0 disagreeing** |
+
+### Not tested (second pass)
+
+- **The aged databases themselves.** Their marker and payload are taken from `prep1/AGED-CACHE.md`; the database is not
+  on the Mac, so the new audit rules were not run over it.
+- **The review's race tests as a pass condition** (above): they test a removed namespace, which no product path
+  reaches. Covered instead by the restart form and LR2's gate.
+- **A real server, a real transactor under load, or more than one gateway process at once.** Every figure here is from
+  the Mac, toy-size and diagnostic; the restart form runs in-memory storage.
+- **The PostgreSQL stack with group commit on**, and the stack with the account setting on: the stacks ran on the card
+  (group commit off), plain and `save-wire`.
+- **A client that writes `-` and a payload on position rows**, as the fixture encoder and AGE1's loader did: it is now
+  refused `400` on every save (by construction; the SDK at this head writes `P` and a null payload). Whether any
+  client other than those two writes that shape was not checked.
+
+### Cleanup (second pass)
+
+- **Containers:** every container of this pass was started with `--rm`; none of mine remain (checked by name prefix
+  `tx2-dxrt1`).
+- **Images:** `tx2-dxrt1:bb0aa3a5f990` is kept for the next review's stacks. The first pass's image is no longer present.
+- **Local refs, not pushed:** `local/rt1-base-060` (`fc641261d`) and `local/rt1-base-b75` (`64bc15c7c`), the bases
+  with this branch's fixture encoder. The trial worktree and its branch were removed.
+- **Evidence:** in the project's evidence folder (`DX-RT1b`), outside the repository.
+
+# First pass
+
 ## Verdict
 
 **Fixed: R6-1, R6-3 and R6-4. Ready for its own independent review and then a merge onto the one branch.**
