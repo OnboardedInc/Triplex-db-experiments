@@ -12,7 +12,7 @@
 // Printed: `ACT12 <step> <json>` lines; `ACT12_ROUTES <ok>/<total> clear=<n>`, `ACT12_PUBLISH ok|refused`, and
 // `ACT12_VERDICT PASS|FAIL` (every route answers, no answer holds a removed value in clear, the Publish lands).
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DatomicClient } from "../../../../packages/datomic/dist/index.js";
@@ -136,6 +136,10 @@ for (const layout of ["lean", "legacy"] as const) {
   const client = new DatomicClient(URL_, 60_000);
   await route("client.rows(S1, D1)", () => client.rows(db, { entityIds: [S1, D1] }));
   await route("client.erasureFrontier", () => client.erasureFrontier(db));
+  // the native log (feed.clj), each commit checked by the portable feed's validator
+  await route("client.log(from t 0)", () => client.log(db, "0", 1000, 0));
+  await route("client.operation(removal)", () =>
+    client.operation(db, "privacy-" + createHash("sha256").update(removalCommand).digest("hex")));
   const head = async () => save3.position;
   for (const [name, source] of [
     ["replica source", api.datomicReplicaSource?.(client, db, head)],
