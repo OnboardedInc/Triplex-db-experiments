@@ -560,7 +560,11 @@
                   :recorded_position 1 :valid_from -500.0 :valid_to 5000.0 :schema_version 1 :tx_id "journal"}
             change (assoc fact :id "change-a" :entity_id "journal" :entity_type "_Transaction"
                               :attribute ":_tx/change" :value_type "json" :value_string nil
-                              :value_json (json/write-str {"tripleId" "fact-a" "recordedAt" 1.0 "text" "[,]\""}))
+                              ;; [DX-RT2] a change record as the SDK writes it (journal_rule.clj): the escapes ride
+                              ;; in the fact's own value, which the record carries.
+                              :value_json (json/write-str {"op" "assert" "tripleId" "fact-a" "entityId" "root"
+                                                           "attribute" ":v" "recordedAt" 1.0
+                                                           "value" {"type" "string" "value" (:value_string fact)}}))
             input (row-input {"sourceK" 0 "scopeWide" false "position" 1 "operationId" "replay-op"
                               "newIds" ["fact-a" "change-a"] "claims" []
                               "rows" (mapv storage/wire-row [fact change])})
