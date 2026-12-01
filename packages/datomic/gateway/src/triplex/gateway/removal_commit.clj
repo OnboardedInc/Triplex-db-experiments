@@ -39,10 +39,21 @@
 ;; fail a try (an owner-root fold, once per subject); none was observed.
 (def narrow-tries 2)
 (def guarded-tries 2)
+(defn- setting-ms
+  "[DX-ERA7, the ninth review's V10] The whole number of milliseconds setting `k` holds, or `default` when it is unset.
+  Any other text stops the gateway at start with a message that names the setting (read at load, by the load hook)."
+  [k default]
+  (let [v (System/getenv k)]
+    (if (nil? v)
+      default
+      (try (Long/parseLong v)
+           (catch NumberFormatException _
+             (throw (IllegalArgumentException. (str k " must be a whole number of milliseconds; it is \"" v "\""))))))))
+
 ;; [DX-ERA3] How long the gateway waits for each of the removal's native transactions before it answers 503 (the
 ;; transaction may still land: the removal is then pending, declared and possibly committed). A var so a test can force
 ;; the wait to expire.
-(def wait-ms (Long/parseLong (or (System/getenv "TX2_REMOVAL_WAIT_MS") "5000")))
+(def wait-ms (setting-ms "TX2_REMOVAL_WAIT_MS" 5000))
 
 (defn transact!
   "One native transaction of the removal, waited for at most `wait-ms`. A refused step (a compare-and-set that lost a
@@ -65,7 +76,7 @@
 ;; and waits there until it is killed, or for TX2_REMOVAL_TEST_PAUSE_MS when that is set (the lock-lost run). Unset
 ;; (the default): nothing happens.
 (def pause-at (System/getenv "TX2_REMOVAL_TEST_PAUSE_AT"))
-(def pause-ms (some-> (System/getenv "TX2_REMOVAL_TEST_PAUSE_MS") Long/parseLong))
+(def pause-ms (setting-ms "TX2_REMOVAL_TEST_PAUSE_MS" nil))
 (defn- step! [k]
   (when (= pause-at k)
     (println "TRIPLEX_REMOVAL_PAUSED" k)
@@ -1220,13 +1231,16 @@
 (def ^:private stamp-lines (atom {}))
 
 (defn stamp-check!
-  "With the replay rule on, before the merged rule: a save that writes a protected value, states no `removalSeen` and
-  is not fenced (`fenced?`) is counted (`removalStampMissing`, on /health) and logged, one
-  `triplex.removal-stamp-missing.v1` line a minute per database carrying the count. With the database's
+  "With the replay rule on, before the merged rule: a save that writes a protected value, states neither
+  `removalSeen` nor `frameSourceK` and is not fenced (`fenced?`) is counted (`removalStampMissing`, on /health) and
+  logged, one `triplex.removal-stamp-missing.v1` line a minute per database carrying the count. With the database's
   `stamp-required?` on it is then refused 409 RemovalStampRequired, carrying the current removal stamp (a client that
-  frames its save again after this answer states it)."
+  frames its save again after this answer states it).
+  [DX-ERA7, the ninth review's V2] A save stating `frameSourceK` (this SDK's and the one branch's, on every optimistic
+  first attempt and replay, a fresh process's first save included) is judged by the merged rule at its earliest point,
+  so it is neither counted nor refused; only an SDK older than the save line states neither."
   [name db input]
-  (when (and (not (integer? (get input "removalSeen"))) (not (fenced? input)))
+  (when (and (not (integer? (get input "removalSeen"))) (not (contains? input "frameSourceK")) (not (fenced? input)))
     (when (seq (protected-writes name db input))
       (stats/bump! [:removalStampMissing] 1)
       (let [now (System/currentTimeMillis)
@@ -1345,7 +1359,7 @@
   away. Part of the per-account rule: on with TX2_REMOVAL_PER_ACCOUNT=1 (30 s unless TX2_REMOVAL_WORKER_COMPLETE_MS
   says otherwise; 0 turns it off). Under the database-wide rule only when TX2_REMOVAL_WORKER_COMPLETE_MS is set, or
   with `worker-database-wide` (30 s)."
-  (let [v (some-> (System/getenv "TX2_REMOVAL_WORKER_COMPLETE_MS") Long/parseLong)]
+  (let [v (setting-ms "TX2_REMOVAL_WORKER_COMPLETE_MS" nil)]
     (cond (some? v) (when (pos? v) v)
           removal-scope/enabled 30000
           ;; [DX-ERA6 eighth pass, the owner's decision (ii)] and under the database-wide rule, with the switch on

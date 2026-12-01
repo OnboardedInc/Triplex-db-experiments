@@ -29,7 +29,7 @@ for f in sorted(glob.glob(f"{out}/idents-base-*.log")):
         ok = ok and not d and len(x) > 0
     rb = lines(f, "LR1R_REPLIES "); rp = lines(t, "LR1R_REPLIES ")
     print("LR1R_IDENTS", s, f"vars {len(b)} base, {len(p)} pin; equal {len(b) - len(differ) - len(missing)}; differ {len(differ)};"
-          f" missing {len(missing)}; new {len(new)} {new[:4]} | stored: " + "; ".join(stored) +
+          f" missing {len(missing)}; new {len(new)} {new} | stored: " + "; ".join(stored) +
           ("" if rb == rp else f" | replies differ {rb} {rp}"))
     ok = ok and not differ and not missing
 

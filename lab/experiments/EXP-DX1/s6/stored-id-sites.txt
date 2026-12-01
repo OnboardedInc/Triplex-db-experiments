@@ -83,3 +83,6 @@ subject_save.clj :journal journal :operation (:triplex.tx/operation-id op-header
 subject_save.clj cmd (d/entid db [:triplex.claim/command-id command])
 transaction_shape.clj (let [tx (d/entid db [:triplex.tx/operation-id operationId])
 removal_commit.clj (or (when (string? op) (d/entid db [:triplex.tx/operation-id op]))
+removal_commit.clj (let [form (requiring-resolve 'triplex.gateway.account-claims/stored-command)]
+removal_commit.clj is stored in (`account-claims/stored-command`): the account's scoped form once the database's account setting is on
+storage.clj (let [form (requiring-resolve 'triplex.gateway.account-claims/stored-command)]
