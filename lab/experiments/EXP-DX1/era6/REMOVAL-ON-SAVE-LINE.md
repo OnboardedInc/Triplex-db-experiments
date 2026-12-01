@@ -8,6 +8,104 @@ Branch `exp/DX-ERA6-removal-on-save-line`. It merges two lines:
 `origin/exp/DX-INT1` did not contain `cdfc70e02` when this branch was made (`git merge-base --is-ancestor` said no),
 so the save line's head is merged directly. Every option defaults off. Mac, toy sizes; every time is diagnostic.
 
+## 0. The state with every option off (read this first: the merge is judged on it)
+
+The owner's rule of 2026-11-30: a line merges as soon as its state with every option off equals the one branch;
+option-on faults are fixed afterwards. This section is that state, complete. Sections 1 to 9 are the options and
+their history; none of them holds the merge.
+
+**The head:** this branch with the one branch's `060ad0fdd` merged (section 10), every option off: no `TX2_REMOVAL_*`,
+`TX2_PROTECTION_*` or `TX2_SUBJECT_*` setting, no database moved per account, no replay rule turned on.
+
+**What a caller sees that differs from the one branch, with every option off: every difference, from the diff of every
+gateway and SDK file** (9.8 B). The data each request stores is identical: the paired native log, below. Each is a
+correction, and the independent reviewer rules on each as part of the options-off verdict:
+
+| # | Request | One branch | This branch |
+| --- | --- | --- | --- |
+| 1 | A save or other database request that fails on the PostgreSQL removal authority (an SQL exception in its cause chain) | 400 `GatewayError` (a decided route) or 503 `OutcomeUnknown` | 503 `ErasureFrontierUnavailable`, "send the request again" |
+| 2 | The same on a route outside a database | as above | 503 `ErasureFrontierUnavailable` |
+| 3 | A delivery (`erasureSourceDatabase`) naming a source database that does not exist | 503 `OutcomeUnknown` (the connect failure) | 409 `ErasureFrontierChanged`, as a stale ticket; nothing submitted (the source is checked before the transaction) |
+| 4 | A removal published on the file authority by a writer whose lock did not hold | the head on disk overwritten | 503 `ErasureFrontierUnavailable`, nothing written |
+| 5 | A typed `ErasureReplayDeclined` thrown without a message | the exception's text | a fixed text |
+
+**How a caller of the one branch's SDK handles each new answer** (`packages/datomic/test/options-off-answers.test.ts`,
+5 cases. They use only calls the one branch's SDK has, and pass on this SDK and on `060ad0fdd`'s SDK source; section
+10):
+- **Rows 1 and 2:**
+  - **Saves through the storage adapter:** every 5xx is an unknown outcome. The SDK looks the operation up and fences
+    it, never sending the save again blind; a committed one settles on its receipt (cases "answer 1-2": requests
+    transact, operation, fence; and transact, operation).
+  - **What changed:** on the one branch the 400 made the adapter take a decided refusal without a lookup. That was
+    wrong if the transaction had reached Datomic. The 503 makes the lookup decide.
+  - **Importers:** `transactResolved` looks up every 5xx too.
+  - **A claimed command:** `transactCommand` throws the 503 as it threw the 400. A resend under the same command is
+    answered with the original receipt.
+  - **Removals and declarations:** `erase` and `declareProtection` resend every 5xx.
+- **Row 3:** a decided refusal. No lookup, no fence, no resend (case "answer 3": one request, transact). On the one
+  branch the 503 made the adapter look up and fence an operation that never reached Datomic, and answer
+  `DatomicOperationNotApplied`; the outcome is the same (not stored), reached in one request instead of three.
+- **Row 4:** `erase` resends the 503 under the same command, and the gateway answers a resend with the original
+  receipt (case "answer 4": erase, erase).
+- **Row 5:** the SDK reads the code and the status, never the text. Two texts give the same outcome and the same
+  requests (case "answer 5").
+
+**Row 4 is a correctness fix on its own** (the B2 review's F3, `b2r/REVIEW.md`).
+- **The fault on the one branch:** the file authority's `publish!` writes the removal's record, then `head.json`, then
+  deletes `pending.json`, without comparing the head on disk with the head it read.
+- **When it bites:** the file lock is an operating-system lock, so this needs a lock that did not hold, for example
+  two gateways on shared storage that ignores it.
+- **What is overwritten:** another writer's publication of a later removal. The head is moved back, so that published
+  and acknowledged removal is no longer in the head; its record file stays.
+  - **Why that matters:** the cut, the key-shred worker and the start check all read the head. That removal's
+    identities are then not counted as removed, and its keys are never deleted.
+  - **Over a restored copy:** the head written does not verify, and every cut refuses the database.
+  - **Seen in the review's fuzzer:** 10 heads moved back and 2 logs that do not verify, in 20,000 file schedules.
+- **The fix here:** compare the head on disk with the head read before writing; refuse 503 and write nothing when it
+  moved.
+- **The PostgreSQL authority cannot do this, on the one branch too:** its publication updates the head only `WHERE
+  payload=?` the head it read, in one transaction, and refuses otherwise (`authority_sql.clj` `publish!`). The
+  review's fuzzer found 0 on PostgreSQL.
+
+**The SDK sends the one branch's requests, every one, with every option off.** The request differential compares
+every request recorded (method, path, body; the random client, operation and attempt IDs masked) between this SDK and
+`060ad0fdd`'s SDK source, three runs each. It covers:
+- an optimistic commit;
+- a replay after 409 `CasConflict`;
+- `declareProtection` with `sealed` left out, stated true and stated false.
+
+`declareProtection`'s sealed default (the SDK side of switch (iii), made in the ninth pass) has left the head. It goes
+in the commit that flips (iii), on a local branch (`local/DX-ERA6-flip-iii`), with its four tests: the owner's
+decision 3 of 2026-11-25 turns on with its switch, not before.
+- **Every caller of `declareProtection` on this branch states `sealed`** (true or false), so no gate of this branch
+  changes from sealed to unsealed with the default back.
+- **The ninth pass stated `false` in 8 places:** `erase1/regression.ts` 512, 812, 916, 1047 and 1109; `erase1/run.ts`
+  1043; `s6/sdk-stack.ts` 293; `examples/demo-mcp/src/proof.ts` 161. Each had relied on the old default (unsealed)
+  and still gets it.
+- **None relied on the new one:** `git grep "declareProtection("` finds no call without `sealed`.
+  `era2/sdk-e2e.ts` declares through the route with `"sealed": true`.
+
+**Every other request with every option off is the one branch's, request for request:**
+- **No added routes.** The routes this branch adds are absent: the per-account, commit-boundary, removal-log and
+  policy-copy routes need the per-account option; `removal-replay-rule` and `removal-stamp-required` need their
+  permissions.
+- **No added fields.** No answer carries `x-triplex-removal-stamp`, no frontier carries `removalStamp`, and `/health`
+  gains no field.
+- **The SDK's saves.** They send the one branch's requests: byte-identical in the request differential (9.8.2), on the
+  merged head too.
+- **Work the one branch does not do, per database request:** one `d/entid` of `:triplex.scope/replay-rule`, an
+  attribute that does not exist until a database's rule is turned on, so nothing more is read. The gateway's suites
+  see it only through a fake peer that answers every ident (9.9, `http-route`).
+- **Stored functions:** the one branch's 70, equal in every writer setting, plus the 2 the removal fence adds (since
+  the eighth pass).
+
+**The gates of this state on the merged head:** section 10.
+
+**Open with every option off:**
+- **The `http-route` suites difference:** 9.9, a question for the reviewer.
+- **Option B's removal workers (9.8.4):** predates every branch, the one branch included. It is not a difference this
+  branch makes.
+
 ## 1. The merged rule for a save framed before a removal
 
 This follows the save line's third review (`s5/REVIEW-3.md`, section 2). Its comparison of the two rules:
@@ -29,7 +127,8 @@ This follows the save line's third review (`s5/REVIEW-3.md`, section 2). Its com
    - against `removalSeen`, by the removal's sequence.
 3. **When it counts as framed before every removal.** This applies to a save that states none of the points, and to
    a replay whose first attempt stated no source (`frameSourceK` null) and that carries no stamp. The SDK always
-   states one: an optimistic commit carries `removalSeen`, and a replay carries the first attempt's.
+   states one: an optimistic commit carries `removalSeen` when its client holds a stamp, else `frameSourceK` (the
+   newest position it saw; since the stamp fix, 9.8.2), and a replay carries the first attempt's.
 4. **A declined command is recorded,** whatever the save stated, once per command. Every later save under it is
    declined. A new command is a new save.
 5. **The writers do not judge `frameSourceK` again.** `removal-commit/decline-check!` runs before the save on both
@@ -1153,3 +1252,55 @@ Builder checks 150 (`fuzz8`) and 300 (`fuzz7`) a chunk, 0 failed in every chunk.
 - **The SDK's stamp read for any caller other than a save:** no save calls it. Its failure path is covered only by the
   unit test against an older gateway.
 - **The merged head with the one branch's `060ad0fdd`:** the next step, with its own commits and gates.
+
+## 10. The merge of the one branch's `060ad0fdd`, checked with every option off
+
+**The merge** (`7d9fdeeff`; the one branch's head at 19:28 EST on 2026-11-30, the save line's sixth pass with the
+account setting off). The load race fix (`origin/exp/DX-LR2-answer-path-entry-points`) was not on the one branch yet,
+so the load hook's second commit is not part of this merge (owed, 9.8.4).
+- **Two conflicts, each resolved by keeping both sides:**
+  - `main.clj` `/health`: this line's `removalStampMissing` (present only once counted) and the one branch's
+    `accountIdsNopredForTests`. Where a request opens its database: the one branch's `close-window!` on every POST,
+    then this line's per-account read.
+  - `storage.clj` `commit!`: the one branch's `account-claims/guard!` first (before any check that can refuse the save,
+    its R4-1 and R4-4), then the save line's `declined-check!` on the replay rule's off path. That is the fourth save
+    line review's R4-3: a decline check exists with the rule off. The frame check and the record of a declined command
+    stay on the rule's off path too.
+- **An option-on question for the reviewer:** with the replay rule on, `removal-commit/decline-check!` judges a save
+  before the writers, so there a decline comes before `guard!`.
+- **Auto-merged:** `account_claims.clj` (the one branch's only), `group_prepare.clj`, `subject_create.clj`,
+  `subject_owners.clj`, `subject_save.clj` (`general-hash`), `s6/stored-id-sites.txt` and the save line's lab files.
+
+**After the merge, on this branch:**
+- **`3111572e8`:** `declareProtection` is the one branch's again (section 0). Two test files: the differential's
+  declaration case, and the five cases of the changed answers.
+- **`42db2381a`:** S1's seam property ran into the one branch's new rule (R4-4: under the account setting, a gateway
+  with predecessor lookup off serves no save; 409 `AccountIdsNeedPredecessorLookup`). Its first turn of the setting
+  stopped the scenario in the every-option-off arm (41 checks, 1 failed). Its fleet now runs predecessor lookup on from
+  the step that turns the setting on.
+- **`1017d15b8`:** the gate phases `plainonly` and `keysoff`.
+
+**Gates with every option off.** Gateway gates on `1017d15b8`; its gateway source equals the final head's. SDK gates
+and the every-option-off arm on `42db2381a`; the save line's gates on `d929312db`:
+| Gate | Result |
+| --- | --- |
+| Request differential against `060ad0fdd`'s SDK source (optimistic commit, replay, `declareProtection` left out, true, false; three runs each) | byte-identical (`42db2381a`) |
+| The changed answers (`options-off-answers.test.ts`) | 5 of 5 on this SDK and 5 of 5 on `060ad0fdd`'s SDK source |
+| SDK suite | 501 passed, 53 skipped, 0 failed (the one branch: 489, 53, 0; the 12 more are `removal-stamp.test.ts` 7 and `options-off-answers.test.ts` 5); `tsc --noEmit` exit 0 |
+| Unit suite | 87 of 87 |
+| Stored-function identities (`era3/idents7.sh`, 11 writer settings) | 70 of 70 equal in every setting, the 2 known new keys (the removal fence's) |
+| The removal gate's paired native log (`era2/gate.sh` paired) | every datom identical on every arm (`base`, `base2`, `off`, `on`, `commit`); R2-2 records 0; the source-less case identical, datoms and replies |
+| The key store paired (`b2-keys/gate.sh` paired) | native log, replies and key store after a shred pass identical, with removals and with none, unsealed and sealed |
+| The failure lines and replies | lines 10, 0 failed; replies 9 and 9 (file) and 15 (PostgreSQL), 0 failed |
+| B2 with every option off (`keysoff`) | file and PostgreSQL, 0 failed |
+| The every-option-off arm (`plainonly`, `42db2381a`) | 280 checks, 0 failed; S1's property 40 schedules, 122 declines, 0 violations (the eighth pass's keys planted: 8), the setting turned on in 36 |
+| The gateway's suites | the `http-route` difference of 9.9 only (fake peer); every other test as on the one branch |
+| The save line's gates with the setting absent (`era6/save-line-gates.sh`) | `SAVE_LINE_EXPECTED OK` on `d929312db`: 21 logs, 7 failing test-settings, the 7 listed (R4-9, the era CasConflict, race-general-writer, the replay without a frame source), every other test passed |
+
+- **The save line's gates first failed on `1017d15b8`:** 16 checks not listed, all in the two nopred settings. The
+  sixth pass refuses saves under the account setting on a gateway with predecessor lookup off unless
+  `TX2_ACCOUNT_IDS_NOPRED_FOR_TESTS=1`, which its own runner sets for those settings. This branch's copy of the
+  settings now does too (`d929312db`), then the rerun above.
+- **What section 0 needs from the reviewer:** the options-off verdict on this head. The open items are the five
+  answers of section 0 and the `http-route` difference.
+
