@@ -13,17 +13,9 @@
 (defn- input [k ^String value]
   (let [id (str "big-" k) tx (str "_tx/" id) fact (row (str "fact-" k) root (str ":v" k) value tx)
         j (fn [suffix attr val] (row (str id "/" suffix) tx attr val tx))
-        ;; [DX-RT2] the change records the SDK writes for this save (core transactionChangeFromTriple), so the
-        ;; journal describes its facts (journal_rule.clj)
-        change (fn [suffix c] (assoc (j suffix ":_tx/change" nil) :value_type "json" :value_string nil :value_json (json/write-str c)))
-        record (fn [op r] (cond-> {"op" op "tripleId" (:id r) "entityId" (:entity_id r) "attribute" (:attribute r)
-                                   "value" {"type" "string" "value" (:value_string r)} "validFrom" (:valid_from r)
-                                   "recordedAt" (:recorded_at r) "assertionTxId" (:tx_id r)}
-                            (= "retract" op) (assoc "retractedAt" (:retracted_at r) "retractionTxId" (:retract_tx_id r))))
         journal [(assoc (j "p" ":_tx/position" nil) :value_type "number" :value_number 1.0)
                  (assoc (j "t" ":_tx/instant" nil) :value_type "datetime" :value_datetime (+ 1000.0 k))
-                 (j "owner" ":_tx/changed-entity" root) (j "cmd" ":_tx/command-id" id)
-                 (change "ca" (record "assert" fact))]
+                 (j "owner" ":_tx/changed-entity" root) (j "cmd" ":_tx/command-id" id)]
         fresh (conj journal fact)]
     (fixture/row-input {"sourceK" nil "span" 1 "position" 1 "scopeWide" false "entities" [root]
       "operationId" id "rows" (mapv storage/wire-row fresh)

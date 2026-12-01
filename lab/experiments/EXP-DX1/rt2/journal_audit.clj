@@ -166,6 +166,10 @@
                                                                           (not= "erased" (get-in c ["value" "type"])))]
                                                     (or (some #(not (and (= (contains? c %) (contains? e %)) (same? (get c %) (get e %)))) row-keys)
                                                         (and value-judged (not (same? (get c "value") (get e "value"))))
+                                                        ;; [fourth pass, RT2R3-2] an assert record sits in its
+                                                        ;; row's transaction's journal
+                                                        (and (= "assert" op) (contains? e "assertionTxId")
+                                                             (not= tx (get e "assertionTxId")))
                                                         (and (= "retract" op)
                                                              (or (not= tx (get c "retractionTxId"))
                                                                  (and instant (not (same? instant (get c "retractedAt")))))))))

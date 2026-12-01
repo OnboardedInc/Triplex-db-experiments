@@ -153,7 +153,16 @@
   (let [journal-rows (filter #(and (journal? %) (new-ids (:id %))) rows)]
     (if (empty? journal-rows)
       {:input input :rows rows}
-      (let [business (remove journal? rows)
+      (let [_ (doseq [[tx js] (group-by :entity_id journal-rows)]
+                ;; [fourth pass, RT2 review 3 RT2R3-3] Every new journal row belongs to a journal this save creates: its
+                ;; `:_tx/position` row is new in the save (every writer's journal carries one: core metadataInputs, the
+                ;; XQ4 loader, the lab frames). A row added to an earlier save's journal entity would be stored and the
+                ;; commit would mark the whole database's feed irregular (storage.clj, the journal markers), which declines
+                ;; every entity's history and the feed from then on.
+                (when-not (some #(= ":_tx/position" (:attribute %)) js)
+                  (refuse! (str "a journal row belongs to a journal this save creates (no :_tx/position row of " tx
+                                " in this save)"))))
+            business (remove journal? rows)
             ;; new rows, a born-retired one included (the SDK journals its assertion and its retraction)
             fresh (into {} (keep (fn [r] (when (new-ids (:id r)) [(:id r) r]))) business)
             retired (into {} (keep (fn [r] (when (:retracted_at r) [(:id r) r]))) business)
@@ -165,6 +174,16 @@
                                  (when-not (#{"assert" "retract"} (get c "op")) (refuse! "a change record's op is assert or retract"))
                                  (when-not (string? (get c "tripleId")) (refuse! "a change record names a row"))
                                  [(:id j) c])))
+            journal-of (into {} (map (juxt :id :entity_id)) changes)
+            _ (doseq [[jid c] records]
+                ;; [fourth pass, RT2R3-2] a record sits in the journal of the transaction that made its change: an assert
+                ;; record in the journal its row's `tx_id` names, a retract record in the journal its `retractionTxId`
+                ;; names (core transactionChangeFromTriple: both are the transact's own txId, its journal's entity)
+                (let [own-tx (if (= "assert" (get c "op"))
+                               (some-> (get fresh (get c "tripleId")) :tx_id)
+                               (get c "retractionTxId"))]
+                  (when (and own-tx (not= own-tx (journal-of jid)))
+                    (refuse! "a change record sits in the journal of the transaction that made its change"))))
             prior (memoize (fn [id] (if-let [r (get fresh id)] (record-of r) (stored id))))
             replaced (into {} (for [[jid c] records]
                                 (let [id (get c "tripleId")]
@@ -180,10 +199,10 @@
                                              c
                                              (merge (apply dissoc c row-keys) p))])))))
             named (frequencies (map (fn [c] [(get c "op") (get c "tripleId")]) (vals records)))
-            ;; [third pass] the entities this save writes: its new rows' and its retired rows' (as sent; as stored when
-            ;; a retirement is sent without its entity)
-            written (into #{} (remove nil?) (concat (map :entity_id (vals fresh))
-                                                    (map (fn [[id r]] (or (:entity_id r) (get (prior id) "entityId"))) retired)))]
+            ;; [fourth pass, RT2R3-N1] a retired row's entity as stored when this peer has the row, else as sent
+            retired-entity (fn [[id r]] (or (get (prior id) "entityId") (:entity_id r)))
+            ;; [third pass] the entities this save writes: its new rows' and its retired rows'
+            written (delay (into #{} (remove nil?) (concat (map :entity_id (vals fresh)) (map retired-entity retired))))]
         ;; [third pass] A row with no record is stored (the SDK's maintenance and SPI writes take a position without a
         ;; journal, beside journaled ones); a change recorded twice is not (the feed would count it twice).
         (when-not (= (count named) (count records))
@@ -192,15 +211,24 @@
         ;; writes its own, with its own entity `_tx/<id>`), and two journals may name the same entity. Judged per journal:
         ;; its changed-entity rows are distinct, include every entity its own records name, and name only entities this
         ;; save writes.
-        (doseq [[_ js] (group-by :entity_id journal-rows)]
+        (doseq [[tx js] (group-by :entity_id journal-rows)]
           (let [entities (map :value_string (filter #(= ":_tx/changed-entity" (:attribute %)) js))
-                own (set (keep #(some-> (get records (:id %)) (get "entityId")) js))]
+                own (set (keep #(some-> (get records (:id %)) (get "entityId")) js))
+                ;; [fourth pass, RT2 review 3 RT2R3-1] the entities this journal's own transaction writes: its new rows
+                ;; (`tx_id`) and the rows it retires (`retract_tx_id`). Each journal is its own transaction at its own
+                ;; position, so a changed-entity row beyond the journal's records must name one of these, not an entity
+                ;; only another journal of the same save changed.
+                mine (delay (into #{} (remove nil?)
+                                  (concat (keep (fn [r] (when (= tx (:tx_id r)) (:entity_id r))) (vals fresh))
+                                          (keep (fn [[_ r :as e]] (when (= tx (:retract_tx_id r)) (retired-entity e))) retired))))]
             (when-not (= (count entities) (count (set entities)))
               (refuse! "one changed-entity row for each entity in a journal (a row is repeated)"))
             (when-not (every? (set entities) own)
               (refuse! "a changed-entity row for each entity the journal's records name"))
-            (when-not (every? written entities)
-              (refuse! "a changed-entity row names an entity this save writes"))))
+            (when-not (every? @written entities)
+              (refuse! "a changed-entity row names an entity this save writes"))
+            (when-not (every? #(or (own %) (@mine %)) entities)
+              (refuse! "a changed-entity row names an entity its own transaction writes"))))
         (let [rows' (mapv (fn [r] (if-let [c (get replaced (:id r))]
                                     (if (identical? c (get records (:id r))) r (assoc r :value_json (json/write-str c)))
                                     r))

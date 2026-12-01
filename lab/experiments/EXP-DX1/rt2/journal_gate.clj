@@ -5,7 +5,8 @@
   copies of its value anywhere in the store; the controls (journals as the save line's frame writes them, an update that
   retires the earlier value) stored. After every case the read-only journal audit (rt2/journal_audit.clj) finds 0; a
   last case plants one record of each kind directly (no gateway) and the audit reports each. One DX-RT2_CASE line per
-  case. Loaded after wfix1/regression.clj, w2/wide_gate.clj, s5/fuzz.clj and rt2/journal_audit.clj."
+  case. Loaded after wfix1/regression.clj, w2/wide_gate.clj, s5/fuzz.clj, rt2/journal_audit.clj, and (fourth pass)
+  rt1r/attack.clj and rt2r3/attack3.clj, whose frames the third review's route cases use."
   (:require [clojure.data.json :as json] [clojure.string :as str] [clojure.test :refer [deftest is]]
             [datomic.api :as d] [triplex.gateway.storage :as storage] [triplex.gateway.selftest :as selftest]
             [s5-fuzz :as fz] [wide-gate :as wide] [wfix1-regression :as reference] [rt2-journal-audit :as audit]))
@@ -430,6 +431,117 @@
       (if (= :stored expected)
         (is (= :stored got) label)
         (is (and (vector? got) (= 400 (second got))) label)))))
+
+
+;; ---------------------------------------------------------------- [fourth pass] the third review's findings
+;; At the rule: RT2R3-1 (a journal names an entity only another journal of the save changed), RT2R3-2 (a record in
+;; another journal than its transaction's), RT2R3-3 (rows added to an earlier save's journal), RT2R3-N1 (a retirement
+;; sent with another entity than the stored row's); and through the route with the review's own frames
+;; (rt2r3/attack3.clj: nested saves as one withTransaction sends them), with what a read then answers.
+(def r3-shapes
+  "label -> [expected rows older]"
+  (let [J1 "_tx/j1" J2 "_tx/j2" J0 "_tx/j0"
+        K (fact "row-K" "e2" "first" J1) S (fact "row-S" "e2" "second" J2) M (fact "row-M" "m" "only-j2" J2)
+        O (fact "row-O" "e1" "older" J0)]
+    {"refused (RT2R3-1): the first journal names m, which only the second journal's transaction writes"
+     [:refused (vec (concat [K] (journal J1 {:entities ["e2" "m"] :records [(rec "assert" K)]})
+                            [M] (journal J2 {:entities ["m"] :records [(rec "assert" M)]}))) {}]
+     "stored (RT2R3-1 control): a journal names an entity its own transaction writes, with no record of it"
+     [:stored (vec (concat [K (fact "row-T" "m" "tail" J1)] (journal J1 {:entities ["e2" "m"] :records [(rec "assert" K)]}))) {}]
+     "refused (RT2R3-2): the first journal's assert record sits in the second journal"
+     [:refused (vec (concat [K] (journal J1 {:entities [] :records []})
+                            [S] (journal J2 {:entities ["e2"] :records [(rec "assert" S) (rec "assert" K)]}))) {}]
+     "refused (RT2R3-2): a retract record sits in another journal than its retractionTxId's"
+     [:refused (vec (concat [(assoc O :retracted_at 1000.0 :retracted_position 2 :retract_tx_id J1) K]
+                            (journal J1 {:entities ["e2"] :records [(rec "assert" K)]})
+                            [S] (journal J2 {:entities ["e2" "e1"] :records [(rec "assert" S) (rec "retract" (assoc O :retracted_at 1000.0 :retract_tx_id J1) J1 1000.0)]})))
+      {"row-O" O}]
+     "refused (RT2R3-3): a record and a changed-entity row added to an earlier save's journal (no position row here)"
+     [:refused (let [later (fact "row-L" "m" "later" J1)
+                     own (journal J1 {:entities [] :records []})
+                     old (filter #(#{":_tx/change" ":_tx/changed-entity"} (:attribute %))
+                                 (journal J0 {:entities ["m"] :records [(rec "assert" later)]}))]
+                 (vec (concat [later] own (map #(assoc % :id (str "x-" (:id %))) old)))) {}]
+     "refused (RT2R3-N1): a retirement sent with another account's entity, the journal naming that entity"
+     [:refused (let [gone (assoc O :entity_id "acct/v9/subject/victim" :retracted_at 1000.0 :retracted_position 2 :retract_tx_id J1)]
+                 (vec (concat [gone K] (journal J1 {:entities ["e2" "acct/v9/subject/victim"] :records [(rec "assert" K)]}))))
+      {"row-O" O}]
+     "stored (RT2R3-N1 control): the same retirement sent with its own entity, the journal naming it"
+     [:stored (vec (concat [(assoc O :retracted_at 1000.0 :retracted_position 2 :retract_tx_id J1) K]
+                           (journal J1 {:entities ["e2" "e1"] :records [(rec "assert" K)]}))) {"row-O" O}]}))
+
+(deftest the-third-review-at-the-rule
+  (doseq [[label [expected rows older]] (sort r3-shapes)]
+    (let [got (at-rule rows older)
+          r (line {:case (str "at the rule: " label) :expected expected :got (if (= :stored got) "stored" (vec (rest got)))})]
+      (if (= :stored expected)
+        (is (= :stored got) label)
+        (is (and (vector? got) (= 400 (second got))) label)))))
+
+(defn- r3 [sym] @(ns-resolve 'rt2r3-attack3 sym))
+(defn- irregular? [conn]
+  (let [db (d/db conn)] (boolean (:triplex.scope/feed-irregular (d/entity db (:e (first (d/datoms db :aevt :triplex.scope/key))))))))
+
+(deftest the-third-review-through-the-route
+  ;; the server's record clock (the conditions do not depend on the clock; the review's file runs both clocks for
+  ;; the born-retired shape, and a second save under the client's clock would need later record times)
+  (doseq [form ["compact" "rows"]]
+    (let [post (fn [name in] ((r3 'post) name in form))
+          tag (str " (" form ")")]
+      ;; RT2R3-3: a later save writes a record and a changed-entity row into an earlier save's journal entity
+      (reference/in-scope
+        (fn [name conn]
+          (let [E (str "acct/rt2/subject/h" (swap! counter inc)) M (str "acct/rt2/subject/h" (swap! counter inc))
+                first-save ((r3 'frame) conn {:facts [{:owner E :field ":a/f0" :type :string :value "first"}]})
+                first-reply (post name first-save)
+                later ((r3 'frame) conn {:facts [{:owner M :field ":a/f0" :type :string :value "later"}]})
+                old-tx ((r3 'journal-of) first-save)
+                bad ((r3 'edit-rows) later #(or ((r3 'change?) %) ((r3 'changed?) %)) #(assoc % :entity_id old-tx))
+                reply (post name bad)
+                after ((r3 'frame) conn {:facts [{:owner M :field ":a/f1" :type :string :value "after"}]})
+                after-reply (post name after)
+                r (line {:case (str "RT2R3-3: a later save writes into an earlier save's journal entity" tag)
+                         :first (outcome first-reply) :save (outcome reply) :rowsM (stored-rows conn M) :irregular (irregular? conn)
+                         :after (outcome after-reply) :historyE ((r3 'history) conn name E) :historyM ((r3 'history) conn name M)
+                         :feedE ((r3 'feed-naming) name E)})]
+            (is (= 200 (first (:first r))) [tag "RT2R3-3: the earlier save is stored"])
+            (is (= 400 (first (:save r))) [tag "RT2R3-3: refused"])
+            (is (str/includes? (str (nth (:save r) 2)) "journal this save creates") [tag "RT2R3-3: the typed message"])
+            (is (false? (:irregular r)) [tag "RT2R3-3: the feed is not marked irregular"])
+            (is (= 200 (first (:after r))) [tag "RT2R3-3: the next save is stored"])
+            (is (= 1 (:rowsM r)) [tag "RT2R3-3: nothing of the refused save stored (M holds the next save's row only)"])
+            (is (vector? (:historyE r)) [tag "RT2R3-3: E's history still answers"])
+            (is (not= :declined (first (:feedE r))) [tag "RT2R3-3: the feed still answers"]))))
+      ;; RT2R3-2: the first journal's assert record moved to the second journal
+      (reference/in-scope
+        (fn [name conn]
+          (let [E (str "acct/rt2/subject/k" (swap! counter inc)) M (str "acct/rt2/subject/k" (swap! counter inc))
+                A ((r3 'frame) conn {:facts [{:owner E :field ":a/f0" :type :string :value "v"}]})
+                B ((r3 'frame) conn {:facts [{:owner M :field ":a/f0" :type :string :value "w"}] :no-command true})
+                in ((r3 'nested) A B) txA ((r3 'journal-of) A) txB ((r3 'journal-of) B)
+                bad (-> in
+                        ((r3 'drop-rows) #(and ((r3 'changed?) %) (= txA (:entity_id %)) (= E (:value_string %))))
+                        ((r3 'edit-rows) #(and ((r3 'change?) %) (= txA (:entity_id %))) #(assoc % :entity_id txB :tx_id txB :recorded_position 2))
+                        ((r3 'add-rows) [((r3 'journal-row) in txB ":_tx/changed-entity" {:value_type "ref" :value_string E :recorded_position 2})]))
+                reply (post name bad)
+                r (line {:case (str "RT2R3-2: a record sits in another journal than its transaction's" tag) :save (outcome reply)
+                         :rowsE (stored-rows conn E)})]
+            (is (= 400 (first (:save r))) [tag "RT2R3-2: refused"])
+            (is (zero? (:rowsE r)) [tag "RT2R3-2: nothing stored"]))))
+      ;; RT2R3-5: a row born retired across two journals (the first asserts it, the second retires it): stored, and read
+      ;; back retired; E's history lists both journals
+      (reference/in-scope
+        (fn [name conn]
+          (let [E (str "acct/rt2/subject/b" (swap! counter inc))
+                A ((r3 'frame) conn {:facts [{:owner E :field ":a/f0" :type :string :value "born"}]})
+                id ((r3 'fact-id) A E ":a/f0")
+                B ((r3 'frame) conn {:retires [{:owner E :field ":a/f0" :pred {:id id :value "born" :type :string}}]
+                                     :facts [{:owner E :field ":a/f1" :type :string :value "after"}] :no-command true})
+                reply (post name ((r3 'nested) A B))
+                r (line {:case (str "control: a row born retired across two journals" tag) :save (outcome reply)
+                         :read ((r3 'read-rows) name E) :history ((r3 'history) conn name E)})]
+            (is (= 200 (first (:save r))) [tag "born retired across two journals: stored"])
+            (is (= 2 (count (:history r))) [tag "born retired across two journals: E's history lists both journals"])))))))
 
 (deftest the-journal-audit-reports-each-kind
   ;; One planted journal per kind (written directly, no gateway), each otherwise whole, so each kind is reported once and

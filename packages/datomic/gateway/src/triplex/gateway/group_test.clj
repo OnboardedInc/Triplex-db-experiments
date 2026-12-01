@@ -26,18 +26,9 @@
         retired (when remove (assoc (row remove root ":v" remove "earlier")
                                  :retracted_at 1000.0 :retracted_position 1 :retract_tx_id tx))
         j (fn [suffix attr val] (row (str id "/" suffix) tx attr val tx))
-        ;; [DX-RT2] the change records the SDK writes for this save (core transactionChangeFromTriple), so the
-        ;; journal describes its facts (journal_rule.clj)
-        change (fn [suffix c] (assoc (j suffix ":_tx/change" nil) :value_type "json" :value_string nil :value_json (json/write-str c)))
-        record (fn [op r] (cond-> {"op" op "tripleId" (:id r) "entityId" (:entity_id r) "attribute" (:attribute r)
-                                   "value" {"type" "string" "value" (:value_string r)} "validFrom" (:valid_from r)
-                                   "recordedAt" (:recorded_at r) "assertionTxId" (:tx_id r)}
-                            (= "retract" op) (assoc "retractedAt" (:retracted_at r) "retractionTxId" (:retract_tx_id r))))
-        journal (cond-> [(assoc (j "p" ":_tx/position" nil) :value_type "number" :value_number 1.0)
-                         (assoc (j "t" ":_tx/instant" nil) :value_type "datetime" :value_datetime 1000.0)
-                         (j "owner" ":_tx/changed-entity" root) (j "cmd" ":_tx/command-id" (or claim id))]
-                  fact (conj (change "ca" (record "assert" fact)))
-                  retired (conj (change "cr" (record "retract" retired))))
+        journal [(assoc (j "p" ":_tx/position" nil) :value_type "number" :value_number 1.0)
+                 (assoc (j "t" ":_tx/instant" nil) :value_type "datetime" :value_datetime 1000.0)
+                 (j "owner" ":_tx/changed-entity" root) (j "cmd" ":_tx/command-id" (or claim id))]
         fresh (cond-> journal fact (conj fact))]
     (fixture/row-input {"sourceK" source "span" 1 "position" 1 "scopeWide" false "entities" [root]
       "operationId" id "rows" (mapv storage/wire-row (cond-> fresh retired (conj retired)))
@@ -149,14 +140,7 @@
           entered (promise) release (promise) worker group/execute! lane (group/lane-for conn)
           ids (concat (for [i (range 16)] ["busy" i]) [["quiet" 0] ["third" 0]])
           send (fn [a i]
-                 (let [id (str a i) owner (str "acct/" a "/subject")
-                       ;; [DX-RT2] the owner inside the change record's JSON text too, so the journal names the row's
-                       ;; entity (journal_rule.clj)
-                       body (clojure.walk/postwalk (fn [x] (cond (= x root) owner
-                                                                 (and (string? x) (.startsWith ^String x "{"))
-                                                                 (json/write-str (clojure.walk/postwalk-replace {root owner} (json/read-str x)))
-                                                                 :else x))
-                                                   (input {:id id :add id}))]
+                 (let [id (str a i) body (clojure.walk/postwalk-replace {root (str "acct/" a "/subject")} (input {:id id :add id}))]
                    ;; The packed text contains the same owner as its decoded wire row.
                    (invoke name conn (fixture/row-input (assoc body "groupAccount" a)))))]
       (try
