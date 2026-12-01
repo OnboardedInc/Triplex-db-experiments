@@ -9,7 +9,7 @@
 #      (rt2/journal_audit.clj) reports each planted kind and nothing on the controls;
 #   2. the first review's journal cases (rt1r/attack.clj `journal`, unchanged), every option off, the card and group
 #      commit: each refused, with 0 plain copies and a feed that names no other account's entity.
-# About 5 minutes on the Mac under load (diagnostic).
+# About 1 minute on the Mac under load (diagnostic).
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
 out=${1:?new absolute output directory under /Users}

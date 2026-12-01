@@ -46,7 +46,7 @@ stored.
 - **The fix:** a record and its row compare as the gateway reads a double: two integers exactly, any other two numbers
   by the double each denotes. That is the gateway's own rule for a tagged double.
 - **The named case:** it is now in the gate ("an SDK number spelling", rows mode and compact, both stored).
-- **Volume:** the generator reran on the final rule at the review's volume (section 3).
+- **Volume:** the generator reran on the final rule at the review's volume: 0 refused (section 3).
 
 ## 2. The fix
 
@@ -82,19 +82,95 @@ and called directly from `tx-data`.
   `main`'s `ns` form before any request, so the rule is loaded before `tx-data` can be called, and nothing on a save's
   path resolves anything lazily.
 - **Identities:** with the rule required last, the 70 stored-function keys are equal to `060ad0fdd` in each of 14 writer
-  settings (section 3). LOADORDER
+  settings (section 3). After a served start (LR2's check), 75 of 75 in each of 12
+  settings (section 3).
 
 ## 3. What did not change
 
-UNCHANGED
+**SDK-built saves are not refused.** The review's generator (`rt1r/gen-run.sh`, unchanged: the product path, the SDK's
+own encoders, real HTTP, every wire form), run on the final rule (`9b775f3bb`; its checks are unchanged since, only how it is loaded):
+
+| Mode | Saves | New rows | Refused, every option off | Refused, the card |
+| --- | --- | --- | --- | --- |
+| compact, sealed | 1,000 | 30,797 | 0 | 0 |
+| compact, plain, `row,body` | 367 | 10,037 | 0 | 0 |
+| rows mode, sealed (where the first form refused 41) | 677 | 20,011 | **0** | **0** |
+| ordered, sealed, `save-wire` | 685 | 20,003 | 0 | 0 |
+| fresh texts, sealed | 195 | 20,085 | 0 | 0 |
+| import write class, plain | 420 | 10,025 | 0 | 0 |
+| protected-write envelope, sealed | 372 | 10,003 | 0 | 0 |
+| **Total** | **7,432** (both settings) | **241,922** | **0** | |
+
+Every mode exit 0, 0 read-back differences. These are the review's own volumes.
+
+**On the merged head** (`b75d15488` merged as `585e22879`):
+
+| Check | Result |
+| --- | --- |
+| LR2's static inventory | **`LR2C_INVENTORY OK`: 44 symbols, the review's list 44, new `[]`**. The rule is not resolved lazily |
+| Identities, the 70-key check, 14 settings, against `b75d15488` | **70 of 70 equal in each** (and against `060ad0fdd` before the merge, eager form: 70 of 70 in each) |
+| Identities after a served start (LR2's check), 12 settings | **75 of 75 equal in each**; installed stored functions equal; `LR1R_COMPARE OK` |
+| LR2's key gate, `paired suites lines lr1`, against `b75d15488` | paired: native log, replies and key store **identical**, with and without removals. Lines 0 failed. lr1: static OK; served 0 not bound at accept (2 trials); all 7 entry points 0 unbound at first accept; hook2 and throws hold; 75 of 75 in 12 settings. The command exits `1` on two things: the base-side race cases (the base already has the load fix, so the race cannot be planted there; the race step against `060ad0fdd`: **exit 0**), and **one suite error the base lacks**, which is a finding (below) |
+| Suites, rerun after the finding's fix, against `b75d15488` | SUITES2 |
+| The restart form (RT1's `rt1/restart.sh`: 300 fresh gateways, 8 simultaneous first saves each, 20:13 to 20:22 EST) | **300 of 300 rounds, 2,400 of 2,400 saves stored, 0 refused, 0 setup failures**, 0 failure lines in the gateways' logs |
+| This page's gate | **exit 0**: 91 passed, 0 failed, 21 cases, × 3 settings; the review's 9 journal cases refused clean × 3 |
+| The SDK on PostgreSQL under faults, plain and `save-wire`, with the journal audit | STACKS |
+| The SDK suite | the SDK's code is byte-identical to `b75d15488` and to RT1's merged head; run there: **489 passed, 53 skipped, 0 failed** |
+
+**A finding on the merged head: the rule refused a gateway unit test's own save.** `selftest.clj`
+`speculative-layout-pricing` (a test of the layout replay's pricing, `DX-T1-11`) wrote a `:_tx/change` record that no
+SDK writes: no `op`, no entity, attribute or value, and a `text` key carrying escaped characters. The rule refused it
+(`a change record has only the SDK's keys`), which the key gate's suites showed as a second error (base 1, this 2).
+- **The fix is to the test, not the rule** (as RT1 corrected its fixture encoder instead of exempting it). The record
+  is now the SDK's shape (`op`, `tripleId`, `entityId`, `attribute`, `recordedAt`, `value`), and the escapes the test
+  needs (quotes, commas, brackets, a backslash, `λ`) ride in the fact's own value, which the record now carries.
+- **Nothing else in the gateway builds a journal through `tx-data`:** every caller passes a client's request (the
+  transact route, group commit, the staged read). The removal writes its `erase` records in its own transaction.
 
 ## 4. The journal audit
 
-AUDIT
+`rt2/journal_audit.clj` (namespace `rt2-journal-audit`) reads stored journal records against the facts they describe.
+It writes nothing, and its report carries the basis t before and after. It is R1-4's journal half (RT1's
+`rt1/audit.clj` covers the row texts).
+
+| Rule | A record fails when |
+| --- | --- |
+| `keys` | it is not a JSON object with only the SDK's keys (the gateway's own `erase` records, with `erasureSeq`, pass) |
+| `target` | an `assert` or `retract` record does not name, by `tripleId`, a row the store holds or held (history) with the record's `entityId` and `attribute` |
+| `value` | an `assert` record's value is not its row's as first written (not judged for a sealed attribute: the `sealed` rule applies) |
+| `sealed` | under a sealed declaration, a record whose own or whose row's attribute is protected carries a value that is not the envelope token for its `tripleId` |
+| `changed-entity` | a `:_tx/changed-entity` row names an entity that no change record of the same journal names |
+
+- **Failing closed:** a database that holds a protection ledger but whose declaration cannot be read reports
+  `declarationUnreadable` and counts as failed.
+- **What it reports:** rules, counts and at most five journal row IDs per rule, never a value.
+- **What it cannot see:** a self-consistent forgery, that is, a record whose row says the same false thing, when the
+  store holds nothing else to compare with.
+- **Its own test** (in the gate): one planted record of each kind, written below the rule, is reported, 5 of 5 and
+  only those. Each gate case's database is audited after the case: 0 disagreeing records on every control.
+- **On the PostgreSQL stack** it runs over every database the driver wrote, at the end of `rt2/stack.sh` (section 3).
 
 ## 5. The standing gate
 
-GATE
+One command, one exit code (`0` only when every part passes), about 1 minute on the Mac under load (diagnostic):
+
+    DOCKER_HOST=unix://<lab VM socket> node lab/bin/heavy.mjs --label <name> -- \
+      bash lab/experiments/EXP-DX1/rt2/gate.sh <new dir under /Users> [<gateway tree>]
+
+1. **`rt2/journal_gate.clj`**, every option off, the card and group commit:
+   - every shape in section 1, sealed and unsealed, refused `400` with nothing stored and 0 plain copies after the
+     removal on request;
+   - the controls stored: the save line's own journal, an update that retires, and the SDK's spelling of 2^69 in rows
+     mode and the compact map (**the spelling that refused 41 SDK-built saves under the rule's first form, now a named
+     case**);
+   - the audit's planted records.
+2. **The first review's journal cases** (`rt1r/attack.clj` `journal`, unchanged), every option off, the card and group
+   commit. They assert little (they were written to show the fault), so the gate reads their lines: 9 cases per setting,
+   each refused `400`, no plain copy, no feed naming another account's entity.
+
+**Its run on the merged head** (`c46a5d600`): **exit 0**.
+- journal gate: 4 tests, 91 passed, 0 failed, 21 cases, in each of every option off, the card and group commit;
+- the review's journal cases: 9 of 9 refused clean in each of the three settings.
 
 ## 6. Not tested
 
