@@ -8,12 +8,13 @@ import { DatomicClient, isProtectedAttributePending, makeDatomicRuntime } from "
 import { databaseName } from "../src/scopeName.js";
 
 const endpoint = process.env["DATOMIC_PENDING_DELAY_LIVE"];
+const clientClock = process.env["DATOMIC_PENDING_DELAY_CLOCK"] === "client";
 const attribute = ":fixture/sdk7-pending";
 
 // [DX-SDK7] Why: verify the typed delay and the durable command against the real gateway.
 // Rejected: treating a stub's receipt as proof of the stored fact and journal.
 it.skipIf(!endpoint)(
-  "waits during a live declaration and resubmits the same command",
+  `waits during a live declaration and resubmits the same command with ${clientClock ? "client" : "server"} record time`,
   async () => {
     const url = endpoint!;
     const scope = DatabaseScope.test(`sdk7-pending-${randomUUID()}`);
@@ -30,6 +31,10 @@ it.skipIf(!endpoint)(
       );
     let declaration: ReturnType<DatomicClient["declareProtection"]> | undefined;
     try {
+      await expect(client.create(scope, "lean", !clientClock)).resolves.toMatchObject({
+        db,
+        strictRecordClocks: !clientClock,
+      });
       const triples = await runtime.runPromise(Triples);
       await client.declareProtection(db, [":fixture/initial"]);
       await expect(
@@ -59,6 +64,7 @@ it.skipIf(!endpoint)(
         throw new Error("Expected pending declaration", { cause });
       expect(cause.retryAfterMs).toBe(1_000);
       expect(sends()).toHaveLength(1);
+      expect(sends()[0]?.[2]).toMatchObject({ assignRecordTime: !clientClock });
       await expect(
         client.request("POST", `/v1/db/${db}/claim`, { commandId }),
       ).resolves.toMatchObject({ txId: null });
