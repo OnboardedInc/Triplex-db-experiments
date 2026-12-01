@@ -21,7 +21,7 @@ if [[ $phase == fleet ]]; then
     "${load[@]}" -e '(rd6-fleet/main)' > /out/driver.log 2>&1 || status=1
   grep -E '^DX-RD6_FLEET(_START)? ' /out/driver.log | cut -c1-1500
 else
-  java -Xmx512m -XX:+UseSerialGC -cp "$cp" clojure.main -i /rd8/sweep.clj -e '(rd8-sweep/main)' > /out/sweep.log 2>&1 || status=1
+  java -Xmx1g -XX:+UseSerialGC -cp "$cp" clojure.main -i /rd8/sweep.clj -e '(rd8-sweep/main)' > /out/sweep.log 2>&1 || status=1
   grep '^DX-RD8_SWEEP' /out/sweep.log | cut -c1-4000
 fi
 echo "DX-RD8_MIXED_DRIVER_${phase^^}_EXIT $status"

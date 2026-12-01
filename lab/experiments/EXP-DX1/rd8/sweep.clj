@@ -43,18 +43,28 @@
                         (for [p (take-nth 6 (sweep-positions top)) part (partition-all 16 ids)]
                           [:post (str "/v2/db/" name "/reach-many") {"roots" (vec part) "basis" {"validAt" 5.0 "recordedPosition" p} "full" true}])
                         [[:get "/v2/admin/scan-stats" nil]]))
-        results (vec (for [[m path input] requests]
-                       (assoc (into {} (for [[k base] readers] [k (raw base m path input)])) :path path)))
-        pair (fn [a b]
-               (let [diffs (vec (remove #(= (get % a) (get % b)) results))]
-                 {:requests (count results) :bytesDiffer (count diffs)
-                  :statuses (frequencies (map #(first (get % a)) results))
-                  :firstDiffs (vec (for [r (take 3 diffs)] {:path (:path r) a (clip (second (get r a))) b (clip (second (get r b)))}))}))
-        scan (last results)
+        ;; one pass, keeping only each pair's verdict per request, its first three differences, and the first and
+        ;; last answers (write-options, scan-stats): the bodies of every read times four readers do not fit the heap
+        pairs {:unset [:base :unset] :one [:prev :one]}
+        tally (reduce
+                (fn [acc [idx [m path input]]]
+                  (let [answers (into {} (for [[k base] readers] [k (raw base m path input)]))
+                        acc (cond-> acc (zero? idx) (assoc :first answers) (= idx (dec (count requests))) (assoc :last answers))]
+                    (reduce (fn [acc [pk [a b]]]
+                              (let [same (= (get answers a) (get answers b))
+                                    acc (update-in acc [pk :statuses (first (get answers a))] (fnil inc 0))]
+                                (if same acc
+                                  (-> acc (update-in [pk :bytesDiffer] (fnil inc 0))
+                                      (update-in [pk :firstDiffs] (fnil (fn [v] (if (< (count v) 3) (conj v {:path path a (clip (second (get answers a))) b (clip (second (get answers b)))}) v)) []))))))
+                            acc pairs)))
+                {} (map-indexed vector requests))
+        scan (:last tally)
         _ (doseq [k (keys readers)] (spit (str "/out/scan-stats-" (clojure.core/name k) ".json") (second (get scan k))))
         pinned-of (fn [k] (get (json/read-str (second (get scan k))) "pinnedShortcut"))
-        options-of (fn [k] (select-keys (get (json/read-str (second (get (first results) k))) "options") ["pinnedShortcut" "pinnedCutLookup"]))
-        unset (pair :base :unset) one (pair :prev :one)
+        options-of (fn [k] (select-keys (get (json/read-str (second (get (:first tally) k))) "options") ["pinnedShortcut" "pinnedCutLookup"]))
+        summary (fn [pk] (let [t (get tally pk)] {:requests (count requests) :bytesDiffer (or (:bytesDiffer t) 0)
+                                                  :statuses (:statuses t) :firstDiffs (or (:firstDiffs t) [])}))
+        unset (summary :unset) one (summary :one)
         line {:db name :subjects (count ids) :head top
               :unsetPair (assoc unset :what "base nothing set (8084) vs this head nothing set (8085)")
               :onPair (assoc one :what "previous head nothing set (8086) vs this head both 1 (8087)")

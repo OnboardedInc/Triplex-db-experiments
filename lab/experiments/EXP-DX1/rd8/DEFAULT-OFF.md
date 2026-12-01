@@ -1,8 +1,9 @@
 # Pinned reads with both options off by default (DX-RD8)
 
 Builder's page, branch `exp/DX-RD8-pinned-read-default-off`, from `exp/DX-RD7-pinned-read-hardening` at `4efbf5e02`
-(the reviewer's final yes: `exp/DX-RD6-pinned-read-review` at `3385354d6`). `exp/DX-RD7-pinned-read-hardening` is not
-moved. This branch exists so the merge is not held if the owner has not decided the default when the queue reaches
+(the reviewer's final yes: `exp/DX-RD6-pinned-read-review` at `3385354d6`), then merged with the one branch at
+`53f131393` (the removal merge, pushed 2026-12-01 00:05 EST) before the final checks, so the paired run's base is the
+one branch as it now stands. `exp/DX-RD7-pinned-read-hardening` is not moved. This branch exists so the merge is not held if the owner has not decided the default when the queue reaches
 the pinned-read line: it carries the hardened cut lookup and the writers' audit gate with both options off unless set
 to `1`. It changes exactly the list in `rd6/REVIEW-3.md`, "If the owner keeps both options off by default". Every
 time is a Mac diagnostic, toy size.
@@ -35,9 +36,11 @@ RESULTS
 
 ## 4. Merging onto a newer one branch
 
-The one branch will have moved before the queue reaches this line (removal and the row-text fix merge first; it was
-at `f3d229a76` when this ran, which already differs from this line's fork point `65a851d1b` by the save line's sixth
-pass, the load race fix and the Publish line). A merge onto the newer head must recheck:
+This branch is merged with `53f131393` (the removal merge). The one branch will move again before the queue reaches
+this line (the row-text fix merges first). The merge with `53f131393` had one conflict, in `main.clj`'s namespace
+list: both lines wanted the last place. `removal-scope` now loads before `group-cut-guard`, which stays last: the
+guard defines no stored function, so loading it after `removal-scope` moves no identity (G2 below). A merge onto the
+newer head must recheck:
 
 1. **The paired run with both options unset** (`rd8/paired-unset.sh OUT <new head>`): stored log, replies and key
    store identical to the new head. Any line that changes the stored functions or the log shows here first.
