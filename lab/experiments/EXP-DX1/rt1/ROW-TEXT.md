@@ -9,12 +9,36 @@ average 13 to 19). At most two heavy slots of this work ran at a time.
 ## Second pass: the first review's findings (R1-1, R1-2, R1-4, R1-5, R1-6)
 
 The independent review ([REVIEW-1](REVIEW-1.md), `exp/DX-RT1R-row-text-review` at `74f8948ca`; its tests are on this
-branch unchanged) ruled the first pass (`09e7724ac`) not fit to merge as pinned. Started 17:34 EST. This section is the
+branch unchanged) ruled the first pass (`09e7724ac`) not fit to merge as pinned. Started 17:34 EST, written 21:02 EST, from
+the one branch `b75d15488` (read from the remote at 19:52 EST, merged at 19:53). This section is the
 second pass; the sections after "First pass" below are the first pass's page, unchanged except where marked.
 
 ### Verdict (second pass)
 
-VERDICT2
+**Fixed: R1-1, R1-2, R1-4, R1-5 and R1-6, on the one branch's head `b75d15488` (the load fix merged). Ready for its
+next review and a merge.** R1-3 is the second branch's (`exp/DX-RT2-journal-text-protected`, its own page).
+
+- **R1-1 (High, the blocker), a first save refused because it called the check unloaded.**
+  - The fix: `storage.clj` requires the check, last in its `ns` form. Nothing resolves it lazily any more.
+  - Before (lazy, restart form): 1 of 2,352 first saves refused `400`, and 6 rounds lost to the reply path.
+  - After (merged head): **2,400 of 2,400 stored, 0 refused, 0 setup failures** in 300 fresh gateways.
+  - Identities: **70 of 70 in 14 settings, and 75 of 75 in 12 after a served start**.
+  - LR2's inventory: **44 symbols, no new lazy one**.
+- **R1-2 (High), a stored text carrying more than its row.**
+  - The fix: every mode now requires the SDK's marker, one 17-element array and nothing after it.
+  - Result: every review case refused, 8 of 8 per form and clock; 0 plain copies.
+  - **The fixture encoder is corrected, not exempted.**
+- **R1-6 (Low), an integer spelled beside a double, rows mode.** Refused; the SDK never spells it.
+- **R1-4 (Medium), the audit.** It has `marker` and `body` rules, and fails closed on an unreadable declaration.
+- **R1-5, the merge conflict.** Resolved as the review asked.
+- **SDK-built saves are not refused:**
+  - the review's generator: 0 of 7,432;
+  - the fuzz: 0 of 5,196 saves, 120,068 rows;
+  - the SDK suite: 489 / 53 / 0;
+  - the PostgreSQL stacks under faults: 0 violations in 24,000 saves, plain and `save-wire`.
+- **One gate change to know about.** The review's `race` and `race-route` tests are on the branch, unchanged, but are
+  not in the gate. They remove the namespace, a state no product path reaches. On the eager form they fail every
+  call, and on the hook they would fail as on the pin.
 
 ### R1-1: the check is loaded with `storage`, before any save can call it
 
@@ -218,9 +242,9 @@ diagnostic.
 | LR2's key gate, `paired suites lines lr1`, against `b75d15488` (with this branch's fixture encoder) | paired: native log, replies and key store **identical**, with and without removals. Suites **equal to the base**: 92 tests, 236,380 assertions, 0 failures, 1 error (feed-test `http-route`, the known one). Lines 0 failed. lr1: everything on this side holds; exit `1` only on the base-side race cases (the base has the fix). The race step against the base before the fix: **exit 0** |
 | Identities | 70 of 70 in 14 settings; 75 of 75 in 12 settings after a served start (tables above) |
 | The restart form | 2,400 of 2,400 stored, 0 refused, 0 setup failures (above) |
-| The SDK suite | SDKSUITE |
-| The SDK fuzz (`rt1/run.sh fuzz alloff`) | FUZZ |
-| The SDK end to end on PostgreSQL under faults, plain and `save-wire`, with the audit | STACKS |
+| The SDK suite (`rt1/sdk-suite.sh`, at `bb0aa3a5f`) | **489 passed, 53 skipped, 0 failed** (the SDK's code is byte-identical to `b75d15488`) |
+| The SDK fuzz (`rt1/run.sh fuzz alloff`) | **5,196 saves, 120,068 new rows (14,228 protected), 0 refused**, every wire form (rows, compact, ordered, fresh); position rows carry `P` and a null payload |
+| The SDK end to end on PostgreSQL under faults, plain and `save-wire`, with the audit (`rt1/stack.sh`, image `tx2-dxrt1:bb0aa3a5f990`, `sha256:7b1efeae633d…`, the card's options) | **plain:** 12,000 saves, 12 faults (gateway and transactor kills, stops, terms), **12,000 ok, 0 unknown, 0 violations of 4 kinds**, positions contiguous, 1,887 subjects read back with 0 differences, constraints and replay ok; audit 2 databases, 129,913 rows, **0 disagreeing**. **`save-wire`:** the same counts (12,000 ok, 12 faults, 0 unknown, 0 violations, 1,887 subjects, 0 differences); audit 129,958 rows, **0 disagreeing** |
 
 ### Not tested (second pass)
 
@@ -238,7 +262,12 @@ diagnostic.
 
 ### Cleanup (second pass)
 
-CLEANUP2
+- **Containers:** every container of this pass was started with `--rm`; none of mine remain (checked by name prefix
+  `tx2-dxrt1`).
+- **Images:** `tx2-dxrt1:bb0aa3a5f990` is kept for the next review's stacks. The first pass's image is no longer present.
+- **Local refs, not pushed:** `local/rt1-base-060` (`fc641261d`) and `local/rt1-base-b75` (`64bc15c7c`), the bases
+  with this branch's fixture encoder. The trial worktree and its branch were removed.
+- **Evidence:** in the project's evidence folder (`DX-RT1b`), outside the repository.
 
 # First pass
 
