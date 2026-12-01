@@ -58,3 +58,8 @@ Reviewed source `04fdd7779` under the reserved lab playground. Locations refer t
 - **Low | Rule 4 | `docs/agents.md:45`.** “`{ "accountId": "deep-1", "personId": "person:deep-1:0000001" }`.” Explain the historical subject ID field when first shown.
 - **Low | Rule 6 | `docs/agents.md:63`.** “Confirm a write and recover its receipt.” Put the playground and Console save procedures in separate numbered lists because they use different inputs and receipt checks.
 - **Low | Rule 7 | `docs/agents.md:19`.** “Calls its database gateways.” Link to the gateway definition and show HTTP and stdio as separate paths.
+
+## Site navigation and Markdown index
+
+- **Low | Rule 5 | `docs/.vitepress/config.ts:29`.** “Agents.” Name the action, “Connect an MCP client,” so the navigation says what the page contains.
+- **Low | Accuracy 2 | `docs/.vitepress/llms.ts:32`.** “All accounts share one Datomic database backed by PostgreSQL.” The live removal call used a separate database. State the normal fixture layout and the exception in the Markdown index.

@@ -29,7 +29,8 @@ const summary =
 
 const keyFacts = `The playground needs Git, Node.js 22.18 or newer, pnpm 10.11.0 and local Docker.
 It loads a small invented data set and starts a browser Console and a local JSON API.
-All accounts share one Datomic database backed by PostgreSQL.
+The fixture accounts share one Datomic database backed by PostgreSQL.
+The removal example uses a separate database.
 
 Start with Getting started, then choose the SDK guide, Console tour, Local API, or Operations and
 review. Every guide has a Markdown version. The home page is available as index.md.`;

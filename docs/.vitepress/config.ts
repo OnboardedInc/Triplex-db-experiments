@@ -29,7 +29,7 @@ const sidebar = [
       { text: "Local API", link: "/local-api" },
       { text: "Local actions and Console tools", link: "/tools" },
       { text: "Console tour", link: "/console" },
-      { text: "Agents", link: "/agents" },
+      { text: "Connect an MCP client", link: "/agents" },
     ],
   },
   {
