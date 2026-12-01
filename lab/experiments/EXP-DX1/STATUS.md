@@ -7812,3 +7812,20 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   (old ledgers retracted beside the new) is the under-priced kind. Sent to the Publish builder with three things its
   page must show (bytes sent against estimate, what closes an over-bound frame, the four-place table).
 - **Next:** derived review 7 by the derived reviewer when a place is free; frame price added to the server session plan.
+
+## 2026-12-01 08:40 EST: test repairs merge, ruling on the two-writer comparison (`da01`); standing rule (c) amended
+
+- **What the merge found.** Live files' recorded requests, base `96ff4eaf9` against head `3eb11bb23`: 26,687 requests
+  each; journal pages 1,417 each, equal with names only; statuses equal in all 23 tests. `da01` order flipped. With the
+  writers' names exchanged: 57 requests each, statuses `[(200, 55), (409, 2)]` on both, bodies differ in one token of
+  one `/v1/db/DB/q` request: `"timeoutMs":29999` against `"timeoutMs":30000` (I read the kept output
+  `DX-INT14/gates/da01-swap.out`). That field is the client's remaining deadline in milliseconds: wall-clock, not
+  content.
+- **Ruling (coordinator).** Passes on three conditions before the push: the comparison rerun as a kept command with
+  names exchanged, names-only mask plus the `timeoutMs` number, its line quoted; evidence that the field is timing that
+  does not depend on this merge (counts over both whole recordings, or the SDK source line); stated in the page as the
+  merge's second named difference beside the inventory count.
+- **Standing rule (c), amended:** `da01` is compared with the writers' names exchanged when the order flips, under
+  names-only masking plus the `timeoutMs` field's number; statuses equal; any other difference fails.
+- **Merge progress (agent's report):** held gate exit 0; live files 53 of 53 in both modes; live gate 17 files passed and
+  1 skipped, 65 tests and 1 skipped, both modes; 200 forms running; then the card. One branch still `96ff4eaf9`.
