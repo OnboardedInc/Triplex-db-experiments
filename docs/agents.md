@@ -9,7 +9,7 @@ to model a back-office domain in Triplex. It is prescriptive on purpose: follow 
 you have a specific reason not to, and each section links to the reference behind it.
 
 Every code block on this page comes from the
-[site-safety scenario](https://github.com/bjacobso/triplex/tree/main/docs/snippets[LOCAL_PATH_0016]).
+[site-safety scenario](https://github.com/bjacobso/triplex/tree/main/docs/snippets/home/site-safety).
 CI type-checks and runs that scenario on every change. This page is also available as
 [Markdown](/agents.md), and the full documentation is available as [`/llms-full.txt`](/llms-full.txt).
 
@@ -66,7 +66,7 @@ Check these constraints with the people you work for before adopting it:
   and `ref`.
 - Set `entityType` on every assertion so type-level reads and constraints can find the entity.
 
-<<< @/snippets[LOCAL_PATH_0003]
+<<< @/snippets/home/site-safety/app.ts#model
 
 Read more in [Typed configuration](/configuration#ontology-dsl).
 
@@ -79,7 +79,7 @@ Read more in [Typed configuration](/configuration#ontology-dsl).
 - At command time, resolve the release you intend to enforce and keep its snapshot for the whole
   command.
 
-<<< @/snippets[LOCAL_PATH_0004]
+<<< @/snippets/home/site-safety/app.ts#release
 
 Read more in [Releases, refs, and rollback](/configuration-versioning).
 
@@ -103,11 +103,11 @@ Follow these rules for every write:
    `{ _tag: "TripleLive", id }` precondition so a concurrent change fails with a conflict instead
    of being lost.
 
-<<< @/snippets[LOCAL_PATH_0005]
+<<< @/snippets/home/site-safety/app.ts#command
 
 A retry with the same command ID returns the original receipt, and the journal gains no entry:
 
-<<< @/snippets[LOCAL_PATH_0017]
+<<< @/snippets/home/site-safety/story.ts#retry
 
 Read more in [Operational primitives](/operational-primitives) and
 [Troubleshooting](/troubleshooting#what-should-happen-on-a-duplicate-command-id).
@@ -128,7 +128,7 @@ Read more in [Operational primitives](/operational-primitives) and
 - A `stale` or `unmaterialized` result doesn't mean there is no work. Rematerialize before
   treating an empty result as current.
 
-<<< @/snippets[LOCAL_PATH_0011]
+<<< @/snippets/home/site-safety/app.ts#derive
 
 The
 [compliance host example](https://github.com/bjacobso/triplex/tree/main/examples/compliance-host)
@@ -146,7 +146,7 @@ scheduler that reopens work at expiry. Read more in [Derivations](/derivations).
 - **What was retracted?** `history(entityId)` includes retracted assertions. `entity` and `match`
   show only facts visible at the basis you ask for.
 
-<<< @/snippets[LOCAL_PATH_0009]
+<<< @/snippets/home/site-safety/app.ts#ask
 
 ## 6. Choose a runtime
 
@@ -154,7 +154,7 @@ Construct one layer per database lifetime, at the application boundary. Building
 layer again creates a new empty database, and building a SQL layer per request defeats connection
 sharing.
 
-<<< @/snippets[LOCAL_PATH_0013]
+<<< @/snippets/home/site-safety/app.ts#run
 
 On PostgreSQL, Triplex can join your application's own Effect SQL transaction, so your rows,
 Triplex facts, the journal, and an outbox row commit together. See

@@ -70,7 +70,7 @@ npm install @triplex-build/triplex effect@4.0.3
 <div class="triplex-home__section-intro">
 <p class="triplex-home__eyebrow">01 / The whole stack, top to bottom</p>
 <h2 id="one-scenario">From schema to REST API in one file.</h2>
-<p>Model, versioned rules, a command, an audit, open work, storage, and HTTP. Each block below is the next region of the <a href="https://github.com/bjacobso/triplex/blob/main/docs/snippets[LOCAL_PATH_0002]">same file</a>, in order. Every block is type-checked, and CI runs the file to produce every output on this page.</p>
+<p>Model, versioned rules, a command, an audit, open work, storage, and HTTP. Each block below is the next region of the <a href="https://github.com/bjacobso/triplex/blob/main/docs/snippets/home/site-safety/app.ts">same file</a>, in order. Every block is type-checked, and CI runs the file to produce every output on this page.</p>
 <p>The story: Maria is trained for Harbor from March 1 to June 1 and placed there on March 2 under release <code>hr-2026.1</code>. The rules then change: <code>hr-2026.2</code> requires a supervisor. Later, an auditor finds that the certificate actually began on March 5.</p>
 </div>
 
@@ -88,7 +88,7 @@ npm install @triplex-build/triplex effect@4.0.3
 </div>
 <div class="triplex-home__snippet">
 
-<<< @/snippets[LOCAL_PATH_0003]
+<<< @/snippets/home/site-safety/app.ts#model
 
 </div>
 </article>
@@ -102,7 +102,7 @@ npm install @triplex-build/triplex effect@4.0.3
 </div>
 <div class="triplex-home__snippet">
 
-<<< @/snippets[LOCAL_PATH_0004]
+<<< @/snippets/home/site-safety/app.ts#release
 
 </div>
 </article>
@@ -117,11 +117,11 @@ npm install @triplex-build/triplex effect@4.0.3
 </div>
 <div class="triplex-home__snippet">
 
-<<< @/snippets[LOCAL_PATH_0005]
+<<< @/snippets/home/site-safety/app.ts#command
 
 <p class="triplex-home__output-label">The same command under <code>hr-2026.2</code></p>
 
-<<< @/snippets[LOCAL_PATH_0006]
+<<< @/snippets/home/site-safety/output/rejected.json
 
 </div>
 </article>
@@ -130,10 +130,10 @@ npm install @triplex-build/triplex effect@4.0.3
 <p class="triplex-home__output-label">After the whole story, the journal reads</p>
 <div class="triplex-home__timeline">
 
-<!--@include: ./snippets[LOCAL_PATH_0007]>
+<!--@include: ./snippets/home/site-safety/output/timeline.md -->
 
 </div>
-<p>Nothing is overwritten. The auditor’s correction at position 6 retracts the old belief and asserts the new one, and the journal keeps both. The rest of the story is in <a href="https://github.com/bjacobso/triplex/blob/main/docs/snippets[LOCAL_PATH_0008]">story.ts</a>.</p>
+<p>Nothing is overwritten. The auditor’s correction at position 6 retracts the old belief and asserts the new one, and the journal keeps both. The rest of the story is in <a href="https://github.com/bjacobso/triplex/blob/main/docs/snippets/home/site-safety/story.ts">story.ts</a>.</p>
 </div>
 
 <article class="triplex-home__example" aria-labelledby="what-did-we-know">
@@ -146,11 +146,11 @@ npm install @triplex-build/triplex effect@4.0.3
 </div>
 <div class="triplex-home__snippet">
 
-<<< @/snippets[LOCAL_PATH_0009]
+<<< @/snippets/home/site-safety/app.ts#ask
 
 <p class="triplex-home__output-label">Output</p>
 
-<<< @/snippets[LOCAL_PATH_0010]
+<<< @/snippets/home/site-safety/output/audit.json
 
 </div>
 </article>
@@ -165,11 +165,11 @@ npm install @triplex-build/triplex effect@4.0.3
 </div>
 <div class="triplex-home__snippet">
 
-<<< @/snippets[LOCAL_PATH_0011]
+<<< @/snippets/home/site-safety/app.ts#derive
 
 <p class="triplex-home__output-label">Evaluated on March 3, April 1, and June 1</p>
 
-<<< @/snippets[LOCAL_PATH_0012]
+<<< @/snippets/home/site-safety/output/open-work.json
 
 </div>
 </article>
@@ -184,15 +184,15 @@ npm install @triplex-build/triplex effect@4.0.3
 </div>
 <div class="triplex-home__snippet">
 
-<<< @/snippets[LOCAL_PATH_0013]
+<<< @/snippets/home/site-safety/app.ts#run
 
 <p class="triplex-home__output-label">Launch it</p>
 
-<<< @/snippets[LOCAL_PATH_0014]
+<<< @/snippets/home/site-safety/serve.ts
 
 <p class="triplex-home__output-label"><code>GET /api/rest/latest/workers/worker:maria?validAt=…</code>, with and without <code>recordedAt</code></p>
 
-<<< @/snippets[LOCAL_PATH_0015]
+<<< @/snippets/home/site-safety/output/http.json
 
 </div>
 </article>
