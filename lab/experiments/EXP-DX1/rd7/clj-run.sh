@@ -11,8 +11,8 @@
 # MODE: fuzz (the save line's fuzzer, every scope audited), attack (the review's targeted tests, every scope audited),
 # rd6-fuzz (the review's fuzz hook unchanged), guard (the hardened cut lookup against the past view, and its cost),
 # fold (a reach parse cached before a fold against the same read cold after it; the ownerhead setting).
-# Since the default flip both pinned-read options are on when unset: a run without the guard sets
-# RD7_ENV="TX2_PINNED_CUT_LOOKUP=0".
+# [DX-RD8] Both pinned-read options are off when unset: a run that needs the guard installed (guard mode, G4) sets
+# RD7_ENV="TX2_PINNED_SHORTCUT=1 TX2_PINNED_CUT_LOOKUP=1".
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
 out=${1:?new absolute output directory}

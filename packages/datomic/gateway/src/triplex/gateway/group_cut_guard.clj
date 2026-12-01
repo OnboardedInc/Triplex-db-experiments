@@ -2,19 +2,22 @@
   (:require [datomic.api :as d] [triplex.gateway.group-cut :as group-cut] [triplex.gateway.pinned :as pinned])
   (:import [java.util.concurrent.atomic LongAdder]))
 
-;; [DX-RD7, second pass] Why: both pinned-read options are on by default (rd6/REVIEW-2.md, the flip with the hardening
-;; and the audit gate). Unset or "1" means on, "0" means off; any other value refuses to start, so "false" or "off" can
-;; never silently mean on. Set here, in the last namespace main.clj loads: pinned.clj and group_cut.clj load before
-;; commit.clj, and editing their definitions would renumber generated names inside the stored functions (identities,
-;; G2). Every reader of the two vars reads them at call time.
-;; Rejected: on whenever the variable is not "0" (a typo would run the option the operator meant to turn off); editing
-;; the definitions in pinned.clj and group_cut.clj.
+;; [DX-RD8] Why: both pinned-read options are off unless set to "1" (the owner has not decided the default; the
+;; hardened lookup and the audit gate merge either way, rd6/REVIEW-3.md, "If the owner keeps both options off by
+;; default"). Unset or "0" means off, "1" means on; any other value refuses to start, as under the on-by-default rule
+;; (DX-RD7, second pass), so "true", "on" or "false" never silently picks a side. Set here, in the last namespace main.clj
+;; loads: pinned.clj and group_cut.clj load before commit.clj, and editing their definitions would renumber generated
+;; names inside the stored functions (identities, G2). Every reader of the two vars reads them at call time. A JVM that
+;; loads the read code without main.clj keeps pinned.clj's and group_cut.clj's own rule (on only with "1"), which now
+;; agrees with this one except that it does not refuse.
+;; Rejected: on by default (DX-RD7's second pass; the owner's decision, not made); off for any value but "1" (a typo
+;; meant as on would run off without a word).
 (defn setting [variable]
   (let [v (System/getenv variable)]
     (case v
-      (nil "1") true
-      "0" false
-      (throw (IllegalArgumentException. (str variable " must be unset (on), 1 (on) or 0 (off), not " (pr-str v)))))))
+      "1" true
+      (nil "0") false
+      (throw (IllegalArgumentException. (str variable " must be unset (off), 0 (off) or 1 (on), not " (pr-str v)))))))
 (alter-var-root #'pinned/enabled (constantly (setting "TX2_PINNED_SHORTCUT")))
 (alter-var-root #'group-cut/current-lookup (constantly (setting "TX2_PINNED_CUT_LOOKUP")))
 

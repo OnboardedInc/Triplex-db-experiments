@@ -84,6 +84,15 @@
   result, one line per test with its audit, and the totals; exits by the review's tests (the audit lines are evidence:
   the tests that plant a break by design fail the audit, the others must pass it)."
   []
+  ;; [DX-RD8] Which cut lookup the review's modes ran: rd6/attacks.clj captures group-cut/member-at at load as its
+  ;; base lookup (the :on and :cut modes), so it is the guard only when the guard was installed at start
+  ;; (TX2_PINNED_CUT_LOOKUP=1 since the options are off by default). Printed before the tests, read by G4.
+  (let [guard-ns (the-ns 'triplex.gateway.group-cut-guard)
+        guarded @(ns-resolve guard-ns 'member-at)]
+    (emit "DX-RD7_GUARD_INSTALLED" {:installed (= guarded @(resolve 'triplex.gateway.group-cut/member-at))
+                                    :attacksBaseIsGuard (= guarded @(resolve 'rd6-attacks/base-member-at))
+                                    :cutLookup @(resolve 'triplex.gateway.group-cut/current-lookup)
+                                    :shortcut @(resolve 'triplex.gateway.pinned/enabled)}))
   (let [r (t/run-tests 'rd6-attacks)]
     (emit "DX-RD6_RESULT" (merge (select-keys r [:test :pass :fail :error]) {:settings (settings)}))
     (doseq [[k v] @per-label] (emit "DX-RD7_AUDIT_TEST" (assoc v :test k)))
