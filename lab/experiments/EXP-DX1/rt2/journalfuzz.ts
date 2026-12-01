@@ -160,6 +160,7 @@ while (newRows < target) {
     const picks = int(1, 12);
     for (let j = 0; j < picks; j++) {
       const s = subject(int(0, 199)), a = pick(attributes);
+      if (patterned.has(`${s}|${a}`)) continue; // nothing more on a (subject, attribute) this save retired by pattern
       const live = [...(model.get(s) ?? new Map()).entries()].filter(([id, l]) => l.attribute === a && !retiredIds.has(id));
       if (live.length > 0 && rand() < 0.7) { const [id] = pick(live); ops.push({ op: "retract", id }); retiredIds.add(id); }
       if (live.length === 0 || rand() < 0.9) {
@@ -168,7 +169,9 @@ while (newRows < target) {
         ops.push({ op: "assert", entityId: s, attribute: a, value: value(a), ...(type ? { entityType: type } : {}), validFrom: from,
           ...(rand() < 0.3 ? { validTo: from + pick([1, 1000, 0.5, 1e12]) } : {}) });
         // a born-retired row: the same save retires what it just asserted on (s, a), and every live row there
-        if (rand() < 0.1 && !patterned.has(`${s}|${a}`)) { ops.push({ op: "retract-pattern", pattern: { entityId: s, attribute: a } }); patterned.add(`${s}|${a}`); }
+        // (not on the sealed attribute: the SDK refuses a pattern read of protected rows outside a guarded save, before
+        // anything is sent)
+        if (a !== ":p/secret" && rand() < 0.1) { ops.push({ op: "retract-pattern", pattern: { entityId: s, attribute: a } }); patterned.add(`${s}|${a}`); }
       }
     }
   }

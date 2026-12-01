@@ -19,7 +19,8 @@
   Fails (a disagreeing count of at least 1, `declarationUnreadable`) when the database holds a protection ledger and
   its declaration cannot be read.
     (rt2-journal-audit/audit db {:name <database>})   or   {:protected #{...} :sealed true}"
-  (:require [clojure.data.json :as json] [datomic.api :as d] [triplex.gateway.lean :as lean]))
+  (:require [clojure.data.json :as json] [datomic.api :as d] [triplex.gateway.lean :as lean])
+  (:import [java.math BigDecimal BigInteger MathContext RoundingMode]))
 
 (def sdk-keys #{"op" "tripleId" "entityId" "attribute" "entityType" "value" "validFrom" "validTo" "recordedAt"
                 "retractedAt" "assertionTxId" "retractionTxId"})
@@ -37,15 +38,68 @@
     (if (= "blob" kind) (merge (try (json/read-str (:value_json row)) (catch Exception _ {})) {"type" kind "value" value})
         {"type" kind "value" value})))
 
+
+;; [second pass] The rule's comparisons, copied (journal_rule.clj `shortest`, `same?`, `record-of`) so the audit reads
+;; any database without the gateway code it audits.
+(defn- shortest
+  "The decimal JavaScript prints for a finite double (Number::toString): the fewest significant digits that read back
+  as the same double, the closest such decimal, ties to even."
+  ^BigDecimal [^double d]
+  (if (zero? d) BigDecimal/ZERO
+    (let [exact (BigDecimal. d)]
+      (loop [p 1]
+        (let [ok (fn [^RoundingMode mode]
+                   (let [r (.round exact (MathContext. (int p) mode))] (when (== (.doubleValue r) d) r)))
+              down (ok RoundingMode/DOWN) up (ok RoundingMode/UP)]
+          (cond
+            (and down up) (let [dd (.abs (.subtract exact ^BigDecimal down)) du (.abs (.subtract exact ^BigDecimal up))
+                                c (.compareTo dd du)]
+                            (cond (neg? c) down (pos? c) up
+                                  :else (.round exact (MathContext. (int p) RoundingMode/HALF_EVEN))))
+            (or down up) (or down up)
+            :else (recur (inc p))))))))
+
+(defn- decimal ^BigDecimal [x]
+  (cond (instance? Double x) (shortest (double x))
+        (instance? Float x) (shortest (double x))
+        (instance? BigDecimal x) x
+        (instance? clojure.lang.BigInt x) (BigDecimal. (.toBigInteger ^clojure.lang.BigInt x))
+        (instance? BigInteger x) (BigDecimal. ^BigInteger x)
+        :else (BigDecimal/valueOf (long x))))
+
 (defn- same?
-  "The rule's comparison (journal_rule.clj `same?`): numbers agree when they denote the same decimal, a double read as
-  the SDK prints it."
-  [a b] ((requiring-resolve 'triplex.gateway.journal-rule/same?) a b))
+  "Deep equality; two numbers agree when they denote the same decimal, a double read as the SDK prints it (`shortest`)."
+  [a b]
+  (cond
+    (and (number? a) (number? b)) (zero? (.compareTo (decimal a) (decimal b)))
+    (and (map? a) (map? b)) (and (= (set (keys a)) (set (keys b))) (every? #(same? (get a %) (get b %)) (keys a)))
+    (and (sequential? a) (sequential? b)) (and (= (count a) (count b)) (every? true? (map same? a b)))
+    :else (= a b)))
 
 (defn- read-json [^String text] (json/read-str text :bigdec true))
 
 (def ^:private row-keys ["recordedAt" "validFrom" "validTo" "entityType" "assertionTxId"])
-(defn- record-of [row] ((requiring-resolve 'triplex.gateway.journal-rule/record-of) row))
+(defn- record-of
+  "A decoded row as a change record carries it (commit.clj `recorded-row`): the keys of `row-keys` the row has."
+  [row]
+  (let [kind (:value_type row)
+        n (fn [x] (if (= "-0" x) -0.0 x))
+        value (case kind
+                ("ref" "integer" "string" "blob") (:value_string row)
+                "number" (n (:value_number row))
+                "boolean" (some-> (:value_boolean row) double zero? not)
+                "datetime" (n (:value_datetime row))
+                "json" (some-> (:value_json row) read-json)
+                ::unknown)]
+    (cond-> {"entityId" (:entity_id row) "attribute" (:attribute row)
+             "value" (if (= "blob" kind)
+                       (merge (some-> (:value_json row) read-json) {"type" kind "value" value})
+                       {"type" kind "value" value})
+             "recordedAt" (n (:recorded_at row)) "validFrom" (n (:valid_from row))}
+      (some? (:valid_to row)) (assoc "validTo" (n (:valid_to row)))
+      (:entity_type row) (assoc "entityType" (:entity_type row))
+      (:tx_id row) (assoc "assertionTxId" (:tx_id row)))))
+
 
 (defn- first-written
   "The row with this ID as first written (the earliest asserted text in history), decoded; nil when the store never

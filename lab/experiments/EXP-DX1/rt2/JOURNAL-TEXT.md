@@ -6,6 +6,137 @@ RT1 review ([REVIEW-1](../rt1/REVIEW-1.md); the reviewer's tests are on this bra
 widened the builder's 8b. Started 2026-11-30 18:00 EST, written 21:18 EST. Mac figures are toy-size and diagnostic. At
 most two heavy slots of this work (with RT1's) ran at a time.
 
+## Second pass: the review's RT2-1 to RT2-4
+
+The independent review ([REVIEW-1](REVIEW-1.md), `exp/DX-RT1R-row-text-review` at `9d1aac6da`; its tests are on this
+branch unchanged) ruled the first pass (`f6f9c49dc`) fit to merge as a partial fix: R1-3 not closed. Started 22:05 EST,
+written WRITTEN2 EST, merged with the one branch `f3d229a76` (the Publish line; read from the remote at 22:20 EST).
+This section is the second pass; the sections after "First pass" are the first pass's page, unchanged except where
+marked "Corrected".
+
+### Verdict (second pass)
+
+VERDICT2
+
+### What the SDK writes (from its source, not from the review)
+
+core `store/transactionMetadata.ts`:
+- **`transactionChangeFromTriple`**, one record per saved or retired row:
+  - always: `op`, `tripleId`, `entityId`, `attribute`, `value`, `validFrom`, `recordedAt`;
+  - when the row has them: `entityType`, `validTo`, `assertionTxId`;
+  - on a retract only: `retractedAt` (the save's instant) and `retractionTxId` (the save's ID).
+- **`metadataInputs`**: one `:_tx/changed-entity` row per distinct `entityId` of the records, then the records. With
+  the meta's journal suppressed (`isJournalSuppressed`), no journal row at all.
+- **`TriplesLive` `transact`**: an `assert` record per asserted triple; a `retract` record per retired row, the row as
+  the SDK read it from the store; a born-retired row (asserted, then matched by a `retract-pattern` in the same save) has
+  one of each.
+- **The client's clock** (`datomic/src/recordClock.ts` `assignRecordTime`) moves the new rows' recorded time, every
+  retirement, the instant, the records' `recordedAt` (new rows) and `retractedAt` together, so the SDK never sends a
+  record whose times differ from its row's.
+
+### The rule now
+
+`journal_rule.clj` `check!`, called from `storage/tx-data` (unchanged place), on a save with any new journal row:
+
+| Record | What must hold | Otherwise |
+| --- | --- | --- |
+| Any | a JSON object of the writer's keys only; `op` `assert` or `retract` | `400` |
+| `assert` | names a new business row of this save; carries no `retractedAt` or `retractionTxId`; **every other key equals the row's**: entity, attribute, value (as `commit.clj` `recorded-row` reads a row), entity type, both valid times, recorded time, assertion ID, each present exactly when the row has it | `400` |
+| `retract` | names a row this save retires, with that row's entity and attribute; **`retractedAt` and `retractionTxId` equal the save's retirement of that row** | `400` |
+| `retract`, the row-derived keys | **replaced with the retired row's own** (value, both valid times, recorded time, entity type, assertion ID), read from the store (`commit/recorded-row` on a lean scope, `storage/row` on a legacy one) or, for a born-retired row, from the save; left as sent when they already agree (every SDK-built record) | — |
+| The journal as a whole | **exactly one `assert` record per new business row and one `retract` record per retired row; exactly one changed-entity row per entity the records name, and no other** | `400` |
+| Numbers | a spelling and a double agree when they denote the same decimal, the double read as JavaScript prints it (the shortest round-trip decimal): `590295810358705700000` matches 2^69; `9007199254740993` does not match 9007199254740992 | `400` |
+
+**RT2-2: why the retract record is replaced, not compared.** The review offered either. I replace, in the peer, under
+both clocks:
+- **It is what the commit function already does under the server's clock** (`commit.clj` `change-code`: the stored
+  row's `recorded-row` merged over the record). Doing it in the peer before sealing makes the stored record the same
+  under both clocks, and no stored function changes, so no identity can move (measured below).
+- **It cannot refuse an SDK-built save.** The SDK's retract record already carries the row as it read it; a comparison
+  would add one more way to refuse it (the 41-refusal class) for no gain.
+- **A comparison cannot work for a sealed row:** the store holds the envelope token, the client sends the value it
+  read. Replacement plus `envelope/protect` handles sealed and plain rows the same way.
+- **The lab's frame** (`s5/fuzz.clj`, used by most gates) writes retract records that cannot know the stored row's
+  recorded time or assertion ID (`_tx/earlier`, `1000.0`); they are replaced, so those gates keep their requests.
+- The keys that are this save's own (`retractedAt`, `retractionTxId`) and the identity (`entityId`, `attribute`) are
+  compared and refused.
+
+**RT2-3: order is not judged.** The change feed reads a journal's records as a set (the review: one commit, one
+record time); reversed records and records before the business rows stay accepted (gate control).
+
+**RT2-4 and R2-1.** RT2-4 is fixed here. R2-1 (the first branch's compact form keeps `9007199254740993`) is in
+`row_text.clj`, the first branch's code, not this one's comparison: **left listed against the first branch.**
+
+**Outside the rule by design** (the review's N1): a journal attribute the SDK does not write (for example `:_tx/memo`)
+carrying a secret is an ordinary unprotected field of the transaction entity, the same as writing the secret under
+any unprotected attribute. The gate records it (stored, kept after the removal); the rule does not judge it.
+
+### Before and after
+
+The rule's own gate (`rt2/journal_gate.clj`), every option off; "before" is the first pass `f6f9c49dc` (the review's
+numbers on it agree).
+
+| Shape | Before (first pass) | After |
+| --- | --- | --- |
+| RT2-1: an assert record carries the sealed value in `entityType`, `assertionTxId`, `validTo`, `validFrom`, `recordedAt`, `retractedAt` or `retractionTxId` | stored; the review: 1 plain copy in the store and the feed after the removal (`entityType`, `assertionTxId`, `validTo`; the other four by reading) | **refused `400`, 28 of 28** (7 keys × sealed and unsealed × both clocks); 0 copies |
+| RT2-1 on a retract record: the secret in `assertionTxId`, `validTo` or `entityType` | stored with the copy under the client's clock | **stored with the keys replaced by the retired row's: 0 plain copies after the removal**, 6 of 6 (3 keys × both clocks) |
+| RT2-1 on a retract record: the secret in `retractedAt` or `retractionTxId` | stored | **refused, 4 of 4** |
+| RT2-2: a retract record carries the secret as its value | client clock: stored, 1 plain copy after the removal (the review) | **stored with the value replaced: 0 copies**, both clocks |
+| RT2-3: a fact with no change record; two identical records; no changed-entity row; two changed-entity rows | stored; the feed missed or double counted | **refused, 16 of 16** (4 × sealed and unsealed × both clocks) |
+| RT2-3: an update with no retract record; with two | stored | **refused, 4 of 4** |
+| RT2-4: `9007199254740993` beside `9007199254740992`, rows mode and compact | stored; the feed showed `...993` | **refused, 2 of 2** |
+| Controls: the save as framed; its journal rows reversed; an update; the SDK's 2^69 spelling | stored | **stored** |
+| N1: a `:_tx/memo` row carrying the secret | stored, kept | stored, kept (outside the rule) |
+| **Totals, every option off** | — | **8 tests, 432 passed, 0 failed, 94 cases**; the same on the card and with group commit |
+
+**The review's own cases** (`rt1r/attack.clj`, unchanged), `journal`, `journal2`, `journal3`, every option off, the
+card and group commit (9 tests, 25 passed, 4 failed in each):
+- `journal` (the first review's nine): **9 of 9 refused, 0 copies**.
+- `journal2`, RT2-1 (`entityType`, `assertionTxId`, `validTo`, both clocks): **6 of 6 refused**; the envelope token
+  instead of the value: refused; RT2-3's three and RT2-4: **refused**.
+- `journal3`, server clock: reverse order stored; a retract record for a live row, an assert record for an older row,
+  `op` `erase`, an array, no `op`: refused; the retract-value copy (server clock): stored, 0 copies.
+- **The 4 failures, 2 kinds:**
+  - **N1** (the `:_tx/memo` row, both clocks): the review's test asserts 0 plain copies after the removal; it is
+    stored and kept, as the review's own note N1 says it must be.
+  - **The client-clock retirement, control and copy:** refused `an assert record's recordedAt is its row's`. The
+    review's `client-clock` helper moves the rows' recorded time to a new value and leaves the records' `recordedAt`
+    (and `retractedAt`, and the instant) at the frame's `1000.0`: a save no SDK writes (`recordClock.ts` moves them
+    together). Refusing it is what RT2-1's fix asks for. The same case with the times moved together, as the SDK does
+    (my gate's `later`), is stored, and its retract-value copy leaves 0 plain copies.
+
+### The audit (the review's N2)
+
+`rt2/journal_audit.clj` has the same checks, so an existing database can be scanned for each:
+- **`keys`**: also a retraction's keys on a retract only, and always there.
+- **`fields`** (new): every row-derived key equals the row as first written, present exactly when the row has it,
+  numbers by the rule's decimal comparison; a retract's value too (not for a sealed row); a retract's `retractionTxId`
+  is its journal's own ID and its `retractedAt` its journal's instant.
+- **`count`** (new): exactly one record for each row the journal's save wrote (`tx_id`) or retired (`retract_tx_id`);
+  a journal the SDK suppressed, and the removal's own journals, are skipped.
+- **`changed-entity`**: also every entity a record names has exactly one changed-entity row.
+- Its own test plants one journal per kind (7 kinds and one whole journal): each kind reported once, by its own rule
+  only; the whole journal by none.
+- Lean scopes only, as before.
+
+### SDK-built saves
+
+AFTERSDK
+
+### The gates on the merged head
+
+GATES2
+
+### Not tested (second pass)
+
+NOTTESTED2
+
+### Cleanup (second pass)
+
+CLEANUP2
+
+# First pass
+
 ## Verdict
 
 **Fixed: R1-3 (High) and the builder's 8b. Ready for its own independent review and then a merge.**
@@ -17,7 +148,8 @@ most two heavy slots of this work (with RT1's) ran at a time.
   - show a value no read ever had;
   - store `erase` records.
 - **The fix.** One rule in the peer, before anything is checked or sealed. Every new journal record must describe
-  this save's own facts, in the SDK's keys. Sealing by attribute then covers every journal copy.
+  this save's own facts, in the SDK's keys. Sealing by attribute then covers every journal copy. **[Corrected in the
+  second pass: this did not hold, RT2-1.]**
 - **Before:** every shape stored. Sealed 8b, the copied key and the misspelled record each **left 1 plain copy after
   the removal**.
 - **After:** **every shape refused `400`, 0 plain copies**, every option off, the card and group commit.
@@ -97,7 +229,9 @@ staged read). On every new journal row of a save (entity type `_Transaction`):
 - **Otherwise** the save is refused `400` before anything is submitted.
 - **Why sealing by attribute is then enough:** every journal copy of a protected value now sits under that value's
   own attribute, which `envelope/protect` seals. No change to the sealing code is needed, so no stored function's code
-  can move. The identities below confirm it.
+  can move. The identities below confirm it. **[Corrected in the second pass: this did not hold. `envelope/protect`
+  seals a record's `value` only, so a copy in any other key the SDK writes stayed plain (RT2-1), and a retract record's
+  value was left to the commit function, which replaces it under the server's clock only (RT2-2).]**
 
 **Load order.** The rule is a namespace of its own (`journal_rule.clj`), required by `storage.clj` last in its `ns` form,
 and called directly from `tx-data`.
