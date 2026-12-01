@@ -7721,3 +7721,19 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   rule reviewer (third pass, holds `s3`).
 - **Waiting for a free place:** the lab repairs' confirming pass; the `read-busy` flake; the engine's missing refusal on
   the dev slot; live-gate caps.
+
+## 2026-12-01 06:51 EST: derived copies option fixes, second pass interim (builder's report, not reviewed)
+
+- Remote `exp/DX-ERA9-derived-option-fixes` = `d720c24ae` (read in this step). One branch unchanged at `96ff4eaf9`.
+- **Frame size cause (builder's measurement, `era9/price.ts`):** each operation sends its value twice and its entity four
+  times, and a retraction's row is sent whole; the estimate priced a retraction as its ID. Before: 285 of 474 notice
+  frames sent more than estimated, worst 111,072 bytes against 8,989. Fix `9f0050be3` (option only): after, 0 of 1,071
+  over. With every option off the estimate is unchanged and its under-count is still being measured: if it under-counts
+  there, that is a finding on the one branch, to be ruled when the number exists.
+- **The stop at 10 or more expired documents (V1):** closed by a design other than the review's smallest fix (the
+  corrected price rules that fix out): the head becomes a row under its own key naming the ledger parts, the kept set in
+  parts, and replaced parts retracted at the subject's next change. Builder's runs with 0 to 200 expired documents: no
+  stop at any release. The sealed cap and its `ReleaseTooLarge` are removed, so the 660-forms-per-release limit with the
+  option on may be gone. Gateway accepts two new row kinds.
+- **Status:** a new design in an option-on path that the reviewer has not seen. It needs the derived reviewer's ruling
+  (review 7) before anything is said to be closed. Builder's remaining runs and page are in progress.
