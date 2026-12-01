@@ -309,8 +309,15 @@
 ;; server unreachable), anywhere in an exception's causes. It is the authority's state, not the request's fault: the
 ;; answer is a typed 503, and on a database guarded per account the gateway completes any removal the failure left
 ;; pending (with a fresh session) once the request has released its locks.
-(defn- authority-fault? [^Throwable e]
-  (boolean (some #(instance? java.sql.SQLException %) (take 8 (take-while some? (iterate #(.getCause ^Throwable %) e))))))
+(defn- authority-fault?
+  "[DX-ERA2 fifth pass] An SQLException in the cause chain, answered 503 ErasureFrontierUnavailable with the completion
+  tag. [DX-ERA6, the ninth review's condition on row 1] Only with the per-account option (TX2_REMOVAL_PER_ACCOUNT=1):
+  with every option off every failure is answered as on the one branch (a save 503 OutcomeUnknown, which the SDK's
+  claimed-command path decides by lookup; a read 400). The classifier is broad (Datomic on PostgreSQL storage raises
+  SQLExceptions too); narrowing it to the authority's own calls is open (option on)."
+  [^Throwable e]
+  (boolean (and removal-scope/enabled
+                (some #(instance? java.sql.SQLException %) (take 8 (take-while some? (iterate #(.getCause ^Throwable %) e)))))))
 (defn- authority-refusal [^Throwable e]
   (ex-info "The removal authority failed mid-way (its session was lost); this gateway completes what it left pending. Send the request again."
            {:status 503 :code "ErasureFrontierUnavailable" :removal-pending true :authority-fault true} e))
@@ -642,7 +649,13 @@
                 ;; [DX-ERA6 ninth pass] the replay rule is the database's: a process allowed to turns it on before the
                 ;; first protected save is judged, and the request runs the rule read here, once (`*replay-rule*`)
                 db (if managed-write? ((requiring-resolve 'triplex.gateway.removal-commit/ensure-replay-rule!) name conn db) db)
-                rule ((requiring-resolve 'triplex.gateway.removal-commit/replay-rule?) db)
+                ;; [DX-ERA6, the merge with b75d15488] read when first needed (a save that states frameSourceK, an answer of
+                ;; a protected database, a check under the binding below), so a request that needs no rule reads none: with
+                ;; every option off a log or read route does exactly the one branch's reads
+                ;; The read runs with `*replay-rule*` cleared: forced inside the binding below, it would otherwise find
+                ;; this delay bound and force itself again (a stack overflow)
+                rule (delay (with-bindings {(requiring-resolve 'triplex.gateway.removal-commit/*replay-rule*) nil}
+                              ((requiring-resolve 'triplex.gateway.removal-commit/replay-rule?) db)))
                 source (get input "erasureSourceDatabase")
                 _ (when (and source (not (and (string? source) (re-matches #"s2-[A-Za-z0-9_-]+" source))))
                     (codec/invalid "Invalid source scope for protected delivery"))
@@ -663,7 +676,7 @@
                 ;; the save line's own check (first source only, a null first source counting as before every removal)
                 ;; does not decline a replay the merged rule lets through (its R3-6). With the rule off nothing changes.
                 request (cond-> request input (assoc :privacy-input (if (and (map? input) (contains? input "frameSourceK")
-                                                                              rule)
+                                                                              @rule)
                                                                        (dissoc input "frameSourceK")
                                                                        input)))
                 run (fn [cut]
@@ -681,7 +694,7 @@
                                                        ;; [DX-ERA2 fifth pass, B5] what a cache keys on; [seventh pass, (a)] only
                                                        ;; where the replay rule runs (every
                                                        ;; option off: the frontier as on the merged line)
-                                                       (or (:per-account cut) rule)
+                                                       (or (:per-account cut) @rule)
                                                        (assoc :removalStamp (or (:stamp cut) (:seq cut) 0))
                                                        (:per-account cut)
                                                        (merge (removal-scope/frontier-fields cut query-string))
@@ -697,9 +710,9 @@
                           (cond-> answer
                             cut (assoc-in [:headers "x-triplex-erasure-seq"] (str (:seq cut)))
                             ;; [DX-ERA2 fifth pass, B5] the value that changes at the commit with the commit boundary
-                            (and cut (or (:per-account cut) rule))
+                            (and cut (or (:per-account cut) @rule))
                             (assoc-in [:headers "x-triplex-removal-stamp"] (str (or (:stamp cut) (:seq cut))))))))]
-            ;; [DX-ERA6 ninth pass] every check of this request runs the one rule read above
+            ;; [DX-ERA6 ninth pass] every check of this request runs the one rule read above (the delay, read at most once)
             (with-bindings {(requiring-resolve 'triplex.gateway.removal-commit/*replay-rule*) rule}
             (cond
               independent
@@ -828,11 +841,56 @@
 (defn- route-handler-guarded [request]
   (try (route-handler request)
        (catch Throwable t (response 500 {:code "GatewayError" :message ((requiring-resolve 'triplex.gateway.reply/message) t nil)}))))
+;; [DX-LR2, review F4 and F6] Why: the last guard of every handler Jetty is given (this one, ha-observer's wrapper,
+;; ha-shared's) must not call what may have failed: reply/message (or failures/note! under it) throwing in a last catch
+;; left the handler and Jetty answered its HTML page with the exception's class and message. So it answers a literal
+;; fixed text, byte for byte (response 500 {:code "GatewayError" :message reply/fixed}), and logs at `where` inside its
+;; own try. Rejected: reply/message here (the function that failed); a copy of the literal per handler.
+(defn last-answer [where ^Throwable t]
+  (try ((requiring-resolve 'triplex.gateway.failures/note!) where nil t)
+       (catch Throwable _ nil))
+  {:status 500
+   :headers {"Content-Type" "application/json; charset=utf-8"}
+   :body "{\"code\":\"GatewayError\",\"message\":\"The gateway could not complete the request\"}"})
 ;; [DX-N1R F1] the last answer is around the trace wrapper too: an exception it raises answers the same fixed JSON
 (defn handler [request]
   (try (trace/handler route-handler-guarded request)
-       (catch Throwable t (response 500 {:code "GatewayError" :message ((requiring-resolve 'triplex.gateway.reply/message) t nil)}))))
+       (catch Throwable t (last-answer "handler" t))))
+;; [DX-LR1] The namespaces a request or a worker resolves lazily (requiring-resolve) on a path that can run in two
+;; threads at once, loaded before a gateway entry point starts a worker or accepts a request.
+;; Why: requiring-resolve resolves first and requires only when that fails, and the compiler interns a defn's var
+;; before it compiles the body and binds it. So at a namespace's first use a second thread can get the var while the
+;; first is still loading the namespace, and call it unbound: an IllegalStateException in the answer path itself
+;; (reply/message, outcome/kind), which turns a typed refusal into 503 OutcomeUnknown, 500, or, when every lookup loses,
+;; Jetty's own error page with the exception's text (the derived-copies builder's series: 4 of 657,579 oracles).
+;; Loaded here, after every namespace main requires: a stored function's code is built when its own namespace loads,
+;; before this point, so no stored-function identity moves (lr1/gate: identities against the one branch).
+;; Rejected: requiring them from an early namespace (it moves the stored functions' generated names, as on 2026-11-25);
+;; a lock around every lookup (every answer would pay it); catching the unbound call (the catch is the path that fails).
+(def answer-path-namespaces
+  "Every gateway namespace resolved lazily at request or worker time that main does not load: the reply texts, the
+  outcome rule, the failure lines, the account IDs (its install hooks are the ones a scope's open loads first; with
+  the account setting absent they transact exactly what they are given), the PostgreSQL key pool, the import bound."
+  '[triplex.gateway.reply triplex.gateway.outcome triplex.gateway.failures triplex.gateway.account-claims
+    triplex.gateway.key-pool triplex.gateway.import-bound
+    ;; [DX-ERA6, the load hook's second commit (lr1/REVIEW-1.md Q8)] removal on request: resolved lazily from early
+    ;; files (erase, storage, envelope, subject-create, removal-scope) and from main, never required by main. Last, after
+    ;; account-claims: removal-commit's stored function is a quoted literal without generated names (`commit-code`), so
+    ;; its text is the same whenever it loads; its load reads only environment settings (era6/REMOVAL-ON-SAVE-LINE.md 11).
+    triplex.gateway.removal-ack triplex.gateway.removal-repair triplex.gateway.removal-commit])
+
+(defn load-answer-path!
+  "[DX-LR1] Loads `answer-path-namespaces`; idempotent. serve! calls it first, and so does every entry point that
+  starts Jetty without serve! (ha-observer's fleet mode, ha-shared, the engine's dedicated reader: lr1/ENTRY-POINTS.md)."
+  []
+  ;; [DX-LR2, review F3] Why: the lock requiring-resolve's serialized-require takes, so two callers at once (or a
+  ;; lookup beside it) load each file once. Rejected: plain require (two threads in the hook both load every file).
+  (locking clojure.lang.RT/REQUIRE_LOCK
+    (doseq [n answer-path-namespaces] (require n))))
+
 (defn serve! [serve-handler port]
+  ;; [DX-LR1] before the key-shred worker starts and before Jetty accepts a request
+  (load-answer-path!)
   (envelope/start!)
   (d/create-database (db-uri "tx2-health"))
   ;; [EXP-DX1] Why: synchronize existing databases before accepting HTTP, not from their first read.
