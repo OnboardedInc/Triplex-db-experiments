@@ -265,15 +265,9 @@
           input (trace/span "gateway.request-parse" "gateway"
                   (try (json/read-str (String. bytes "UTF-8"))
                        (catch Exception _ (codec/invalid "The request body is not JSON"))))]
-      (.set request-parse-micros (quot (- (System/nanoTime) start) 1000)) (if (map? input) (with-meta input {:wire-bytes (alength bytes)}) input))))
-(defn write-body
-  "[DX-S7] S5 R6-4: a transact, fence or settings body that is JSON but not an object (a number, a string, true or
-  false) is refused 400 InvalidValue: nothing was submitted. Before, it failed inside the route and was answered 503
-  OutcomeUnknown. Arrays and null are left as they are (already 400 on these routes); every other route is unchanged."
-  [action input]
-  (when (and (contains? #{"transact" "fence" "settings"} action) (or (string? input) (number? input) (boolean? input)))
-    (codec/invalid "The request body is not a JSON object"))
-  input)
+      ;; [DX-RT1] S5 R6-4: every route takes a JSON object; any other JSON value is refused 400 (nothing was submitted).
+      (.set request-parse-micros (quot (- (System/nanoTime) start) 1000))
+      (if (map? input) (with-meta input {:wire-bytes (alength bytes)}) (codec/invalid "The request body must be a JSON object")))))
 (defn writer-definition [function]
   ;; [DX-W1] Why: the stored function exposes the normalized source fields as data.
   ;; Rejected: Object.toString on a compiled function (its display can depend on the instance).
@@ -424,7 +418,7 @@
                                                               :else feed/project)
                                              (when (and lean? (not protected?)) lean-feed/assert-unprotected!)) :database name)))))
       (and (= :post request-method) (re-matches #"/v1/db/(?:s-[0-9a-f]{32}|s2-[A-Za-z0-9_-]+)/transact" uri))
-      (let [name (nth (clojure.string/split uri #"/") 3) input (write-body "transact" (or privacy-input (request-json body))) start (System/nanoTime) db-uri (db-uri name)]
+      (let [name (nth (clojure.string/split uri #"/") 3) input (or privacy-input (request-json body)) start (System/nanoTime) db-uri (db-uri name)]
         (try (timed start (response 200 (trace/span "storage/commit!" "gateway" (storage/commit! name (connection db-uri) (trace/span "d/db" "peer-call" (d/db (connection db-uri))) input))))
              (finally (when (get input "release") (storage/release! name (get input "handle"))))))
       ;; [DX-XQ4] Questions across subjects: the declaration, the offline backfill and the find route (TX2_CROSS_INDEX=1).
@@ -464,7 +458,7 @@
          :body (trace/span "reach/response" "gateway" (reach/response name db (if (.endsWith ^String uri "reach-many") input (assoc input "roots" [(get input "root")])) (:generation view) (:recent view)))}))
       (re-matches #"/v1/db/(?:s-[0-9a-f]{32}|s2-[A-Za-z0-9_-]+)/(snapshot|release|transact|read|q|claim|fence|settings|operation/[^/]+)" uri)
       (let [[_ _ _ name action id] (clojure.string/split uri #"/") db-uri (db-uri name) start (System/nanoTime)
-            input (when (= request-method :post) (trace/read-span "gateway.request-decode" "gateway" (write-body action (request-json body))))
+            input (when (= request-method :post) (trace/read-span "gateway.request-decode" "gateway" (request-json body)))
             conn (when (and (not= action "release") (or (= action "transact") (not (get input "handle")))) (connection db-uri))
             ;; [EXP-DA01] Why: held queries need no transactor sync and must never substitute a new db between requests (Q89d). Rejected: unconditional per-request sync.
             db (when conn
@@ -669,7 +663,7 @@
           (response 200 ((requiring-resolve 'triplex.gateway.removal-commit/drop-copy-attributes!) name conn (request-json body)))
           :else
           (let [[protected-wire input] (when (and (= :post request-method) (= action "transact"))
-                                        (write-wire/open name (write-body "transact" (request-json body))))
+                                        (write-wire/open name (request-json body)))
                 managed-write? (and input (trace/span "privacy/write-policy" "gateway" (privacy/managed? name db)))
                 ;; [DX-ERA6 ninth pass] the replay rule is the database's: a process allowed to turns it on before the
                 ;; first protected save is judged, and the request runs the rule read here, once (`*replay-rule*`)

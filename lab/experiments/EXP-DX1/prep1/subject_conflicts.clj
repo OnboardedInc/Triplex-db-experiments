@@ -15,8 +15,13 @@
             [wfix1-regression :as reference]))
 
 (def other "acct/other/person")
-(defn on [owner input]
-  (walk/postwalk-replace {fixture/root owner} input))
+(defn on
+  "The same frame for another owner. [DX-RT1, the merge's card] The owner is rewritten in the rows (and inside each
+  journal record's JSON text, so the record names the row's entity), and the row texts are then computed again from
+  the rewritten rows (selftest/row-input), so every text is its row's. Rewriting the rows after the texts were made
+  left texts naming the old owner beside rows naming the new one."
+  [owner input]
+  (reference/for-owner owner input))
 (defn from [input k] (assoc input "sourceK" k))
 (defn send-ok [name input]
   (let [reply (reference/send name input)]
