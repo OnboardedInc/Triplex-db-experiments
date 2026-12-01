@@ -82,3 +82,14 @@ Findings quote the draft at `0e7758599`. Each finding is counted under its prima
 | AR3 | W4 | 29, “Its request handler checks `accountId` and `personId` before returning or editing the chosen subject.” | Explain the historical fixture name. |
 
 **Fixed:** AR1–AR3. Checked the playground read and save handlers, gateway routing and laptop PostgreSQL settings. **Open:** The profile's settings still need readback on the release candidate.
+
+## settings.md
+
+| ID | Rule | Draft line and quote | Fix |
+| --- | --- | --- | --- |
+| ST1 | A2 | 3, “All three listeners bind to loopback” | Name the three established listeners without making a total-count claim, and put the portable branch's console port and binding check in the release-candidate list. |
+| ST2 | A1 | 14, “Seed a compatible `full` tier bundle by replaying its frames.” | Explain ordered replay and the launcher’s bundle-format detection. |
+| ST3 | W7 | 16, “The launcher uses a named context when one is set.” | Define the Docker context and make precedence explicit. |
+| ST4 | W5 | 20, “Restart to change startup settings” | Name the settings readers can change and put the candidate checks in one list. |
+
+**Fixed:** ST1–ST4. Compared `cli.ts`, `stack.ts`, the laptop launch profile, and the portable branch’s console listing. The base launcher help command exited 0 and showed the four numeric defaults. **Open:** Console listener and effective candidate settings need the listed checks.
