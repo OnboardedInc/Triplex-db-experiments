@@ -12,6 +12,11 @@
     triplex.gateway.account-claims/on? triplex.gateway.account-claims/plain triplex.gateway.account-claims/route-data
     triplex.gateway.account-claims/route-plan triplex.gateway.account-claims/setting-t triplex.gateway.account-claims/stored-command
     triplex.gateway.account-claims/stored-ids triplex.gateway.account-claims/turn-on! triplex.gateway.at-least/await!
+    ;; [DX-CAT2] The answer-path hook loads these only in the catalogue profile.
+    triplex.gateway.attribute-catalogue/birth triplex.gateway.attribute-catalogue/check-declaration!
+    triplex.gateway.attribute-catalogue/create-guard triplex.gateway.attribute-catalogue/invalidation
+    triplex.gateway.attribute-catalogue/ready triplex.gateway.attribute-catalogue/require-ready!
+    triplex.gateway.attribute-catalogue/schema
     triplex.gateway.failures/note! triplex.gateway.group/persisted-account triplex.gateway.import-bound/bound!
     triplex.gateway.import-bound/read-set! triplex.gateway.import-bound/removal-families triplex.gateway.key-pool/provision!
     triplex.gateway.key-pool/take-key-refilled! triplex.gateway.layout-replay/run! triplex.gateway.outcome/decided?
@@ -33,6 +38,7 @@
     triplex.gateway.removal-commit/*frame-input* triplex.gateway.removal-commit/*replay-rule*
     triplex.gateway.removal-commit/adopt-policy! triplex.gateway.removal-commit/after-refusal
     triplex.gateway.removal-commit/before-move-back! triplex.gateway.removal-commit/boundary-moved?
+    triplex.gateway.removal-commit/check-restore-policy! triplex.gateway.removal-commit/stored-policy
     triplex.gateway.removal-commit/check-source! triplex.gateway.removal-commit/check-writes!
     triplex.gateway.removal-commit/clear-rows triplex.gateway.removal-commit/complete-pending!
     triplex.gateway.removal-commit/complete-stale! triplex.gateway.removal-commit/consistent?
@@ -65,7 +71,14 @@
     (cond (not (contains? (loaded-libs) n)) (if (find-ns n) :mid-load :not-loaded)
           :else (if-let [v (resolve s)] (if (.isBound ^clojure.lang.Var v) :bound :UNBOUND) :MISSING))))
 
-(defn not-bound [] (into (sorted-map) (keep (fn [s] (let [x (sym-state s)] (when (not= x :bound) [(str s) x]))) lazy-syms)))
+(defn not-bound []
+  (let [catalogue? (= "1" (System/getenv "TX2_ATTRIBUTE_CATALOGUE"))]
+    (into (sorted-map)
+          (keep (fn [s]
+                  (when (or catalogue? (not= "triplex.gateway.attribute-catalogue" (namespace s)))
+                    (let [x (sym-state s)]
+                      (when (not= x :bound) [(str s) x])))))
+          lazy-syms)))
 
 (defn unload! [n]
   (remove-ns n)

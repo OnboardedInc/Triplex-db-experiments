@@ -1451,6 +1451,8 @@
       (let [h (json/read-str (:wire cut))
             ;; [DX-ERA2 seventh pass, X8] only names the protection route accepts
             policy {"attributes" (vec (filter valid-attribute? (get h "attributes"))) "sealed" (true? (get h "sealed"))}]
+        (when privacy/catalogue-enabled?
+          ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db))
         (when (empty? (get policy "attributes"))
           (privacy/failure! 409 "ProtectionPolicyMismatch" "The log's head names no attribute the protection route accepts"))
         (covers! name db policy)
@@ -1655,6 +1657,8 @@
   "One compare-and-set of the stored policy: `extra` appended to its attributes and to its added list. Then the log's
   copy is rewritten from it. Returns the database value after it."
   [name conn db p extra]
+  (when privacy/catalogue-enabled?
+    ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db))
   (let [next (assoc p "attributes" (into (vec (get p "attributes")) extra) "added" (into (vec (get p "added")) extra))]
     ;; [DX-ERA10, finding 5] the policy counter moves in the same transaction: a write planned with the policy before
     ;; this one is refused at the serial point (removal-scope/fence-op) and planned again under this one
@@ -1975,6 +1979,9 @@
           ;; even if that value was retracted since: a retry is then accepted
           db0 (erase/sync! conn)
           p0 (stored-policy db0)
+          _ (when privacy/catalogue-enabled?
+              (when (seq (remove (set (get p0 "attributes")) attrs))
+                ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db0)))
           scanned (when p0
                     (into {} (for [a (remove (set (get p0 "attributes")) attrs)] [a (non-string-value db0 a)])))
           ;; a second pass, still before the lock, over what was written during the first, so the lock is held only
@@ -1998,6 +2005,11 @@
                 ;; them all (`notDeclared`). Two callers adding different attributes both succeed (each adds its own
                 ;; under the removal lock, one compare-and-set), and an older service whose list lacks an addition runs
                 (let [extra (vec (remove (set have) attrs))
+                      ready? (if privacy/catalogue-enabled?
+                               ((requiring-resolve 'triplex.gateway.attribute-catalogue/ready) name db)
+                               true)
+                      _ (when (and (seq extra) (not ready?))
+                          ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db))
                       ;; [DX-ERA6 eighth pass, the owner's decision (iii)] an unsealed database protects nothing new
                       ;; outside tests (refused before anything is added); one that already does keeps working, warned
                       warning (unsealed-protection! name {:attrs have :sealed (true? (get p "sealed"))} attrs sealed?)
@@ -2013,7 +2025,7 @@
                       ;; [DX-ERA10, fix 2] an attribute that already holds a value (any type, live or retracted) is
                       ;; refused, 409 ProtectedAttributeHoldsValues, by a check of the history in two compare-and-sets
                       ;; (`check-and-add!`), which also finishes what a stopped declaration left pending
-                      stale (vec (remove (set extra) (get p "pending")))
+                      stale (when ready? (vec (remove (set extra) (get p "pending"))))
                       [db added] (if (or (seq extra) (seq stale)) (check-and-add! name conn db p extra stale) [db []])
                       p (stored-policy db)]
                   (cond-> {:database name :attributes (vec (get p "attributes")) :sealed (true? (get p "sealed"))
@@ -2161,10 +2173,20 @@
                                                                                                     (not= k removal-scope/policy-account))] [k 0]))))
     []))
 
+(defn check-restore-policy! [db state]
+  ;; [DX-CAT2] Why: check before replaying native removals or changing counters if restore would enlarge policy.
+  ;; Rejected: accepting a readable authority copy as evidence that the restored rows were covered.
+  (when (removal-scope/per-account? db)
+    (let [h (some-> (:wire state) json/read-str)
+          have (set (get (stored-policy db) "attributes"))]
+      (when (some (fn [a] (and (valid-attribute? a) (not (have a)))) (get h "attributes"))
+        ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) (get h "database") db)))))
+
 (defn rebuild!
   "After a restored copy guarded per account has replayed the log: every counter from the log, nothing declared beyond
   it, no account held."
   [conn db state]
+  (when privacy/catalogue-enabled? (check-restore-policy! db state))
   ;; [DX-ERA3 N5] never from a log behind the data: that would release accounts that lost a value
   (when-let [b (disagreement db state)] (refuse! b))
   ;; [DX-ERA2 sixth pass] the restore route replays the log's policy additions too (adding is one-way): data restored

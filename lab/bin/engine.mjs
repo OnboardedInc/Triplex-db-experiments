@@ -493,6 +493,7 @@ export function effectiveConfig(config, info) {
       ...(readerGateway ? { readerGateway } : {}),
       ...(trace ? { trace } : {}),
       ...(info.scorecardOutput ? { scorecardOutput: info.scorecardOutput } : {}),
+      ...(info.catalogueGate ? { catalogueGate: info.catalogueGate } : {}),
       txCpus: info.txCpus, gwCpus: info.gwCpus, profile: info.slot === 'dev' ? 'dev' : 'exclusive',
       memBytes: info.memBytes, cpus: info.cpus, ...pin,
       publish: `127.0.0.1:${info.port}:8080`, volume: `${info.volume}:/data`,
@@ -577,6 +578,7 @@ export function runArgs(info, eff, holder) {
     return [...common, ...(e.readerGateway ? ['-p', e.readerGateway.publish, '-v', eff.files.reader + ':/config/dedicated-reader.clj:ro', '-e', 'READER_CPUS=' + e.readerGateway.cpus, '-e', 'READER_JAVA_OPTS=' + e.readerGateway.opts] : []), ...(e.trace ? ['-v', e.trace.dir + ':/lab-trace', '-e', 'TRIPLEX_TRACE_DIR=/lab-trace', '-e', 'TRIPLEX_TRACE_LEVEL=summary', '-e', 'TRIPLEX_TRACE_TX_JFR=1', '-e', 'TRIPLEX_TRACE_RUN=' + e.trace.run, '-e', 'TRIPLEX_TRACE_SOURCE=' + e.trace.source, '-e', 'TRIPLEX_TRACE_SLOT=' + info.container] : []), '-v', `${eff.files.transactor}:/config/transactor.properties:ro`, '-v', `${eff.files.entrypoint}:/config/entrypoint.sh:ro`, '-e', `TRANSACTOR_JAVA_OPTS=${e.transactorOpts}`, '-e', `GATEWAY_JAVA_OPTS=${e.gatewayOpts}`,
       ...(e.scorecardOutput ? ['-v', `${REPO}:${REPO}:ro`, '-v', `${e.scorecardOutput}:${e.scorecardOutput}:rw`, '-v', `${info.volume}:/var/tmp`] : []),
       '-e', `TX_CPUS=${e.txCpus}`, '-e', `GW_CPUS=${e.gwCpus}`, '-e', `DATOMIC_PROFILE=${e.profile}`,
+      ...(e.catalogueGate ? Object.entries(e.catalogueGate).flatMap(([key, value]) => ['-e', `${key}=${value}`]) : []),
       '-e', `GATEWAY_SOURCE_SHA256=${e.gatewaySourceSha256}`, info.laneConf.imageId];
   if (info.lane === 'xtdb')
     return [...common, '-e', `JDK_JAVA_OPTIONS=${info.javaOpts}`, '-v', `${eff.files.config}:/etc/xtdb/config.yaml:ro`, info.laneConf.image, ...e.cmd];
@@ -1096,6 +1098,18 @@ if (import.meta.url === `file://${process.argv[1]}`) main(async () => {
   if (!['up', 'down', 'logs'].includes(command)) fail('USAGE', 'usage: engine.mjs up|down|status|logs --lane xtdb|qlever --slot dev|s1|s2|s3 [--fresh] [--follower] [--cpuset-cpus LIST]');
   if (!options.lane || !options.slot) fail('USAGE', '--lane and --slot are required');
   const info = slotInfo(config, options.lane, options.slot, process.env.TX2_EXCLUSIVE_VOLUME_ID);
+  // [DX-CAT2] Why: the test JVM needs the exact on/off profile and its own durable authority.
+  // Rejected: injecting settings into the shared resident or launching a writer outside its reservation.
+  if (options['catalogue-gate']) {
+    const trial = process.env.TX2_EXCLUSIVE_VOLUME_ID;
+    const mode = options['catalogue-gate'];
+    if (info.lane !== 'datomic' || info.mode !== 'exclusive' || options.holder !== 'DX-CAT2' || !trial ||
+        !['on', 'off'].includes(mode)) fail('USAGE', 'Catalogue gate requires its named holder and an isolated Datomic slot');
+    info.container = `tx2-dxcat2-${info.slot}-${trial}`;
+    info.volume = `${info.container}-data`;
+    info.catalogueGate = { TX2_ATTRIBUTE_CATALOGUE: mode === 'on' ? '1' : '0', TX2_ATTRIBUTE_CATALOGUE_INCARNATION: trial,
+      TRIPLEX_ERASURE_DIRECTORY: '/data/catalogue-gate', TX2_REMOVAL_PER_ACCOUNT: '1', TX2_INT1_WRITE_READBACK: '1' };
+  }
   if (command === 'up' && options['scorecard-output']) info.scorecardOutput = scorecardOutput(options, info);
   // [EXP-QG1] Why: overrides never reach shared residents; effective bytes bind the run.
   // Rejected: changing slots.json for everyone during a measurement window.

@@ -8,6 +8,7 @@
            [java.util HexFormat UUID]))
 
 (def root (System/getenv "TRIPLEX_ERASURE_DIRECTORY"))
+(def catalogue-enabled? (= "1" (System/getenv "TX2_ATTRIBUTE_CATALOGUE")))
 (def ^:dynamic *cut* nil)
 (def ^:dynamic *database* nil)
 (def ^:dynamic *data* nil)

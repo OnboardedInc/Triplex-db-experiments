@@ -55,6 +55,8 @@
   ;; Rejected: letting the public request claim an occupied scope has no plaintext history.
   ([name conn db input staged-position]
   (let [attrs (get input "attributes") sealed? (true? (get input "sealed"))
+        _ (when privacy/catalogue-enabled?
+            ((requiring-resolve 'triplex.gateway.attribute-catalogue/check-declaration!) name db attrs sealed? (some? staged-position)))
         ;; [DX-ERA6 eighth pass, the owner's decision (iii)] with protection-sealed-only, an unsealed declaration is
         ;; refused outside tests unless the database already protects exactly these attributes unsealed (kept, warned)
         warning (when @(requiring-resolve 'triplex.gateway.removal-commit/protection-sealed-only)
@@ -293,9 +295,16 @@
       ;; [DX-ERA2 sixth pass, F4 of the B2 review] a removal left pending does not stop the replay of the published log
       ;; (its intent is not a published removal); it is completed afterwards by its resend or the gateway
       (let [db (sync! conn)
+            ;; [DX-CAT2] Why: a restored prefix cannot keep the original writer coverage. Rejected: trusting its READY.
+            db (if privacy/catalogue-enabled?
+                 (let [op ((requiring-resolve 'triplex.gateway.attribute-catalogue/invalidation) db)]
+                   (if op (:db-after @(d/transact conn [op])) db))
+                 db)
             state (privacy/cut name db true)
             entries (sort-by #(get % "seq") (vals (:commands state)))]
         (when-not state (privacy/unavailable!))
+        (when privacy/catalogue-enabled?
+          ((requiring-resolve 'triplex.gateway.removal-commit/check-restore-policy!) db state))
         (doseq [entry entries]
           (let [data (sync! conn)
                 eid (d/entid data [:triplex.tx/operation-id (operation-id entry)])]

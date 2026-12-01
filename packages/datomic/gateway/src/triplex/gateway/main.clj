@@ -66,13 +66,14 @@
   ([uri scope] (initialize-scope! uri scope "legacy" false))
   ([uri scope layout] (initialize-scope! uri scope layout true))
   ([uri scope layout head-v2] (initialize-scope! uri scope layout head-v2 false))
-  ([uri scope layout head-v2 strict-clocks]
+  ([uri scope layout head-v2 strict-clocks] (initialize-scope! uri scope layout head-v2 strict-clocks nil))
+  ([uri scope layout head-v2 strict-clocks birth]
   ;; [EXP-DA01] Why: a stale first opener must never reset a writer's position. Rejected: check-then-upsert of the scope header (concurrent initialization race).
   (try
-    (:db-after (trace/span "d/transact" "peer-wait" @(d/transact (connection uri)
-       [{:db/id (d/tempid :db.part/user) :triplex.scope/bootstrap "singleton"}
-        (cond-> {:triplex.scope/key scope :triplex.scope/strict-record-clocks (boolean strict-clocks) :triplex.scope/position 0 :triplex.scope/position-regular true :triplex.scope/rows-version (if (= layout "lean") (if slim-rows? 4 3) 2) :triplex.scope/feed-version 2 :triplex.scope/schema-hash schema/schema-hash}
-          head-v2 (assoc :triplex.scope/head-version 2))])))
+    (let [ops [{:db/id (d/tempid :db.part/user) :triplex.scope/bootstrap "singleton"}
+               (cond-> {:triplex.scope/key scope :triplex.scope/strict-record-clocks (boolean strict-clocks) :triplex.scope/position 0 :triplex.scope/position-regular true :triplex.scope/rows-version (if (= layout "lean") (if slim-rows? 4 3) 2) :triplex.scope/feed-version 2 :triplex.scope/schema-hash schema/schema-hash}
+                 head-v2 (assoc :triplex.scope/head-version 2))]]
+      (:db-after (trace/span "d/transact" "peer-wait" @(d/transact (connection uri) (if birth (conj ops birth) ops)))))
     (catch Exception e
       (let [current (sync-db uri)]
         (assert-scope current scope)
@@ -90,19 +91,30 @@
   ;; Rejected: a no-argument sync for each metadata lookup (the third timed out on the populated 100k scope), or using a stale peer value without sync.
   (let [name (scope-name scope)
         uri (db-uri name)
-        created (d/create-database uri)
-        conn (connection uri)
-        initial (sync-db uri)
-        _ (assert-scope initial scope)
-        existing (some? (stored-scope initial))
-        _ (trace/attribute! :scopeReopen existing)
-        initialized (if existing
-                      initial
-                      (let [after-schema (:db-after (trace/span "d/transact" "peer-wait" @(d/transact conn schema/schema)))]
-                        (assert-scope after-schema scope)
-                        (if (stored-scope after-schema)
-                          after-schema
-                          (initialize-scope! uri scope layout head-v2 strict-clocks))))
+        open (fn [enroll?]
+               (let [created (d/create-database uri)
+                     conn (connection uri)
+                     initial (sync-db uri)
+                     _ (assert-scope initial scope)
+                     existing (some? (stored-scope initial))
+                     _ (trace/attribute! :scopeReopen existing)
+                     initialized (if existing
+                                   initial
+                                   (let [birth (when (if enroll? created false)
+                                                 ((requiring-resolve 'triplex.gateway.attribute-catalogue/birth) name initial))
+                                         ops (if birth (into schema/schema @(requiring-resolve 'triplex.gateway.attribute-catalogue/schema)) schema/schema)
+                                         after-schema (:db-after (trace/span "d/transact" "peer-wait" @(d/transact conn ops)))]
+                                     (assert-scope after-schema scope)
+                                     (if (stored-scope after-schema)
+                                       after-schema
+                                       (initialize-scope! uri scope layout head-v2 strict-clocks birth))))]
+                 {:conn conn :created created :db initialized}))
+        opened (if privacy/catalogue-enabled?
+                 ((requiring-resolve 'triplex.gateway.attribute-catalogue/create-guard) name layout open)
+                 (open false))
+        created (:created opened)
+        conn (:conn opened)
+        initialized (:db opened)
         schema-ready (if (= schema/schema-hash (:triplex.scope/schema-hash (d/entity initialized [:triplex.scope/key scope])))
                        initialized
                        (do
@@ -586,7 +598,10 @@
           (and (= :post request-method) (= action "protection"))
           (let [input (request-json body)]
             ;; [DX-XQ4] A declared attribute is keyed by value; protecting it would make the index a lookup by protected value.
-            (cross-find/refuse-protecting-declared! db input)
+            (when (if privacy/catalogue-enabled?
+                    ((requiring-resolve 'triplex.gateway.attribute-catalogue/ready) name db)
+                    true)
+              (cross-find/refuse-protecting-declared! db input))
             ;; [DX-ERA2 sixth pass, V1] guarded per account: compared with the policy stored in the database, never the log
             (let [declared (if per-account
                              ((requiring-resolve 'triplex.gateway.removal-commit/protect!) name conn input)
@@ -901,7 +916,8 @@
   ;; [DX-LR2, review F3] Why: the lock requiring-resolve's serialized-require takes, so two callers at once (or a
   ;; lookup beside it) load each file once. Rejected: plain require (two threads in the hook both load every file).
   (locking clojure.lang.RT/REQUIRE_LOCK
-    (doseq [n answer-path-namespaces] (require n))))
+    (doseq [n answer-path-namespaces] (require n))
+    (when privacy/catalogue-enabled? (require 'triplex.gateway.attribute-catalogue))))
 
 (defn removal-start-check!
   "[DX-ERA3 N5, DX-ERA6 eighth pass R5 and (iii)] The removal's start check, over the databases `names` returns: every
