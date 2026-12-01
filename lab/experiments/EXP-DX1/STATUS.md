@@ -7890,3 +7890,22 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Started:** review of the SDK read fix `690cdda1b` by the test repairs reviewer, label DX-ACT12R, task file
   `OPUS-ACT12R-review-sdk-removal-tx-id.md`. Six agents: merge, derived builder, Publish builder, removal reviewer,
   journal rule reviewer, this review.
+
+## 2026-12-01 09:42 EST: read options merge (INT15): `read-busy` failed once in the PLAIN root line; ruling
+
+- **What the merge found.** SDK suite from the root, plain: `Tests  1 failed | 508 passed | 55 skipped (564)`; the one
+  failure is `read-busy.test.ts > gives up with the busy error when the read's deadline would pass` (expected a
+  `DatomicHttpError`, got `Gateway deadline exceeded`). The file alone, plain: 3 passed, three times of three. Same
+  merge: save-wire root line and the package line each `Tests  509 passed | 55 skipped (564)`. The merge changes no
+  SDK source or test. This corrects the test repairs merge's page ("never in a plain run").
+- **Ruling (coordinator).** The named-failure rule applies in either mode: exactly that one failure (same test, same
+  assertion), allowed only when the merge's diff of `packages/datomic/src`, `packages/datomic/test` and
+  `packages/core` is empty or the file alone passes 3 of 3 in the same mode on the merged head. The merge runs the root
+  plain line twice more as frequency data, with the Mac's load recorded beside each run.
+- **My reading of the test (hypothesis, not shown):** `read-busy.test.ts:47-60` gives the client a 100 ms deadline
+  against a local fake gateway answering busy with `retryAfterMs: 40`, in parallel with the whole suite; on a loaded
+  Mac the 100 ms can pass before or between responses, and the client then throws its deadline error. To be settled by
+  the queued trace: record the call count and elapsed time at the failure; decide whether the SDK should report the
+  last busy answer when the deadline passes during a retry (a product question) or the test's budget is too tight (a
+  test fault).
+- **Merge progress:** the review's eight commands all exit 0 (agent's report); audit gate passed; lanes A and B running.
