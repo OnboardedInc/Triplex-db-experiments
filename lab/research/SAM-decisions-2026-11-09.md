@@ -1166,3 +1166,23 @@ The orchestrator's reading of the rest, for Sam to correct: a server session of 
 - **Decision:** spending on cloud machines stops now. Nothing was in flight at the provider: its list shows 0 servers at 11:17 EST. The server session approved on 2026-11-30 (about 20 US dollars) is not run; no key is created. No machine is rented again unless he re-opens it.
 - **Question:** whether the present state can be called version 0.1. Answered in the session against `lab/V0.1.md`'s own finish line (scorecard run at both ages with a cause and next step for every failing line; playground from a clean clone with one command; not every line must pass).
 - **Reading (orchestrator's):** "let things finish if they are in flight" covers agents and gates already running on the Mac; it does not ask for new cloud work. What still bills at the provider without a machine (the object storage that holds the 1 billion archive, about 1.36 US dollars a month by the bill) is put to him as a question, not deleted.
+
+## 2026-12-01 about 11:25 local, Sam, verbatim
+
+> I think where we are at for performance is close enough for a v0.1, and we can move the next perf targets to v0.2. And then we shuld cleanup the code and organize the codebase to get it ready for v0.1 internal release to other people at Onboarded who can start trying to use it. We shold also create a private github docs repo for it on like github pages restricted to onboarded members. I think for your clauses you brought up:
+>
+> - scorecard: lets run the things never run at 1 billion on the cloud just to get numbers for v0.1
+> - every failing line has a written....: lets just put our best guesses there
+> - playground: lets get the playground running and ready for v0.1 for a user to run it quickly
+> - one branch: lets finish these 3 for v0.1
+>
+> I also want to get that docs working. Lets make a plan to wrap up v0.1
+
+And, while the plan was being written:
+
+> ask me whatever questions you need to close open threads as well before finishing your plan, so you can get the answers into it
+
+- **Decisions in the message:** performance is close enough for version 0.1 and the open performance targets move to 0.2; the rows never run at 1 billion are run on the cloud once more for numbers (this re-opens cloud spending that he stopped at 11:15 the same day); failing rows get best-guess causes; the playground is made quick to run; the three faults are finished for 0.1; the code is cleaned and organised for an internal release at Onboarded; a docs site restricted to Onboarded members.
+- **His answers to the orchestrator's twelve questions (chosen from options, in his dialog):** the release lives in a new private repository; the docs site is on Cloudflare Pages behind Cloudflare Access (GitHub Pages cannot be restricted on the organisation's Team plan); the cloud session is capped at 40 US dollars and includes machine loss on two machines; the measured profile is on by default; the lab VM may go to 24 GiB until 0.1 ships; delivery is clone and run; the docs serve SDK engineers, console explorers, agents using the local API, and operators and reviewers; **the per-account removal rule is on in 0.1**; the repository is named `triplex-db`; the docs sign-in is "google oauth login, which I already have setup" (typed by him); the 23 idle worktrees with old run output are removed; **the attribute catalogue is built in 0.1** (not the bounded-scan refusal).
+- **Plan:** approved by him at about 15:20 local; kept at `~/.claude/plans/snoopy-percolating-owl.md` and summarised in `lab/experiments/EXP-DX1/STATUS.md`.
+- **Reading (orchestrator's):** "these 3" are the three faults with every option off (SDK reads after a removal; notices and settlement stopping after a removal; one malformed save stopping history and the feed). Choosing the per-account rule and the catalogue adds the removal option fixes, the declaration fixes and a new design in the save path to 0.1.
