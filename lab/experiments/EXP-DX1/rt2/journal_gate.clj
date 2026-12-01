@@ -203,14 +203,15 @@
    "RT2-1: the record carries the value in recordedAt" (fn [i s id secret] ((with-key id "recordedAt" secret) i s id secret))
    "RT2-1: the record carries the value in retractedAt" (fn [i s id secret] ((with-key id "retractedAt" secret) i s id secret))
    "RT2-1: the record carries the value in retractionTxId" (fn [i s id secret] ((with-key id "retractionTxId" secret) i s id secret))
-   "RT2-3: the fact has no change record" (fn [input _ id _] (drop-rows input (names? id)))
+   ;; [third pass] stored now: a row with no record is how the SDK's maintenance and SPI writes look beside a journal
+   "control (third pass): the fact has no change record (an unjournaled write beside its journal)" (fn [input _ id _] (drop-rows input (names? id)))
    "RT2-3: two identical change records" (fn [input _ id _] (copy-row input (names? id)))
    "RT2-3: no changed-entity row" (fn [input _ _ _] (drop-rows input (journal-attr? ":_tx/changed-entity")))
    "RT2-3: two changed-entity rows for the entity" (fn [input _ _ _] (copy-row input (journal-attr? ":_tx/changed-entity")))})
 
 (deftest review-2-shapes
-  ;; every shape refused under both record clocks, sealed and unsealed; the controls (the save as framed, and its journal
-  ;; rows in reverse order) stored
+  ;; every shape refused under both record clocks, sealed and unsealed; the controls (the save as framed, its journal
+  ;; rows in reverse order, and [third pass] the fact with no record) stored
   (doseq [client [false true] sealed [true false]
           [label edit] (concat [["control" nil]
                                 ["control: the journal rows in reverse order"
@@ -228,8 +229,8 @@
   ;; [second pass, RT2-2, RT2-1 on a retract, RT2-3] A subject holds a sealed protected field and a plain field; a second
   ;; save updates the plain field, so its journal carries a retract record naming the plain field's older row. Under both
   ;; clocks: the secret in that record's value, assertionTxId, validTo or entityType is replaced by the retired row's own
-  ;; (stored, 0 plain copies after the removal of the protected field); in retractedAt or retractionTxId, or no retract
-  ;; record, or two, refused. Control: the update as framed.
+  ;; (stored, 0 plain copies after the removal of the protected field); in retractedAt or retractionTxId, or two retract
+  ;; records, refused; [third pass] no retract record, stored. Control: the update as framed.
   (doseq [client [false true]
           [label edit expect]
           [["control: an update retires the earlier value" nil 200]
@@ -239,7 +240,8 @@
            ["RT2-1: the retract record carries the secret in entityType" (fn [c secret] (assoc c "entityType" secret)) 200]
            ["RT2-1: the retract record carries the secret in retractedAt" (fn [c secret] (assoc c "retractedAt" secret)) 400]
            ["RT2-1: the retract record carries the secret in retractionTxId" (fn [c secret] (assoc c "retractionTxId" secret)) 400]
-           ["RT2-3: the update has no retract record" :drop 400]
+           ;; [third pass] stored now: an SPI retirement takes no record (the SDK's adapter retract with no journal)
+           ["third pass: the update has no retract record (an unjournaled retirement beside the journal)" :drop 200]
            ["RT2-3: the update has two retract records" :copy 400]]]
     (with-redefs-fn {(requiring-resolve 'triplex.gateway.envelope/wrapping-key) (delay (byte-array 32 (byte 7)))}
       (fn []
@@ -336,6 +338,99 @@
                          :plainInStoreAfterRemoval (stored-containing conn secret)})]
             (is (= 200 (first (:save r))) "stored: not a field the rule judges")))))))
 
+;; ---------------------------------------------------------------- [third pass] the shapes the SDK builds, at the rule
+;; The SDK's live files (packages/datomic/test/journal-fast.test.ts) send saves the second pass refused: two
+;; Triples.transact calls inside one adapter withTransaction (one save, two journals, the same entity named by both),
+;; and one transact beside an unjournaled SPI insert. The fuzz (rt2/journalfuzz.ts, RT2_NESTED=1) and the live files
+;; send them through the SDK; here each shape, and each neighbour the rule still refuses, is given to
+;; journal-rule/check! directly as decoded rows (no route, no database), rebuilt from the shapes (not the recorded bodies).
+(def ^:private jr-check (delay (requiring-resolve 'triplex.gateway.journal-rule/check!)))
+(def ^:private jr-record-of (delay (requiring-resolve 'triplex.gateway.journal-rule/record-of)))
+(defn- fact [id e v tx & [by at]]
+  (cond-> {:id id :entity_id e :attribute ":t/v" :value_type "string" :value_string v :recorded_at 1000.0 :valid_from 0.0
+           :recorded_position 1 :schema_version 1 :tx_id tx}
+    by (assoc :retracted_at at :retracted_position 2 :retract_tx_id by)))
+(defn- rec [op r & [by at]]
+  (cond-> (merge (@jr-record-of r) {"op" op "tripleId" (:id r)})
+    (= "retract" op) (assoc "retractedAt" at "retractionTxId" by)))
+(defn- journal
+  "A journal as metadataInputs writes it: position, instant, optional command, changed-entity rows, then the records."
+  [tx {:keys [entities records command]}]
+  (let [j (fn [suffix attr m] (merge {:id (str tx "/" suffix) :entity_id tx :entity_type "_Transaction" :attribute attr
+                                      :recorded_at 1000.0 :valid_from 0.0 :recorded_position 1 :schema_version 1 :tx_id tx} m))]
+    (concat [(j "p" ":_tx/position" {:value_type "number" :value_number 1.0})
+             (j "i" ":_tx/instant" {:value_type "datetime" :value_datetime 1000.0})]
+            (when command [(j "cmd" ":_tx/command-id" {:value_type "string" :value_string command})])
+            (map-indexed (fn [k e] (j (str "e" k) ":_tx/changed-entity" {:value_type "ref" :value_string e})) entities)
+            (map-indexed (fn [k c] (j (str "c" k) ":_tx/change" {:value_type "json" :value_json (json/write-str c)})) records))))
+(defn- at-rule
+  "check! on rows (new: every row but the older ones in `older`); `older` maps a retired older row's ID to the row as
+  stored. Returns :stored or [:refused status message]."
+  [rows older]
+  (let [new-ids (set (remove (set (keys older)) (map :id rows)))]
+    (try (@jr-check {"rowTexts" {}} rows new-ids (fn [id] (some-> (get older id) (@jr-record-of))) true) :stored
+         (catch clojure.lang.ExceptionInfo e [:refused (:status (ex-data e)) (.getMessage e)]))))
+(def sdk-shapes
+  "label -> [expected rows older]"
+  (let [J1 "_tx/j1" J2 "_tx/j2" J3 "_tx/j3"
+        O (fact "row-O" "e1" "older" "_tx/j0") O' (assoc O :retracted_at 1000.0 :retracted_position 2 :retract_tx_id J1)
+        K (fact "row-K" "e2" "first" J1) S (fact "row-S" "e2" "second" J2)
+        X (fact "row-X" "e1" "born" J1 J2 1000.0) Y (fact "row-Y" "e1" "after" J2)
+        T (fact "tail-row" "maintenance" "tail" "tail")
+        two (fn [j1 j2 & more] (vec (concat [O' K] (journal J1 j1) [S] (journal J2 j2) more)))]
+    {"stored: two journals in one save, both naming e2 (journal-fast line 65's shape)"
+     [:stored (two {:command "cmd-3" :entities ["e1" "e2"] :records [(rec "retract" O' J1 1000.0) (rec "assert" K)]}
+                   {:entities ["e2"] :records [(rec "assert" S)]})
+      {"row-O" O}]
+     "stored: one journal and an unjournaled SPI insert of another entity (journal-fast line 177's shape)"
+     [:stored (vec (concat [K] (journal J1 {:entities ["e2"] :records [(rec "assert" K)]}) [T])) {}]
+     "stored: an entity created by the first journal and retired by the second (born retired inside the save)"
+     [:stored (vec (concat [X] (journal J1 {:entities ["e1"] :records [(rec "assert" X)]})
+                           [Y] (journal J2 {:entities ["e1"] :records [(rec "retract" X J2 1000.0) (rec "assert" Y)]}))) {}]
+     "stored: three journals, an SPI insert between the second and the third"
+     [:stored (vec (concat (two {:entities ["e1" "e2"] :records [(rec "retract" O' J1 1000.0) (rec "assert" K)]}
+                                {:entities ["e2"] :records [(rec "assert" S)]})
+                           [T (fact "row-Z" "e2" "third" J3)]
+                           (journal J3 {:entities ["e2"] :records [(rec "assert" (fact "row-Z" "e2" "third" J3))]})))
+      {"row-O" O}]
+     "stored: an older row retired with no record beside a journal (an SPI retirement)"
+     [:stored (vec (concat [(assoc O :retracted_at 1000.0 :retracted_position 2 :retract_tx_id "maint") K]
+                           (journal J1 {:entities ["e2"] :records [(rec "assert" K)]}))) {"row-O" O}]
+     "stored: a journal with changed-entity rows and no records (the XQ4 loader's frames)"
+     [:stored (vec (concat [K] (journal J1 {:command "xq4-op" :entities ["e2"] :records []}))) {}]
+     "stored: a journal with no changed entity and no record beside a row (an empty transact beside an SPI write)"
+     [:stored (vec (concat [T] (journal J1 {:entities [] :records []}))) {}]
+     "refused: the same change recorded in both journals"
+     [:refused (two {:entities ["e1" "e2"] :records [(rec "retract" O' J1 1000.0) (rec "assert" K)]}
+                    {:entities ["e2"] :records [(rec "assert" S) (rec "assert" K)]})
+      {"row-O" O}]
+     "refused: the second journal's record names e2, its changed-entity row is only in the first journal"
+     [:refused (two {:entities ["e1" "e2"] :records [(rec "retract" O' J1 1000.0) (rec "assert" K)]}
+                    {:entities [] :records [(rec "assert" S)]})
+      {"row-O" O}]
+     "refused: the second journal names an entity this save does not write (another account's)"
+     [:refused (two {:entities ["e1" "e2"] :records [(rec "retract" O' J1 1000.0) (rec "assert" K)]}
+                    {:entities ["e2" "acct/v9/subject/victim"] :records [(rec "assert" S)]})
+      {"row-O" O}]
+     "refused: a changed-entity row repeated inside one journal"
+     [:refused (two {:entities ["e1" "e2" "e2"] :records [(rec "retract" O' J1 1000.0) (rec "assert" K)]}
+                    {:entities ["e2"] :records [(rec "assert" S)]})
+      {"row-O" O}]
+     "refused: a journal with records and no changed-entity row"
+     [:refused (vec (concat [K] (journal J1 {:entities [] :records [(rec "assert" K)]}))) {}]
+     "refused: a record in the second journal carries another value (RT2's value rule, unchanged)"
+     [:refused (two {:entities ["e1" "e2"] :records [(rec "retract" O' J1 1000.0) (rec "assert" K)]}
+                    {:entities ["e2"] :records [(assoc-in (rec "assert" S) ["value" "value"] "the feed's value")]})
+      {"row-O" O}]}))
+
+(deftest the-shapes-the-sdk-builds-at-the-rule
+  (doseq [[label [expected rows older]] (sort sdk-shapes)]
+    (let [got (at-rule rows older)
+          r (line {:case (str "at the rule: " label) :expected expected :got (if (= :stored got) "stored" (vec (rest got)))})]
+      (if (= :stored expected)
+        (is (= :stored got) label)
+        (is (and (vector? got) (= 400 (second got))) label)))))
+
 (deftest the-journal-audit-reports-each-kind
   ;; One planted journal per kind (written directly, no gateway), each otherwise whole, so each kind is reported once and
   ;; only by its own rule; and one whole journal that is reported by none.
@@ -361,7 +456,8 @@
                        "sealed" {:facts facts :journal (into [(change (str "j-" k) tx (assoc c "value" {"type" "string" "value" "plain"}))] entities) :flag (str "j-" k)}
                        "fields" {:facts facts :journal (into [(change (str "j-" k) tx (assoc c "assertionTxId" "another"))] entities) :flag (str "j-" k)}
                        "changed-entity" {:facts facts :journal (into records (conj entities (changed (str "e-" k "2") tx "acct/v9/subject/victim"))) :flag (str "e-" k "2")}
-                       "count" {:facts (conj facts (row (str "plant-" k "2") E ":a/f1" "w" tx)) :journal (into records entities) :flag (str "assert plant-" k "2")}
+                       ;; [third pass] a change recorded twice (a row with no record is the SDK's unjournaled write)
+                       "count" {:facts facts :journal (into (conj records (change (str "j-" k "2") tx c)) entities) :flag (str "assert plant-" k)}
                        "whole" {:facts facts :journal (into records entities)})))
             kinds ["keys" "target" "value" "sealed" "fields" "changed-entity" "count"]
             options {:protected #{":p/secret"} :sealed true}

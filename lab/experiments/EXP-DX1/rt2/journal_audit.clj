@@ -13,7 +13,10 @@
     sealed         under a sealed declaration, every record whose own attribute or whose row's attribute is protected,
                    and that carries a `value`, carries the envelope token for its tripleId (or a removed value); and no
                    record carries any key other than the SDK's (a copy of a value under another key fails `keys`);
-    changed-entity a `:_tx/changed-entity` row names an entity some change record of the same journal names.
+    changed-entity a journal's `:_tx/changed-entity` rows are distinct, name every entity its change records name, and
+                   name only entities those records name or rows this journal's save wrote or retired [third pass];
+    count          no change (`op`, `tripleId`) is recorded twice in a journal; a row with no record is not reported
+                   (the SDK's maintenance and SPI writes have none) [third pass].
   What it cannot do: recover a value a client wrote in place of its fact when the store holds nothing else (a
   self-consistent forgery). The report names rules, counts and journal row IDs (at most five per rule), never a value.
   Fails (a disagreeing count of at least 1, `declarationUnreadable`) when the database holds a protection ledger and
@@ -187,23 +190,23 @@
                        (let [entities (filter #(= ":_tx/changed-entity" (:attribute %)) rows)
                              seen (frequencies (map :value_string entities))]
                          (as-> acc acc
+                           ;; [third pass] a changed-entity row names an entity its journal's records name, or one
+                           ;; this journal's save wrote or retired without a record (the SDK's unjournaled writes)
                            (reduce (fn [acc r]
-                                     (if (and (contains? named (:value_string r)) (= 1 (seen (:value_string r))))
+                                     (if (and (or (contains? named (:value_string r))
+                                                  (some #(= (:value_string r) (:entity_id %)) (concat (get written-by tx) (get retired-by tx))))
+                                              (= 1 (seen (:value_string r))))
                                        (update acc :records inc)
                                        (-> acc (update :records inc) (update :disagreeing inc) (flag "changed-entity" (:id r)))))
                                    acc entities)
                            ;; [second pass, RT2-3] every entity a record names has its changed-entity row
                            (reduce (fn [acc entity] (-> acc (update :disagreeing inc) (flag "changed-entity" (str tx " " entity))))
                                    acc (remove seen named))))
-                       ;; [second pass, RT2-3] exactly one record for each row this journal's save wrote or retired (a
-                       ;; journal the SDK suppressed has no rows here; the removal's own journals are skipped)
-                       (if (or erase-journal (empty? changes)) acc
+                       ;; [third pass] no change recorded twice in a journal (a row with no record is the SDK's
+                       ;; unjournaled maintenance or SPI write; the removal's own journals are skipped)
+                       (if erase-journal acc
                          (reduce (fn [acc [op id]] (-> acc (update :disagreeing inc) (flag "count" (str op " " id))))
-                                 acc (concat (for [r (get written-by tx) :when (not= 1 (counts ["assert" (:id r)]))] ["assert" (:id r)])
-                                             (for [r (get retired-by tx) :when (not= 1 (counts ["retract" (:id r)]))] ["retract" (:id r)])
-                                             ;; a record naming a row this save neither wrote nor retired is the
-                                             ;; target rule's; a duplicate of one it did is counted above
-                                             ))))))
+                                 acc (for [[k n] counts :when (> n 1)] k))))))
                  {:records 0 :disagreeing 0 :byRule {} :examples {}}
                  by-journal)]
     (cond-> (assoc result :journals (count by-journal) :basisT t0 :basisTAfter (d/basis-t db)

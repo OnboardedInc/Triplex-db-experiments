@@ -1,5 +1,6 @@
 (ns triplex.gateway.journal-rule
-  "[DX-RT2, RT1 review R1-3; second pass, RT2 review RT2-1 to RT2-4] A save's journal must describe the save's own facts.
+  "[DX-RT2, RT1 review R1-3; second pass, RT2 review RT2-1 to RT2-4; third pass, the shapes the SDK's live files build]
+  A save's journal must describe the save's own facts.
 
   envelope/protect seals a journal change record's `value` only when the record's own `attribute` is protected, and
   nothing compared a record with the fact it describes. So a client that writes its own journal could keep a plain copy
@@ -25,9 +26,12 @@
     keys (value, both valid times, recorded time, entity type, assertion transaction ID) are replaced here with the
     retired row's own, as the commit function does under the server's record clock (commit.clj `change-code`), now under
     both clocks and before sealing, so whatever a client wrote there is never stored;
-  - exactly one `assert` record for each new business row and one `retract` record for each retired row; and exactly
-    one `:_tx/changed-entity` row for each entity the records name, and no other. Their order is not judged (the feed
-    reads a journal as a set).
+  - no change is recorded twice (the same `op` and `tripleId`). A row with no record is stored: the SDK's maintenance
+    and SPI writes take a position without a journal, alone or beside journaled writes in one save [third pass];
+  - per journal (one save may carry several: each `Triples.transact` inside one adapter `withTransaction` writes its own
+    journal entity, and two may name the same entity) [third pass]: its `:_tx/changed-entity` rows are distinct, include
+    every entity its own records name, and name only entities this save writes (a new or a retired row's). Their order
+    is not judged (the feed reads a journal as a set).
   - numbers compare as the SDK prints a double (JavaScript's shortest round-trip decimal): two spellings agree when
     they denote the same decimal number, so `590295810358705700000` matches the double 2^69 and `9007199254740993` does
     not match 9007199254740992.
@@ -175,15 +179,28 @@
                                       [jid (if (or (nil? p) (every? #(and (= (contains? c %) (contains? p %)) (same? (get c %) (get p %))) row-keys))
                                              c
                                              (merge (apply dissoc c row-keys) p))])))))
-            named (frequencies (map (fn [c] [(get c "op") (get c "tripleId")]) (vals records)))]
-        (when-not (and (every? #(= 1 (get named ["assert" %])) (keys fresh))
-                       (every? #(= 1 (get named ["retract" %])) (keys retired))
-                       (= (count named) (count records) (+ (count fresh) (count retired))))
-          (refuse! "one change record for each new row and each retired row"))
-        (let [entities (map :value_string (filter #(= ":_tx/changed-entity" (:attribute %)) journal-rows))]
-          (when-not (and (= (count entities) (count (set entities)))
-                         (= (set entities) (set (map #(get % "entityId") (vals records)))))
-            (refuse! "one changed-entity row for each entity the records name")))
+            named (frequencies (map (fn [c] [(get c "op") (get c "tripleId")]) (vals records)))
+            ;; [third pass] the entities this save writes: its new rows' and its retired rows' (as sent; as stored when
+            ;; a retirement is sent without its entity)
+            written (into #{} (remove nil?) (concat (map :entity_id (vals fresh))
+                                                    (map (fn [[id r]] (or (:entity_id r) (get (prior id) "entityId"))) retired)))]
+        ;; [third pass] A row with no record is stored (the SDK's maintenance and SPI writes take a position without a
+        ;; journal, beside journaled ones); a change recorded twice is not (the feed would count it twice).
+        (when-not (= (count named) (count records))
+          (refuse! "one change record for each change (a record is repeated)"))
+        ;; [third pass] One physical save may carry several journals (each Triples.transact inside one withTransaction
+        ;; writes its own, with its own entity `_tx/<id>`), and two journals may name the same entity. Judged per journal:
+        ;; its changed-entity rows are distinct, include every entity its own records name, and name only entities this
+        ;; save writes.
+        (doseq [[_ js] (group-by :entity_id journal-rows)]
+          (let [entities (map :value_string (filter #(= ":_tx/changed-entity" (:attribute %)) js))
+                own (set (keep #(some-> (get records (:id %)) (get "entityId")) js))]
+            (when-not (= (count entities) (count (set entities)))
+              (refuse! "one changed-entity row for each entity in a journal (a row is repeated)"))
+            (when-not (every? (set entities) own)
+              (refuse! "a changed-entity row for each entity the journal's records name"))
+            (when-not (every? written entities)
+              (refuse! "a changed-entity row names an entity this save writes"))))
         (let [rows' (mapv (fn [r] (if-let [c (get replaced (:id r))]
                                     (if (identical? c (get records (:id r))) r (assoc r :value_json (json/write-str c)))
                                     r))

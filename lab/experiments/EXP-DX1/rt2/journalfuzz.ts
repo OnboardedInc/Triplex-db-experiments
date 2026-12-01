@@ -141,6 +141,8 @@ type Live = { attribute: string; value: any };
 const model = new Map<string, Map<string, Live>>(); // subject -> row ID -> what the SDK reported stored
 const clientErrors: unknown[] = [];
 let saves = 0, attempts = 0, failed = 0, fresh = 0, newRows = 0, retired = 0, onlyRetire = 0, otherFailures = 0;
+const nested = process.env.RT2_NESTED === "1";
+let nestedTried = 0, nestedSaves = 0, journalsInNested = 0, spiWrites = 0, bornRetired = 0;
 const routes = () => Object.fromEntries((store.client?.saveRoutes as Map<string, number> | undefined) ?? []);
 while (newRows < target) {
   attempts++;
@@ -175,11 +177,55 @@ while (newRows < target) {
   if (ops.every((o) => o.op === "retract")) onlyRetire++;
   const commandId = `gen-${mode}-${seedArg}-${attempts}`;
   const meta = { commandId, ...(rand() < 0.3 ? { actor: "fuzz-" + str().slice(0, 6), correlationId: `c-${attempts}` } : {}) };
-  const exit = await store.exit(Effect.flatMap(core.Triples, (s: any) => s.transact(ops, meta)));
+  // [third pass] RT2_NESTED=1: some saves are one adapter withTransaction around two or three Triples.transact calls
+  // (each writes its own journal; later ones assert on the first one's entities, so two journals name the same entity,
+  // and may retire a row an earlier one created, born retired inside the save) and SPI inserts with no journal (as
+  // DX-B4-T1's maintenance writes), alone beside a journal or between two. Every one is what the SDK's public surface
+  // builds; the gateway must store each.
+  const nestedNow = nested && mode !== "fresh" && !big && rand() < 0.6;
+  const later: { retired: Set<string>; triples: any[] }[] = [];
+  const spiRows: { id: string; entityId: string; attribute: string; value: any }[] = [];
+  const exit = !nestedNow
+    ? await store.exit(Effect.flatMap(core.Triples, (s: any) => s.transact(ops, meta)))
+    : await store.exit(Effect.gen(function* () {
+        const a: any = yield* runtimeApi.StorageAdapter;
+        const t: any = yield* core.Triples;
+        return yield* a.withTransaction(Effect.gen(function* () {
+          later.length = 0; spiRows.length = 0; // a retried attempt runs this body again
+          const first: any = yield* t.transact(ops, meta);
+          const owners = [...new Set(ops.filter((o) => o.op === "assert").map((o) => o.entityId as string))];
+          const journals = int(1, 2);
+          let previous: any = first;
+          for (let k = 0; k < journals; k++) {
+            if (rand() < 0.35) { // an SPI write with no journal between (or after) the journals
+              const p: number = yield* a.nextCommitPosition();
+              const row = { id: `spi-${seedArg}-${attempts}-${k}`, entityId: owners.length ? pick(owners) : subject(int(0, 199)), attribute: ":t/s", value: value(":t/s") };
+              yield* a.insert({ entityId: row.entityId, attribute: row.attribute, value: row.value, entityType: "subject" },
+                `spi-${seedArg}-${attempts}`, previous.instant, row.id, p);
+              spiRows.push(row);
+            }
+            const more: any[] = [];
+            const gone = new Set<string>();
+            // retire a row the previous journal created (born retired inside this save)
+            const created = (previous.triples as any[]).filter((x) => !(x.validTo?._tag === "Some"));
+            if (created.length > 0 && rand() < 0.5) { const x = pick(created); more.push({ op: "retract", id: x.id }); gone.add(x.id); }
+            for (let j = int(1, 3); j > 0; j--) {
+              const e = owners.length && rand() < 0.8 ? pick(owners) : subject(int(0, 199)), at = pick(attributes);
+              more.push({ op: "assert", entityId: e, attribute: at, value: value(at), entityType: "subject", validFrom: pick(validFroms) });
+            }
+            const next: any = yield* t.transact(more, rand() < 0.5 ? { commandId: `${commandId}-j${k + 2}` } : undefined);
+            later.push({ retired: gone, triples: next.triples });
+            previous = next;
+          }
+          return first;
+        }));
+      }));
+  if (nestedNow) nestedTried++;
   for (const w of store.wire) if (w.ack) newRows += (w.input.newIds ?? []).length;
   store.wire.length = 0;
   if (exit._tag === "Success") {
     saves++;
+    if (nestedNow) { nestedSaves++; journalsInNested += 1 + later.length; spiWrites += spiRows.length; bornRetired += later.reduce((n, l) => n + l.retired.size, 0); }
     retired += retiredIds.size;
     for (const m of model.values()) for (const id of retiredIds) m.delete(id);
     // the rows live before this save on a patterned (subject, attribute) are retired; this save's new rows stay
@@ -188,11 +234,19 @@ while (newRows < target) {
       const m = model.get(s);
       if (m) for (const [id, l] of [...m]) if (l.attribute === a) { m.delete(id); retired++; }
     }
-    for (const t of exit.value.triples) {
-      if (t.validTo?._tag === "Some" && t.validTo.value <= Date.now()) continue; // a row whose validity has ended is not live now
-      if (t.validFrom > Date.now()) continue; // nor a row valid only from a future time (1e15, 8.64e15)
+    const add = (t: any) => {
+      if (t.validTo?._tag === "Some" && t.validTo.value <= Date.now()) return; // a row whose validity has ended is not live now
+      if (t.validFrom > Date.now()) return; // nor a row valid only from a future time (1e15, 8.64e15)
       const m = model.get(t.entityId) ?? new Map<string, Live>(); model.set(t.entityId, m);
       m.set(t.id, { attribute: t.attribute, value: t.value });
+    };
+    for (const t of exit.value.triples) add(t);
+    // the later journals of a nested save, in order: their retirements, then their new rows; the SPI rows are live
+    for (const row of spiRows) { const m = model.get(row.entityId) ?? new Map<string, Live>(); model.set(row.entityId, m); m.set(row.id, { attribute: row.attribute, value: row.value }); }
+    for (const l of later) {
+      for (const m of model.values()) for (const id of l.retired) m.delete(id);
+      retired += l.retired.size;
+      for (const t of l.triples) add(t);
     }
   } else {
     failed++;
@@ -220,6 +274,7 @@ for (const [s, rows] of model) {
   for (const t of read) if (!rows.has(t.id)) diffs.push(`${s} ${t.attribute} ${t.id} extra`);
 }
 log("DONE", { mode, clock, protection, declared, fastPaths: process.env.TRIPLEX_DATOMIC_FAST_PATHS ?? "", envelope: !!process.env.TRIPLEX_DATOMIC_WRITE_PUBLIC_KEY,
+  nested, nestedTried, nestedSaves, journalsInNested, spiWrites, bornRetired,
   validTimeProbe, domainRejects, target, attempts, saves, failed, otherFailures, newRows, retired, onlyRetire, refusals: refusals.length, firstRefusals: refusals.slice(0, 5), clientErrors,
   savesByForm: forms, firstSaveForm, firstRequests, routes: routes(), readbackSubjects: subjects, rowsCompared, readbackDiffs: diffs.length, firstDiffs: diffs.slice(0, 8) });
 direct.close(); await store.close();

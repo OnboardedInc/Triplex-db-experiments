@@ -5,7 +5,8 @@
 # server's and the client's record clock; fresh texts (server clock). Exit 0 only when every mode exits 0.
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label X -- \
 #     bash lab/experiments/EXP-DX1/rt2/fuzz-run.sh OUT TREE ["alloff server group"]
-# RT2_FUZZ_ROWS (default 8000) is every mode's new-row target.
+# RT2_FUZZ_ROWS (default 8000) is every mode's new-row target. RT2_NESTED (default 1, third pass): about 60% of the
+# saves outside fresh mode are one withTransaction around two or three Triples.transact calls and SPI inserts.
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
 out=${1:?new absolute output directory under /Users}; tree=${2:?gateway tree}; wanted=${3:-alloff server}
@@ -35,7 +36,7 @@ healthy() { for ((i=0; i<480; i++)); do node -e "fetch('http://127.0.0.1:\$1/hea
 status=0
 run() { local name=\$1 port=\$2 rows=\$3 seed=\$4 mode=\$5 prot=\$6 paths=\$7 clock=\$8
   mkdir -p "/out/work/\$name"
-  RT2_CLOCK=\$clock TRIPLEX_DATOMIC_FAST_PATHS=\$paths timeout 1500 node /out/journalfuzz.mjs "http://127.0.0.1:\$port" "/out/work/\$name" "\$rows" "\$seed" "\$mode" "\$prot" > "/out/work/\$name/out.log" 2>&1
+  RT2_NESTED=${RT2_NESTED:-1} RT2_CLOCK=\$clock TRIPLEX_DATOMIC_FAST_PATHS=\$paths timeout 1500 node /out/journalfuzz.mjs "http://127.0.0.1:\$port" "/out/work/\$name" "\$rows" "\$seed" "\$mode" "\$prot" > "/out/work/\$name/out.log" 2>&1
   local s=\$?; [[ \$s == 0 ]] || status=1
   echo "RT2_FUZZ_MODE \$name exit \$s \$(grep -h '^RT2_FUZZ_DONE' "/out/work/\$name/out.log" | cut -c1-2500)"
 }
