@@ -3,7 +3,7 @@
 Reviewer's branch `exp/DX-TH3R-lab-repairs-review`, from the pin. Under review: `origin/exp/DX-TH3-lab-repairs` at
 `cb6806a8a` (pinned; read from the remote at 02:41 EST on 2026-12-01), one commit on the row-text head `b022fcd96`
 (the one branch `53f131393` plus the row-text fix), page [`th3/LAB-REPAIRS.md`](LAB-REPAIRS.md). Lab and test files
-only: nothing under `packages` or `demo`. Started 02:45 EST, written 03:25 EST on 2026-12-01. Every figure is
+only: nothing under `packages` or `demo`. Started 02:45 EST, written 03:25 EST and closed 03:46 EST on 2026-12-01. Every figure is
 toy-size and diagnostic; Mac correctness only; one heavy slot of this review at a time, each container started only
 with no merge step (`DX-INT`) waiting for a slot and no merge scorecard step running (`th3r/guard.sh`). The builder ran
 nothing live; every number below is from my own runs.
@@ -28,11 +28,13 @@ nothing live; every number below is from my own runs.
   wrong `txId`, on the reply side and on the stored side, are each reported (80 of 80 plants per run). But the page's
   recipe (`TX2_GROUP_COMMIT=1` on the default `server` setting) made 1 grouped commit in 3,000 saves clean and 0 under
   faults, where the new coverage check then fails the run (TH3R-8). The defaults equal the old behaviour; the new
-  switches act through the caller's environment and nothing records them (TH3R-2). The runs with the `general` setting, where every save goes through the group writer, were
-  waiting behind the merge queue when this was written; this page gets their rows when they have run.
+  switches act through the caller's environment and nothing records them (TH3R-2). With the `general` setting, where
+  every save goes through the group writer, the verifier did meet real grouping: 152 grouped commits clean and 473
+  under faults, 0 `receiptDiffers` in both. The third run was stopped at the coordinator's change of plan (03:38 EST):
+  the rework of TH3R-8 overtakes it.
 - **Item 3.** The proof now binds each run to the database it wrote: exactly one gate audit of that database, with
-  the same transaction count and rule list. The builder's offline cases rerun the same here. A live run of the repaired proof on a scratch re-base is written and was waiting behind the merge
-  queue when this was written. Copying these
+  the same transaction count and rule list. The builder's offline cases rerun the same here. A live run of the repaired proof on a scratch re-base was written but not run: overtaken by the
+  rework (the six files land on the read-options branches). Copying these
   files here gives five add/add conflicts with `2a1441fa1`; the coordinator's expectation is right (TH3R-4).
 
 ## Findings
@@ -40,7 +42,7 @@ nothing live; every number below is from my own runs.
 | ID | Severity | Item | Finding | Named change |
 | --- | --- | --- | --- | --- |
 | TH3R-1 | Low | 1 | Under group commit the suites check the added `txId` for the group's first member only (the edit in `replacement-resends` and in the grouped mode of `exact-resend-queued-before-commit`); the peer's receipt is never compared, and `TX2_GROUP_COMMIT=1` changes nothing in these suites (every test sets `group/enabled` itself). | Optional: carry `th3r/group_receipts.clj`'s test (both members, 10 assertions, passes on the pin and the base) into `wfix1/regression.clj`. |
-| TH3R-8 | Medium | 2 | The page's way to run the verifier under group commit (`TX2_GROUP_COMMIT=1` on `s6/stack.sh`, whose default setting is `server`) hardly groups anything: per-subject saves commit outside the group writer (`storage.clj`, `d/transact-async` of the subject plan), so only the saves the per-subject writer does not take go through it. With it: 1 grouped commit in 3,000 saves clean (the clean run checks the claim route once), 0 under faults (3 faults, 95 requests and 84 replies dropped), where `groupCoverageOk` then fails the run. | Run the group check with the `general` setting (`TX2_GROUP_COMMIT=1 bash s6/stack.sh OUT general`), as the RT2 review's group runs did (every option off, group commit on), and raise `groupCoverageOk`'s floor from one grouped commit to a share of the stored commits. |
+| TH3R-8 | Medium | 2 | The page's way to run the verifier under group commit (`TX2_GROUP_COMMIT=1` on `s6/stack.sh`, whose default setting is `server`) hardly groups anything: per-subject saves commit outside the group writer (`storage.clj`, `d/transact-async` of the subject plan), so only the saves the per-subject writer does not take go through it. With it: 1 grouped commit in 3,000 saves clean (the clean run checks the claim route once), 0 under faults (3 faults, 95 requests and 84 replies dropped), where `groupCoverageOk` then fails the run. With the `general` setting the same verifier met 152 grouped commits clean and 473 under 5 faults, 0 `receiptDiffers` in both. | Run the group check with the `general` setting (`TX2_GROUP_COMMIT=1 bash s6/stack.sh OUT general`), as the RT2 review's group runs did (every option off, group commit on), and raise `groupCoverageOk`'s floor from one grouped commit to a share of the stored commits. |
 | TH3R-2 | Low | 2 | `s6/stack.sh` now reads `TX2_GROUP_COMMIT` and `S6_FAULTS` from the caller's environment; neither reaches the verdict line. A run started with `S6_FAULTS=0` left in its environment passes the faulted gate with 0 faults; one started with `TX2_GROUP_COMMIT=1` runs group commit without saying so. Defaults equal the old behaviour. | Print the effective `TX2_GROUP_COMMIT`, `S6_FAULTS` and `S6_DROP` in `DX-S6_STACK_DONE` (or `DX-S6_VERIFY`), and fail a run whose faults were not switched off explicitly when it records 0 faults. |
 | TH3R-3 | Low | 2 | Within one grouped commit the verifier accepts each member's claim when its position and `txId` are among the commit's, so it does not check that the members' claimed positions (and IDs) are distinct; and a member mapping that is wrong the same way in the claim store and in the reply is not visible to it. In my runs no stored position or ID names two commands (`th3r/plants.mts`), so this is a gap in the check, not a fault seen. | Assert in `indexStoredCommit` that a commit's members claim distinct positions and distinct IDs. Optional: tie each reply's position to the log's `changes` at that position (their `entity` against the result's `owners`), which does not go through the claim store. |
 | TH3R-4 | Medium (merge procedure) | 3 | The thirteen `rd6/`, `rd7/`, `rd8/` files do not exist on the one branch; they are copies of `2a1441fa1`'s (seven identical, five changed, one new). Merged from here they give five add/add conflicts when `exp/DX-RD8-pinned-read-default-off` merges, and the rd8 driver cannot run here (its launcher `rd8/mixed-run.sh` is not copied). | Drop all thirteen from this branch; land the six changed or new files as one commit on `2a1441fa1`. The same six files apply unchanged to `214a417bb` (RD7), whose copies of the four shared files equal RD8's. |
@@ -118,18 +120,21 @@ Nothing in my environment set a `TX2_` or `S6_` variable beyond each lane's own 
 | group-clean (the page's recipe) | `server` | on | 0 (0 / 0) | 3,000 of 3,000 | **1** | 0 | 0; 537 subjects, 0 differences | true, true, true; 0 |
 | group-faults (the page's recipe) | `server` | on | 3 (95 / 84) | 3,000 of 3,000 | **0** | 0 | 0; 540 subjects, 0 differences | **false** (`groupCoverageOk` false), true, true; 1 |
 | off-faults (the standing run) | `server` | off | 12 (321 / 324) | 12,000 of 12,000 | 0 | 0 | 0; 1,890 subjects, 0 differences | true, true, true; 0 |
-| general-group-clean, general-group-faults, general-off-faults | `general` | on, on, off | as above | waiting behind the merge queue when written | | | | |
+| general-group-clean | `general` | on | 0 (0 / 0) | 3,000 of 3,000 | **152** | 0 | 0; 540 subjects, 0 differences | true, true, true; 0 |
+| general-group-faults | `general` | on | 5 (94 / 108) | 3,000 of 3,000 | **473** | 0 | 0; 538 subjects, 0 differences | true, true, true; 0 |
+| general-off-faults | `general` | off | — | not run: stopped 8 s into its faulted phase at the coordinator's change of plan (overtaken by the rework) | | | | |
 
 **The verifier's new path works where it runs.** Every stored command was indexed without an assertion failing (each claim's command, status,
 `t`, position and ID against the log entry; no duplicate command), and every reply equalled its stored receipt. The
 coverage check did what it is for: under faults no save was grouped and the run failed on `groupCoverageOk` alone
-(`faultOk` false with every violation count 0) instead of passing on a check that never ran. The `general`-setting runs, which group as the RT2 review's runs did, were waiting behind
-the merge queue when this was written.
+(`faultOk` false with every violation count 0) instead of passing on a check that never ran. With the `general` setting the claim route carried the grouped saves for real: 152 grouped
+physical commits clean and 473 under 5 faults, every member's claim matching the log entry, every reply equal to its
+stored receipt (the RT2 review's runs of this shape counted 725 and 876 false differences with the old loop).
 
 **Plants on the real results.** `th3r/plants.mts` takes each run's `results.json` (the SDK replies and the stored
 receipt index the verifier built) and, for 20 commands answered `ok` spread over the run, replaces the reply's position
 with the next stored command's, then its `txId`, then makes the same two changes on the stored side instead. Each of
-the four plants is reported as exactly that one command, in every run (80 of 80 in each run). The recomputed `receiptDiffers`
+the four plants is reported as exactly that one command, in every run (80 of 80 in each of the five runs). The recomputed `receiptDiffers`
 equals the verdict's, and no stored position or ID names two commands. The builder's fixture also reruns the same here
 (`check-stack.mts`): a claim from another physical `t` refused, a duplicate stored command refused.
 
@@ -175,10 +180,11 @@ evidence folder and run on this checkout: 13 R3 cases before and after, 6 fleet 
 the page's tables state (for example `wrong-database`: before exit 0, after exit 1 naming the missing audit;
 `empty-selection`: before the full matrix, after a diagnostic fail with 0 runs).
 
-**Live: not yet run.** The lane that runs the repaired proof on the scratch re-base `10a86984d` (the fifteen
-standard runs, then the four runs of the R8-4 fooling copy, `rd8/r1/fool-r3.py` from `b95aa7303` applied to the
-repaired `r3.clj`) is written, one heavy slot for all nineteen, and was waiting behind the merge queue when this was
-written. Prediction, written before running: 15 of 15 pass with database and count bound; the fooling copy's
+**Live: not run, overtaken by the rework.** A lane that ran the repaired proof on the scratch re-base `10a86984d`
+(the fifteen standard runs, then the four runs of the R8-4 fooling copy, `rd8/r1/fool-r3.py` from `b95aa7303` applied
+to the repaired `r3.clj`) was written and queued behind the merge steps; the coordinator stopped it at 03:38 EST, since
+the six files are now landing on the read-options branches. Its prediction, written before running, for whoever runs
+it there: 15 of 15 pass with database and count bound; the fooling copy's
 `d-old-value`, `fold-other` and `fold-self` fail as at 02:24, and its `clean` now fails too (no gate audit of the
 run's own database).
 
@@ -228,8 +234,8 @@ Not read for their exit status: `w4/gate.sh` and `w4/container.sh`, `s6/image.sh
   offline cases.
 - The repaired R3 proof as a standing proof (`DX-RD7_R3_PLANTS`): that needs an image built from the read-options head;
   my live runs used the lab runtime image with the sources mounted, so their final lines are diagnostic.
-- At the time of writing: the three `general`-setting stacks and the live R3 proof, both written and queued behind the
-  merge steps, which have priority.
+- The `general`-setting stack with group commit off, and the live R3 proof on the re-based files: not run, overtaken by
+  the rework (stopped at the coordinator's change of plan, 03:38 EST).
 - Stacks larger than 12,000 saves, any server, and the scorecard. Nothing was measured; every time is diagnostic.
 
 ## Evidence and cleanup
@@ -237,11 +243,12 @@ Not read for their exit status: `w4/gate.sh` and `w4/container.sh`, `s6/image.sh
 - **This branch** adds only `th3r/` (the runners and checks named above) and this page; no file under review is
   changed. `th3r/guard.sh` holds the two waits; every lane checks them before each container and gives its slot back
   (exit 75) when one holds. From 03:11 EST the merge steps (`DX-INT12`) ran; the general-setting lane gave its slot
-  back or withdrew from the queue each time one of them waited, and `retry-heavy.sh` starts it again when none waits.
+  back or withdrew from the queue each time one of them waited, and `retry-heavy.sh` started it again when none waited;
+  it was stopped at 03:44 EST at the coordinator's change of plan.
 - **Evidence** in the lab's private `evidence/DX-TH3R/` and `evidence/DX-TH3R-2026-12-01.tar.gz` (with
   `SHA256SUMS`): the suite logs per tree and arm, the grouped-members logs, the stack folders (logs and
   `results.json`), the plant outputs, the offline reruns, the R3 runs and the lane logs. The exported trees are left out
   (git archives of `b022fcd96`, `53f131393`, `cb6806a8a`).
-- **Cleanup.** No container of this review exists between runs (none labelled `dx-th3r` or `dx-s6=stack`). The image
-  `tx2-dxth3r:cb6806a8a1f0` (`sha256:90b74cbe8a2f…`) stays for the queued `general`-setting runs and is then removed by
-  its ID; the scratch worktree of the re-base is removed after the R3 runs.
+- **Cleanup.** No container of this review is left (none labelled `dx-th3r` or `dx-s6=stack`; the stopped stack's
+  container went with its run). The image `tx2-dxth3r:cb6806a8a1f0` (`sha256:90b74cbe8a2f…`) is removed by its ID; 0
+  images under the prefix remain. The scratch worktree of the re-base is removed (its local commit was never pushed).
