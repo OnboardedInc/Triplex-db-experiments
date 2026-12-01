@@ -122,9 +122,16 @@
     (x/oracle! label ok "the removal completes after at most 3 resumes" {:first (offers/outcome first-reply) :final (offers/outcome final)})
     (doseq [w writes :when (not= (:acct w) a)]
       (when k/after?
-        (x/oracle! label (= [200 nil] (get outcomes (:cmd w))) "a derived write of another account is never refused by this removal"
-                   {:kind (:kind w) :at (:at w) :outcome (get outcomes (:cmd w))
-                    :message (some-> (deref (get @replies (:cmd w)) 1000 nil) :body (get "message") str (subs 0) (as-> m (subs m 0 (min 300 (count m)))))})))
+        ;; [DX-ERA9, A2] On the one branch (no account tickets) a delivery into another database is checked against its
+        ;; source database's removal sequence as a whole, so a removal in account A refuses a delivery of account B read
+        ;; under the old sequence; the account-ticket line (DX-ACT9) checks it under B's account instead. That is the one
+        ;; branch's rule, not this option's: such a delivery is counted (:other-account-delivery and its outcome), not an
+        ;; oracle, unless ERA4_TICKETS=1 (a branch with the ticket line). Every other kind of B's writes stays an oracle.
+        (if (if (= :delivery (:kind w)) (not= "1" (System/getenv "ERA4_TICKETS")) false)
+          (bump! :other-account-delivery (get outcomes (:cmd w)))
+          (x/oracle! label (= [200 nil] (get outcomes (:cmd w))) "a derived write of another account is never refused by this removal"
+                     {:kind (:kind w) :at (:at w) :outcome (get outcomes (:cmd w))
+                      :message (some-> (deref (get @replies (:cmd w)) 1000 nil) :body (get "message") str (subs 0) (as-> m (subs m 0 (min 300 (count m)))))}))))
     (doseq [w writes :when (= :degraded (:kind w))]
       (let [o (get outcomes (:cmd w))]
         (bump! :degraded (:fault w) o)
