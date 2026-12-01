@@ -16,8 +16,13 @@ mkdir -p "$out"; status=0
 step() { echo "RT1R2_STEP $1 $(date -u +%T)"; }
 echo "RT1R2_LANE3 tests $(git -C "$repo" rev-parse HEAD)"
 step generator; bash "$here/gen-run.sh" "$out/gen" "$trees/AB" "alloff server group" || status=1
+repo_tree=$(git -C "$here" rev-parse --show-toplevel)
+# The race cases remove row-text's namespace; any class of it first used after that holds a new, unbound var, so they
+# run alone (their own JVM), never beside the other cases (lane 1's mixed run showed rows-mode saves refused after them).
+step A-attack; RT1R_ONLY=tails,tails2,spellings,other,journal,journal2,aged bash "$here/run.sh" "$out/A-attack" "$repo_tree" attack "alloff server group" || status=1
+step A-race; RT1R_ONLY=race,race-route RT1R_RACE_ROUNDS=20 RT1R_RACE_ROUTE_ROUNDS=10 bash "$here/run.sh" "$out/A-race" "$repo_tree" attack alloff || status=1
 step B-journal; RT1R_ONLY=journal,journal2 bash "$here/run.sh" "$out/B-journal" "$trees/B" attack "alloff server group" || status=1
-step AB-attack; RT1R_RACE_ROUNDS=5 RT1R_RACE_ROUTE_ROUNDS=5 bash "$here/run.sh" "$out/AB-attack" "$trees/AB" attack alloff || status=1
+step AB-attack; RT1R_ONLY=tails,tails2,spellings,other,journal,journal2,aged bash "$here/run.sh" "$out/AB-attack" "$trees/AB" attack alloff || status=1
 step ABE-attack; RT1R_ONLY=journal,journal2,aged,tails,tails2 bash "$here/run.sh" "$out/ABE-attack" "$trees/ABE" attack alloff || status=1
 for log in "$out/AB-attack/attack-alloff.log" "$out/ABE-attack/attack-alloff.log"; do
   node "$here/feed-decode.mjs" "$log" | sed "s|^|plain $(basename $(dirname $log)) |"
