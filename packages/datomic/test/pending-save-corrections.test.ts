@@ -444,3 +444,27 @@ it("returns the pending refusal at the cutoff while the cut release finishes", a
     },
   );
 }, 8_000);
+
+// [DX-SDK3] Why: the combined frame is fixed-clock even when the outer callback can still allocate an ordinary instant.
+// Rejected: exercising only ordinary sibling savepoints (they have their own staging clocks).
+it("sends one mixed frame when an ordinary parent follows a fixed-clock child and gets a 409", async () => {
+  const mixedScope = DatabaseScope.test("import-history-parent-continues");
+  await withPeer(
+    (_request, res) => pending(res),
+    async (client, requests) => {
+      const adapter = makeDatomicStorageAdapter(client, mixedScope, { optimisticCommits: false });
+      const fixed = withDatomicImportClock(mixedScope, 42, save(adapter, "fixed"));
+      const parent = stage(adapter, "parent", ["acct/a/parent"], "mixed-parent", 200);
+      const work = adapter.withTransaction(fixed.pipe(Effect.andThen(parent)), {
+        replaySafe: true,
+      });
+      const outcome = await Effect.runPromiseExit(work);
+      const frames = requestsTo(requests, "transact").map(({ body }) => ({
+        replaySafe: body.replaySafe,
+        timestamps: body.claims.map(({ timestamp }) => timestamp),
+      }));
+      expect(frames).toEqual([{ replaySafe: false, timestamps: [42, 200] }]);
+      expect(failureOf(outcome)).toMatchObject({ cause: { status: 409, code: refused.code } });
+    },
+  );
+});

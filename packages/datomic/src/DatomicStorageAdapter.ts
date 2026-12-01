@@ -101,9 +101,11 @@ export const SAVE_LIMIT_FACTS = 1000;
 const PENDING_PROTECTION_RETRY_MS = 5_000;
 type PendingProtectionRetry = { readonly deadline: number; readonly refusal: WriteError };
 
+const fixedFrameClock = (state: TransactionState) => state.frameImportInstant ?? state.importInstant;
+
 const replaySafeSave = (state: TransactionState) =>
   state.replaySafe === true &&
-  state.importInstant === undefined &&
+  fixedFrameClock(state) === undefined &&
   [...state.rows.values()].some((row) => row.entity_type === "_Transaction");
 
 const sourceClockConflict = "Source record clock conflicts with target scope or transaction";
@@ -1028,12 +1030,14 @@ export const makeDatomicStorageAdapter = (
                 }),
               );
             }
-            // [DX-SDK3] Why: a fixed clock in any successful savepoint prevents replay of the physical save.
-            // Rejected: copying the child's clock unconditionally (a later ordinary child would clear it).
-            if (perAccountRemoval && child.importInstant !== undefined) {
-              if (parent.importInstant !== undefined && parent.importInstant !== child.importInstant)
+            // [DX-SDK3] Why: a fixed child disables frame replay while the ordinary parent's staging clock stays local.
+            // Rejected: assigning the child's clock to the parent (its next ordinary write would fail).
+            const childClock = fixedFrameClock(child);
+            if (perAccountRemoval && childClock !== undefined) {
+              const parentClock = fixedFrameClock(parent);
+              if (parentClock !== undefined && parentClock !== childClock)
                 return yield* Effect.fail(recordClockError(new Error(sourceClockConflict)));
-              parent.importInstant = child.importInstant;
+              parent.frameImportInstant = childClock;
             }
             for (const entity of child.entities) parent.entities.add(entity);
             for (const id of child.live) parent.live.add(id);
@@ -1607,11 +1611,12 @@ export const makeDatomicStorageAdapter = (
         const instant = yield* Effect.try({
           try: () => {
             if (imported || state.importInstant !== undefined) {
+              const frameClock = fixedFrameClock(state);
               if (
                 !imported ||
                 imported.scope !== scopeKey ||
                 strictRecordClocks ||
-                (state.importInstant !== undefined && state.importInstant !== imported.instant)
+                (frameClock !== undefined && frameClock !== imported.instant)
               )
                 throw new Error(sourceClockConflict);
               // [DX-ACT1] Why: historical source ordinals can share or reverse clocks. Rejected: the normal monotone allocation or gateway clock-replay flag, which rewrites those cuts.

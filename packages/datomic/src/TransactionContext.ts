@@ -11,6 +11,7 @@ export interface DatomicClaim {
 }
 export interface TransactionState {
   importInstant?: number;
+  frameImportInstant?: number;
   readonly diagnostic?: import("./DatomicClient.js").DatomicCommitAttempt | undefined;
   readonly order?:
     | { ticket?: import("./CommitOrder.js").OrderedCommit; instant?: number }

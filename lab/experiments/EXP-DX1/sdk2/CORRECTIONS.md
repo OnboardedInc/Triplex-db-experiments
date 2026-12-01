@@ -39,3 +39,15 @@ A dispatched save still resolves its outcome before the caller is answered.
 - Superseded `records the pending budget boundary when a timed-out restage must release its cut`. Original line 489 expected elapsed time above 5,130 ms. The corrected case expects less than 5,130 ms, allowing for timer scheduling.
 
 The four superseded bodies remain in `review-pending-save.superseded.test.ts`. The original file retains the 11 active reviewer cases. The original 15-case file is also preserved in the evidence directory.
+
+## After the recheck
+
+The recheck baseline is `dd306c399`. Evidence filenames below are relative to the private `DX-SDK3/resume1` directory.
+
+### 1. Separate staging and frame clocks
+
+A successful fixed-clock child merges its clock into the frame, leaving the parent's staging clock alone.
+The parent can continue at its ordinary instant, and the frame still refuses mismatched fixed instants.
+A pending response to the combined frame returns the typed 409 after one send with replay disabled.
+
+- Reviewer case `an ordinary parent can continue staging after a clocked child returns` and builder case `sends one mixed frame when an ordinary parent follows a fixed-clock child and gets a 409`. Both failed with zero sends in `recheck-base.log` (exit 1). Both passed with clocks `[42, 200]` in `frame-clock-head.log` (exit 0, `Tests  10 passed | 18 skipped (28)`).
