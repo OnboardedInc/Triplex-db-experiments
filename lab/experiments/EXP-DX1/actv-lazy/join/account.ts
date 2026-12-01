@@ -42,8 +42,7 @@ import { Documents, type Op } from "../../notify1/store.ts";
 import { Dispatcher } from "../../notify1/dispatcher.ts";
 import { memberRange, width, type Census } from "../../notify1/census.ts";
 import { Conflict, fact, millis, namesOf, value, type EntityGuard, type Store } from "../store.ts";
-import { ledgerCapacity, ledgerPartChars, noticeItems, sealedPartsMax, worstLedgerChars, worstLedgerStates, type LedgerMode } from "./ledger-parts.ts";
-import { sealedLedgerParts } from "./recorded.ts";
+import { ledgerCapacity, ledgerPartChars, noticeItems, worstLedgerChars, type LedgerMode } from "./ledger-parts.ts";
 import { CalendarWork, calendarMin, calendarPuts } from "./calendar.ts";
 import { ensureSettings, injected, needsTransition, transitionFencesMax } from "./account-settings.ts";
 import { calculate, worldsAt, type Proposal } from "../decision.ts";
@@ -881,13 +880,15 @@ export class JoinedAccount {
    * hold, it adds nothing to them). The ledger mode is not an input: every account with a setting writes in parts. */
   private async ledgerCap(doc: W0.ReleaseDoc, releases: readonly { documentRef?: DocRef; document?: W0.ReleaseDoc }[], p: number,
     _mode?: LedgerMode) {
+    // [DX-ERA9, second pass, V1] Under TX2_DERIVED_SEAL the notice ledger is sealed, and a sealed ledger has no limit on
+    // its items, parts or kept set (its head's frame is the same for every subject: ledger-parts.ts `sealedClosingPiece`;
+    // each part, kept part and retraction is a unit of its own frame), so no release is refused for it, whatever the
+    // account's setting says of the clear ledger. A part holds at least one item, and W0 bounds an item (form IDs of at
+    // most 37 characters; an expired-document notice names a type and a date), so its largest packs to about 190
+    // compressed bytes against 7,942 (era9/v1.test.ts). [F1's sealed part cap, refused here, and its exemption are gone.]
+    if (derivedSealOn()) return;
     const { items, policies, base } = noticeItems([doc]);
-    // [DX-ERA9, F1] Under TX2_DERIVED_SEAL the ledger is sealed in chunks, one part each, and a ledger may have at most
-    // `sealedPartsMax()` parts (priced with the real closing piece, so it can always be changed again): the release is
-    // refused when one subject's worst ledger of it would need more. Otherwise as before.
-    const sealed = derivedSealOn();
-    const size = (xs: readonly (readonly [string, string])[]) => (sealed ? sealedLedgerParts(worstLedgerStates(xs)) : worstLedgerChars(xs));
-    const need = size(items), cap = sealed ? sealedPartsMax() : ledgerCapacity("parts");
+    const need = worstLedgerChars(items), cap = ledgerCapacity("parts");
     if (need <= cap) return;
     // A release whose notice policies one earlier release already held all at once is never refused: a subject's ledger
     // after it is no longer than after that release (so a release adding no notice policy, or one that lands over the
@@ -903,16 +904,7 @@ export class JoinedAccount {
     }
     const added = own.filter((x) => !known.has(x)).length;
     let fit = 0;
-    while (fit < items.length && size(items.slice(0, fit + 64)) <= cap) fit += 64;
-    if (sealed)
-      throw new ReleaseTooLarge(
-        "Release refused: one subject could owe " + items.length + " notice items from this release (" + policies +
-          " notice policies, " + added + " not published before, and up to " + base + " from the base rules), a sealed " +
-          "ledger of about " + need + " parts, over the " + cap + " the settlement can write for one subject and change " +
-          "again (TX2_DERIVED_SEAL). A ledger holds the items in force only, so this bounds one release, not the account's " +
-          "history: a release can carry about " + Math.max(0, fit - base) + " notice policies, and one whose notice " +
-          "policies an earlier release held all at once always publishes.",
-      );
+    while (fit < items.length && worstLedgerChars(items.slice(0, fit + 64)) <= cap) fit += 64;
     throw new ReleaseTooLarge(
       "Release refused: one subject could owe " + items.length + " notice items from this release (" + policies +
         " notice policies, " + added + " not published before, and up to " + base + " from the base rules), a packed " +
@@ -1133,9 +1125,7 @@ export class JoinedAccount {
       await new Promise((wake) => setTimeout(wake, 25 * (round + 1)));
     }
     // [DX-ACT8, review F3] Also before the definitions are written, so a refused release writes nothing.
-    // [DX-ERA9, F1] Under TX2_DERIVED_SEAL the cap applies to every account (the archive is on for every account then).
-    if ((c0?.settings?.ledgerCap || (c0 !== undefined && derivedSealOn())) && storage === "owed")
-      await this.ledgerCap(doc, c0!.releases, h0, c0!.settings?.ledger ?? "parts");
+    if (c0?.settings?.ledgerCap && storage === "owed") await this.ledgerCap(doc, c0.releases, h0, c0.settings.ledger!);
     const ref = byRef ? await this.writeDefinitions(doc, c0?.settings?.accountKeys === true) : undefined;
     // [DX-ACT8] The account guard applies to a held account's owed record only (its plan reads no subject data); every
     // other Publish keeps the whole-head rule.
@@ -1161,7 +1151,7 @@ export class JoinedAccount {
               : W0.compileRelease(prev.document)
             : undefined;
           // [DX-ACT8, review F3] Under the account's `ledgerCap` setting: checked again at the plan's own read position.
-          if (c.settings?.ledgerCap || derivedSealOn()) await this.ledgerCap(doc, c.releases, p, c.settings?.ledger ?? "parts");
+          if (c.settings?.ledgerCap) await this.ledgerCap(doc, c.releases, p, c.settings.ledger!);
           // [DX-ACT6] The record names stored definitions only: the root of this release and of its predecessor.
           const oldRef: DocRef | null = !byRef || !prev ? null : prev.documentRef ?? splitDocument(prev.document).ref;
           if (byRef) {

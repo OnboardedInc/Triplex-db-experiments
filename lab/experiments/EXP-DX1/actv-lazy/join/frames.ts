@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { canonical } from "../../../../bench/lib/w0-world.ts";
 import { bulkUs, bulkWireLimit } from "./bulk.ts";
+import { frameSentFields, sentBytes, sentOfRetraction } from "../../notify1/store.ts";
 
 // [DX-ACT4] Why: the two settlement writers packed a fixed number of subjects per frame (16 values, 4 notices), so a
 // release that owes many forms made every frame exceed the writer's own bound and settlement stopped at the first one.
@@ -35,11 +36,42 @@ export function settleCost(value = process.env.TX2_SETTLE_COST): Cost | undefine
   return { fixedUs: parts[0]!, rowUs: parts[1]!, kibUs: parts[2]! };
 }
 const cost = settleCost();
+// [DX-ERA9, second pass, item 3] Why: the estimate's wire is 4,096 bytes and 3 x the canonical JSON of the ops, which
+// prices a retraction as `{op: "retract", id}`; the SDK sends the retracted row back whole and the journal's change
+// record carries its value again, so a frame that retracts a sealed ledger's parts (about 11 KB each) sent up to 114,616
+// bytes against 19,120 estimated (the sixth review; 111,072 against 8,989 in era9/price.ts). Under TX2_DERIVED_SEAL the
+// wire is also never below what the SDK sends (notify1/store.ts `sentBytes`: per op its fields, its entity, its value as
+// the row and as the change record hold it; each retraction's noted when it is built, `Documents.retraction`, and a
+// retraction without that note is refused here), so no frame is priced below its bytes. Unset: exactly as before (with
+// every option off the settlement frames are counted, not filled by this estimate, which only checks them).
+// Rejected: replacing the 3 x term (it would price large assertions lower than before, which the transactor's time on a
+// server has not been measured against), and correcting it with every option off (it would change which frames the one
+// branch accepts, outside this option).
+const assertSent = new WeakMap<object, number>();
+function sentOf(o: { op?: unknown; entityId?: unknown; value?: { value?: unknown } }) {
+  if (o.op === "retract") {
+    const b = sentOfRetraction(o);
+    assert(b !== undefined, "A retraction priced without the row it sends (notify1/store.ts Documents.retraction)");
+    return b;
+  }
+  let b = assertSent.get(o);
+  if (b === undefined) {
+    const v = o.value?.value;
+    assertSent.set(o, (b = sentBytes(String(o.entityId ?? ""), typeof v === "string" ? v : canonical(o.value ?? null))));
+  }
+  return b;
+}
 export function frameEstimate(ops: readonly unknown[]) {
-  const wire = 4096 + 3 * Buffer.byteLength(canonical(ops));
+  let wire = 4096 + 3 * Buffer.byteLength(canonical(ops));
+  let sent = 0;
+  if (process.env["TX2_DERIVED_SEAL"] === "1") {
+    sent = frameSentFields;
+    for (const o of ops) sent += sentOf(o as never);
+    wire = Math.max(wire, sent);
+  }
   const rows = ops.length * 5 + 16;
   const us = cost ? cost.fixedUs + cost.rowUs * rows + Math.ceil((cost.kibUs * wire) / 1024) : bulkUs(rows, wire);
-  return { wire, us, rows: ops.length, fits: wire < bulkWireLimit && us <= frameBoundUs };
+  return { wire, us, rows: ops.length, fits: wire < bulkWireLimit && us <= frameBoundUs, sent };
 }
 
 /** A frame's candidates are the rest of the current census page of 64 subjects (frames never cross a page, so one

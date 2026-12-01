@@ -31,6 +31,9 @@ import {
   retiredWanted,
   rowsOfGeneration,
   archivedItemSealed,
+  legacyKeptKey,
+  staleKeys,
+  staleUnits,
   type Ledger,
   type LedgerMode,
 } from "./ledger-parts.ts";
@@ -68,7 +71,9 @@ const generationKey = (subject: string) => "recorded-generation:" + subject;
 // (DOCEXP's expired-document notices), as their ids only, sorted: written with the subject's ledger when it changes, in
 // clear (an id is a hash of the subject, rule, kind and document key; it holds no value), so that after a removal of
 // such a value the notice the subject held is kept (W0-1.2 7.0) although every sealed record of the subject is removed.
-const keptKey = (subject: string) => "recorded-kept:" + subject;
+// [DX-ERA9, second pass, V1] Now in parts named by the subject's head (ledger-parts.ts `keptPartKey`), written as units
+// before it; this row (the first pass's) is read only while the subject has no head of its own key.
+const keptKey = legacyKeptKey;
 // [DX-ERA4, third review T2] one subject never stops an account: a subject the recorder cannot record in an event (its
 // evaluation failed, the gateway refused its seal, or its ledger or one of its units does not fit the writer's bound)
 // gets this named stop, written as its closing piece, and the frame goes on past it; the next event tries it again, and
@@ -79,8 +84,8 @@ const stoppedCandidate = (db: Documents, subject: string, event: number, prior: 
   subject, units: [], deliveries: 0, closing: true, ledger: db.change(stoppedKey(subject), prior as never, { at: event, code }),
 });
 /** A recorded subject's candidate, with its stop retracted when it had one. */
-const cleared = (c: NoticeCandidate, prior: Row<unknown> | undefined): NoticeCandidate =>
-  prior ? { ...c, closing: true, ledger: [...c.ledger, { op: "retract" as const, id: prior.id }] } : c;
+const cleared = (db: Documents, c: NoticeCandidate, prior: Row<unknown> | undefined): NoticeCandidate =>
+  prior ? { ...c, closing: true, ledger: [...c.ledger, db.retraction(prior)] } : c;
 const codeOf = (e: unknown): StopCode | undefined =>
   e instanceof FrameTooLarge ? (/ledger needs/.test(e.message) ? "LedgerFull" : "FrameTooLarge") : undefined;
 const keptOf = (work: readonly W0.WorkItem[]) =>
@@ -481,10 +486,14 @@ export class RecordedNotices {
       ? "parts"
       : "whole";
     // [DX-ERA4, third review T1] the kept sets, read before the evaluation that may keep them
+    // [DX-ERA9, second pass, V1] under the option a subject's kept set is in the parts its head names (read with the
+    // ledgers), or the first pass's row while it has no head of its own key; so the ledgers are read first
     const keptRows = derivedSealOn() ? await db.rows<string[]>(ids.map(keptKey), at) : new Map();
-    const keptIn = new Map(ids.map((id) => [id, (keptRows.get(keptKey(id))?.value ?? []) as string[]]));
+    const ledgers = derivedSealOn() ? await readLedgers(db, ids, at) : undefined;
+    const keptIn = new Map(ids.map((id) => [id,
+      (ledgers?.get(id)?.fresh ? ledgers.get(id)!.kept! : (keptRows.get(keptKey(id))?.value ?? [])) as string[]]));
     const [previous, fresh] = await Promise.all([
-      readLedgers(db, ids, at),
+      ledgers ?? readLedgers(db, ids, at),
       missing.length ? a.notices.work(e, missing, sourceAt, keptIn) : [],
     ]);
     for (const [i, id] of missing.entries()) known.set(id, fresh[i]!);
@@ -508,7 +517,7 @@ export class RecordedNotices {
         },
       ]);
     const candidates = derivedSealOn()
-      ? await this.sealedCandidates(ids, items, previous, at, current, mode, authority, record, keptRows, stopRows, archive)
+      ? await this.sealedCandidates(ids, items, previous, at, current, mode, authority, record, keptIn, stopRows, archive)
       : ids.map((subject, i) => {
           const old = previous.get(subject)!;
           if (!stopsOn) {
@@ -520,7 +529,7 @@ export class RecordedNotices {
           try {
             // [DX-ERA9, A1] with the archive, the fold and the rows exactly as without the stops
             const input = archived ? foldInput(subject, old, items[i]!, archived) : old.items;
-            return cleared(noticeCandidate(db, subject, current.event, old, record(subject, i, input), mode, archived), stopPrior(subject));
+            return cleared(db, noticeCandidate(db, subject, current.event, old, record(subject, i, input), mode, archived), stopPrior(subject));
           } catch (e) {
             const code = codeOf(e);
             if (!code) throw e;
@@ -584,7 +593,7 @@ export class RecordedNotices {
     mode: LedgerMode,
     authority: Awaited<ReturnType<typeof readErasure>>,
     record: (subject: string, i: number, state: readonly W0.ItemState[]) => ReturnType<typeof W0.publish>,
-    keptRows: Map<string, Awaited<ReturnType<Documents["row"]>>> = new Map(),
+    keptIn: Map<string, string[]> = new Map(),
     stopRows: Stopped = new Map(),
     archive = false,
   ) {
@@ -598,7 +607,16 @@ export class RecordedNotices {
     const db = this.archive.db,
       source = this.archive.source.s.comp,
       event = current.event;
+    // [DX-ERA9, A1] the archive is on for every account under the option, and with it ledgers are in parts
+    assert(mode === "parts", "A sealed ledger is written in parts");
     const generations = await db.rows<number>(ids.map(generationKey), at);
+    // [DX-ERA9, second pass, V1] the rows each subject's next change retracts as units (`staleKeys`: the parts its head
+    // names as stale, and the first pass's head and kept-set rows once it has a head of its own key)
+    const stale = ids.map((subject) => staleKeys(subject, previous.get(subject)!));
+    const staleRows = new Map<string, Row<unknown>>();
+    const staleFlat = stale.flat();
+    for (let i = 0; i < staleFlat.length; i += 64)
+      for (const [k, r] of await db.rows<unknown>(staleFlat.slice(i, i + 64), at)) staleRows.set(k, r);
     const opened = await openLedgers(source, previous, authority?.seq ?? 0);
     // [DX-ERA9, A1] The Publish line's retired-item archive (U9) under the option. The ledger holds the items in force
     // only, sealed in chunks as before; each retired item is a row of its own, content-free and in clear (its ID, subject,
@@ -766,9 +784,9 @@ export class RecordedNotices {
       const old = previous.get(p.subject)!;
       let c: NoticeCandidate;
       try {
-        // [DX-ERA9, F1] the cap leaves room for the kept set written with this ledger, if larger than the room priced
-        c = cleared(noticeCandidateUnits(db, p.subject, event, old, deliveries, allUnits(i), mode, kept.get(i)?.values ?? [], p.rows,
-          stops.has(p.subject) ? 0 : keptOf(items[i]!).length), stopPrior(p.subject));
+        // [DX-ERA9, second pass, V1] the kept set in parts and the stale rows' retractions as units before the head
+        c = cleared(db, noticeCandidateUnits(db, p.subject, event, old, deliveries, allUnits(i), kept.get(i)?.values ?? [], p.rows,
+          keptOf(items[i]! as never), keptIn.get(p.subject) ?? [], staleUnits(db, stale[i]!, staleRows)), stopPrior(p.subject));
       } catch (e) {
         const code = codeOf(e);
         if (!code || !subjectStopsOn()) throw e;
@@ -779,13 +797,8 @@ export class RecordedNotices {
         c.ledger.push(...db.change(generationKey(p.subject), p.before, p.generation));
         c.closing = true;
       }
-      // [DX-ERA4, third review T1] the subject's kept set, when it changes, with its ledger (its closing piece)
-      const keptBefore = keptRows.get(keptKey(p.subject));
-      const keptNow = keptOf(items[i]!);
-      if (canonical(keptNow) !== canonical(keptBefore?.value ?? [])) {
-        c.ledger.push(...(keptNow.length || keptBefore ? db.change(keptKey(p.subject), keptBefore, keptNow) : []));
-        c.closing = true;
-      }
+      // [DX-ERA4, third review T1] the subject's kept set, when it changes, with its ledger: [DX-ERA9, second pass, V1] in
+      // parts its head names, written as units before it (`noticeCandidateUnits`), not in the closing piece
       return c;
     });
   }
@@ -897,6 +910,3 @@ export class RecordedNotices {
   }
 }
 
-/** [DX-ERA9, F1] The sealed parts a subject's ledger of `states` takes, chunked as the sealed writer chunks it, with 3%
- * of each chunk left for what a synthetic sample does not show (the Publish's capacity check, account.ts `ledgerCap`). */
-export const sealedLedgerParts = (states: readonly W0.ItemState[]) => ledgerChunks(states, Math.floor(ledgerChunkBytes * 0.97)).length;

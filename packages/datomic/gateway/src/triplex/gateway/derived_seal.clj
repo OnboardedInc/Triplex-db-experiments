@@ -743,6 +743,11 @@
    ;; [DX-ERA4, third review T1] the work items a subject holds that read a removable value, kept in clear so the owner's
    ;; rule (a removed value keeps its notice) survives the removal: ids only, of exact form, sorted and distinct
    [(re-pattern (str "recorded-kept:" subject-key)) :kept]
+   ;; [DX-ERA9, second pass, V1] the ledger's head under the option (content-free: counts, an event, a hash; the kept
+   ;; parts it names and the parts of the head it replaced, retracted at the subject's next change) and the kept set in
+   ;; parts at the head's event (each part checked as the kept set: ids only, of exact form, sorted and distinct)
+   [(re-pattern (str "recorded-head:" subject-key)) :head]
+   [(re-pattern (str "recorded-kept-part:" subject-key ":([0-9]+):([0-9]+)")) :kept]
    ;; [DX-ERA4, third review T2] the Publish builder's retired-item archive (DX-ACT8, fourth review Z4): one row per retired
    ;; item, its ID, subject and sequence only, of exact form; and a subject's named stop (the recorder or the settlement
    ;; went past it): the event or release sequence and one code of a fixed list
@@ -907,6 +912,15 @@
                            (nat? (get doc "chars")) (hex64? (get doc "sha")) (= "units" (get doc "form")))
               (unsealed! kind)))
         (units! kind (nth m 1) doc))
+      :head
+      (do (exact-keys! kind doc ["parts" "event" "chars" "sha" "form" "kept"] ["stale"])
+          (when-not (and (nat? (get doc "parts")) (nat? (get doc "event")) (>= (long (get doc "event")) 1)
+                         (nat? (get doc "chars")) (hex64? (get doc "sha")) (= "units" (get doc "form")) (nat? (get doc "kept")))
+            (unsealed! kind))
+          (when (contains? doc "stale")
+            (let [st (get doc "stale")]
+              (exact-keys! kind st ["event" "parts" "kept"] [])
+              (when-not (every? #(nat? (get st %)) ["event" "parts" "kept"]) (unsealed! kind)))))
       :kept
       (when-not (and (vector? doc) (<= (count doc) max-items)
                      (every? #(if (string? %) (some? (re-matches #"wi:[0-9a-f]{64}" %)) false) doc)

@@ -20,12 +20,17 @@ export const bulkUs = (rows: number, bytes: number) =>
 // TX2_REMOVAL_COST_READBACK=1), beside the frame's request rows and bytes. With DX_ACT7_FRAME_COUNTERS=1 every bulk
 // frame's reply is recorded (at most 200,000 per process); unset, nothing is recorded and the reply is untouched.
 // Rejected: estimating the real work from the Mac's client-side turn times (they hold the whole round trip).
-export type FrameEstimate = { us: number; wire: number; ops: number };
+export type FrameEstimate = { us: number; wire: number; ops: number; sent?: number };
 // [DX-ERA9, second pass, item 3] Also where the request's bytes go: the rows it asserts and the rows it retracts (the SDK
 // sends a retracted row back whole, value included: `DatomicStorageAdapter.ts` `retract`), each as its JSON.
 export type FrameCounter = { kind: BulkClass; rows: number; requestBytes: number; datoms: number | null;
   applyMs: number | null; transactMicros: number | null; estimate: FrameEstimate | null;
-  asserted: number; assertedBytes: number; retracted: number; retractedBytes: number };
+  asserted: number; assertedBytes: number; retracted: number; retractedBytes: number;
+  /** the largest retracted row's JSON without its value's (the row's other fields) */
+  retractedFieldsMax: number;
+  /** by kind of row (a business row asserted or retracted, a change record, a changed-entity row, another journal row):
+   * [rows, bytes of their JSON, bytes of their values' JSON, the most bytes one row has besides its value] */
+  byKind: Record<string, [number, number, number, number]> };
 export const frameCountersOn = process.env.DX_ACT7_FRAME_COUNTERS === "1";
 export const frameCounters: FrameCounter[] = [];
 /** The writer's estimate of each frame in flight, by its claim (set by Archive.write when the counters are on). */
@@ -37,11 +42,22 @@ function recordFrame(kind: BulkClass, input: { rows?: readonly unknown[]; claims
   if (claim !== undefined) frameEstimates.delete(claim);
   if (frameCounters.length >= 200_000) return;
   const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-  const split = { asserted: 0, assertedBytes: 0, retracted: 0, retractedBytes: 0 };
-  for (const r of (input.rows ?? []) as { retracted_at?: unknown }[]) {
+  const split = { asserted: 0, assertedBytes: 0, retracted: 0, retractedBytes: 0, retractedFieldsMax: 0,
+    byKind: {} as Record<string, [number, number, number, number]> };
+  for (const r of (input.rows ?? []) as { retracted_at?: unknown; value_string?: unknown; value_json?: unknown; attribute?: unknown; entity_type?: unknown }[]) {
     const b = Buffer.byteLength(JSON.stringify(r));
+    const kind = r.attribute === ":_tx/change" ? "change" : r.attribute === ":_tx/changed-entity" ? "changed-entity"
+      : r.entity_type === "_Transaction" || String(r.attribute ?? "").startsWith(":_tx/") ? "journal"
+      : r.retracted_at === null || r.retracted_at === undefined ? "asserted" : "retracted";
+    const v = Buffer.byteLength(JSON.stringify(r.value_string ?? null)) + Buffer.byteLength(JSON.stringify(r.value_json ?? null));
+    const k = (split.byKind[kind] ??= [0, 0, 0, 0]);
+    k[0]++, (k[1] += b), (k[2] += v), (k[3] = Math.max(k[3], b - v));
     if (r.retracted_at === null || r.retracted_at === undefined) (split.asserted++, (split.assertedBytes += b));
-    else (split.retracted++, (split.retractedBytes += b));
+    else {
+      split.retracted++;
+      split.retractedBytes += b;
+      split.retractedFieldsMax = Math.max(split.retractedFieldsMax, b - Buffer.byteLength(JSON.stringify(r.value_string ?? null)));
+    }
   }
   frameCounters.push({ kind, rows: input.rows?.length ?? 0, requestBytes: Buffer.byteLength(JSON.stringify(input)),
     datoms: n(reply.datoms), applyMs: n(reply.nativeComputeMs) ?? n(reply.nativeApplyMs), transactMicros: n(reply.transactMicros),

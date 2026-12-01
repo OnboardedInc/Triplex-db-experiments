@@ -74,24 +74,55 @@ export const ledgerPartKey = (subject: string, event: number, i: number) =>
 /** The head of a ledger written in parts. A ledger that fits one part keeps its old form: the packed string itself.
  * [DX-ERA4, second review N1] `form: "units"` (TX2_DERIVED_SEAL): each part is a packed list of one unit (a sealed
  * record of a chunk of the ledger's items, or the removed marker), so the gateway's check can read each part alone. */
-export type LedgerHead = { parts: number; event: number; chars: number; sha: string; form?: "units" };
-export type Ledger = { items: W0.ItemState[]; head?: Row<string | LedgerHead>; parts: Row<string>[] };
+export type LedgerHead = { parts: number; event: number; chars: number; sha: string; form?: "units"; kept?: number; stale?: Stale };
+/** [DX-ERA9, second pass, V1] The parts (ledger and kept) at `event` of the head a head replaced: retracted as units at
+ * the subject's next change, never in the head's own frame. */
+export type Stale = { event: number; parts: number; kept: number };
+/** `kept` and `fresh`: a ledger under the head of TX2_DERIVED_SEAL's second pass (`headKey`), with its kept set. */
+export type Ledger = { items: W0.ItemState[]; head?: Row<string | LedgerHead>; parts: Row<string>[]; kept?: string[]; fresh?: true };
+// [DX-ERA9, second pass, V1] Why: under the option a ledger change retracted the old ledger's parts (sealed, about 11 KB
+// each) and rewrote the subject's kept set (one ID per expired document) in the head's own frame, so the parts a ledger
+// may have were capped by what that frame could carry beside the kept set: a subject with 10 or more expired documents
+// was stopped at a release the Publish accepted, and with 58 or more at every release (the sixth review's V1). Priced
+// with the bytes the store really sends for a retraction (frames.ts), that frame could not retract even one part. So
+// under the option the head is a row of its own key (`headKey`) that names the ledger's parts, the kept set's parts
+// (`keptPartKey`, written as units before the head, as the parts are) and the parts of the head it replaced (`stale`);
+// those are retracted as units at the subject's next change (`staleUnits`), when nothing names them. The head's frame
+// is then the same few small changes for every subject (`sealedClosingPiece`), whatever its ledger or kept set, so
+// there is no cap on either. Between two changes the replaced parts stay stored, unread: at most one earlier ledger per
+// subject. The head of the first pass (`ledgerKey`, a packed string or a head in parts) and its kept set
+// (`legacyKeptKey`) are read while no new head exists, and retracted as units once one does.
+// Rejected: retracting the old parts as units before the head (a reader between the two would find the head's parts
+// gone), chunking the kept set inside the head's frame (each chunk retracted there costs as much as a part), and
+// keeping the head's key (a first-pass head of 10,240 characters retracted beside a generation change and a stop does
+// not fit one frame priced with what is sent).
+export const headKey = (subject: string) => "recorded-head:" + subject;
+export const keptPartKey = (subject: string, event: number, i: number) => "recorded-kept-part:" + subject + ":" + event + ":" + i;
+/** The first pass's kept set: one row, written in the head's frame. */
+export const legacyKeptKey = (subject: string) => "recorded-kept:" + subject;
+/** IDs per kept part (each "wi:" and 64 hex): 128 IDs are about 9,000 characters, within what a part may carry. */
+export const keptPartIds = 128;
 
 /** Every subject's ledger at `at`: the head and, for a ledger in parts, each part, joined and checked. */
 export async function readLedgers(db: Pick<Documents, "rows">, subjects: readonly string[], at: number) {
-  const heads = await db.rows<string | LedgerHead>(subjects.map(ledgerKey), at);
+  // [DX-ERA9, second pass, V1] under the option a subject's head is its `headKey` row when it has one
+  const sealed = derivedSealOn();
+  const heads = await db.rows<string | LedgerHead>([...subjects.map(ledgerKey), ...(sealed ? subjects.map(headKey) : [])], at);
+  const headOf = (s: string) => (sealed ? heads.get(headKey(s)) : undefined) ?? heads.get(ledgerKey(s));
   const wanted: string[] = [];
   for (const s of subjects) {
-    const h = heads.get(ledgerKey(s))?.value;
-    if (h !== undefined && typeof h !== "string")
+    const h = headOf(s)?.value;
+    if (h !== undefined && typeof h !== "string") {
       for (let i = 0; i < h.parts; i++) wanted.push(ledgerPartKey(s, h.event, i));
+      for (let i = 0; i < (h.kept ?? 0); i++) wanted.push(keptPartKey(s, h.event, i));
+    }
   }
   const parts = new Map<string, Row<string>>();
   for (let i = 0; i < wanted.length; i += 64)
     for (const [k, r] of await db.rows<string>(wanted.slice(i, i + 64), at)) parts.set(k, r);
   const out = new Map<string, Ledger>();
   for (const s of subjects) {
-    const head = heads.get(ledgerKey(s));
+    const head = headOf(s);
     if (!head) {
       out.set(s, { items: [], parts: [] });
       continue;
@@ -102,8 +133,10 @@ export async function readLedgers(db: Pick<Documents, "rows">, subjects: readonl
     }
     const h = head.value,
       rows: Row<string>[] = [];
+    const fresh = sealed && heads.get(headKey(s)) !== undefined;
     // [DX-ACT8, fourth review Z1] A head may name one part: a ledger in parts that shrinks stays in parts.
-    assert(Number.isSafeInteger(h.parts) && h.parts >= 1 && Number.isSafeInteger(h.event) && h.event >= 1);
+    // [DX-ERA9, second pass, V1] A head of its own key may name none (an empty ledger beside a kept set or stale parts).
+    assert(Number.isSafeInteger(h.parts) && h.parts >= (fresh ? 0 : 1) && Number.isSafeInteger(h.event) && h.event >= 1);
     for (let i = 0; i < h.parts; i++) {
       const r = parts.get(ledgerPartKey(s, h.event, i));
       assert(r && typeof r.value === "string" && r.at <= head.at, "Ledger part missing under its head: " + s);
@@ -113,7 +146,17 @@ export async function readLedgers(db: Pick<Documents, "rows">, subjects: readonl
     assert(whole.length === h.chars && sha256(whole) === h.sha, "Ledger parts differ from their head: " + s);
     // [DX-ERA4, second review N1] units: each part is its own packed list of units
     const items = h.form === "units" ? rows.flatMap((r) => unpack<W0.ItemState[]>(r.value)) : unpack<W0.ItemState[]>(whole);
-    out.set(s, { items, head, parts: rows });
+    if (!fresh) {
+      out.set(s, { items, head, parts: rows });
+      continue;
+    }
+    const kept: string[] = [];
+    for (let i = 0; i < (h.kept ?? 0); i++) {
+      const r = parts.get(keptPartKey(s, h.event, i)) as Row<unknown> | undefined;
+      assert(r && Array.isArray(r.value) && r.at <= head.at, "Kept part missing under its head: " + s);
+      kept.push(...(r.value as string[]));
+    }
+    out.set(s, { items, head, parts: rows, kept, fresh: true });
   }
   return out;
 }
@@ -319,8 +362,7 @@ export function ledgerCapacity(mode: LedgerMode) {
 export function worstLedgerChars(items: readonly (readonly [string, string])[]) {
   return Math.ceil(pack(worstLedgerStates(items)).length * 1.03);
 }
-/** The ledger states `worstLedgerChars` packs. [DX-ERA9, F1] Shared with the sealed capacity (recorded.ts
- * `sealedLedgerParts`), which chunks them as the sealed writer does. */
+/** The ledger states `worstLedgerChars` packs. [DX-ERA9] Shared with era9/v1.test.ts (the largest item a release gives). */
 export function worstLedgerStates(items: readonly (readonly [string, string])[]) {
   const subject = longestSubject;
   return items.map(([rule, key], k) => ({ id: "wi:" + sha256(canonical([subject, rule, key])),
@@ -340,51 +382,72 @@ export function noticeItems(docs: readonly W0.ReleaseDoc[]) {
   for (let k = 0; k < 2 * rules; k++) items.set("base " + k, ["base:" + k, "form:base-" + k]);
   return { items: [...items.values()], policies, base: 2 * rules };
 }
-/** [DX-ERA4, second review N1] TX2_DERIVED_SEAL: the ops that replace `old` by `units` (sealed records of chunks of the
- * subject's ledger items, or removed markers). A list that packs within one part keeps the whole form (the ledger
- * document is the packed list); otherwise (ledger in parts) each unit is a part of its own, a packed list of one unit
- * that the gateway's check reads alone, and the head names them with `form: "units"`. The head's frame retracts the old
- * ledger's parts as in clear, so the same limit applies: at most `ledgerPartsMax()` parts. */
+/** [DX-ERA4, second review N1; DX-ERA9, second pass, V1] TX2_DERIVED_SEAL: the ops that replace `old` by `units`
+ * (sealed records of chunks of the subject's ledger items, or removed markers) and its kept set `keptBefore` by
+ * `keptNow`. Each unit is a part of its own (a packed list of one unit, which the gateway's check reads alone), and the
+ * kept set is in parts of `keptPartIds` IDs; both are written as units before the head. The closing piece is the change
+ * of the subject's head (`headKey`), which names them, and names as `stale` the parts of the head it replaces (retracted
+ * at the next change: `staleUnits`). No cap: the head's frame is the same whatever the ledger and the kept set hold.
+ * `written`: this event's parts an earlier frame already wrote (the units' first ones, as stored), named exactly as they
+ * are. Empty when nothing changes (the same stored units and the same kept set). */
 export function ledgerChangeUnits(
   db: Documents,
   subject: string,
   event: number,
   old: Ledger,
   units: readonly unknown[],
-  mode: LedgerMode,
-  kept: readonly string[] = [],
-  keptIds = 0,
+  written: readonly string[] = [],
+  keptNow: readonly string[] = [],
+  keptBefore: readonly string[] = [],
 ) {
   // `old.items` are the stored units (readLedgers does not open them): an empty ledger, or the same removed markers,
   // is no change; a sealed record is new on every seal
-  if (!kept.length && canonical(units) === canonical(old.items)) return { parts: [] as Op[], closing: [] as Op[] };
-  const retire: Op[] = old.parts.map((r) => ({ op: "retract" as const, id: r.id }));
-  const packed = pack(units);
-  // `kept`: this event's parts an earlier frame already wrote (the units' first ones, as stored): the ledger stays in
-  // parts and those values are named by the head exactly as they are
-  // [DX-ERA4, third review T2, with DX-ACT8's Z1] a ledger already in parts stays in parts, even at one part: the closing
-  // piece is then the retraction of at most ledgerPartsMax() parts and a head, never a whole ledger beside them (a ledger
-  // shrinks once DX-ACT8's retired-item archive is merged)
-  if (!kept.length && (mode === "whole" || (packed.length <= ledgerPartChars && (old.parts.length === 0 || units.length === 0)))) {
-    assert(mode === "parts" || old.parts.length === 0, "A ledger in parts needs TX2_NOTICE_LEDGER=parts");
-    return { parts: [] as Op[], closing: [...retire, ...db.change(ledgerKey(subject), old.head, packed)] };
-  }
-  // [DX-ERA9, F1] at most as many parts as a later change can retract in its closing piece with everything that rides
-  // with it at its largest (`sealedPartsMax`), the subject's kept set at least as large as the one written now
-  const max = sealedPartsMax(Math.max(keptRoom, keptIds));
-  if (units.length > max)
-    throw new FrameTooLarge(
-      "Subject " + subject + ": its sealed notice ledger needs " + units.length + " parts; at most " + max +
-        " can be replaced within the writer's bound",
-    );
-  assert(mode === "parts" && kept.length <= units.length);
-  const values = units.map((u, i) => (i < kept.length ? kept[i]! : pack([u])));
+  if (!written.length && canonical(units) === canonical(old.items) && canonical(keptNow) === canonical(keptBefore))
+    return { parts: [] as Op[], keptParts: [] as Op[], closing: [] as Op[] };
+  assert(written.length <= units.length);
+  assert(sealedClosingFits(), "The sealed ledger's head frame does not fit the writer's bound under this estimate");
+  const values = units.map((u, i) => (i < written.length ? written[i]! : pack([u])));
   const parts = values.map((v, i) => db.put(ledgerPartKey(subject, event, i), v));
+  const chunks: string[][] = [];
+  for (let i = 0; i < keptNow.length; i += keptPartIds) chunks.push(keptNow.slice(i, i + keptPartIds));
+  const keptParts = chunks.map((ids, i) => db.put(keptPartKey(subject, event, i), ids));
   const joined = values.join("");
-  const head: LedgerHead = { parts: values.length, event, chars: joined.length, sha: sha256(joined), form: "units" };
-  return { parts: parts as Op[], closing: [...retire, ...db.change(ledgerKey(subject), old.head, head)] };
+  const h = old.head?.value;
+  // the parts the old head names become stale: a head of the first pass in parts names its ledger parts only (its kept
+  // set is its own row, retracted with its head row once this head exists: `staleKeys`)
+  const stale: Stale | undefined =
+    h === undefined || typeof h === "string"
+      ? undefined
+      : old.fresh
+        ? h.parts || h.kept ? { event: h.event, parts: h.parts, kept: h.kept ?? 0 } : undefined
+        : { event: h.event, parts: h.parts, kept: 0 };
+  const head: LedgerHead = { parts: values.length, event, chars: joined.length, sha: sha256(joined), form: "units",
+    kept: chunks.length, ...(stale ? { stale } : {}) };
+  return { parts: parts as Op[], keptParts: keptParts as Op[], closing: db.change(headKey(subject), old.fresh ? old.head : undefined, head) };
 }
-/** The sealed variant of noticeCandidate: deliveries (sealed each), then the ledger's parts, as units. */
+/** [DX-ERA9, second pass, V1] The rows a subject's next change retracts as units, by key, in order: the parts its head
+ * names as stale, then the first pass's head row and kept-set row (once a head of its own key exists, nothing reads
+ * them). Only a head of its own key has any; the list depends on the head alone, so a restart inside the subject counts
+ * the same units. */
+export function staleKeys(subject: string, old: Ledger): string[] {
+  if (!old.fresh) return [];
+  const s = (old.head!.value as LedgerHead).stale;
+  return [
+    ...(s ? Array.from({ length: s.parts }, (_, i) => ledgerPartKey(subject, s.event, i)) : []),
+    ...(s ? Array.from({ length: s.kept }, (_, i) => keptPartKey(subject, s.event, i)) : []),
+    ledgerKey(subject),
+    legacyKeptKey(subject),
+  ];
+}
+/** One unit per stale key: the retraction of its row, or nothing when the row is gone (retracted by an earlier frame of
+ * this event, or never written), so the units are the same before and after a restart. */
+export const staleUnits = (db: Documents, keys: readonly string[], rows: ReadonlyMap<string, Row<unknown>>): Op[][] =>
+  keys.map((k) => {
+    const r = rows.get(k);
+    return r ? [db.retraction(r)] : [];
+  });
+/** The sealed variant of noticeCandidate: deliveries (sealed each), then the ledger's parts, the kept set's parts, the
+ * archive rows and the stale rows' retractions, as units; the head change as the closing piece. */
 export function noticeCandidateUnits(
   db: Documents,
   subject: string,
@@ -392,19 +455,22 @@ export function noticeCandidateUnits(
   old: Ledger,
   deliveries: W0.Delivery[],
   units: readonly unknown[],
-  mode: LedgerMode,
-  kept: readonly string[] = [],
+  written: readonly string[] = [],
   rows: readonly Op[][] = [],
-  keptIds = 0,
+  keptNow: readonly string[] = [],
+  keptBefore: readonly string[] = [],
+  stale: readonly Op[][] = [],
 ): NoticeCandidate {
-  const change = ledgerChangeUnits(db, subject, event, old, units, mode, kept, keptIds);
+  const change = ledgerChangeUnits(db, subject, event, old, units, written, keptNow, keptBefore);
+  const changed = change.closing.length > 0;
   // [DX-ERA9, A1] with the archive, each retired item's row is one more unit after the parts, always written, as in
-  // clear (`noticeCandidate`): a row is written before the head, which is harmless (until the head the ledger holds it)
+  // clear (`noticeCandidate`): a row is written before the head, which is harmless (until the head the ledger holds it).
+  // [V1] the stale rows only with a change (the head that names them stays otherwise, and they stay with it)
   return {
     subject,
-    units: [...deliveries, ...change.parts, ...rows],
+    units: [...deliveries, ...change.parts, ...change.keptParts, ...rows, ...(changed ? stale : [])],
     deliveries: deliveries.length,
-    closing: change.closing.length > 0,
+    closing: changed,
     ledger: change.closing,
   };
 }
@@ -412,58 +478,82 @@ export function noticeCandidateUnits(
  * the 8,192-byte size class, about 11,000 characters sealed, so a part with the cursor change fits the writer's bound
  * (`ledgerPartValueMax()`, 12,918 characters by the default estimate) with room for the header's names. */
 export const ledgerChunkBytes = 8188;
+/** [DX-ERA9, second pass, V1] The most compressed bytes one notice item may pack to alone (a chunk of one item, 3% under
+ * the chunk's bytes), so its sealed part fits a frame: the one bound a sealed ledger has, on an item's size, never on how
+ * many items, parts or expired documents a subject has. W0 keeps every item far under it (era9/v1.test.ts). */
+export const sealedItemBytesMax = () => Math.floor(ledgerChunkBytes * 0.97);
 /** The largest packed part (characters) one frame carries with the cursor change, by the estimate in force.
  * [DX-ERA9, F1] Priced with the Publish line's largest cursor and subject (Y1: a 64-character epoch, every counter at
- * the largest safe integer), not the 26-character epoch and six-digit counters it used. */
+ * the largest safe integer), not the 26-character epoch and six-digit counters it used. [Second pass, item 3] The
+ * cursor's retraction priced with the row the store sends for it. */
 let partValueMax: number | undefined;
 export function ledgerPartValueMax() {
   if (partValueMax !== undefined) return partValueMax;
   const db = new Documents({ scopeName: "ledger-parts-max" } as never, "settlement-notices-" + "x".repeat(24));
-  const id = "f".repeat(40);
-  const fits = (n: number) => frameEstimate([db.put(ledgerPartKey(longestSubject, safe, safe), "A".repeat(n)), { op: "retract" as const, id }, db.put("notice-progress", largestCursor)]).fits;
+  const cursor = db.retraction({ key: "notice-progress", id: "f".repeat(40), value: largestCursor });
+  const fits = (n: number) => frameEstimate([db.put(ledgerPartKey(longestSubject, safe, safe), "A".repeat(n)), cursor, db.put("notice-progress", largestCursor)]).fits;
   let lo = ledgerPartChars, hi = 64 * 1024;
   while (lo < hi) { const m = Math.ceil((lo + hi) / 2); if (fits(m)) lo = m; else hi = m - 1; }
   return (partValueMax = lo);
 }
 
-// [DX-ERA9, F1] The sealed ledger's parts cap, priced with the real closing piece (the fourth review's agreed fix,
-// `era5/REVIEW-4.md` section 3). A change of a sealed ledger in parts retracts every old part in the head's frame,
-// beside the head change and the cursor change, and everything else that rides in that frame: the subject's notice
-// generation (a retraction and a put, at the largest safe integer), its kept set (T1: a retraction and a put of the held
-// expired-document notice IDs) and the retraction of a named stop. Every row ID 40 characters (the store's are 26), the
-// head in the units form at the largest counters, the cursor the largest any account can write (Y1). The cap is the
-// largest number of old parts for which that piece fits the writer's bound; a ledger is never written with more parts,
-// so every ledger written can be changed again. With the archive on under the option (recorded.ts), a ledger holds the
-// items in force only, so the cap bounds one release's items for a subject, and a Publish that one subject could not be
-// recorded under is refused at the Publish (account.ts `ledgerCap`, `sealedLedgerParts`).
-/** The kept set (held expired-document notice IDs) the cap leaves room for; a subject whose kept set is larger gets the
- * cap for its own kept set (fewer parts). */
+// [DX-ERA9, second pass, V1] The head's frame, priced at its largest: the change of the subject's head (both at the
+// largest counters, with stale parts), the cursor change (the largest any account can write, Y1), the subject's notice
+// generation (a retraction and a put, at the largest safe integer) and the retraction of a named stop. Every row ID 40
+// characters (the store's are 26), every retraction priced with the row the store sends (frames.ts). It holds no part
+// and no kept set, so it is the same for every subject: if it fits, every ledger can be changed again.
+const safeHead: LedgerHead = { parts: safe, event: safe, chars: safe, sha: "0".repeat(64), form: "units", kept: safe,
+  stale: { event: safe, parts: safe, kept: safe } };
+export function sealedClosingPiece(): Op[] {
+  const db = new Documents({ scopeName: "ledger-parts-max" } as never, "settlement-notices-" + "x".repeat(24));
+  const id = "f".repeat(40);
+  const row = <T,>(key: string, value: T): Row<T> => ({ key, id, at: safe, value }) as Row<T>;
+  return [
+    ...db.change(headKey(longestSubject), row(headKey(longestSubject), safeHead), safeHead),
+    ...db.change("notice-progress", row("notice-progress", largestCursor), largestCursor),
+    ...db.change("recorded-generation:" + longestSubject, row("recorded-generation:" + longestSubject, safe), safe),
+    db.retraction(row("recorded-stopped:" + longestSubject, { at: safe, code: "EvaluationFailed" })),
+  ];
+}
+let closingFits: boolean | undefined;
+export const sealedClosingFits = () => (closingFits ??= frameEstimate(sealedClosingPiece()).fits);
+
+// The first pass's design (F1), kept to state what the corrected estimate makes of it: a change retracted every old
+// part in the head's frame, beside the head change, the cursor change, the generation change, the kept set (a
+// retraction and a put of the held expired-document notice IDs) and the retraction of a named stop. The writer no longer
+// uses it.
+/** The kept set (held expired-document notice IDs) the first pass's cap left room for. */
 export const keptRoom = 8;
 const keptIdsOf = (n: number) => Array.from({ length: n }, (_, i) => "wi:" + sha256("kept-room:" + i));
-/** The closing piece of a change of a sealed ledger of `oldParts` parts, with a kept set of `kept` IDs, priced at its
- * largest (the review's `cap.ts` method, with every field at its largest form). */
-export function sealedClosingPiece(oldParts: number, kept: number): Op[] {
+/** The first pass's closing piece for a ledger of `oldParts` parts (each at the largest part a frame carries) and a
+ * kept set of `kept` IDs, priced at its largest; under TX2_DERIVED_SEAL each retraction priced with its row. */
+export function previousClosingPiece(oldParts: number, kept: number): Op[] {
   const db = new Documents({ scopeName: "ledger-parts-max" } as never, "settlement-notices-" + "x".repeat(24));
   const id = "f".repeat(40), sha = "0".repeat(64);
   const row = <T,>(key: string, value: T): Row<T> => ({ key, id, at: safe, value }) as Row<T>;
   const head: LedgerHead = { parts: safe, event: safe, chars: safe, sha, form: "units" };
   const ids = keptIdsOf(kept);
+  const part = "A".repeat(ledgerPartValueMax());
   return [
-    ...Array.from({ length: oldParts }, () => ({ op: "retract" as const, id })),
+    ...Array.from({ length: oldParts }, (_, i) => db.retraction(row(ledgerPartKey(longestSubject, safe, i), part))),
     ...db.change(ledgerKey(longestSubject), row(ledgerKey(longestSubject), head), head),
     ...db.change("notice-progress", row("notice-progress", largestCursor), largestCursor),
     ...db.change("recorded-generation:" + longestSubject, row("recorded-generation:" + longestSubject, safe), safe),
-    ...db.change("recorded-kept:" + longestSubject, row("recorded-kept:" + longestSubject, ids), ids),
-    { op: "retract" as const, id },
+    ...db.change(legacyKeptKey(longestSubject), row(legacyKeptKey(longestSubject), ids), ids),
+    db.retraction(row("recorded-stopped:" + longestSubject, { at: safe, code: "EvaluationFailed" })),
   ];
 }
-const sealedMax = new Map<number, number>();
-/** The most parts a sealed ledger may have so that a later change of it fits one frame (`sealedClosingPiece`). */
-export function sealedPartsMax(kept = keptRoom) {
-  let k = sealedMax.get(kept);
+const previousMax = new Map<number, number>();
+/** The first pass's cap: the most parts a sealed ledger could have so that its change fits one frame
+ * (`previousClosingPiece`), by the estimate in force. Reported only (era9/OPTION-FIXES.md, second pass). */
+export function previousPartsMax(kept = keptRoom) {
+  let k = previousMax.get(kept);
   if (k !== undefined) return k;
   k = 0;
-  while (k < 4096 && frameEstimate(sealedClosingPiece(k + 1, kept)).fits) k++;
-  sealedMax.set(kept, k);
+  while (k < 4096 && frameEstimate(previousClosingPiece(k + 1, kept)).fits) k++;
+  previousMax.set(kept, k);
   return k;
 }
+/** The most parts a sealed ledger may have: [DX-ERA9, second pass, V1] no limit (its head's frame is the same whatever
+ * it has), so the largest safe integer. Kept for the readers of the first pass (era9/f1r.ts, era9/privacy6.ts). */
+export const sealedPartsMax = (_kept?: number) => Number.MAX_SAFE_INTEGER;

@@ -240,7 +240,7 @@ export class Archive {
     const estimate = frameEstimate(ops);
     assert(estimate.fits, "Bulk batch exceeds W1 service estimate");
     // [DX-ACT7] The frame counters (DX_ACT7_FRAME_COUNTERS=1) pair each frame's estimate with its reply.
-    if (frameCountersOn) frameEstimates.set(id, { us: estimate.us, wire: estimate.wire, ops: estimate.rows });
+    if (frameCountersOn) frameEstimates.set(id, { us: estimate.us, wire: estimate.wire, ops: estimate.rows, sent: estimate.sent });
     const n = this.admitted;
     if (n) {
       n.frames++;

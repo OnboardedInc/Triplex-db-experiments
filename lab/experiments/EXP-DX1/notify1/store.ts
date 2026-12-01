@@ -65,6 +65,32 @@ export function parse<T>(s: string): T {
 export const pack = (v: unknown) => deflateRawSync(canonical(v)).toString("base64");
 export const unpack = <T>(v: string): T =>
   parse<T>(inflateRawSync(Buffer.from(v, "base64")).toString());
+// [DX-ERA9, second pass, item 3] Why: the writer's frame estimate (`frames.ts` `frameEstimate`) priced a retraction as
+// its op, `{op: "retract", id}`, but the SDK reads the retracted row and sends it back whole, value included
+// (`DatomicStorageAdapter.ts` `retract`), and the transaction's journal carries every change again as a change record
+// with its value (`transactionMetadata.ts`: one `:_tx/change` row per assertion or retraction, its value the change as
+// JSON, so the value once more, escaped twice), beside a `:_tx/changed-entity` row per entity. So each op sends its
+// value twice and its entity four times, with fields around them; the estimate's 3 x the op's canonical JSON covers
+// that for an assertion of a large value, not for a retraction (its op holds no value) nor for many small ops.
+// `sentBytes` is that per op: the fields (`opSentFields`, measured at their largest by era9/price.ts, with room), the
+// entity four times, the value as the row holds it (JSON) and as the change record holds it (JSON of JSON). A
+// retraction a `Documents` builds notes its row's (`retraction`); the note is kept beside the op (a WeakMap), never in it,
+// so the ops, their canonical form and everything keyed by them are unchanged. Read by the estimate under
+// TX2_DERIVED_SEAL only; unset, nothing reads it. Rejected: a field on the op (it would change the ops every check and
+// receipt compares), and a larger factor for every op (it over-prices the frames that retract nothing).
+/** Per op, the bytes besides its entity and value: the row's other fields, its change record's row and the change's own
+ * fields, its changed-entity row, and its IDs in the request's lists. */
+export const opSentFields = 2048;
+/** Per frame, the bytes besides its ops: the transaction's journal rows (position, instant, command, correlation, ...),
+ * the claim and the request's own fields. */
+export const frameSentFields = 6144;
+const jsonBytes = (s: string) => Buffer.byteLength(JSON.stringify(s));
+/** What the SDK sends for one op on `entity` whose value is stored as the string `stored`. */
+export const sentBytes = (entity: string, stored: string) =>
+  opSentFields + 4 * jsonBytes(entity) + jsonBytes(stored) + jsonBytes(JSON.stringify(stored));
+const retractedSent = new WeakMap<object, number>();
+/** The bytes the SDK sends for this retraction (undefined for one not built by `Documents.retraction`). */
+export const sentOfRetraction = (op: object) => retractedSent.get(op);
 export class Documents {
   readonly store: Store;
   readonly account: string;
@@ -113,7 +139,14 @@ export class Documents {
     };
   }
   change<T>(k: string, old: Row<T> | undefined, value: unknown): Op[] {
-    return [...(old ? [{ op: "retract" as const, id: old.id }] : []), this.put(k, value)];
+    return [...(old ? [this.retraction(old)] : []), this.put(k, value)];
+  }
+  /** [DX-ERA9, second pass, item 3] The retraction of `old`, with the bytes the SDK sends for it noted beside it
+   * (`retractedSent`): the store reads the retracted row and sends it back whole, value included. */
+  retraction(old: Pick<Row<unknown>, "id" | "key" | "value">): Extract<Op, { op: "retract" }> {
+    const op = { op: "retract" as const, id: old.id };
+    retractedSent.set(op, sentBytes(this.prefix + old.key, old.value === undefined ? "" : canonical(old.value)));
+    return op;
   }
   guard(k: string, old: Row<unknown> | undefined): Check {
     return old
