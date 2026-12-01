@@ -1,7 +1,8 @@
 // [DX-ACT12] Every read route of the SDK over subjects with removed rows, and across a removal's journal entry, on a
 // live gateway (act12/run.sh: this checkout's gateway on an in-memory Datomic, every TX2_ variable empty on the client;
 // RULE `wide` or `account`, the latter with TX2_REMOVAL_PER_ACCOUNT=1 on the gateway and the database moved to it).
-// For each layout (lean, legacy), one database, `:person/note` protected (plain):
+// One database on the lean layout (removal on request needs it: on a legacy database the gateway refuses the declaration,
+// 409 ProtectedScopeNeedsMigration, erase.clj `declare!`), `:person/note` protected (plain):
 //   1. save S1 (subject acct/a1/s1: a name, a note, a ref to its document D1, which holds a note) and S2 (acct/a2/s2);
 //   2. remove both notes on request;
 //   3. save S1's name again (a client transaction after the removal);
@@ -50,7 +51,7 @@ async function protect(db: string, attributes: string[]) {
   if (RULE === "account") await peer.request("POST", `/v2/db/${db}/removal-per-account`, {});
 }
 
-for (const layout of ["lean", "legacy"] as const) {
+for (const layout of ["lean"] as const) {
   process.env.TRIPLEX_DATOMIC_LAYOUT = layout;
   const scope = `act12-routes-${layout}-${RUN}`;
   const db = dbOf(scope);
