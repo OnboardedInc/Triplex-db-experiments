@@ -1415,7 +1415,8 @@
 (defn authority-fault-steps
   "The authority fails once with the error a killed PostgreSQL session gives (java.sql.SQLException) at each step of a
   removal: its intent, its declaration, its native commit, its prepared publication, its publication. The removal is
-  answered a typed 503 ErasureFrontierUnavailable, never 400. Per account the gateway then completes it itself (the
+  answered a typed 503 ErasureFrontierUnavailable (with every option off 503 OutcomeUnknown, as on the one branch), never
+  400. Per account the gateway then completes it itself (the
   completion tag; nothing pending, published as 1); under today's database-wide rule it stays pending and the client's
   resend completes it (completion without the client is the owner's decision there)."
   []
@@ -1450,7 +1451,9 @@
                      :published (seq-now name conn) :failures-counted ((requiring-resolve 'triplex.gateway.failures/count-of) "authority")}]
             (println "ERA2_AUTHORITY_FAULT" mode (pr-str [step obs]))
             (check! label @fired "the authority failed at that step" obs)
-            (expect (str label ": the removal's answer") answer [503 "ErasureFrontierUnavailable"])
+            ;; [DX-ERA10] with every option off a SQL failure is answered as on the one branch, 503 OutcomeUnknown (since
+            ;; 8a7d74402, the ninth review's condition on row 1); the typed 503 needs the per-account option
+            (expect (str label ": the removal's answer") answer (if per-account? [503 "ErasureFrontierUnavailable"] [503 "OutcomeUnknown"]))
             ;; (a failure at the intent leaves nothing to complete: the removal starts again when the client resends)
             (when (and per-account? (not= step :intent))
               (check! label (nil? pending-after) "the gateway completed the removal itself (the completion tag)" obs))
