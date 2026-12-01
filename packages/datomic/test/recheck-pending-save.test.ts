@@ -496,3 +496,64 @@ it("a second refusal near cutoff detaches its cut release", async () => {
     },
   );
 }, 8_000);
+
+it.each([
+  "no claim",
+  "callback cannot replay",
+  "claim without a journal",
+  "different conflict",
+  "option off",
+])("returns the refusal without restarting: %s", async (shape) => {
+  const code = shape === "different conflict" ? "UnrelatedConflict" : pending;
+  let stages = 0;
+  await withPeer(
+    async ({ client, scope, requests }) => {
+      const adapter = makeDatomicStorageAdapter(client, scope, { optimisticCommits: false });
+      const work = adapter.withTransaction(
+        Effect.gen(function* () {
+          stages++;
+          if (shape === "claim without a journal") {
+            const instant = yield* adapter.transactionInstant!(100);
+            yield* adapter.claimCommand("claim", "journal-free", instant);
+            yield* adapter.nextCommitPosition();
+          } else yield* stage(adapter, "one-send", 100, shape !== "no claim");
+        }),
+        { replaySafe: shape !== "callback cannot replay" },
+      );
+      const result = await Effect.runPromiseExit(work);
+      expect(failure(result)).toMatchObject({
+        message: `Datomic transaction was rejected (${code}, 409)`,
+        cause: { code, status: 409, message: "Declaration pending" },
+      });
+      expect(stages).toBe(1);
+      expect(sends(requests)).toHaveLength(1);
+      if (shape === "no claim") expect(sends(requests)[0]?.claims).toEqual([]);
+    },
+    (_body, respond) => respond(code),
+    { removal: shape !== "option off" },
+  );
+});
+
+// [DX-SDK4R] Why: the 409 precedes the writer's release handler. Rejected: a fixture that auto-releases on every reply (masks an unreleased source cut).
+it("a refused save without a command releases its snapshot", async () => {
+  await withPeer(
+    async ({ client, scope, requests }) => {
+      const adapter = makeDatomicStorageAdapter(client, scope, { optimisticCommits: false });
+      const result = await Effect.runPromiseExit(
+        adapter.withTransaction(stage(adapter, "no-claim", 100, false), {
+          replaySafe: true,
+        }),
+      );
+      expect(failure(result)).toMatchObject({ cause: { status: 409, code: pending } });
+      expect(sends(requests).map(({ handle }) => handle)).toEqual(["review-cut-1"]);
+      await vi.waitFor(
+        () =>
+          expect(
+            requests.filter(({ action }) => action === "release").map(({ body }) => body.handle),
+          ).toEqual(["review-cut-1"]),
+        { timeout: 400 },
+      );
+    },
+    (_body, respond) => respond(pending),
+  );
+});
