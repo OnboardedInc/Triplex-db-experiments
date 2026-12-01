@@ -96,6 +96,14 @@ export const SUBJECT_SAVE_FACTS = 128;
  */
 export const SAVE_LIMIT_FACTS = 1000;
 
+const PENDING_PROTECTION_RETRY_MS = 5_000;
+type PendingProtectionRetry = { readonly deadline: number; readonly refusal: WriteError };
+
+const replaySafeSave = (state: TransactionState) =>
+  state.replaySafe === true &&
+  state.importInstant === undefined &&
+  [...state.rows.values()].some((row) => row.entity_type === "_Transaction");
+
 /**
  * [DX-S2] A save over the save-size rule's limit, refused before anything was sent. `facts` is the larger of the
  * facts the save asserts and the values it retires (a replacement counts once); `bytes` is the request body it would
@@ -271,6 +279,7 @@ export const makeDatomicStorageAdapter = (
   const boundedJournal =
     options.boundedJournalPages ?? process.env["TRIPLEX_DATOMIC_BOUNDED_JOURNAL"] === "1";
   const maxRetries = options.maxRetries ?? 12;
+  const perAccountRemoval = client.cacheOptions.perAccountRemoval === true;
   const orderedSaves =
     options.orderedSaves ?? process.env["TRIPLEX_DATOMIC_ORDERED_SAVES"] === "1";
   const saveSizeRule =
@@ -562,6 +571,7 @@ export const makeDatomicStorageAdapter = (
     state: TransactionState,
     operationId: string,
     attemptId: string,
+    pendingProtection?: PendingProtectionRetry,
   ): Effect.Effect<void, WriteError> => {
     return Effect.tryPromise({
       try: async () => {
@@ -613,10 +623,7 @@ export const makeDatomicStorageAdapter = (
               assignRecordTime: state.serverRecordTime === true,
               // [DX-B5-L0] Why: public journals take their timestamp from the replayed runtime clock.
               // Rejected: clock-replaying raw SPI callbacks with fixed import timestamps (cannot advance).
-              replaySafe:
-                state.replaySafe === true &&
-                state.importInstant === undefined &&
-                [...state.rows.values()].some((row) => row.entity_type === "_Transaction"),
+              replaySafe: replaySafeSave(state),
               sourceK: state.optimistic && !state.orderedSave ? null : state.sourceK,
               // [DX-S6b] A replay names its first attempt's frame: a removal after it declines the replay (R2-2). An
               // optimistic attempt sends no source, so it states its frame here: the newest position this client had
@@ -650,6 +657,7 @@ export const makeDatomicStorageAdapter = (
           };
         }
         let submitError: unknown;
+        let queuedDeadline: ReturnType<typeof setTimeout> | undefined;
         try {
           state.submitted = true;
           const ticket = state.serverRecordTime
@@ -670,6 +678,12 @@ export const makeDatomicStorageAdapter = (
           // Rejected: queueing strict writes by a provisional client timestamp after the transactor owns record time.
           const readyAt = performance.now();
           const submit = (sendSequence?: number, sent?: (published?: boolean) => void) => {
+            clearTimeout(queuedDeadline);
+            if (pendingProtection && performance.now() >= pendingProtection.deadline) {
+              state.submitted = false;
+              sent?.(false);
+              return Promise.reject(pendingProtection.refusal);
+            }
             if (state.serverRecordTime) client.commitDiagnostics.serverAssignedSubmissions++;
             else {
               client.commitDiagnostics.clientOrderedSubmissions++;
@@ -680,9 +694,21 @@ export const makeDatomicStorageAdapter = (
               client.transact(db, wire(sendSequence, sent)),
             );
           };
-          const ack = await bounded(
-            state.serverRecordTime ? submit() : sendCommit(ticket!, submit),
-          );
+          // [DX-SDK2] Why: the pending check can refuse before the gateway consumes a turn. On client-clock
+          // scopes in this profile, send in local ticket order through the reply. Rejected: leaving a gateway sequence gap.
+          const queuedLimit = pendingProtection && ticket && new Promise<never>((_resolve, reject) => {
+            queuedDeadline = setTimeout(() => {
+              state.submitted = false;
+              endCommit(ticket);
+              reject(pendingProtection.refusal);
+            }, Math.max(0, pendingProtection.deadline - performance.now()));
+          });
+          const sending = state.serverRecordTime
+            ? submit()
+            : perAccountRemoval
+              ? sendCommit(ticket!, (_sequence, sent) => submit().finally(() => sent(false)))
+              : sendCommit(ticket!, submit);
+          const ack = await bounded(queuedLimit ? Promise.race([sending, queuedLimit]) : sending);
           // [EXP-DX1] Why: a bound transaction ACK is already a receipt; resolve only ambiguous ACKs.
           // Rejected: unconditional operation lookup (adds a third HTTP request).
           if (
@@ -727,6 +753,7 @@ export const makeDatomicStorageAdapter = (
             }
           }
         } catch (error) {
+          if (pendingProtection && error === pendingProtection.refusal) throw error;
           if (error instanceof SaveTooLarge) throw error;
           if (saveSizeRule && error instanceof DatomicRequestTooLarge) {
             route(state, "refused:over-request-limit");
@@ -783,6 +810,8 @@ export const makeDatomicStorageAdapter = (
             throw new WriteError({ message: "Datomic transaction was rejected (" + error.code + ", " + error.status + ")", cause: error });
           }
           submitError = error;
+        } finally {
+          clearTimeout(queuedDeadline);
         }
         do {
           try {
@@ -865,6 +894,17 @@ export const makeDatomicStorageAdapter = (
       // [DX-ERA6] The removal stamp the first attempt held; every replay carries it (the merged rule: a save is framed at
       // the earliest of its first attempt's source, its own source and this stamp).
       let frameRemovalSeen: number | undefined;
+      let pendingProtection: PendingProtectionRetry | undefined;
+      // [DX-SDK2] Why: a fresh cut and staging count against the retry budget while no write can be in flight.
+      // Rejected: timing out outcome resolution with the declaration deadline.
+      const restageWithinBudget = <B, F, R>(work: Effect.Effect<B, F, R>): Effect.Effect<B, F | WriteError, R> => {
+        if (!pendingProtection) return work;
+        const { deadline, refusal } = pendingProtection;
+        const duration = deadline - performance.now();
+        return duration <= 0 ? Effect.fail(refusal) : work.pipe(
+          Effect.timeoutOrElse({ duration, orElse: () => Effect.fail(refusal) }),
+        );
+      };
       const diagnostic: import("./DatomicClient.js").DatomicCommitSample | undefined =
         client.onCommit
           ? {
@@ -946,6 +986,8 @@ export const makeDatomicStorageAdapter = (
             parent.newIds = child.newIds;
             return result;
           }
+          if (pendingProtection && performance.now() >= pendingProtection.deadline)
+            return yield* Effect.fail(pendingProtection.refusal);
           const observation: import("./DatomicClient.js").DatomicCommitAttempt | undefined =
             diagnostic
               ? {
@@ -974,20 +1016,20 @@ export const makeDatomicStorageAdapter = (
             observation.begin = !optimistic;
           }
           if (optimistic) client.commitDiagnostics.optimisticAttempts++;
-          const snapshot = yield* traced(
+          const acquire = traced(
             "client.begin-snapshot-or-prefetch",
             read<{
               handle: string;
               position: number;
               prefetch?: NonNullable<TransactionState["prefetch"]>;
-            }>(() =>
-              client.observeRequests(observation, () =>
-                optimistic
-                  ? // [DX-ERA6, after the eighth review] no read first (the sixth pass read the stamp here, so every
+            }>((signal) =>
+              client.observeRequests(observation, () => {
+                if (optimistic) {
+                  // [DX-ERA6, after the eighth review] no read first (the sixth pass read the stamp here, so every
                     // option off sent a request the one branch does not, and a failed read failed the save): an
                     // optimistic commit states the stamp it holds (from the answers that gave it its rows, with the
                     // rule on), else its newest seen position as its frame, as the one branch's
-                    Promise.resolve({
+                  return Promise.resolve({
                       handle: "",
                       position: lastSeenPosition,
                       prefetch: {
@@ -995,17 +1037,22 @@ export const makeDatomicStorageAdapter = (
                         claim: null,
                         rows: new Map(predecessors!.map(([id, row]) => [id, row!])),
                       },
-                    })
-                  : transactionOptions?.hint === undefined
-                    ? client.begin(db)
-                    : client.beginCommand(db, transactionOptions.hint),
-              ),
+                    });
+                }
+                const next = hint === undefined ? client.begin(db) : client.beginCommand(db, hint);
+                if (!pendingProtection) return next;
+                return next.then((cut) => {
+                  if (signal.aborted) void client.release(db, cut.handle).catch(() => undefined);
+                  return cut;
+                });
+              }),
             ).pipe(
               Effect.mapError(
                 (cause) => new WriteError({ message: "Cannot acquire Datomic source cut", cause }),
               ),
             ),
           );
+          const snapshot = yield* restageWithinBudget(acquire);
           const sourceK = snapshot.position;
           const state: TransactionState = {
             client,
@@ -1041,10 +1088,11 @@ export const makeDatomicStorageAdapter = (
           const context = new Map(transactions);
           context.set(key, state);
           return yield* Effect.gen(function* () {
-            const result = yield* traced(
+            const stage = traced(
               "client.validation-and-staging",
               Effect.provideService(effect, CurrentTransactions, context),
             );
+            const result = yield* restageWithinBudget(stage);
             if (state.restart.needed)
               return yield* Effect.fail(
                 new WriteError({ message: "Unsupported optimistic read requires a snapshot" }),
@@ -1058,39 +1106,50 @@ export const makeDatomicStorageAdapter = (
             const exit = yield* Effect.exit(
               traced(
                 "client.persist-and-resolve",
-                Effect.uninterruptible(persist(state, operationId, randomUUID())),
+                Effect.uninterruptible(persist(state, operationId, randomUUID(), pendingProtection)),
               ),
             );
             if (Exit.isSuccess(exit)) return result;
             return yield* Effect.failCause(exit.cause).pipe(
-              Effect.catch((error) =>
-                error instanceof DatomicSerializationConflict &&
-                transactionOptions?.replaySafe === true &&
-                retry <
-                  (error.cause instanceof DatomicHttpError && error.cause.code === "ClockConflict"
-                    ? Math.max(32, maxRetries)
-                    : maxRetries)
-                  ? Effect.andThen(
-                      Effect.sleep(
-                        `${error.cause instanceof DatomicHttpError && error.cause.code === "ClockConflict" ? 0 : Math.min(50, retry * 2 + 1)} millis`,
-                      ),
-                      Effect.suspend(() => {
-                        client.commitDiagnostics.replays++;
-                        // [DX-ERA6, after the eighth review] the one branch's (its first source) unless the first
-                        // attempt was optimistic and dated by a stamp, which every replay then carries
-                        frameSource ??=
-                          state.optimistic && !state.orderedSave && state.removalSeen !== undefined ? null : state.sourceK;
-                        frameRemovalSeen ??= state.removalSeen;
-                        if (error instanceof DatomicOperationNotApplied) operationId = randomUUID();
-                        for (const id of hint?.tripleIds ?? []) {
-                          cache.delete(id);
-                          client.predecessorCache.delete(prefix + id);
-                        }
-                        return attempt(retry + 1, true);
-                      }),
-                    )
-                  : Effect.fail(error),
-              ),
+              Effect.catch((error) => Effect.gen(function* () {
+                let wait: number;
+                let nextRetry = retry;
+                const cause = error.cause;
+                if (
+                  perAccountRemoval && state.submitted && cause instanceof DatomicHttpError &&
+                  cause.status === 409 && cause.code === "ProtectedAttributePending" &&
+                  state.claims.size > 0 && replaySafeSave(state)
+                ) {
+                  // [DX-SDK2] Why: the refusal precedes the writer and can leave its source handle open.
+                  // Rejected: keeping each refused cut while polling for the declaration.
+                  pendingProtection ??= { deadline: performance.now() + PENDING_PROTECTION_RETRY_MS, refusal: error };
+                  if (!optimistic) yield* Effect.promise(() =>
+                    client.observeRequests(state.diagnostic, () => client.release(db, state.handle)).catch(() => undefined),
+                  );
+                  wait = Math.max(1, Math.min(1000, cause.retryAfterMs ?? 1000));
+                } else {
+                  const clockConflict = cause instanceof DatomicHttpError && cause.code === "ClockConflict";
+                  if (!(error instanceof DatomicSerializationConflict) || transactionOptions?.replaySafe !== true ||
+                    retry >= (clockConflict ? Math.max(32, maxRetries) : maxRetries)) return yield* Effect.fail(error);
+                  wait = clockConflict ? 0 : Math.min(50, retry * 2 + 1);
+                  nextRetry++;
+                }
+                if (pendingProtection && performance.now() + wait >= pendingProtection.deadline)
+                  return yield* Effect.fail(pendingProtection.refusal);
+                yield* Effect.sleep(`${wait} millis`);
+                client.commitDiagnostics.replays++;
+                // [DX-ERA6, after the eighth review] the one branch's (its first source) unless the first
+                // attempt was optimistic and dated by a stamp, which every replay then carries
+                frameSource ??=
+                  state.optimistic && !state.orderedSave && state.removalSeen !== undefined ? null : state.sourceK;
+                frameRemovalSeen ??= state.removalSeen;
+                if (error instanceof DatomicOperationNotApplied) operationId = randomUUID();
+                for (const id of hint?.tripleIds ?? []) {
+                  cache.delete(id);
+                  client.predecessorCache.delete(prefix + id);
+                }
+                return yield* attempt(nextRetry, true);
+              })),
             );
           }).pipe(
             Effect.catch((error) =>

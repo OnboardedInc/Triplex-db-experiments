@@ -20,6 +20,8 @@ export function makeDatomicRuntime(options: {
   /** [DX-S6] The account this store saves for (see DatomicClient `claimAccount`). Default unset. */
   readonly claimAccount?: string;
   readonly writeClass?: import("./DatomicClient.js").DatomicWriteClass;
+  /** Enable pending protection declaration retries for the per-account removal profile. Default off. */
+  readonly perAccountRemoval?: boolean;
   readonly layout?: "lean" | "legacy";
   readonly entityCacheBytes?: number;
   readonly rowCacheBytes?: number;

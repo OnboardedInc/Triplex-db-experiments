@@ -511,6 +511,8 @@ export class DatomicClient {
       readonly claimAccount?: string;
       readonly writeClass?: DatomicWriteClass;
       readonly saveWire?: boolean;
+      /** Enable pending protection declaration retries for the per-account removal profile. Default off. */
+      readonly perAccountRemoval?: boolean;
       readonly entityCacheBytes?: number;
       readonly rowCacheBytes?: number;
       readonly predecessorCacheBytes?: number;
@@ -844,7 +846,14 @@ export class DatomicClient {
                     }
                   : undefined;
               if (sample) observation?.requests.push(sample);
-              if (status < 200 || status >= 300)
+              if (status < 200 || status >= 300) {
+                let retryAfterMs = typeof data["retryAfterMs"] === "number" ? data["retryAfterMs"] : undefined;
+                // [DX-SDK2] Why: the pending declaration uses HTTP delta seconds. Rejected: changing other refusals' delays.
+                if (this.cacheOptions.perAccountRemoval && status === 409 && data["code"] === "ProtectedAttributePending") {
+                  const header = res.headers["retry-after"];
+                  if (typeof header === "string" && /^\d+$/.test(header))
+                    retryAfterMs = Number(header) * 1000;
+                }
                 reject(
                   new DatomicHttpError(
                     status,
@@ -852,11 +861,11 @@ export class DatomicClient {
                     String(data["message"] ?? "Gateway request failed"),
                     typeof data["maximum"] === "number" ? data["maximum"] : undefined,
                     typeof data["route"] === "string" ? data["route"] : undefined,
-                    typeof data["retryAfterMs"] === "number" ? data["retryAfterMs"] : undefined,
+                    retryAfterMs,
                     data["fallback"] === "sweep" || data["fallback"] === "none" ? data["fallback"] : undefined,
                   ),
                 );
-              else {
+              } else {
                 if (sample) this.onRequest?.(sample);
                 resolve(data as T);
               }
