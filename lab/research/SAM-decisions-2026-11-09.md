@@ -1192,3 +1192,10 @@ And, while the plan was being written:
 > How far are we through our plan?
 
 (A question; answered with the state of each workstream of the version 0.1 plan at 16:42. No decision in it.)
+
+### 2026-12-01 16:43 EST
+
+> As the ending thing you should run the local playground for me again and open it up once it's all done. Put it all in a state where I can review it on a local thing. I want to be able to look at the playground and use it. I want you to link me to the private cleaned-up repo that has a good README and all that stuff, and also link me to the docs as well in your last response back to me. docs should be like triplexdb.pages.dev or w/e if thats available
+
+- **Decisions in the message:** the last step of the version 0.1 plan is a hand-over on his Mac: the playground running locally from the release and opened for him, usable; the final message links the private cleaned-up repository (with a good README) and the docs site; the docs address should be `triplexdb.pages.dev` if that name is available, otherwise a close one.
+- **Reading (orchestrator's):** "run the local playground again" means the released playground started from a clean clone of the private repository, not the lab's console toy; the lab's console on its usual port stays as it is unless he says otherwise. The Access policy in front of the docs is still shown to him before the site goes live (his earlier answer).
