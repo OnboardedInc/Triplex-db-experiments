@@ -1530,6 +1530,8 @@ export class DatomicClient {
     db: string,
     input: {
       onSent?: (dispatched?: boolean) => void;
+      /** The adapter's captured ticket. Null records that its caller held no ticket. */
+      sourceTicket?: ReturnType<typeof erasureWriteTicket> | null;
       groupAccount?: string;
       writeClass?: DatomicWriteClass;
       clientId?: string;
@@ -1571,11 +1573,11 @@ export class DatomicClient {
     const encodeStart = performance.now();
     // [DX-B5-L0] Why: two-argument transact wrappers preserve the input, and this callback never belongs on the wire.
     // Rejected: a third-argument-only callback (the NS publication observer drops it).
-    const { onSent: inputSent, declareIdentityBounds, ...plainInput } = input;
+    const { onSent: inputSent, declareIdentityBounds, sourceTicket, ...plainInput } = input;
     const claimAccount = this.cacheOptions.claimAccount;
     const wireInput = claimAccount === undefined ? plainInput : { ...plainInput, account: claimAccount };
     const { rows: inputRows, newIds: ids, ...requestHeader } = wireInput;
-    const ticket = erasureWriteTicket();
+    const ticket = sourceTicket === undefined ? erasureWriteTicket() : sourceTicket;
     onSent ??= inputSent;
     const compact = this.layouts.get(db) === "lean";
     const rowFast = fastPathEnabled("row"),

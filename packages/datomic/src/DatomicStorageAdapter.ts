@@ -1,4 +1,5 @@
 import { assignRecordTime, assignedInstant } from "./recordClock.js";
+import { erasureWriteTicket } from "./erasure.js";
 import { beginSpan, endSpan } from "./tracing.js";
 import {
   registerCommit,
@@ -578,6 +579,7 @@ export const makeDatomicStorageAdapter = (
     state: TransactionState,
     operationId: string,
     attemptId: string,
+    sourceTicket: ReturnType<typeof erasureWriteTicket> | null,
     pendingProtection?: PendingProtectionRetry,
   ): Effect.Effect<void, WriteError> => {
     return Effect.tryPromise({
@@ -624,6 +626,7 @@ export const makeDatomicStorageAdapter = (
         function wire(sendSequence?: number, sent?: (published?: boolean) => void) {
           return {
               ...(sent ? { onSent: sent } : {}),
+              ...(sourceTicket === undefined ? {} : { sourceTicket }),
               ...(sendSequence === undefined
                 ? {}
                 : { clientId: commitClientIdFor(client), sendSequence }),
@@ -894,6 +897,9 @@ export const makeDatomicStorageAdapter = (
     },
   ): Effect.Effect<A, E | WriteError> =>
     Effect.suspend(() => {
+      // [DX-SDK3] Why: a queue predecessor can dispatch this save in its own async context.
+      // Rejected: looking up the source ticket at send time (can drop or borrow the predecessor's ticket).
+      const sourceTicket = perAccountRemoval ? (erasureWriteTicket() ?? null) : undefined;
       // [DX-S6] Reassigned when a replay follows a fence: the fenced operation ID can never commit.
       let operationId = randomUUID();
       // [DX-S6b] The source the first attempt sent; every replay carries it (S5 R2-2).
@@ -1120,7 +1126,7 @@ export const makeDatomicStorageAdapter = (
             const exit = yield* Effect.exit(
               traced(
                 "client.persist-and-resolve",
-                Effect.uninterruptible(persist(state, operationId, randomUUID(), pendingProtection)),
+                Effect.uninterruptible(persist(state, operationId, randomUUID(), sourceTicket, pendingProtection)),
               ),
             );
             if (Exit.isSuccess(exit)) return result;

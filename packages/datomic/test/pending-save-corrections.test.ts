@@ -5,8 +5,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { EntityId } from "@triplex-build/triplex";
 import { DatabaseScope, WriteError } from "@triplex-build/triplex/runtime";
 import { Cause, Effect, Exit, Option } from "effect";
-import { expect, it } from "vitest";
-import { DatomicClient, makeDatomicStorageAdapter, withDatomicImportClock } from "../src/index.js";
+import { expect, it, vi } from "vitest";
+import {
+  DatomicClient,
+  makeDatomicStorageAdapter,
+  withDatomicErasureSequence,
+  withDatomicImportClock,
+} from "../src/index.js";
+import { databaseName } from "../src/scopeName.js";
 
 type Claim = { commandId: string; txId: string; timestamp: number };
 type Wire = {
@@ -22,6 +28,8 @@ type Wire = {
   handle?: string;
   removalSeen?: number;
   erasureSeq?: number;
+  erasureReplay?: boolean;
+  erasureSourceDatabase?: string;
   erasureAccounts?: string[];
   sendSequence?: number;
 };
@@ -226,3 +234,76 @@ it("refuses different fixed clocks in sibling savepoints before submission", asy
     },
   );
 });
+
+// [DX-SDK3] Why: a retry must keep the source ticket it began with, including an explicitly absent ticket.
+// Rejected: one ticket in the fixture (would miss a retry borrowing the predecessor's active ticket).
+it.each([true, false])(
+  "keeps the caller's complete source ticket on a queued retry (ticket=%s)",
+  async (ticketed) => {
+    let replyToOtherSave: () => void = () => {
+      throw new Error("Other save did not reach the peer");
+    };
+    await withPeer(
+      ({ body }, res, n) => {
+        if (n === 1) pending(res, "1");
+        else if (n === 2) replyToOtherSave = () => json(res, receipt(body));
+        else json(res, receipt(body));
+      },
+      async (client, requests) => {
+        const sourceDatabase = databaseName(scope);
+        client.removalStamps.set(sourceDatabase, 4);
+        const adapter = adapterFor(client);
+        const run = () => Effect.runPromise(save(adapter));
+        const retrying = ticketed
+          ? withDatomicErasureSequence(7, run, true, sourceDatabase, ["a"])
+          : run();
+        await vi.waitFor(() => expect(requestsTo(requests, "transact")).toHaveLength(1));
+        const other = withDatomicErasureSequence(
+          9,
+          () => Effect.runPromise(save(adapter, "other", ["acct/b/subject"])),
+          false,
+          sourceDatabase,
+          ["b"],
+        );
+        try {
+          await vi.waitFor(() => expect(requestsTo(requests, "transact")).toHaveLength(2));
+          await vi.waitFor(() => expect(requestsTo(requests, "begin")).toHaveLength(1), {
+            timeout: 1_500,
+          });
+          await sleep(30);
+          expect(requestsTo(requests, "transact")).toHaveLength(2);
+        } finally {
+          replyToOtherSave();
+          await Promise.all([retrying, other]);
+        }
+        const [first, intervening, retry] = requestsTo(requests, "transact").map(
+          ({ body }) => body,
+        );
+        expect(intervening).toMatchObject({ erasureSeq: 9, erasureAccounts: ["b"] });
+        expect(first?.claims[0]?.commandId).toBe("command");
+        expect(retry).toMatchObject({
+          operationId: first?.operationId,
+          removalSeen: 4,
+          sourceK: 21,
+        });
+        const expected = ticketed
+          ? {
+              erasureSeq: 7,
+              erasureReplay: true,
+              erasureSourceDatabase: sourceDatabase,
+              erasureAccounts: ["a"],
+            }
+          : {
+              erasureSeq: undefined,
+              erasureReplay: undefined,
+              erasureSourceDatabase: undefined,
+              erasureAccounts: undefined,
+            };
+        for (const field of Object.keys(expected) as (keyof typeof expected)[]) {
+          expect(first?.[field]).toEqual(expected[field]);
+          expect(retry?.[field]).toEqual(expected[field]);
+        }
+      },
+    );
+  },
+);
