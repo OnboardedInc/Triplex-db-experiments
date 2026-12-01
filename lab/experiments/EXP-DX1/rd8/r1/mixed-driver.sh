@@ -21,13 +21,14 @@ if [[ $step == fleet ]]; then
     java -Xmx1g -XX:+UseSerialGC -Dtriplex.codec.spec=/opt/gateway/codec-spec.json -cp "$cp" clojure.main \
     "${load[@]}" -e '(rd6-fleet/main)' > "/out/driver-$name.log" 2>&1 || status=1
   grep -E '^DX-RD6_FLEET(_START)? ' "/out/driver-$name.log" | cut -c1-2500
-  # [R8-1, the same weakness] fleet.clj exits 0 on zero differences, which a fleet that compared nothing also has: the
-  # step passes only with its own result line, pass true, and more comparisons than reads counted apart as unavailable
-  grep '^DX-RD6_FLEET ' "/out/driver-$name.log" | tail -1 | cut -d' ' -f2- > "/out/fleet-$name.json"
+  # [R8-1, the same weakness; TH3R-5's floor] fleet.clj exits 0 on zero differences, which a fleet that compared nothing
+  # also has: the step passes only with exactly one result line, pass true, no difference, and at least half of all
+  # comparisons answered (neither reader refused; fleet.clj counts every refused pair since DX-TH3), at least 1,000
+  sed -n 's/^DX-RD6_FLEET //p' "/out/driver-$name.log" > "/out/fleet-$name.json"
   node -e 'const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-    const apart = Object.values(d.unavailable || {}).reduce((a, b) => a + b, 0);
-    process.exit(d.pass === true && d.differences === 0 && d.compared > apart ? 0 : 1)' "/out/fleet-$name.json" \
-    || { echo "fleet step $name: no result line, a difference, or nothing compared" >&2; status=1; }
+    const apart = Object.values(d.unavailable || {}).reduce((a, b) => a + b, 0), answered = d.compared - apart;
+    process.exit(d.pass === true && d.differences === 0 && 2 * answered >= d.compared && answered >= 1000 ? 0 : 1)' \
+    "/out/fleet-$name.json" || { echo "fleet step $name: no single result line, a difference, or too few answered" >&2; status=1; }
 elif [[ $step == sweep ]]; then
   label=$2 a=$3 b=$4 name=$5
   for p in 8080 "$a" "$b"; do wait_port "$p" || exit 2; done

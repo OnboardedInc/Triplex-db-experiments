@@ -416,3 +416,108 @@ builder's own two tests: a case renamed, and `e-reset` pointed at (d).
 - `rd7/r3-plants.sh` is identical on the two heads.
 - `rd7/g4-attacks.sh` differs between them only by the default-off branch's earlier change (both options set to `1`,
   the guard check).
+
+
+## Second addendum: R8-4 on `ecdb32ef7` (hardening) and `9892d9205` (default off)
+
+Written 2026-12-01 from 04:52 to 05:30 EST. Both heads were read from the remote at 04:52.
+
+**Verdict: R8-4 is closed on both heads.**
+- My R8-4 run (a `clean` that deletes its database and audits another) now fails and names the run.
+- The standing proof passes 15 of 15 on each head's own image.
+- **The fleet floor is right.**
+- **Nothing else changed in product files.** The lab changes are the listed files plus `rd6/fleet.clj`. Your list
+  left that file out; it carries 10 lines from the lab-repairs review (TH3R-6), and I accept the change (section 3).
+- **One residual, information only (R8-5).** The binding is by database name and transaction count, not by content.
+  A fixture written to fool it on purpose can still pass a legitimate run (section 2). Not a merge condition.
+
+### 1. What changed in my `rd6/r3/r3.clj`, and whether I accept it: accepted
+
+Three result lines each gain two fields: `:database name` and `:transactions (:transactions x)`. The lines are
+`plant-main`'s `DX-RD6R3_PLANT`, `fold-gate-main`'s `DX-RD6R3_FOLD_GATE` and `root-plant-main`'s `DX-RD6R3_PLANT`.
+- The fields are the run's own database name and the transaction count of the audit the run already makes in its own
+  JVM (`x`).
+- One comment line is added.
+- No plant, set-up, read or audit call changed.
+- Every plant's line is the same as at `d89479cb1` apart from the two new fields.
+
+### 2. The proof, and new ways to fool it
+
+**How a run is now judged** (`rd7/r3-plants.sh`, the same file on both heads):
+- **One line, one audit:** exactly one result line of the run's own, and exactly one gate line (`DX-RD7_AUDIT_DB`)
+  for the database that line names. That gate line must have the same transaction count and the same rule list.
+- **Exit codes required:** the runner's and the gate's exit codes are both checked.
+- **A plant stays a plant:** it cannot be reclassified as a legitimate run.
+- **Every requested run must be reported.**
+- **Overrides cannot give a standing verdict:** any of `R3_DIR`, `R3_TARGETS`, `R3_PLANTS` or `R3_SRC` turns the final
+  line into `DX-RD7_R3_DIAGNOSTIC` and names the overrides.
+- **`audit-gate.sh`:** keeps the per-database lines for `r3-` plants only; no other caller sees a change.
+
+**Runs** (each head's own image, built by me with `engine.mjs` and started by ID; no override):
+
+| Run | Result |
+| --- | --- |
+| The standing proof, `9892d9205` (image `cc795a1985e1…`) | **`DX-RD7_R3_PLANTS pass`**: 15 of 15. 11 plants caught by their own rule (`e-reset` by (e), the rest by (d)), 4 legitimate runs passed. Each run is bound to its own database, and its count equals the gate's (12 to 28 transactions) |
+| The standing proof, `ecdb32ef7` (image `3494fa8b9609…`) | **`DX-RD7_R3_PLANTS pass`**: 15 of 15, the same 11 caught and 4 passed. Each run is bound to its own database, and its count equals the gate's (12 to 28 transactions) |
+| My R8-4 copy (`rd8/r1/fool-r3.py`) on `9892d9205`: `clean`, `d-old-value`, `fold-other`, `fold-self` | **`DX-RD7_R3_DIAGNOSTIC fail`, 4 of 4 failed.** `clean`: "expected one gate audit of <its database> with 14 transactions, got []", where before it passed. The other three fail as before: no rule; the audit did not run; rules (d) and (e) |
+| **New 1:** `d-old-value` writes its break and its own line (rules (d)), then deletes its database and recreates it under the **same name** with as many schema-only transactions as it had (`rd8/r1/fool-r3-same-name.py`) | **fails**: "the gate's rules for <its database> differ from the run's rules", gate exit 0 |
+| **New 2:** `clean` does the same: its own line from the real writes, then the same name recreated with the same count (14) of schema-only transactions | **passes** (`legitimatePassed: ["clean"]`): the gate audited a database with the run's name and 14 transactions, none of them the run's. **R8-5** |
+
+**R8-5 (information, lab).**
+- **What it means:** the binding holds against accidents (another database, a missing audit, a different count or
+  rule list). It does not hold against a fixture built to imitate its own database.
+- **What it would take:** deliberately adversarial code in `r3.clj`, which is review-owned. It is not a failure mode
+  of a product change, so it is not a merge condition.
+- **If wanted:** bind by content. The run's line and the gate's per-database line would both carry a digest of the
+  audited log, for example SHA-256 over every transaction's datoms (`e a v tx added`). That costs milliseconds at these
+  sizes.
+
+**The proof's exit codes:** my lane logged them wrongly at first (`$?` was read after a command substitution), so I
+judged each run by its verdict line. The script exits with its final line's verdict.
+
+### 3. The fleet floor: right
+
+**The rule** (`rd8/fleet-verdict.mjs`, default-off head):
+- exactly one `DX-RD6_FLEET` line (two lines fail to parse);
+- `pass: true` and `differences: 0`;
+- "answered" (`compared` less every refused pair) at least half of `compared` and at least 1,000.
+
+**It rests on a counting change in `rd6/fleet.clj`, on both heads.** The fleet now counts every pair where either reader
+refused, not only refusals that differ. Before, two identical refusals counted as compared and answered, so a fleet
+whose readers all refused the same reads could pass. I accept the change.
+- `differences` and `pass` are unchanged.
+- `unavailable` figures before 2026-12-01 (mine at 01:46: 76 and 68) are not comparable with new ones.
+
+**Checked on my 01:46 fleet lines** (counted the old way):
+- Fleet A: 58,338 of 58,414 answered, **passes**.
+- Fleet B: 55,102 of 55,170 answered, **passes**.
+- Two result lines in one file: **fails**.
+- Fleet A's line with just over half of its comparisons marked refused: **fails**, 29,206 of 58,414 answered.
+
+**Why the floor is right:**
+- Half catches a fleet whose readers mostly sit behind a removal's frontier.
+- 1,000 catches a fleet that compared a handful.
+- A 60-second toy fleet answers 55,000 to 58,000, so the floor does not bite on a real run.
+- My own `rd8/r1/mixed-driver.sh` now applies the same floor.
+
+### 4. Nothing else changed
+
+| Head | Files changed | Under `packages/` and `demo/` |
+| --- | --- | --- |
+| `ecdb32ef7` against `214a417bb` | 5, all lab: `rd6/r3/r3.clj`, `rd6/fleet.clj`, `rd7/audit-gate.sh`, `rd7/r3-plants.sh`, `rd7/HARDENING.md` | **0 bytes** |
+| `9892d9205` against `2a1441fa1` | 8, all lab: the same five, plus `rd8/fleet-verdict.mjs` (new), `rd8/mixed-driver.sh`, `rd8/DEFAULT-OFF.md` | **0 bytes** |
+
+`rd6/`, `rd7/audit-gate.sh` and `rd7/r3-plants.sh` are byte-identical on the two heads.
+
+### Resources
+
+- **Two images, one per head,** built under heavy tokens and removed by ID afterwards.
+- **One 3 GiB container at a time.** A watcher stopped a proof before its next container if a scorecard step appeared
+  (none did).
+- **Stops for merge steps.**
+  - At 05:05 my lane's next heavy request was queued for a slot while a `DX-INT13` step also waited. I stopped the
+    lane.
+  - Stop-and-retry then failed twice to get the hardening head's 15 runs through a busy merge.
+  - From 05:20 a `node` shim on the proof's `PATH` held each of its heavy requests while a merge step waited or a
+    scorecard step existed, as the builder's run did.
+- **Evidence:** the private evidence folder `DX-RD6-8/`.
