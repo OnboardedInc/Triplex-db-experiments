@@ -5,6 +5,7 @@ re-applied on the one branch, ruled fit to merge with every option off in `era8/
 `origin/exp/DX-ERA5-derived-copies-review-5` at `35a62c0ea`). The option is `TX2_DERIVED_SEAL` (default off). The
 order, each its own commit: A1 (the option with the Publish line's notice archive), F1 (a subject stopped for good at
 the parts cap), A2 (the option's in-process gates without the account-ticket line). F3 to F8 stay open (section 9).
+The second pass (section 4) answers the sixth review: V1, the frame price, and the review's two conditions.
 
 Every time on this page is from `date` on the Mac; Mac numbers are correctness only, never results. Gate tools: the
 fixed `era3/paired7.sh`, `idents7.sh`, `idents9.sh` and their `_cmp.py` files, byte for byte from
@@ -13,15 +14,22 @@ verdict is OK.
 
 ## 0. Answer
 
+- **Second pass (the sixth review), section 4:** the review's two conditions taken as their own commits; the frame
+  price corrected under the option to the bytes the SDK sends (a retraction sends its whole row twice: row and change
+  record); V1 fixed by taking old parts and the kept set out of the head's frame (a head of its own key, the kept set in
+  parts, replaced parts retracted at the next change), so a sealed ledger has no cap and no subject is stopped for its
+  expired documents (0 to 200 shown); with every option off nothing changes. The first pass's F1 (below) is superseded.
 - **A1 fixed:** the option works with the notice archive; the archive's rows are content-free (`{id, retired, seq,
   subject, generation}`), a removed value survives in no row and no part, and a forgotten subject restarts at sequence 1
   whatever its rows say (`ARCHIVE_VERDICT OK`, section 1).
 - **F1 fixed by the fourth review's agreed fix:** under the option the archive is on for every account, a sealed ledger
   never has more parts than a later change can retract with everything that rides with it (4 parts, priced with the Y1
   cursor), and a Publish over that is refused with `ReleaseTooLarge`; 200 forms take 2 parts, 660 fit, 670 are refused
-  (`F1_VERDICT OK`, section 2). What it does not remove is stated (2.2).
+  (`F1_VERDICT OK`, section 2). What it does not remove is stated (2.2). **Superseded by the second pass:** that cap
+  is 0 parts once frames are priced with what they send; the head's frame no longer carries old parts (section 4).
 - **A2 fixed:** gate (e) and the attack suites run on this branch without the account-ticket line (0 violations sealed;
-  one oracle that was the ticket line's own promise is now a count, section 3).
+  one oracle that was the ticket line's own promise is now a count, section 3; in the second pass replaced by the
+  review's narrowed oracle, 4.1).
 - **With every option off nothing changes against `ed7df9601`**, at each of the three commits (identities, paired
   runs, the load fix, the SDK suite plain and `save-wire`).
 - **F3 to F8 open, unchanged** (section 9).
@@ -332,9 +340,315 @@ differs in `races.clj` only): every step exit 0; `IDENTS7_VERDICT OK` (72 of 72 
 113 symbols; review's list 113; new []`); the SDK suite `Tests  509 passed | 53 skipped (562)` plain and `save-wire`,
 `tsc exit 0`. A2 changes no product file.
 
+## 4. Second pass: the sixth review (V1 and the frame price)
+
+Builder DX-ERA9, 2026-12-01 from 05:28 EST, same branch, new commits on `8a07b41f1`. The sixth review
+(`era9/REVIEW-6.md`, `origin/exp/DX-ERA5-derived-copies-review-6` at `64d656ad4`): A1 closed; A2 closed with the
+reviewer's narrowed oracle; F1 partly closed, with V1 open (medium); the frame price measured against the bytes sent
+(its section 2, question 2).
+
+### 4.0 Answer
+
+- **Item 1, the review's conditions, taken unchanged as their own commits:** `c2d2e0fd0` (gate (e)'s narrowed oracle,
+  `era4/races.clj` from `f33d19efc`), `19c152725` (`git cherry-pick -x 60eac383e`: `era4/inproc.sh`, `era5/inproc.sh`
+  and `era5/cost.sh` exit 1 unless every summary line says 0 violations), and `08d819c81` (the review's page and test
+  files, unchanged).
+- **Item 3, the cause, exactly:** every op the SDK sends carries its value twice (the row, and the journal's change
+  record for that op) and its entity four times; a retraction's row is read back and sent whole. The estimate priced
+  a retraction as its ID. Before the fix, 285 of 474 notice frames sent more than their estimated wire, the worst
+  111,072 bytes against 8,989 (6 retracted rows of 46,774 bytes, and their change records inside 62,049 bytes of
+  assertions). After it, 0 of 1,071 frames; the bytes counted exceed the bytes sent by 2,991 at least (4.2).
+- **The same under-count exists with every option off**, left unchanged there (changing it would change which frames
+  the one branch accepts). Measured by default (count frames, whole ledgers): every notice frame that changes ledgers
+  sent more than estimated, about twice (26,647 bytes against 13,069 at 5 forms); computed at the largest whole ledger
+  the check admits: 61,741 bytes against 42,046, about 9,342 µs. With the Publish line's byte frames and parts: 8 of 60
+  notice frames, the worst 97,390 bytes against 7,531 (4.2).
+- **New, not fixed (F9, section 9):** under the option a Publish stored at once is refused by the gateway
+  (`join-output:` is not on the option's list of kinds); F1's cap had hidden it.
+- **V1 fixed, by a design other than the review's smallest fix, because the corrected price rules that fix out:**
+  priced with what is sent, a head frame that retracts old parts cannot retract even one (the first pass's cap is 0
+  parts at every kept set). So old parts and the kept set leave the head's frame altogether: the head is a row of its
+  own key, the kept set is in parts written before it, and replaced parts are retracted as units at the subject's next
+  change. The head's frame is the same small piece for every subject, so a sealed ledger has no cap (4.3).
+- **The bar, by runs:** no subject stopped at any release, with 0, 9, 10, 25, 26, 57, 58, 100 and 200 expired
+  documents (4.4); no limit applies under the option, so the Publish refuses nothing for a sealed ledger and no
+  `ReleaseTooLarge` is needed (W0 keeps every item at 211 compressed bytes or less against the 7,942 a part holds); the
+  exemption's case run: a release of 700 forms (the first pass refused it) and a subset of it, X holding 200 expired
+  documents, both recorded, no stop (4.4, `big`); a subject stopped `LedgerFull` by the first pass's own recorder gets
+  out at its next release, no removal, and the first pass's rows go at the change after (4.4, `legacy`).
+- **Item 4, every option off: nothing changes against `ed7df9601`** (⟨⟩).
+- **Where this line meets `exp/DX-ACT11-notices-after-removal`:** 4.7.
+
+### 4.1 Item 1
+
+| Commit | What | Source |
+| --- | --- | --- |
+| `c2d2e0fd0` | `era4/races.clj` with the narrowed oracle: another account's delivery either lands or is refused with `409 ErasureFrontierChanged` or `503 ErasureFrontierUnavailable`, and every refused one lands when sent again | the file of `f33d19efc`, unchanged |
+| `19c152725` | `era4/inproc.sh`, `era5/inproc.sh`, `era5/cost.sh` exit 1 unless every summary line says 0 violations | `git cherry-pick -x 60eac383e` |
+| `08d819c81` | `era9/REVIEW-6.md`, `f1r.ts`, `privacy6.ts`, `stack-privacy6.sh`, `offseq.ts` | the files of `64d656ad4`, unchanged |
+
+My own counting oracle of `b3647cc6c` is replaced by the first: it counted deliveries and could not fail.
+
+### 4.2 Item 3: what a frame sends, and its price
+
+**The cause, read in the SDK and measured.** A settlement frame is one `transact` of the SDK (`bulk.ts` `bulkClaim`).
+For each op the request carries:
+- **the row** (`DatomicStorageAdapter.ts`): for an assertion, the new row; for a retraction, the stored row read back
+  and sent whole with its retraction fields set (`retract`: `state.rows.set(id, {...row, retracted_at, ...})`). The
+  value is in the row as a JSON string;
+- **its change record** (`packages/core/src/store/transactionMetadata.ts`): one `:_tx/change` row per assertion and per
+  retraction, whose value is the change as JSON (op, triple ID, entity, attribute, the value, valid-from, ...), sent as
+  a JSON string: the value a second time, escaped twice;
+- **a changed-entity row** per entity, the entity in the request's entity list, and the op's IDs in its lists;
+- and per frame the transaction's journal rows (position, instant, command, ...) and the request's own fields.
+
+The estimate (`frames.ts` `frameEstimate`) priced wire as 4,096 bytes and 3 x the canonical JSON of the ops. An
+assertion's op holds its value, so 3 x covers its row and change record when the value is large; a retraction's op is
+`{op: "retract", id}`, so its row and its change record (each the whole value) were not priced at all, and for many
+small ops the fields around them were not either.
+
+**Measured** (`era9/price.ts`, `DX_ACT7_FRAME_COUNTERS=1`, the request split by kind of row in `bulk.ts`; one account,
+subjects X, Y, Z, releases of F, F-1 and 20 forms each settled and recorded, cases `200:10:20` and `640:9:20`; one
+in-memory gateway through `era5/run.sh`):
+
+| | Notice frames | Sent more than estimated wire | Worst frame | Priced with the bytes sent (the model's 70 µs per KiB) |
+| --- | --- | --- | --- | --- |
+| Option on, before (`17febc09e`) | 474 | 285 | 9 ops: estimated 8,989 bytes, 6,860 µs; sent 111,072 bytes: 6 retracted rows of 46,774 bytes, 24 assertion rows of 62,049 (the change records of those retractions among them) | up to 13,839 µs; 279 frames over 8,000 |
+| Option on, after (`28ab13290`) | 707 | 0 | largest request 36,985 bytes; largest estimate 7,974 µs | none over 8,000 |
+
+The settlement's value frames, the same runs: before, 3 of 364 sent more than estimated (by up to 2,932 bytes: 3 ops,
+1 retraction of 838 bytes, 12 assertion rows of 11,729: the fields around small values), none over 8,000 µs priced
+with the bytes; after, 0 of 364. The fields, at their largest over the after run's 1,071 frames: a row besides its
+value 624 bytes (with its entity), a change record's row besides its change 488, a changed-entity row 495; per frame
+the journal rows 3,042 and the rest of the request 2,233.
+
+**The correction** (commit `9f0050be3`, under `TX2_DERIVED_SEAL` only): the wire is also never below the bytes counted
+as sent, `notify1/store.ts` `sentBytes` per op (2,048 bytes of fields, its entity four times, its value as JSON and as
+JSON of JSON) plus 6,144 per frame; a retraction's count is noted when `Documents.retraction` builds it, from the row
+it retracts (kept beside the op in a WeakMap, so the ops and everything keyed by them are unchanged), and the estimate
+refuses a retraction without that note. The 3 x term stays as the floor: no frame is priced lower than before. Over the
+after run the bytes counted exceed the bytes sent by 2,991 at least (`sentMarginMin`), and every frame's estimated
+wire is at least its request (`PRICE_VERDICT agree`).
+
+**With every option off, on the one branch: the same under-count, left as it is.** The SDK sends the same rows; only
+the option's estimate counts them. How large it is there:
+- **The default (count frames, whole ledgers):** the estimate does not fill frames, it only checks them
+  (`archive.ts`: `assert(estimate.fits)`). Every retraction there is a whole ledger's, a cursor's or a progress row's,
+  and without the archive a ledger only grows, so its new value (priced 3 x) is as large as the old one (not priced).
+  At the largest whole ledger the check admits (11,642 characters), one subject's change beside the cursor change is
+  estimated 42,046 bytes and 7,995 µs; the bytes counted as sent, less the smallest margin measured (2,991), are 61,741:
+  about 9,342 µs priced with them (computed: `era9/v1.test.ts`, `V1_TEST whole-at-the-cap`; not measured on a
+  server). Measured on the Mac (case `5:2:1`, `fc8caa5b1`, every option and switch off): all 3 notice frames sent more
+  than their estimate,
+  the worst 26,647 bytes against 13,069 (8 ops: 4 retracted rows of 4,318 bytes, three subjects' whole ledgers and the
+  cursor, with their change records), 7,843 µs priced with the bytes against 6,914 estimated; the 3 value frames did not
+  (`PRICE_VERDICT under 3`). With the review's W0 account at 20 forms the default could not record at all: its count
+  frame of 4 subjects fails that check ("Bulk batch exceeds W1 service estimate", the one branch's own count-frame
+  limit, DX-ACT4), so frames near the bound are refused there before they are sent.
+- **With the Publish line's switches** `TX2_SETTLE_FRAMES=bytes` and `TX2_NOTICE_LEDGER=parts` (no archive): 8 of 60
+  notice frames sent more than their estimate, the worst 97,390 bytes against 7,531 (8 ops: 6 retracted rows of 41,438
+  bytes, the old parts of a ledger, and their change records), 12,678 µs priced with the bytes, 6 frames over 8,000;
+  4 of 28 value frames by up to 1,858 bytes (case `600:10:20`, `3cabb4302`).
+- **Why not corrected there:** it would change which frames the one branch accepts (every option off must not change),
+  and the clear caps priced with what is sent would fall from 11,642 to 5,991 characters (whole) and from 9 to 0 parts
+  (`TX2_NOTICE_LEDGER=parts`, whose head frame retracts the old parts as the first pass's sealed one did:
+  `era9/v1.test.ts`, `V1_TEST clear-caps`). The correction is one condition in `frameEstimate`; with it, the clear
+  parts ledger needs this pass's deferred retraction too. That is the one branch's decision, and the Publish line's.
+
+**What it does to the caps.** Priced with what is sent, the first pass's head frame (old parts retracted in it, beside
+the head, cursor, generation, kept set and stop) cannot retract one part: its cap is 0 parts at every kept set from 0
+to 58 (`era9/v1.test.ts`, `previousPartsMax`; one part with a kept set of 8 is 10,745 µs and 62,532 bytes). That is why
+V1's fix moves everything out of that frame (4.3). After it there is no cap on parts or forms; the largest part a frame
+carries with the cursor change stays 12,765 characters (`ledgerPartValueMax`: for one large value the 3 x term is the
+larger), and the only bound on a release is W0's own (8,192 policies).
+
+### 4.3 V1: the design, and why not the review's smallest fix
+
+**The finding** (sixth review, medium): the first pass capped a sealed ledger's parts by what its head frame could
+retract beside the subject's kept set (one ID per expired-document notice, rewritten in that frame), while the Publish
+priced a kept set of 8. A subject with 10 to 57 expired documents was stopped `LedgerFull` at every event of a release
+the Publish accepted; with 58 or more, once its ledger was in parts, at every event of every release until its document
+values were removed. The owner kept the expired-document notice (2026-11-25), so the case is real.
+
+**Why not the review's smallest fix** (the kept set out of the head frame, the Publish counting `DOCEXP` per document).
+It keeps the old parts' retraction in the head frame. Priced with the bytes that frame sends (4.2), each retracted part
+costs its row and its change record (about 24 KB, about 1,900 µs by the model), and the frame cannot retract one part:
+the cap would be 0, and every subject owing more than one part's items stopped. The fix has to take the old parts out
+of the head frame as well, which is the deferred retraction the first pass named and set aside (2.1, "Rejected for
+now").
+
+**The design** (ledger-parts.ts, recorded.ts; only under the option, every option off untouched):
+1. **The head is a row of its own key**, `recorded-head:<subject>`: `{parts, event, chars, sha, form: "units", kept,
+   stale?}`. It names this event's ledger parts (`recorded-ledger-part:<subject>:<event>:<i>`, as before), the kept
+   set's parts (`kept` of them) and, as `stale`, the event and counts of the parts of the head it replaced.
+2. **The kept set is in parts** of at most 128 IDs, `recorded-kept-part:<subject>:<event>:<i>`, written as units before
+   the head, like the ledger's parts. It is read with the ledger (`readLedgers` returns it) and given to the
+   evaluation as before; it is rewritten at each change of the head (a subject's ledger changes at every event it is
+   sealed at).
+3. **Replaced parts are retracted as units at the subject's next change** (`staleKeys`, `staleUnits`): the parts its
+   head names as stale, then the first pass's head row and kept row. One unit per key, the retraction of the row, or
+   nothing when the row is gone, so a restart inside the subject counts the same units. Until then they stay stored and
+   unread: one earlier ledger per subject at most.
+4. **The head frame is then the same for every subject:** the head change, the cursor change, a generation change and
+   a stop's retraction. Priced at its largest (40-character row IDs, every counter the largest safe integer, the head
+   with stale parts, the Y1 cursor): 7,664 µs and 27,330 bytes against 8,000 µs and 64 KiB (`sealedClosingPiece`;
+   the writer asserts it fits before the first change). No cap on parts, kept set, or forms.
+5. **The first pass's rows** (a packed head or a head in parts at `recorded-ledger:`, a kept row at `recorded-kept:`)
+   are read while a subject has no head of its own key. The first new head names the first pass's parts as stale; the
+   first pass's head and kept rows are retracted at the change after. Why a new key: a packed head of the first pass is
+   up to 10,240 characters, and retracting it in the head frame beside a generation change and a stop does not fit once
+   priced with what is sent.
+6. **The Publish refuses nothing for a sealed ledger** (account.ts `ledgerCap` returns under the option): nothing is
+   left to bound. A part holds at least one item, and W0 bounds an item: form IDs of at most 37 characters, 8,192
+   policies, an expired-document notice names a type and a date; the largest item packs to 211 compressed bytes against
+   the 7,942 a part holds (`era9/v1.test.ts`). So F1's sealed cap, its typed refusal and its exemption are removed; a
+   Publish under the option is refused for the reasons it was before F1 (a value over 1 MiB, a request over 4 MiB).
+7. **The gateway's check** takes the two new kinds: `recorded-head:` (content-free, exact keys, numbers and a hash)
+   and `recorded-kept-part:` (the kept set's check: IDs only, of exact form, sorted and distinct).
+
+**The way out for a subject stopped under the first pass:** no removal. Its next event reads its first-pass ledger and
+kept row, writes the ledger and kept set in parts and its own head, and retracts its stop in the head frame (4.4,
+`legacy`).
+
+Rejected: retracting the old parts before the head (a reader in between finds the head's parts gone), chunking the
+kept set inside the head frame (each chunk retracted there costs what a part does), and keeping the old head key
+(item 5).
+
+### 4.4 V1: the runs
+
+**Without a gateway** (`era9/v1.test.ts`, 15 tests, 0 failed; exit status of `node --test`): the head frame at its
+largest 7,664 µs, 27,330 bytes; the first pass's cap under the corrected price 0 parts at kept sets 0 to 58; a subject
+holding 0, 9, 10, 25, 26, 57, 58, 100 and 200 expired-document notices takes its ledger from 1 to 6 to 20 parts and
+back to 1 with every unit (a part with the cursor change, at most 7,994 µs) and every head frame within the bound, its
+ledger and kept set read back exactly, and nothing older than the head before it left stored; a first-pass ledger (a
+packed head of 10,240 characters, or a head in 4 parts, beside a kept row of 100 IDs) changes, keeps its old rows for
+one change, then has them retracted; a restart inside a subject counts the same stale units after one landed.
+
+**Live** (`era9/v1.ts` through `era5/run.sh`: the pinned runtime image by ID, an in-memory Datomic, this head's gateway;
+`TX2_DERIVED_SEAL=1`, `DX_ACT7_FRAME_COUNTERS=1`; pass mark the printed `V1_VERDICT OK` and the exit status, 0 exactly
+when it is OK):
+
+| Case (head) | Releases, each settled and recorded | X's parts, kept set, generation after each | Stops | Frames: sent more than estimated wire; largest estimate | Pass mark |
+| --- | --- | --- | --- | --- | --- |
+| `docs:640:0`, `:9`, `:10` (`3cabb4302`) | 640, 639, 20 forms | 4, 4, 1 parts; kept 0 / 9 / 10 at every release | none | 0 of 2,431; 8,000 µs | `V1_VERDICT OK`, exit 0 |
+| `docs:640:25`, `:26`, `:57` (`3cabb4302`) | 640, 639, 20 | 4, 4, 1; kept 25 / 26 / 57 | none | 0 of 2,495; 7,999 µs | `V1_VERDICT OK`, exit 0 |
+| `docs:640:58` (`28ab13290`) | 640, 639, 20 | 4, 4, 1; kept 58 | none | 0 of 847; 7,997 µs | its 9 checks `ok` (the run's verdict FAILED on the first `legacy` attempt, below) |
+| `docs:640:100`, `:200` (`3cabb4302`) | 640, 639, 20 | 5, 5, 1 and 5, 5, 2 (over the first pass's cap of 4); kept 100 / 200 | none | 0 of 1,876; 7,999 µs | `V1_VERDICT OK`, exit 0 |
+| `grow:580:8:16`, `grow:580:8:60` (`3cabb4302`, the review's cases) | 580 at the basis, then 579, 20, 21 later | 4 parts; kept 8, then 16 (60) at the 4-part release, then 1 part | none (the first pass: stopped at every event; at 60 for good) | 0 of 4,632; 8,000 µs | `V1_VERDICT OK`, exit 0 |
+| `kept:600:10` (`3cabb4302`, the review's case) | 600; X's 10 document values removed (20 assertions, keys gone); 599, 598, 20, 21 | 4 parts; after the removal generation 1, kept 10 (the owner's rule), recorded at 4 parts | none | 0 of 842; 7,998 µs | `V1_VERDICT OK`, exit 0 |
+| `big:700:200` (`fc8caa5b1`, the exemption's case) | 700 forms (over the first pass's cap: its `over:700` was refused), then 690 (a subset of it: the shape the "an earlier release held them" rule let through), then 20 | 6, 6, 2 parts; kept 200 | none | 0 of 1,071; 7,997 µs | `V1_VERDICT OK`, exit 0 |
+| `legacy:200:58` (`fc8caa5b1`, the way out) | the first pass's recorder (`08d819c81`, `era9/v1-old.ts`): 20 forms, then 200; then this head, no removal: 199, then 20 | first pass: X's packed head (6,548 characters) and kept row of 58, then **stopped `LedgerFull` at the 200-form release**; this head: X recorded at 199 forms (2 parts, its own head, kept 58, the stop retracted), the first pass's kept rows still stored (X 58, Y 1); at 20 forms they are retracted (none left) | none after the first pass | 0 of 168; 7,995 µs | `V1_VERDICT OK`, exit 0, its 12 checks `ok` |
+
+**The review's own driver** (`era9/f1r.ts`, unchanged, `F1R_CASES=kept:580:10,grow:580:8:60,gens:200,over:700,stored:700`,
+head `3cabb4302`; it has no verdict of its own: its printed `F1R_STATE`/`F1R_CASE` lines are the record; its `kept`
+column reads the first pass's kept row, which this head no longer writes, so it prints 0):
+- `kept:580:10`: X recorded at every release (4, 4, 1, 1 parts), generation 1 after the removal, no stop anywhere;
+- `grow:580:8:60`: no stop at any of the five releases (the first pass: X stopped at every one, for good);
+- `gens:200`: three removals, X in generations 0, 1, 2 (its deliveries of generations 0 and 1 open as removed, 201 and
+  200; generation 2's 199 open at sequence 1), Y in generation 3, no stop;
+- `over:700`: accepted (`answer: accepted at 2`), and recorded with the next release (199 forms); no stop;
+- `stored:700`: refused by the gateway, `DerivedRecordUnsealed`, "`join-output:1:0` (a kind of derived document this
+  gateway does not know)": a Publish stored at once writes its outputs as `join-output:` documents, which are not on the
+  option's list of kinds. F1's cap refused this release earlier, at the Publish, so the review did not reach it. A
+  stored Publish of 20 forms is refused the same way (`stored:20`, `fc8caa5b1`): not a size limit and not this pass's
+  change; a Publish stored at once cannot be made under the option on a database that requires sealed derived documents.
+  Typed (409); whether an earlier write of that Publish landed was not checked. New, listed in section 9 (F9), not
+  fixed here.
+- frames: 3,229 notice frames, the largest 7,994 µs, none over 8,000.
+
+### 4.5 Item 4: every option off, against `ed7df9601`
+
+This pass changes, with every option off: nothing in `packages/datomic/src`; in the gateway, two entries of the
+option's list of derived kinds (read only on a database that requires sealed derived documents); in the lab writers,
+code under `TX2_DERIVED_SEAL` only, a WeakMap note beside each retraction a `Documents` builds (read by nobody with the
+option off), and the frame counters' split of a request (only under `DX_ACT7_FRAME_COUNTERS=1`). `account.ts` differs
+from `ed7df9601` by one early return under the option (F1's change to it is gone).
+
+| Gate (head `3cabb4302`, against `ed7df9601`) | Pass mark | Printed |
+| --- | --- | --- |
+| The fixed `era3/idents7.sh` | exit status (1 unless the verdict is OK) | `IDENTS7_VERDICT OK`; each of 11 settings `72 before, 72 after; equal 72; differ 0; missing 0; new keys 0` |
+| The fixed `era3/idents9.sh` (against `origin/exp/DX-LR1R-answer-path-review`) | exit status | `IDENTS9_SUMMARY settings 12 with a moved, missing or differently installed identity: 0`, `IDENTS9_VERDICT OK` |
+| The fixed `era3/paired7.sh` | exit status | `PAIRED7_VERDICT OK` |
+| The key gate's paired phase (`b2-keys/gate.sh`, `B2_GATE_PHASES=paired`) | exit status and printed lines | `B2_PAIRED_COMPARE removals native log identical \| replies identical \| key store after a shred pass identical`, and the same for `none` |
+| The load fix's two commands (`B2_GATE_PHASES=lr1`: `race` against `060ad0fdd`; `static inventory served entries hook2 throws idents`) | exit status and printed lines | both exit 0; every `LR1_SUMMARY` `:ok true`; `LR2C_INVENTORY lazy lookups: 199 sites, 113 symbols; review's list 113; new []`, `LR2C_INVENTORY OK`, `LR2C_PLANT OK` |
+| The SDK suite, plain and `TRIPLEX_DATOMIC_FAST_PATHS=save-wire` (`era3/sdk-suite.sh`) | exit status (build, vitest, tsc) | each: `datomic build exit 0`, `Test Files  79 passed \| 17 skipped (96)`, `Tests  509 passed \| 53 skipped (562)`, `tsc exit 0`. The 53 skipped are the live files' tests, which skip without `DATOMIC_INTEGRATION`: next row |
+| The Mac unit tests with no gateway (the join and notify tests, `derived-seal.test.ts`), `28ab13290` | each file's `node --test` exit | 20 files, 0 failed |
+| The SDK's live files, plain and `save-wire`, on a stack of my own built from the head | vitest's exit status | ⟨live⟩ |
+
+**The ways the SDK builds a save, and which live file makes each** (its source, not a generator; with every option off
+this pass changes none of them, and the gateway's check it adds runs only on a database that requires sealed derived
+documents):
+- one `Triples.transact`: `commit-fast.test.ts` ("prefetches once, preserves duplicates/stale conditions/lost ACK"),
+  `strict-order.test.ts`, `journal-fast.test.ts`;
+- several inside one `withTransaction`, nested: `adapter.test.ts` ("rolls back nested failures while preserving the
+  parent", "reconstructs intermediate logical cuts ... in one physical commit"), `concurrent-commits.test.ts` ("shifts
+  nested positions together");
+- SPI writes with no journal beside journaled ones: `journal-fast.test.ts` ("declines unindexed command metadata
+  written through the SPI"), `layout-differential.test.ts`;
+- commands: `journal-fast.test.ts` ("every command over 100 scopes"), `adapter.test.ts` ("returns the original
+  transaction id for a duplicate command"), `route-equivalence.test.ts`;
+- imports and staged routes: `route-equivalence.test.ts` ("seeded source, held, staged and guarded live routes");
+- Publish and settlement frames: the lab's writers, not the SDK's suite: every option off by `paired7`, `idents7`,
+  `idents9` and the key gate above; with the option by 4.4 and gate (e);
+- retries and replays: `adapter.test.ts` ("resolves an acknowledgement lost after durable submission", "replays one
+  safe callback after a concurrent scope conflict"), `predecessor.test.ts` ("retries a serialization conflict"),
+  `commit-fast.test.ts` ("rejects a remotely moved stamp after optimistic replay"), `concurrent-commits.test.ts`
+  ("500 races on the same live row have one typed loser").
+
+Not run to its end: `big:1600:200` (`3cabb4302`), which I stopped after 9 minutes with its first release unfinished
+(the Mac's client busy at 87% of a core while the gateway idled: a release of 1,600 forms to a subject is a server run,
+not a Mac one); `big:700:200` above stands for it. The first `legacy` attempts failed in the driver (the first pass's
+source copied without all the folders it imports, then an account stamped by another build); the driver was fixed
+(`3cabb4302`, `98250e68a`) before the run above.
+
+### 4.6 Every gate of this pass, its pass mark, and what it printed
+
+Each through `lab/bin/heavy.mjs`, one slot at a time, from a second checkout detached at the head under test (so the
+gates ran on committed bytes while I edited); while a `DX-INT` step waited without a slot the chain held (logged).
+
+| Gate (head) | Pass mark | Printed |
+| --- | --- | --- |
+| `era9/v1.test.ts` (`fc8caa5b1`, the Mac, no gateway) | exit status of `node --test` | `# pass 15`, `# fail 0` |
+| `era9/price.ts`, option on (`28ab13290`), `PRICE_REQUIRE_AGREE=1` | exit status (1 unless the verdict is agree) and the printed verdict | `PRICE_VERDICT agree`; `PRICE_FRAMES notice {"frames":707,"sentMoreThanWire":0,...,"sentMarginMin":2991,...}`, activation 364 frames, 0 |
+| `era9/v1.ts`, eight steps (4.4) | exit status, 0 exactly when `V1_VERDICT OK` | `V1_VERDICT OK` in each of `v1b`, `v1c`, `v1d`, `v1f`, `v1g` (`3cabb4302`) and `v1a` (`legacy`), `v1e` (`big`) (`fc8caa5b1`); `docs:640:58` its 9 checks `ok` (`28ab13290`) |
+| `era9/f1r.ts`, the review's (`3cabb4302`) | none of its own: printed `F1R_STATE`, `F1R_CASE`, `F1R_FRAMES` lines; exit 0 | no `stopped` in any `F1R_STATE` line; `F1R_FRAMES {"notice":3229,"maxUs":7994,...,"over8000":0}` |
+| `era9/archive.ts`, A1 (`3cabb4302`) | exit status, 0 exactly when `ARCHIVE_VERDICT OK` | `ARCHIVE_VERDICT OK` |
+| `era9/stack-privacy6.sh`, the review's A1 privacy gate on a stack (`3cabb4302`) | exit status, 0 exactly when `A1_VERDICT OK` | `A1_VERDICT OK`: 3 releases recorded, no stop, after the removal no needle in any place, no old record of subject 0 opens (both gateways), 360 rows, 0 bad |
+| Gate (e), sealed (`era4/inproc.sh ... on`, 1,000 schedules, seed 901, `3cabb4302`) | exit status (`19c152725`: 1 unless every summary line says 0 violations) | `ERA4_SUMMARY on {:oracles 17346, :violations 0}`, `ERA4_VIOLATIONS on {}`; the narrowed oracle: another account's deliveries 157 landed, 609 refused 409 `ErasureFrontierChanged`, 234 refused 503 `ErasureFrontierUnavailable`, and all 843 refused landed when sent again |
+| Gate (e), in clear, the control (100 schedules, seed 902) | exit status, which is 1 by design here: the control must show the copies in clear | `ERA4_SUMMARY off {:oracles 695, :violations 3}`: `the journal pages never answer a removed value` 1, `no native datom holds a removed value in clear (exact scan)` 2; `inproc.sh: verdict FAILED` |
+| Attack suites 5 to 8 (`era5/inproc.sh` `cases` to `cases8`, `3cabb4302`) | exit status (`19c152725`) | `ERA5_SUMMARY {:oracles 1523, :violations 0}`, `{:oracles 1803, :violations 0}` (`ERA6_FINDINGS {:e1-accepted 1}`, E1, open), `{:oracles 95, :violations 0}` (`ERA7_FINDINGS {:d1-under-sealed-place-accepted 1}`, F5, open), `{:oracles 266, :violations 0}` |
+| `era9/price.ts`, every option off with the Publish line's byte frames and parts (`3cabb4302`) | measures; exit 0 | `PRICE_VERDICT under 12` (4.2) |
+
+### 4.7 Where this line meets `exp/DX-ACT11-notices-after-removal`
+
+Not this line's job: with every option off, on a database with plain protection, one removal on request stops every
+account's recorded notices for good (the review's section 9); the Publish line's builder fixes it on the one branch.
+The fix as approved (the status page, 05:31): (a) the account passed into the four checks; (b) where no narrower
+comparison is right, the recorder starts a new generation numbered by the removal's sequence, every census subject
+evaluated again and folded from an empty ledger, packets of earlier generations never read again, old ledgers retracted
+in the frame that writes the new one, packets carrying a generation and the receiver keying its progress by it. This
+line already takes each of the four checks a different way under the option, and leaves the one branch's check as it
+is when the option is off. So both changes touch the same four places, each an `if` with this line's branch under
+`TX2_DERIVED_SEAL` and the one branch's in the other:
+
+| Place | This line, option on | One branch (option off), where ACT11 changes it | What a merge must keep |
+| --- | --- | --- | --- |
+| The recorder's cursor check (`recorded.ts` `turn`, 359-362) | reads the frontier after the cursor and never refuses: a record of a removed value is sealed under its key, and a subject whose record opens as removed is forgotten into a new generation of its own (`recorded-generation:<subject>`, the removal's sequence) | `ErasureChanged` "Recorded notices belong to an earlier removal sequence" when the cursor's sequence differs | ACT11's account-wide new generation in the option-off branch only; under the option a removal must not also restart every subject of the account. One word, two meanings: this line's `generation` is per subject, ACT11's per account recorder (its own condition 3) |
+| The packet read (`recorded.ts` `orderedPackets`, 873) | `servedCurrent(p.erasureSeq)`: a sealed packet is served whatever removals came after (a delivery of a removed value opens as removed) | the packet's sequence rechecked | ACT11's "packets of earlier generations never read again" must not apply under the option, or the deliveries recorded before a removal vanish instead of opening as removed |
+| The receiver (`notify1/receiver.ts` 26-28) | skips the sequence comparison (`!sealOn && state.seq !== p.erasureSeq`) | refuses `ErasureChanged` "Receiver erasure frontier unavailable or stale" | ACT11 keys the receiver's progress by generation: the option's branch must read the same key |
+| The settlement (`archive.ts` 327, 531, 561, 617, 716; `account.ts` 970, 1294) | `readErasure` and `servedCurrent` (settled values are sealed) | `recheckErasure(marker.erasureSeq)` | ACT11's account argument (part a) in the option-off branch |
+
+**One more meeting point, from this pass:** ACT11 retracts old ledgers "in the frame that writes the new one". Priced
+with what the frame sends (4.2), a retraction costs its whole row twice; with every option off a whole ledger's change
+already sends about four times the ledger (its row and change record, old and new), and the clear caps would fall from
+11,642 to 5,991 characters (whole) and from 9 to 0 parts (`TX2_NOTICE_LEDGER=parts`) if priced so
+(`era9/v1.test.ts`, `V1_TEST clear-caps`). A snapshot that retracts every subject's ledger beside its new one is
+the frame this pass moved its retractions out of; the same deferred retraction (old rows as units at the next change)
+is the change I would expect it to need.
+
 ## 9. Open, unchanged
 
-F3 to F8 are not touched by this branch's fixes (the coordinator's order: a later pass). Quoted from
+F3 to F8 are not touched by this branch's fixes (the coordinator's order: a later pass); F9 is new in the second pass. Quoted from
 `era5/REVIEW-4.md` section 8 (`0f934157a`); the fifth review found them unchanged on the one branch:
 
 | # | Severity | Finding | Where | Reproduction, numbers | Smallest fix I would accept |
@@ -345,6 +659,7 @@ F3 to F8 are not touched by this branch's fixes (the coordinator's order: a late
 | F6 | Medium | **The re-sweep's pass is bounded in records, not in the values they name.** 64 values a removal: up to 524,288 key checks and 30 s a pass on the Mac (a pass is scheduled every second, one thread for every database); the restored-key bound "two cycles" then stretches in time with the values | `derived_seal.clj` 566-592 | `attack9.clj` r9 (section 2, T5) | take records until a fixed number of values (4,096), carrying the position inside a record |
 | F7 | Medium | **`TX2_NOTICE_LEDGER=whole` is accepted under the option** and serves no subject owing 200 forms (all three `LedgerFull`; one at 178) | `ledger-parts.ts` 26-30 | `forms.ts` P (section 5) | refuse it under the option (`ledgerMode`) |
 | F8 | Low (test) | **The series' 409 `OperationDuplicate` is, most likely, the gate's own double send.** `fire!` checks and marks a point in two steps from two threads; the gateway answers a second send of a committed operation exactly so, and sends nothing twice on that path | `era4/races.clj` 98-100, 110 | section 4: 4 instrumented runs, 4,000 schedules, 0 duplicates, 0 second requests | make `fire!` atomic; record sends and the operation's receipt on that answer |
+| F9 (new, second pass) | Medium | **Under the option, a Publish stored at once is refused by the gateway.** It writes its outputs as `join-output:<seq>:<i>` documents, which are not on the option's list of derived kinds, so a database that requires sealed derived documents refuses it (409 `DerivedRecordUnsealed`, "a kind of derived document this gateway does not know"), typed. Not a size limit (20 forms and 700 alike), not this pass's change: F1's cap refused the review's `stored:700` earlier, at the Publish, which hid it | `derived_seal.clj` `content-kinds` (no `join-output:`); `account.ts` `dataKey` | `era9/f1r.ts` `stored:20` and `stored:700` (4.4) | seal a stored release's outputs as the settled pages are (one record per subject), or refuse `storage: "stored"` at the Publish under the option, typed, before anything is planned |
 
 What moved around them here, without fixing them:
 - **F7:** under the option the recorder now writes ledgers in parts whatever `TX2_NOTICE_LEDGER` says (F1: the archive
