@@ -46,7 +46,7 @@ fi
 # ERA3_PATCH=1: apply the review's proposed fix (era3/fix-proposal.py) to this private copy only.
 if [[ ${ERA3_PATCH:-0} == 1 ]]; then python3 "$x/era3/fix-proposal.py" "$out/src" > "$out/patch.log" || exit 2; fi
 echo "patch=${ERA3_PATCH:-0}" > "$out/patched"
-cp "$x/wfix1/regression.clj" "$x/era2/gate.clj" "$x/era3/attack.clj" "$x/era3/attack2.clj" "$x/era3/attack3.clj" "$x/era3/attack4.clj" "$x/era3/attack5.clj" "$x/era3/attack6.clj" "$x/era3/attack7.clj" "$x/era3/attack8.clj" "$x/era3/review7.clj" "$x/era3/review7b.clj" "$x/era3/review8.clj" "$x/era3/review9one.clj" "$out/lab/"
+cp "$x/wfix1/regression.clj" "$x/era2/gate.clj" "$x/era3/attack.clj" "$x/era3/attack2.clj" "$x/era3/attack3.clj" "$x/era3/attack4.clj" "$x/era3/attack5.clj" "$x/era3/attack6.clj" "$x/era3/attack7.clj" "$x/era3/attack8.clj" "$x/era3/review7.clj" "$x/era3/review7b.clj" "$x/era3/review8.clj" "$x/era3/review9one.clj" "$x/era3/review9.clj" "$x/era3/rd7-audit.clj" "$out/lab/"
 # ERA3_TESTS_REF: the save line's test helpers (s5/, w2/) archived from that commit, for review7b.clj (Part B)
 if [[ -n ${ERA3_TESTS_REF:-} ]]; then
   git -C "$repo" archive "$ERA3_TESTS_REF" lab/experiments/EXP-DX1/s5 lab/experiments/EXP-DX1/w2 | tar -x -C "$out/lab"
@@ -87,6 +87,9 @@ if [[ ${ERA3_MAIN:-1} == r7 ]]; then
   printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (load-file "/lab/attack6.clj") (load-file "/lab/review7.clj") (era3-review7/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == r8 ]]; then
   printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (load-file "/lab/attack6.clj") (load-file "/lab/review8.clj") (era3-review8/main)' > "$out/run.clj"
+elif [[ ${ERA3_MAIN:-1} == r9 ]]; then
+  # [DX-ERA3 ninth review] part B on the merged head (era3/review9.clj; rd7/audit.clj copied as era3/rd7-audit.clj)
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (load-file "/lab/attack6.clj") (load-file "/lab/rd7-audit.clj") (load-file "/lab/review9.clj") (era3-review9/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == r9one ]]; then
   # [DX-ERA3 ninth review] cases that run on the one branch's source and the head's alike (era3/review9one.clj)
   printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/review9one.clj") (era3-review9one/main)' > "$out/run.clj"

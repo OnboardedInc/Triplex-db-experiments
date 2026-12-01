@@ -124,6 +124,12 @@
               save (with-redefs [storage/submit! (fn [& _] (throw (sql-fault)))]
                      (safe #(offers/send name (frame "fault-save" "acct/a/one" (secret "acct/a/one" "x") nil))))
               stored? (some? (d/entid (d/db conn) [:triplex.tx/operation-id "fault-save"]))
+              ;; a save that reached Datomic and committed, then met the failure (the coordinator's row 1 question)
+              submit storage/submit!
+              committed (with-redefs [storage/submit! (fn [& args] (let [r (apply submit args)] (when (future? r) @r) (throw (sql-fault))))]
+                          (safe #(offers/send name (frame "fault-committed" "acct/a/one" (secret "acct/a/one" "c") nil))))
+              committed-stored? (some? (d/entid (d/db conn) [:triplex.tx/operation-id "fault-committed"]))
+              committed-lookup (safe #(offers/route name "v1" "operation/fault-committed" nil))
               ;; a read meeting it (a storage driver's failure under the read)
               read (with-redefs [storage/read-rows (fn [& _] (throw (sql-fault)))]
                      (safe #(offers/route name "v1" "read" {"entityIds" ["acct/a/one"]})))
@@ -134,6 +140,8 @@
               after (safe #(offers/route name "v1" "read" {"entityIds" ["acct/a/one"] "history" true}))
               obs {:label label :seed (offers/outcome seed)
                    :save [(:status save) (get-in save [:body "code"]) (get-in save [:body "message"])] :save-stored stored?
+                   :committed [(:status committed) (get-in committed [:body "code"]) (get-in committed [:body "message"])]
+                   :committed-stored committed-stored? :committed-lookup [(:status committed-lookup) (get-in committed-lookup [:body "status"])]
                    :read [(:status read) (get-in read [:body "code"]) (get-in read [:body "message"])]
                    :removal [(:status removal) (get-in removal [:body "code"]) (get-in removal [:body "message"])]
                    :resend (offers/outcome resend) :after (offers/outcome after)
