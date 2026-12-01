@@ -100,3 +100,22 @@ newer head must recheck:
 6. **The launchers.** Any launcher added on the one branch since `65a851d1b` that wants the options on must pass `1`;
    one that passes nothing gets off. The demo stack passes `1` (`demo/server/profile.mjs`), and its G7 check now
    counts only `1` as on.
+
+## 5. R8-1 (2026-12-01): the plant proof reads each plant's own line
+
+The confirming review (`rd8/REVIEW-1.md`, verdict: fit to merge as the default-off form, on two conditions) found
+R8-1: `rd7/r3-plants.sh` took the gate's exit code as the verdict, and the gate also exits 1 when a plant never ran.
+Fixed by one commit that is on both branches; the hardening page (`rd7/HARDENING.md`, section 10) has the rule and
+the runs. In short: a plant counts as caught only with its own `DX-RD6R3_PLANT` line, `planted: true`, and the audit
+failing on exactly its target rule; a legitimate run passes only when the audit ran and found nothing. On this head
+(`b92b070a3`) all 15 runs pass the proof (11 plants caught for their own rule, 4 legitimate shapes passed); a plant
+whose case was renamed, and a plant pointed at the wrong rule, each make the proof exit 1 naming the plant.
+
+**The same weakness in this branch's own scripts:**
+
+| Script | Verdict |
+| --- | --- |
+| `rd8/mixed-run.sh`, `rd8/mixed-driver.sh` | **fixed** (this branch only): the fleet phase took `rd6/fleet.clj`'s exit code, which is 0 for zero differences, as a fleet that compared nothing also has. The phase now passes only with its own `DX-RD6_FLEET` line, `pass: true` and at least one comparison (checked on the merged run's line: passes; on a line with nothing compared: fails). The sweep phase already required subjects and both pairs byte-identical, and a failed phase stops the run with its status |
+| `rd8/sweep.clj` | **carries**: exits 1 unless there are subjects and both pairs have 0 differing responses |
+| `rd8/paired-unset.sh` | **carries**: needs at least 2 comparisons, all identical |
+| `rd7/g4-attacks.sh` | **fixed** in the shared commit (see the hardening page): planted tests must be present and caught |
