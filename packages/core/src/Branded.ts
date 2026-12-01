@@ -39,8 +39,24 @@ export const DatabaseId = Object.assign(DatabaseIdSchema, {
 });
 export type DatabaseId = typeof DatabaseIdSchema.Type;
 
+// [DX-ACT12] A transaction of the store's journal has one of two forms: `_tx/<ULID>`, a transaction a client wrote (the
+// SDK makes these, `generateTransactionId`, or the adapter's ordered save identities), and `_tx/erase-<UUID>`, a removal
+// on request, which only the Datomic gateway writes (erase.clj `make-entry`: its journal entity, the journal rows' tx_id
+// and the removal's command claim). Core already reads a removal as a transaction record whose changes are `erase`
+// (transactionMetadata.ts, feed/index.ts, the replica sources); the brand refused its ID, so every read that met a
+// removal's transaction failed ("Schema validation failed"). The SDK still makes only the first form.
+// Rejected: a separate brand and a union on every read field (Triple.txId, TransactionRecord.txId, the feed's IDs):
+// every caller would handle two types for one meaning, the transaction that wrote a row; `isRemovalTransactionId`
+// tells them apart where it matters.
+const removalTransactionPattern = /^_tx\/erase-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** [DX-ACT12] Whether a transaction ID names a removal on request (written by the gateway, never by a client). */
+export const isRemovalTransactionId = (id: string) => removalTransactionPattern.test(id);
 const TransactionIdSchema = EntityId.pipe(
-  Schema.check(Schema.isPattern(/^_tx\/[0-9A-Z]{26}$/)),
+  Schema.check(
+    Schema.isPattern(
+      /^_tx\/(?:[0-9A-Z]{26}|erase-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/,
+    ),
+  ),
   Schema.brand("TransactionId"),
 );
 export const TransactionId = Object.assign(TransactionIdSchema, {
