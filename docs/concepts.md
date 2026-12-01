@@ -2,12 +2,12 @@
 
 Triplex stores typed facts about subjects. A subject is something the application tracks, such as a placement or a form. A fact gives the subject ID, a field name, a value and the interval when that value applies.
 
-| Part of a fact | Example from the invented playground fixture |
-| --- | --- |
-| Subject ID | `person:deep-1:0000001` |
-| Field name, also called an attribute | `:person/status` |
-| Typed value | The string `Review` |
-| Validity starts | January 6, 2020 UTC |
+| Part of a fact                       | Example from the invented playground fixture |
+| ------------------------------------ | -------------------------------------------- |
+| Subject ID                           | `person:deep-1:0000001`                      |
+| Field name, also called an attribute | `:person/status`                             |
+| Typed value                          | The string `Review`                          |
+| Validity starts                      | January 6, 2020 UTC                          |
 
 A reference value points to another subject ID, such as a placement's reference to a form. Text and references are different value types. The playground stores `:person/account` as a reference from the example subject to `deep-1`.
 

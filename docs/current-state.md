@@ -12,17 +12,17 @@ The fresh database held about 430 million Datomic records and ten deep accounts 
 
 The verdicts are in fresh and one-billion-record order. Each row links to the full target, measurements and next check.
 
-| Priority | Bar | Fresh | 1 billion | Verdict |
-| --- | --- | --- | --- | --- |
-| [P1 Pinned reads](#p1-pinned-reads) | 256 readers sustain the 64-reader rate | 893.2 reads/s at 256 | 18.3 reads/s at 256 | Missed / Missed |
-| [P2 Commits](#p2-commits) | p50 ≤ 10 ms, p99 ≤ 50 or 100 ms by size | 5.60 / 22.53 ms on the reference workload | 57.599 ms p99 at 50 offered rows/s | Partial / Partial |
-| [P3 Ordered feed](#p3-ordered-feed) | Durable p99 ≤ 250 ms at 256 readers | 98.303 ms observed p99 | 30.6 ms observed p99 at 256 | Partial / Partial |
-| [P4 Current pulls](#p4-current-pulls) | p99 ≤ 25 ms for the weighted mix | 50.175 ms p99 | 44.543 ms p99 | Partial / Partial |
-| [P5 Publish](#p5-publish) | Durable answers within 1 s, live p99 ≤ 1.5× | Saves at 1.7 to 2.3× | No qualifying run | Missed / Not measured |
-| [P6 Quiet account](#p6-quiet-account) | Loaded p99 ≤ 1.25× alone or within the absolute bar | 43.91 to 61.79 ms save p99 | 12.159 to 21.247 ms save p99 | Missed / Partial |
-| [P7 Cost at rest](#p7-cost-at-rest) | ≤ 64 bytes per untouched subject, cold p99 ≤ 100 ms | 66.559 ms cold p99 | 86.015 ms cold p99 | Partial / Partial |
-| [P8 Imports during live traffic](#p8-imports-during-live-traffic) | ≥ 3,000 facts/s, live p99 ≤ 1.5× | 3,671 facts/s, save p99 3.05× | 3,266.074 facts/s | Missed / Partial |
-| [P9 Machine loss and planned moves](#p9-machine-loss-and-planned-moves) | Zero lost saves, resume in 60 s, move in 30 s | First protected save after 603.4 s | No qualifying drill | Missed / Not measured |
+| Priority                                                                | Bar                                                 | Fresh                                     | 1 billion                          | Verdict               |
+| ----------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------- | ---------------------------------- | --------------------- |
+| [P1 Pinned reads](#p1-pinned-reads)                                     | 256 readers sustain the 64-reader rate              | 893.2 reads/s at 256                      | 18.3 reads/s at 256                | Missed / Missed       |
+| [P2 Commits](#p2-commits)                                               | p50 ≤ 10 ms, p99 ≤ 50 or 100 ms by size             | 5.60 / 22.53 ms on the reference workload | 57.599 ms p99 at 50 offered rows/s | Partial / Partial     |
+| [P3 Ordered feed](#p3-ordered-feed)                                     | Durable p99 ≤ 250 ms at 256 readers                 | 98.303 ms observed p99                    | 30.6 ms observed p99 at 256        | Partial / Partial     |
+| [P4 Current pulls](#p4-current-pulls)                                   | p99 ≤ 25 ms for the weighted mix                    | 50.175 ms p99                             | 44.543 ms p99                      | Partial / Partial     |
+| [P5 Publish](#p5-publish)                                               | Durable answers within 1 s, live p99 ≤ 1.5×         | Saves at 1.7 to 2.3×                      | No qualifying run                  | Missed / Not measured |
+| [P6 Quiet account](#p6-quiet-account)                                   | Loaded p99 ≤ 1.25× alone or within the absolute bar | 43.91 to 61.79 ms save p99                | 12.159 to 21.247 ms save p99       | Missed / Partial      |
+| [P7 Cost at rest](#p7-cost-at-rest)                                     | ≤ 64 bytes per untouched subject, cold p99 ≤ 100 ms | 66.559 ms cold p99                        | 86.015 ms cold p99                 | Partial / Partial     |
+| [P8 Imports during live traffic](#p8-imports-during-live-traffic)       | ≥ 3,000 facts/s, live p99 ≤ 1.5×                    | 3,671 facts/s, save p99 3.05×             | 3,266.074 facts/s                  | Missed / Partial      |
+| [P9 Machine loss and planned moves](#p9-machine-loss-and-planned-moves) | Zero lost saves, resume in 60 s, move in 30 s       | First protected save after 603.4 s        | No qualifying drill                | Missed / Not measured |
 
 ### P1 Pinned reads
 
@@ -38,7 +38,7 @@ The verdicts are in fresh and one-billion-record order. Each row links to the fu
 
 **Measured.** The fresh reference workload with a bounded save queue and active readers recorded 5.60 ms p50 and 22.53 ms p99. A separate subject-save run at 394 offered rows/s had 41.5 ms p99 in its second half. The aged 90 s subject-save test reported p50 and p99 pairs of 5.663 / 57.599, 8.959 / 40.959, 9.343 / 44.031 and 11.391 / 46.591 ms at 50, 235, 394 and 620 offered rows/s, respectively. The separate tuned test with 256 readers recorded save p99 of 52.48 and 64.77 ms at two pinned positions.
 
-**Likely cause and next check.** A wait behind earlier saves explained much of the fresh reference delay. The aged cells and separate reader test are too short to explain delays under sustained load. Neither run establishes steady-state results by save size. Keep the same subject-save shape, run longer with enough commits in each size band and check lost replies.
+**Likely cause and next check.** A wait behind earlier saves explained much of the fresh reference delay. The lowest aged offer rate exceeded 50 ms at p99 and the highest exceeded 10 ms at p50. The short aged windows leave the cause of sustained delays open, and neither age establishes steady results by save size. Keep the same subject-save shape, run longer with enough commits in each size band and check lost replies.
 
 ### P3 Ordered feed
 
@@ -58,7 +58,7 @@ The verdicts are in fresh and one-billion-record order. Each row links to the fu
 
 ### P5 Publish
 
-**Target.** For each 100,000-subject account, the permanent release record must fix the exact answers and the notices owed within 1 s of seeing the release. Live read and save p99 must stay within 1.5× the no-Publish run. The original sweep target gives the full evaluation and publication 100 s. Time to finish writing the background answers and notices is measured separately. [Publish](/publish)
+**Target.** For each 100,000-subject account, within 1 s of seeing the release, the permanent record must fix the notices owed and every read must return the new answers. Live read and save p99 must stay within 1.5× the no-Publish run. The original sweep target gives the full evaluation and publication 100 s. Time to finish writing the background answers and notices is measured separately. [Publish](/publish)
 
 **Measured.** A separate fresh run returned correct answers within 1 s for 100 of 100 small releases and 120 of 120 large releases. At 39.4 saves/s, save p99 rose to 1.7 to 2.3× the comparison run. The held fresh card had no Publish measurement. The aged card had no qualifying window for live ratios, time to the first correct answer or background completion.
 

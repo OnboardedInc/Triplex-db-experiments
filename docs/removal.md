@@ -18,10 +18,10 @@ Use a new field if the old field already holds clear values, meaning values save
 
 Call the host's `DatomicClient.erase` with the database, a `commandId` and a list of selectors. A selector describes which stored values to remove.
 
-| To remove | Selector fields |
-| --- | --- |
-| One assertion | `id`, the assertion ID |
-| One subject's protected values | `entityId`, the subject ID |
+| To remove                        | Selector fields                            |
+| -------------------------------- | ------------------------------------------ |
+| One assertion                    | `id`, the assertion ID                     |
+| One subject's protected values   | `entityId`, the subject ID                 |
 | A protected field on one subject | `entityId` and `attribute`, the field name |
 
 Keep the receipt's `txId` and `position`. The SDK retries an unknown result, such as a lost reply, with the same command ID. The 0.1 target guards dependent writes by subject and account while the shared database orders removals in one log. [Release profile](/profile)

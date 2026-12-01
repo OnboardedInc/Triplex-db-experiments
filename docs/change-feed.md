@@ -6,20 +6,20 @@ The change feed lists saved changes in Datomic log order so you can see which su
 
 The `t` on a `commit` entry is the Datomic log number for that storage transaction. Its `transaction` contains the table fields below. A storage transaction can group several Triplex commits, in which case `positions` contains several [commit positions](/concepts).
 
-| Transaction field | Meaning |
-| --- | --- |
-| `positions` | Triplex commit positions as decimal strings |
-| `txIds` | Triplex transaction IDs |
-| `commandIds` | Caller command IDs. A playground save with key `docs-status` appears as `playground-save:docs-status`. |
-| `operationId` | The gateway's ID for the write operation |
-| `changes` | The [assertions](/concepts) added or retracted, identified by subject, field and interval |
+| Transaction field | Meaning                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `positions`       | Triplex commit positions as decimal strings                                                            |
+| `txIds`           | Triplex transaction IDs                                                                                |
+| `commandIds`      | Caller command IDs. A playground save with key `docs-status` appears as `playground-save:docs-status`. |
+| `operationId`     | The gateway's ID for the write operation                                                               |
+| `changes`         | The [assertions](/concepts) added or retracted, identified by subject, field and interval              |
 
-| Change field | Meaning |
-| --- | --- |
-| `op` | The change, such as `assert` for a new status assertion |
-| `entity`, `attribute`, `assertionId` | The subject ID, field name and assertion ID |
-| `validFrom`, `validTo` | The start and exclusive end in milliseconds since January 1, 1970 UTC. A `null` end is open. |
-| `position` | The Triplex commit position for this change, as a decimal string |
+| Change field                         | Meaning                                                                                      |
+| ------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `op`                                 | The change, such as `assert` for a new status assertion                                      |
+| `entity`, `attribute`, `assertionId` | The subject ID, field name and assertion ID                                                  |
+| `validFrom`, `validTo`               | The start and exclusive end in milliseconds since January 1, 1970 UTC. A `null` end is open. |
+| `position`                           | The Triplex commit position for this change, as a decimal string                             |
 
 **Read the value separately.** Pass the subject ID, Triplex position and the business date to a pinned read. A log entry with `kind: "skipped"` and `reason: "non-triplex"` has no Triplex commit to apply. [Pinned reads](/pinned-reads)
 
