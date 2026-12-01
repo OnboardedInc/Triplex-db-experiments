@@ -14,21 +14,21 @@ Start a prepared snapshot with `pnpm playground start --tier NAME --data SOURCE`
 
 ## Public R2 smoke snapshot
 
-This versioned snapshot contains 2,968 invented people, 27,058 initial facts and 840 saves across five simulated weeks. Its two objects total 18,276,592 bytes. Anyone can download it over HTTPS without a Cloudflare account.
+This versioned snapshot contains 2,968 invented people, 27,058 initial facts and 840 saves across five simulated weeks. Its two objects total 8,531,582 bytes. Anyone can download it over HTTPS without a Cloudflare account.
 
 From a clean checkout, run the foreground launcher.
 
 ```sh
-export PLAYGROUND_DATA_URL='https://pub-ce341b872a624227b638159be9f32a71.r2.dev/v0.1/r2-smoke/b5445da57dbbafc1/'
-pnpm playground start --tier r2-smoke --data "$PLAYGROUND_DATA_URL"
+export PLAYGROUND_DATA_URL='https://pub-ce341b872a624227b638159be9f32a71.r2.dev/v0.1/r2-smoke-v2/59eef1f706bb2388/'
+pnpm playground start --tier r2-smoke-v2 --data "$PLAYGROUND_DATA_URL"
 ```
 
 In another terminal, run these gates on the fresh database. The API gate changes the synthetic data. Restart before repeating the two gates. Use the printed loopback address if you changed the API port.
 
 ```sh
-export PLAYGROUND_DATA_URL='https://pub-ce341b872a624227b638159be9f32a71.r2.dev/v0.1/r2-smoke/b5445da57dbbafc1/'
-node examples/playground/live-gate.ts http://127.0.0.1:4186 r2-smoke "$PLAYGROUND_DATA_URL" \
-  b5445da57dbbafc14d2a7cc4f8f10cec6e99e47e1953f31e41e9f7d0bcbf4bc7
+export PLAYGROUND_DATA_URL='https://pub-ce341b872a624227b638159be9f32a71.r2.dev/v0.1/r2-smoke-v2/59eef1f706bb2388/'
+node examples/playground/live-gate.ts http://127.0.0.1:4186 r2-smoke-v2 "$PLAYGROUND_DATA_URL" \
+  59eef1f706bb23888bd885610f77763bbe6d45b598e5e9fca351466ffa4210cc
 pnpm exec playwright install chromium
 PLAYGROUND_TEST_URL=http://127.0.0.1:4186 pnpm exec playwright test --config=playwright.playground.config.ts
 pnpm playground stop
@@ -38,9 +38,9 @@ On the Mac lab use the reserved clone gate. Run it from the committed playground
 
 ```sh
 node lab/bin/heavy.mjs --label DX-PLAY1-r2-roundtrip -- node lab/bin/engine.mjs play1 \
-  --holder DX-PLAY1 --portable --browser --roundtrip r2-smoke \
-  --data 'https://pub-ce341b872a624227b638159be9f32a71.r2.dev/v0.1/r2-smoke/b5445da57dbbafc1/' \
-  --sha256 b5445da57dbbafc14d2a7cc4f8f10cec6e99e47e1953f31e41e9f7d0bcbf4bc7 \
+  --holder DX-PLAY1 --portable --browser --roundtrip r2-smoke-v2 \
+  --data 'https://pub-ce341b872a624227b638159be9f32a71.r2.dev/v0.1/r2-smoke-v2/59eef1f706bb2388/' \
+  --sha256 59eef1f706bb23888bd885610f77763bbe6d45b598e5e9fca351466ffa4210cc \
   --store "$LAB_PNPM_STORE" --out "$PLAYGROUND_RUN_DIR"
 ```
 

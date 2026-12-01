@@ -58,11 +58,12 @@ Current read at position 89 → Log-11a2vw8
 ## Save a note and check the receipt
 
 1. Send `POST /api/save` with the same IDs and the position returned by `current` as
-   `expectedPosition`. Use a new `commandId` for each intended save, such as `docs-note-1`.
-2. Set `changes` to `{":person/note":"Docs note"}`. The lab run returned that note in `records`
-   and the save's receipt at position `90`.
-3. Send the same JSON again to recover the receipt. The live repeat returned `duplicate: true`
-   and the same receipt. Compare `receipt.txId` and `receipt.position` when you have both replies.
+   `expectedPosition`. Use a new `commandId` for each intended save, such as `gate-save`.
+2. Set `changes` to `{":person/note":"Synthetic-gate-edit",":person/status":"Review"}`. The
+   lab run returned both values in `records` and the save's receipt at position `90`.
+3. Send the same JSON again to recover the receipt. To see both replies together, use
+   `POST /api/duplicate` with a fresh `commandId` and the latest `expectedPosition`. The lab run
+   returned `duplicate: false` and `duplicate: true` with the same receipt at position `91`.
 
 | Field      | What it tells you                                                                                                                                                                                                                                                 |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

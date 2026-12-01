@@ -32,7 +32,7 @@ Browser → Console server → read or write gateway → Datomic → PostgreSQL
 ## Save a note and find its receipt in the journal
 
 1. In **Facts**, find the root record's `:person/note` and select **Edit**.
-2. Enter `Console docs note` and keep **now**. The **Transaction** tab previews the tool call and
+2. Enter `Release-line Console note` and keep **now**. The **Transaction** tab previews the tool call and
    the changes. A transaction is one save the store commits as a unit.
 3. Select **Commit**. The receipt confirms the save and shows its position. The notification
    can also show the time, command ID and whether the value read at that position matched.
@@ -40,8 +40,8 @@ Browser → Console server → read or write gateway → Datomic → PostgreSQL
    position to inspect the saved changes.
 
 If another save changed the record first, reload the facts and review your edit before committing
-again. In the live tool check, `save_facts` returned position `94`, the value
-`Console docs note`, and `readbackMatches: true`. The journal included the same save.
+again. In the live tool check, `save_facts` returned position `95`, the value
+`Release-line Console note`, and `readbackMatches: true`. The journal included the same save.
 
 ## Query the note and read the timings
 

@@ -102,14 +102,18 @@ test.describe("Console playground", () => {
     await page.getByTestId("account-picker").click();
     await page.getByRole("option", { name: "deep-1" }).click();
     await expect(page.getByTestId("kind-picker")).toContainText("Subjects");
-    await page.getByRole("button", { name: "A count", exact: true }).click();
+    await page.getByRole("radio", { name: "A count", exact: true }).click({ timeout: 10_000 });
     const first = page.waitForResponse((r) => r.url().endsWith("/api/tools/ask_across_subjects"));
     await page.getByTestId("ask").click();
-    const firstReply = await (await first).json();
+    const firstResponse = await first;
+    expect(firstResponse.status()).toBe(200);
+    const firstReply = await firstResponse.json();
     await expect(page.getByTestId("count-answer")).toContainText("16");
     const second = page.waitForResponse((r) => r.url().endsWith("/api/tools/ask_across_subjects"));
     await page.getByLabel("Compare account").selectOption("wide-2");
-    const secondReply = await (await second).json();
+    const secondResponse = await second;
+    expect(secondResponse.status()).toBe(200);
+    const secondReply = await secondResponse.json();
     expect(secondReply.holdsFor).toMatchObject({
       position: firstReply.holdsFor.position,
       validAt: firstReply.holdsFor.validAt,
