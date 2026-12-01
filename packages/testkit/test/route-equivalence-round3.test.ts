@@ -223,7 +223,20 @@ it("round3: coverage binds the frozen executed plan rather than regenerating def
   expect(measureRouteCoverage(options.history).complete).toBe(false);
 });
 it("round3: retired stores cannot omit policies/cuts or silently decline purge execution", async () => {
-  const options = customOptions();
+  const { history, extension } = customOptions();
+  // [DX-REL3] Why: this case checks event refusals at the planned cuts. The preceding
+  // cases exercise the full read matrix. Rejected: raising the timeout for unrelated reads.
+  const horizons = [extension.position, extension.position - 512];
+  const options = {
+    history,
+    extension,
+    requests: horizons.flatMap((horizon) =>
+      [horizon - 1, horizon].map((recordedPosition) => ({
+        basis: { recordedPosition, validAt: history.now },
+      })),
+    ),
+    scope: { shapes: ["P"] as const },
+  };
   const source = boundaryFixture();
   const noCuts = {
     ...source,
@@ -240,7 +253,7 @@ it("round3: retired stores cannot omit policies/cuts or silently decline purge e
       ...options,
       fixture: { ...source, event: () => ({ status: "pending", reason: "not implemented" }) },
     }),
-  ).rejects.toThrow(/did not confirm/);
+  ).rejects.toThrow("Retention event did not confirm planned boundary custom");
   await expect(
     runRouteEquivalence({
       ...options,
@@ -253,5 +266,5 @@ it("round3: retired stores cannot omit policies/cuts or silently decline purge e
         }),
       },
     }),
-  ).rejects.toThrow(/did not confirm/);
+  ).rejects.toThrow("Retention event did not confirm planned boundary custom");
 });
