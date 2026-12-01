@@ -10,3 +10,18 @@ The candidate seam is `packages/core/src/store/TriplesLive.ts:250`, around the s
 - Lines 1105–1113 release only an unsent, nonoptimistic snapshot. Pending happens before the gateway writer consumes the commit's release flag. A submitted refusal therefore leaves a held handle. A stalled release has no remaining-budget argument. Outcome resolution alone defaults to 45 seconds (287,568).
 
 **Selected loop and hook: none.** Zero edits to core, adapter, transaction context, commit order, or SDK send/receive code. Start the release candidate from the base. This document's branch inherits review code and is for reading only. Section 6 gives the separate error-response requirement.
+
+## 2. Who can send again
+
+Under the selected design no caller qualifies for an SDK-initiated second send. A definite pending refusal reaches the adapter caller as `WriteError.cause`, a `DatomicHttpError` with status 409 and code `ProtectedAttributePending` (adapter 742–783). Direct client calls receive the HTTP error. An inner savepoint can finish staging successfully before the outer physical commit receives the refusal.
+
+| Caller on the base | What a future automatic retry would need to know |
+| --- | --- |
+| Standalone `Triples.transact(ops, {commandId})` | Only candidate: cloned inputs, one real journal and matching claim, top-level, replay-safe, no savepoint or import clock used anywhere, including a rolled-back child. |
+| Playground imports using `withDatomicImportClock` | The clock can be provided inside the callback and read at `transactionInstant` (adapter 1488). Looking only at entry misses it. |
+| Several `Triples.transact` calls inside `StorageAdapter.withTransaction` | Each inner call takes the parent branch at 884. A failed child's history is absent from the final rows. Replaying the outer callback can repeat unrelated effects. |
+| Derived writes | `Materialization.ts:542` calls `transactSystem` without a command ID. Source-ticketed writes via `withDatomicErasureSequence` additionally depend on the original read and its account scope. Return the refusal to the owner of that read. |
+| Publish and settlement | `JoinedAccount.publish` and settlement use guarded or source-positioned writes. `actv-lazy/store.ts:246–268` nests a transact inside a storage callback with optional hooks. `join/bulk.ts` associates writer class and source ticket with the claim. The store checks for a durable receipt, then calls `rejectUnrecordedWrite` on absence. Its writer owns rescheduling and revalidation. |
+| Raw SPI and direct HTTP | `adapter.withTransaction(effect, {replaySafe, hint})` accepts arbitrary callbacks. A hint does not prove a stored claim, journal, or replayable side effects. `DatomicClient.transact` has a wire frame and no staging callback. Both return after one definite pending response. |
+
+Eligibility cannot be inferred from an outer hint. A future design needs positive evidence from a controlled entry plus sticky observations of nesting and clock use through the whole frame. The fallback collects none.
