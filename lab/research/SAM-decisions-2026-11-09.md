@@ -1127,3 +1127,20 @@ The orchestrator's reading of the rest, for Sam to correct: a server session of 
 - **Decision 2:** work in progress is wound down gracefully (handoff notes, work pushed, running gate scripts left to finish) and restarted on Codex.
 - **Action (orchestrator):** the six Opus agents were told at 10:33 to hand over and stop; `lab/bin/agent.mjs` now launches Sol roles at high and a `design` role on Astra at medium; a sandbox probe was launched to learn what a Codex agent can run today (two builders this morning could not write the Git index or run `ps`).
 - **Reading (orchestrator's):** "everything" includes reviews, not only building. The limit of six agents at once stands.
+
+## 2026-12-01 10:49 local, Sam, verbatim (the first three paragraphs arrived as pasted text, the last as typed)
+
+> Can we make it so that Codex can do those things because they can totally write, get, and list processes? They should totally be able to do that. There's got to be a way to do it.
+>
+> We should totally ban the word "attack" or anything, or any aggressive language, from test data or our prompting. We can still say "adversarially review" or whatever but let's fix that stuff.
+>
+> Let's definitely not and let's figure out how to fix the sandbox stuff for Codex. It's supposed to be Astra 6.2 not Mastra 6.2, correct? What do I need to give you for the provider API key? Please help me with that.
+>
+> The commit author identity on the public repository doesn't matter. You can put it as me. It doesn't really matter.
+
+- **Decision 1 (Codex's sandbox):** Codex agents must be able to write Git, fetch and list processes. The workspace sandbox of codex-cli 0.169.0 has no setting for either, so `lab/bin/agent.mjs` now launches agents with full access (his own Codex default); `TX2_CODEX_SANDBOX=workspace-write` restores the old sandbox. A second probe verifies it.
+- **Decision 2 (words):** the word the lab used for its negative test files, and aggressive language in general, is banned from test data and from prompts. "Adversarially review" stays allowed. Action: `lab/bin/neutral-words.py` (renames files and rewrites the word in the living lab; history, pinned evidence, his verbatim words and product sources left alone), first run committed locally on `exp/DX-WORD1-neutral-test-names`; it merges after the read options merge; the rule files and briefs are scrubbed.
+- **Decision 3 (the provider's "Daybreak" access):** not applied for ("Let's definitely not": my reading, since it follows my question about it).
+- **Confirmed:** design and architecture agents are Astra 6.2 (`gpt-6.2-astra`) at medium.
+- **Decision 4 (commit author):** it does not matter; commits may carry his name. The identity in use (`Sam`, the machine-local address) stays.
+- **Question from him:** what he must give for the provider API key. Answered in the session (he can create nothing: the connector can create a key restricted to the rented machine's address, if he approves that).
