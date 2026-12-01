@@ -21,8 +21,11 @@ export const bulkUs = (rows: number, bytes: number) =>
 // frame's reply is recorded (at most 200,000 per process); unset, nothing is recorded and the reply is untouched.
 // Rejected: estimating the real work from the Mac's client-side turn times (they hold the whole round trip).
 export type FrameEstimate = { us: number; wire: number; ops: number };
+// [DX-ERA9, second pass, item 3] Also where the request's bytes go: the rows it asserts and the rows it retracts (the SDK
+// sends a retracted row back whole, value included: `DatomicStorageAdapter.ts` `retract`), each as its JSON.
 export type FrameCounter = { kind: BulkClass; rows: number; requestBytes: number; datoms: number | null;
-  applyMs: number | null; transactMicros: number | null; estimate: FrameEstimate | null };
+  applyMs: number | null; transactMicros: number | null; estimate: FrameEstimate | null;
+  asserted: number; assertedBytes: number; retracted: number; retractedBytes: number };
 export const frameCountersOn = process.env.DX_ACT7_FRAME_COUNTERS === "1";
 export const frameCounters: FrameCounter[] = [];
 /** The writer's estimate of each frame in flight, by its claim (set by Archive.write when the counters are on). */
@@ -34,9 +37,15 @@ function recordFrame(kind: BulkClass, input: { rows?: readonly unknown[]; claims
   if (claim !== undefined) frameEstimates.delete(claim);
   if (frameCounters.length >= 200_000) return;
   const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const split = { asserted: 0, assertedBytes: 0, retracted: 0, retractedBytes: 0 };
+  for (const r of (input.rows ?? []) as { retracted_at?: unknown }[]) {
+    const b = Buffer.byteLength(JSON.stringify(r));
+    if (r.retracted_at === null || r.retracted_at === undefined) (split.asserted++, (split.assertedBytes += b));
+    else (split.retracted++, (split.retractedBytes += b));
+  }
   frameCounters.push({ kind, rows: input.rows?.length ?? 0, requestBytes: Buffer.byteLength(JSON.stringify(input)),
     datoms: n(reply.datoms), applyMs: n(reply.nativeComputeMs) ?? n(reply.nativeApplyMs), transactMicros: n(reply.transactMicros),
-    estimate });
+    estimate, ...split });
 }
 
 // [DX-ACT1] Why: the pinned W1 gateway selects the class from the native claim frame. Rejected: an ambient Effect context that can belong to a different writing fiber.
