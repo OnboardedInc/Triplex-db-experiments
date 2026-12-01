@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import stack from "../../snippets[LOCAL_PATH_0018]";
+import stack from "../../snippets/home/site-safety/output/stack.json";
 
 // Each layer's width is its share of the lines the homepage shows from app.ts.
 const layers = [

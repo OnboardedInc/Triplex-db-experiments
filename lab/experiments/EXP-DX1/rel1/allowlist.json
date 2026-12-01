@@ -149,6 +149,7 @@
     "examples/playground/actions.ts",
     "examples/playground/bundle.ts",
     "examples/playground/cli.ts",
+    "examples/playground/console.ts",
     "examples/playground/fixture.test.ts",
     "examples/playground/fixture.ts",
     "examples/playground/http.ts",
@@ -235,7 +236,7 @@
     },
     ".github/workflows/playground-clean-clone.yml": {
       "file": "playground-clean-clone.yml",
-      "sha256": "929b61d9c8573c91e682503093adb14ea58926e7f0b6c0a73a51ee4ea2c046db"
+      "sha256": "f986b86a815aa228480aa5be97487ed3cddd17306ac80aa3d8f7169e34a65e7e"
     },
     "package.json": {
       "file": "package.json",

@@ -114,9 +114,9 @@ export const actions = {
     schema: object({ ...person, releaseId: text(140) }),
   },
   erase: {
-    title: "Erase protected value",
+    title: "Remove the protected example",
     description:
-      "Report whether the base can present erased values across all playground read routes.",
+      "Remove the invented protected value listed in accounts.removalExample and read its marker at the original cut.",
     schema: object(person),
   },
   native: {

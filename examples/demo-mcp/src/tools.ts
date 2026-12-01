@@ -710,7 +710,7 @@ export function databaseOf(d: Demo) {
   return {
     id: c.database,
     kind: c.kind,
-    label: c.kind === "1b" ? "The 1 billion record database (working copy)" : "Small database on this Mac (working copy)",
+    label: c.playground ? "Playground (working copy)" : c.kind === "1b" ? "The 1 billion record database (working copy)" : "Small database on this Mac (working copy)",
     workingCopy: c.workingCopy,
   };
 }

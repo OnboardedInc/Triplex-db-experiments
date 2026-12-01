@@ -31,7 +31,7 @@ const instant = (v: string | number, name: string) => {
 /** A basis resolved to what the gateway takes: an exact position (head when none given) or a record time, and a valid time. */
 export async function resolveBasis(demo: Demo, basis: Basis = {}) {
   if (basis.position !== undefined && basis.recordedAt !== undefined) throw new DemoError("InvalidInput", "Give recordedAt or position, not both");
-  const validAt = basis.validAt === undefined ? Date.now() : instant(basis.validAt, "validAt");
+  const validAt = basis.validAt === undefined ? demo.validNow() : instant(basis.validAt, "validAt");
   if (basis.recordedAt !== undefined) {
     const recordedAt = instant(basis.recordedAt, "recordedAt");
     const first = Number(demo.connection.clocks?.["seedRecordedAt"] ?? NaN);

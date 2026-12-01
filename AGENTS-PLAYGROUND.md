@@ -1,6 +1,14 @@
 # Triplex playground for local agents
 
-Run `pnpm playground start` from the repository root using Node 22.18+, pnpm 10.11 and a running Docker daemon. Use the loopback address printed after seeding. The process stays in the foreground. Run `pnpm playground stop` from another terminal to remove its database and service. Downloaded dependency caches can be reused.
+From a clean checkout, use Node 22.18 or newer, pnpm 10.11.0 and a running local Docker daemon. From the repository root, run:
+
+```sh
+pnpm playground start
+```
+
+The first run installs the workspace dependencies, downloads Docker and Datomic inputs, builds the playground and Console, and loads the small invented fixture. Keep the command running and open either printed loopback URL. The Console serves its tool API at `POST /api/tools/:name` and prints a command to register its matching MCP server. Run that command from the same checkout. If a default port is occupied, pass `--port 0 --console-port 0 --write-port 0 --read-port 0` to allocate ports automatically.
+
+In another terminal at the same repository root, run `pnpm playground stop` to close both listeners and remove the stack and its volumes. Dependency downloads and build caches can be reused.
 
 Start a prepared snapshot with `pnpm playground start --tier NAME --data SOURCE`. `SOURCE` is the directory or HTTPS base containing its `manifest.json`. `PLAYGROUND_DATA_URL` can supply the source instead. Startup verifies the archive and compares generated records at two historical cuts and the current cut before enabling the actions. Use `pnpm playground start --tier full --replay --data SOURCE` for the compact history bundle.
 
@@ -26,7 +34,7 @@ PLAYGROUND_TEST_URL=http://127.0.0.1:4186 pnpm exec playwright test --config=pla
 pnpm playground stop
 ```
 
-On the Mac lab use the reserved clone gate. Run it from the committed playground checkout with `LAB_PNPM_STORE` set to the lab's pnpm store and `PLAYGROUND_RUN_DIR` set to a fresh output path. It passes the actual CLI through an exclusive engine reservation and checks teardown.
+On the Mac lab use the reserved clone gate. Run it from the committed playground checkout with `LAB_PNPM_STORE` set to the lab's pnpm store and `PLAYGROUND_RUN_DIR` set to a fresh output path. It passes the actual CLI through an exclusive engine reservation and supplies `PLAYGROUND_LAB_GRANT` to the launcher for that checkout and slot.
 
 ```sh
 node lab/bin/heavy.mjs --label DX-PLAY1-r2-roundtrip -- node lab/bin/engine.mjs play1 \
@@ -50,6 +58,7 @@ To publish a generated snapshot, run `node examples/playground/r2.ts "$SNAPSHOT_
 2. Call `save` with both IDs, the observed `expectedPosition`, a unique `commandId`, and `changes` such as `{":person/status":"Review",":person/note":"Trial"}`. Retry with identical input. The original receipt is returned again. A stale person state returns `StaleSave` at HTTP 409. `duplicate` submits the same input twice in one request.
 3. Call `history` with both IDs. Pass the reply's `position` as `snapshotPosition` with `nextBeforePosition` as `beforePosition` to continue. For the change feed, call `feed` with `{}` to start at the live end. Pass `nextT` back as `fromT` to resume. To review from the beginning, pass `"0"`.
 4. Call `publish` with both IDs, `label` and `reviewStatus` (`Active` or `Review`). The receipt comes with the first answer at the release position. Poll `release` with both IDs and the returned `releaseId` for durable answers and background progress.
-5. Call `native` with a query from `accounts.examples` or provide your own EDN in the [documented grammar](packages/datomic/README.md). Results preserve Datomic's tagged scalars. The `load` action uses an isolated synthetic write subject and reports laptop diagnostics. `erase` reports `ErasureUnavailable` because the base's native query route refuses protected scopes.
+5. Call `native` with a query from `accounts.examples` or provide your own EDN in the [documented grammar](packages/datomic/README.md). Results preserve Datomic's tagged scalars. The `load` action uses an isolated synthetic write subject and reports laptop diagnostics.
+6. Call `erase` with the `accountId` and `personId` from `accounts.removalExample`. The reply contains the removal receipt and the marker read at the original position. An identical request returns the same receipt. The example uses one invented value in a separate protected scope. Both gateways share a playground key store in a volume that `pnpm playground stop` removes with the database.
 
 The browser uses these same JSON actions. It can display each request and reply. The fixture and agent API are for local synthetic data.

@@ -40,7 +40,9 @@ const PaginationCursorEnvelopeSchema = Schema.Struct({
   queryFingerprint: Schema.String,
   scopeFingerprint: Schema.String,
   basis: Schema.Struct({
-    recordedAt: Schema.optional(Schema.Number),
+    // [DX-BLD1] Why: JSON cursors either omit the key or encode a number.
+    // Rejected: admitting an explicit undefined value that JSON cannot represent.
+    recordedAt: Schema.optionalKey(Schema.Number),
     recordedPosition: Schema.Number,
     validAt: Schema.Number,
   }),

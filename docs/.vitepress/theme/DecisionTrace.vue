@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import audit from "../../snippets[LOCAL_PATH_0010]";
+import audit from "../../snippets/home/site-safety/output/audit.json";
 
 const corrected = ref(false);
 const trained = computed(() =>
