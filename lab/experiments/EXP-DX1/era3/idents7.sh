@@ -4,6 +4,8 @@
 # compare script of s3. One ordinary heavy token; every container carries tx2.holder=DX-ERA3:
 #   DOCKER_HOST=unix://<lab VM socket> node lab/bin/heavy.mjs --label DX-ERA3-idents -- \
 #     bash lab/experiments/EXP-DX1/era3/idents7.sh NEW_ABSOLUTE_DIR REFERENCE COMMIT [COMMIT ...]
+# Exits 0 exactly when era3/idents7_cmp.py finds every setting present and no identity differing or missing
+# (IDENTS7_VERDICT OK); new keys pass unless IDENTS_NO_NEW_KEYS=1.
 set -uo pipefail
 out=${1:?absolute new output directory}; ref=${2:?reference commit}; shift 2
 [[ $out == /* && ! -e $out ]] || { echo "idents7.sh: give a new absolute output directory" >&2; exit 2; }
@@ -57,3 +59,5 @@ for c in "$@"; do
 done
 echo "$image" > "$out/image"
 grep -E "^==|before, .* after|DIFFER|MISSING|COMPARE|^exit" "$out/compare.txt" | cut -c1-200
+python3 -I "$repo/lab/experiments/EXP-DX1/era3/idents7_cmp.py" "$out" "${settings[@]%%:*}" | grep -E "^IDENTS7_VERDICT|MISMATCH"; status=${PIPESTATUS[0]}
+exit "$status"
