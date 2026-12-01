@@ -141,7 +141,7 @@ async function playgroundReservation(dockerHost: string, context?: string) {
   if (process.env["PLAYGROUND_LAB_GRANT"]) {
     const entry = process.env["PLAYGROUND_LAB_ENTRY"];
     if (!entry) throw new Error("The private lab daemon requires the engine.mjs play1 gate");
-    const { labPrefix } = await import(pathToFileURL(resolve(entry)).href) as {
+    const { labPrefix } = (await import(pathToFileURL(resolve(entry)).href)) as {
       labPrefix(checkout: string, host: string, context?: string): Promise<string>;
     };
     return labPrefix(repo, dockerHost, context);

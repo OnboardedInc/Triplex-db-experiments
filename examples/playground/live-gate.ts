@@ -332,11 +332,15 @@ async function checkConsoleMcp(
     return message["result"];
   };
   try {
-    send({ id: 1, method: "initialize", params: {
-      protocolVersion: "2025-11-25",
-      capabilities: {},
-      clientInfo: { name: "playground-gate", version: "0.1.0" },
-    } });
+    send({
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-11-25",
+        capabilities: {},
+        clientInfo: { name: "playground-gate", version: "0.1.0" },
+      },
+    });
     assert((await result(1)).serverInfo.name);
     send({ method: "notifications/initialized" });
     send({ id: 2, method: "tools/call", params: { name: "read_subject", arguments: input } });
@@ -397,7 +401,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   let results;
   if (tier === "--console") {
     assert(source && !expectedSha && process.argv.length === 5, "Pass a Console loopback address");
-    results = { ...(await liveGate(url, loadFixture().checksum)), console: await consoleGate(source) };
+    results = {
+      ...(await liveGate(url, loadFixture().checksum)),
+      console: await consoleGate(source),
+    };
   } else if (tier || source || expectedSha) {
     assert(
       tier && source && expectedSha && /^[a-f0-9]{64}$/.test(expectedSha),
