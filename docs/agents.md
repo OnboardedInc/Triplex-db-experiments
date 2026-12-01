@@ -51,11 +51,11 @@ release checkout is to confirm at the release candidate.
 4. For the same note through Console MCP, call `read_subject` with these arguments.
 
    ```json
-   { "account": "deep-1", "subject": 1, "attribute": ":person/note" }
+   { "root": "person:deep-1:0000001", "attribute": ":person/note" }
    ```
 
 5. Read the Console's JSON text result. Keep its `position` and use `consoleUrl` to open the
-   linked view. The note is in `facts`.
+   direct entity view. The note is in `facts`.
 
 Tool lists and the playground read request were checked without a database. Live Console and
 playground read results are to confirm at the release candidate. [Tool catalogue](/tools)
