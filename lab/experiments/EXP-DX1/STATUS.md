@@ -8107,3 +8107,35 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   error (the fixture the builder changed).
 - **Running Codex agents:** `DX-ACT11C`, `DX-S7C2`, `DX-ERA10C` (Sol, high), `DX-DSN1R` (Astra, medium). One branch
   `756bea034`.
+
+## 2026-12-01 11:01 EST: design review (DX-DSN1R): adopt A as a direction with changes; no one-pass fix for the hard case; second round started
+
+- **Review** `dsn1/REVIEW-1.md` on `exp/DX-DSN1-notices-removal-at-scale` at `7ea2714ed` (pushed by the orchestrator;
+  the reviewer had held its push over the commit identity, which Sam has since settled). Static review, no gate run.
+- **Verdict:** adopt design A (reset only the subject a removal reached) as a direction, with changes; defer
+  implementation for plain accounts whose notices carry values.
+- **Two proofs missing (both High):** (1) dependency discovery: nothing today maps a removed input to every subject
+  whose past or present output depended on it, and a missing index row looks exactly like "proved unused", so a miss
+  is silent; smallest sound form: a closed set of rules whose input families are known, shared families declared to
+  reach the whole account, everything unknown taking the broad path or a typed hold. (2) a receiver behind the log
+  cannot skip one revoked entry in an old packet: the packet's digest covers the whole packet, so editing the entry
+  breaks the chain and skipping the packet loses its neighbour.
+- **Also High:** the storage condition (the strong guarantee and continued service on an unconverted plain account are
+  incompatible; a "migration required" answer is a hold, not a recovery); the receiver protocol needs five specified
+  behaviours; correcting the frame estimate on the old format changes what is accepted (an 8,000-character ledger
+  legal to create can become impossible to replace).
+- **Smallest first step it would accept:** skip the account-wide restart only when a closed rule set proves the
+  removed field never influenced any recorded output and the managed receiver has acknowledged the stream head;
+  every other case takes today's exact restart. It says plainly this is a limited optimization: the value-bearing
+  one-subject repair, the new receiver protocol, historical settlement and old plain copies stay open.
+- **The four owner decisions:** the review agrees with each recommendation and adds one: a new refusal of a
+  previously accepted option-off save or frame is a separate compatibility decision.
+- **Second round started:** `DX-DSN2` (Astra 6.2, medium): a build specification for that first step (and an honest
+  estimate of what share of real removals would qualify: if almost none, say so), the mixed packet worked on paper
+  with two receiver positions, and one page of options for the owner.
+- **Journal rule gates (script queue):** XQ4 stored log on the fixed rule `XQ4_EXIT loghash 0`,
+  `XQ4_LOGHASH {"datoms":33609,"head":620,"sha256":"7cd30f5f…"}` (the expected hash; `DX-RT2d/xq4log.out`); the two
+  image-build steps were refused (stale receipt paths: to redo before the live steps); index-on, generator, fuzz,
+  identities, key gate and the race step queued behind a waiting merge step.
+- **Read options merge:** save-wire full live gate `b-livegate-wire-t1 exit 0`; the 13 live files running next.
+- **Observed:** `DX-S7C2` holds two heavy slots at times, against the one-slot rule; a merge step waited behind it.
