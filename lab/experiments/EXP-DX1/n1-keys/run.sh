@@ -32,7 +32,8 @@ image=${DX_B2_IMAGE_ID:-sha256:21a67288007d1647ad12136acef23ff23c733a911b5469583
 pgimage=${DX_B2_PG_ID:-sha256:526f86d93c6ea08fd3f1fe5605650cacc781b2c6013169a0ad8f42c7d3d84f32}
 [[ $(docker image inspect --format '{{.Id}}' "$image") == "$image" ]] || { echo "run.sh: image $image not present" >&2; exit 2; }
 label=(--label "tx2.holder=${N1_HOLDER:-DX-N1}")
-tag=tx2-dxn1-$$-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')
+# [DX-LR2C] N1_PREFIX names the containers for a builder whose rules fix a prefix (default as before).
+tag=${N1_PREFIX:-tx2-dxn1}-$$-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')
 net=; pg=
 cleanup() {
   [[ -n $pg ]] && docker rm -f "$pg" > /dev/null 2>&1
