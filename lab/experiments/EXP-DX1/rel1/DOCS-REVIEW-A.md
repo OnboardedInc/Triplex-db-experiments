@@ -104,3 +104,16 @@ Findings quote the draft at `0e7758599`. Each finding is counted under its prima
 | PF4 | A3 | 12, “The database records which field names have been used so protection declarations can check a field's history.” | Keep the catalogue on in the target and distinguish readiness on a new database from support for a database created without it. |
 
 **Fixed:** PF1–PF4. Checked the gateway's options, pinned lookup code, removal rule flag and development catalogue code. **Open:** Effective settings and combined behavior on the named release candidate are pending.
+
+## current-state.md
+
+| ID | Rule | Draft line and quote | Fix |
+| --- | --- | --- | --- |
+| CS1 | A2 | 36, “the playground's removal action on this source remains unavailable” | Document the playground branch's confirmed HTTP 200, receipt and marker readback. Scope them to the invented demo. |
+| CS2 | A2 | 15, “The run did not classify reads by residency, so the split bars were not measured.” | Put one result per age and short verdicts in the nine-row table. Move each full target, reading, best-guess cause and next check to its own section. |
+| CS3 | A1 | 19, “permanent exact answers and owed notices within 1 s of seeing the release” | Explain that the record fixes what is owed within 1 s. Background answer and notice writing has separate measurements. Describe 100 s as the original sweep time target. |
+| CS4 | W10 | 16, “A qualifying steady-state comparison by size was not measured.” | Keep the limits on comparisons, decimal precision, units and workloads in the detail sections. |
+| CS5 | W7 | 24, “Copying and checking the seed dominated recovery.” | Define the key measurements in place and explain the recovery work as copying and checking the starting data. |
+| CS6 | W3 | 16, “saves of 5–10 and 11–25 facts” | Write number ranges with “to.” |
+
+**Fixed:** CS1–CS6. Sources include the fresh card summary in `int1/V0.1-STATE.md`, `v01/SCORECARD-1B-production-S.md` for the older aged card, `scale1/RD2-PROBE.md` for the tuned test, and `v01/RELEASE-0.1.md` at `092706d47` and its evidence index for interpretation. The release assessment's A4 windows are a separate aged run and are not substitutes for the measurements in this draft. **Open:** No matched scorecard at both sizes on the candidate. The open performance bars move to 0.2.
