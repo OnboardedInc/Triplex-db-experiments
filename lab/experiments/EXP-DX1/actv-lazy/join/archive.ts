@@ -712,6 +712,8 @@ export class Archive {
               parsed.release === r.release &&
               canonical(parsed.basis) === canonical(b),
           );
+          // [DX-ORD7] Why: the page batch is awaited after the first check, so the hand-out needs its own. Rejected: relying on the check before the load.
+          await recheckErasure(s.comp, stamp, removalAccount(s));
           return row.json;
         }
       },
