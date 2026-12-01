@@ -1,0 +1,75 @@
+// OPUS-INT15 (the coordinator's measurement, not a gate): a database created by the base image, then opened by the head
+// image on the same volume. Copied into packages/datomic/test for one run and removed afterwards; the same file on both
+// sides. INT15_PHASE=base: create the scope, one save ("one"), one read. INT15_PHASE=head: reopen the base's scope
+// (POST /v1/db/create on an existing scope), one read, one save ("two"), one read; then a fresh scope on the head with
+// the same save and read, for comparison. Every step prints one INT15_OLDBASE line; the database names go to INT15_OUT.
+import { writeFileSync, appendFileSync } from "node:fs";
+import { Layer, ManagedRuntime } from "effect";
+import { describe, expect, it } from "vitest";
+import { Triples } from "@triplex-build/triplex";
+import { Runtime, StorageAdapter, QueryExecutor, DatabaseScope, Capabilities } from "@triplex-build/triplex/runtime";
+import { DatomicClient } from "../src/DatomicClient.js";
+import { makeDatomicStorageAdapter } from "../src/DatomicStorageAdapter.js";
+import { makeDatomicQueryExecutor } from "../src/DatomicQueryExecutor.js";
+
+const out = process.env.INT15_OUT!;
+const line = (step: string, value: unknown) => {
+  const text = `INT15_OLDBASE ${process.env.INT15_PHASE} ${step} ${JSON.stringify(value)}`;
+  console.log(text);
+  appendFileSync(`${out}/steps.txt`, text + "\n");
+};
+
+async function session(name: string, create: boolean, saves: string[]) {
+  const scope = DatabaseScope.test(name);
+  const client = new DatomicClient(process.env.DATOMIC_GATEWAY_URL!, 30000);
+  const adapter = makeDatomicStorageAdapter(client, scope);
+  const runtime = ManagedRuntime.make(
+    Runtime.define({
+      name: "int15-oldbase",
+      storage: Layer.succeed(StorageAdapter, adapter),
+      queries: Layer.succeed(QueryExecutor, makeDatomicQueryExecutor(client, scope)),
+    }).layer({ scope, capabilities: Capabilities.none }),
+  );
+  try {
+    const triples = await runtime.runPromise(Triples);
+    const opened = await client.create(scope);
+    line(`${name} ${create ? "create" : "reopen"}`, opened);
+    const read = async (label: string) => {
+      const rows = await client.rows(opened.db, { pattern: { entityId: "int15-root" } });
+      const values = rows.filter((r) => r.attribute === ":int15/value").map((r) => r.value_string);
+      line(`${name} read ${label}`, { values, basis: (await client.basis(opened.db)).position });
+      return values;
+    };
+    await read("before");
+    for (const text of saves) {
+      const receipt = await runtime.runPromise(
+        triples.transact([
+          { op: "assert", entityId: "int15-root" as never, attribute: ":int15/value" as never,
+            value: { type: "string", value: text }, validFrom: 0 },
+        ]),
+      );
+      line(`${name} save ${text}`, { position: receipt.position });
+    }
+    return { db: opened.db, values: await read("after") };
+  } finally {
+    await runtime.dispose();
+    client.close();
+  }
+}
+
+describe.skipIf(process.env.DATOMIC_INTEGRATION !== "1")("INT15 base-created database", () => {
+  it(`phase ${process.env.INT15_PHASE}`, async () => {
+    const name = process.env.INT15_SCOPE!;
+    if (process.env.INT15_PHASE === "base") {
+      const r = await session(name, true, ["one"]);
+      writeFileSync(`${out}/base-db.txt`, r.db + "\n");
+      expect(r.values).toEqual(["one"]);
+    } else {
+      const old = await session(name, false, ["two"]);
+      writeFileSync(`${out}/head-old-db.txt`, old.db + "\n");
+      const fresh = await session(`${name}-fresh`, true, ["one", "two"]);
+      writeFileSync(`${out}/head-fresh-db.txt`, fresh.db + "\n");
+      line("compare", { old: old.values, fresh: fresh.values });
+    }
+  }, 120_000);
+});
