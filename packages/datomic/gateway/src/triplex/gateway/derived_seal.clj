@@ -793,7 +793,8 @@
 (def ^:private census-form [:map {"id" :hex "count" :nat "members" :hex} {}])
 (def ^:private recorder-cursor
   [:map {"epoch" :epoch "event" :nat "start" :nat "parent" :hex "batch" :nat "previous" :hex "entries" :nat}
-   {"erasureSeq" :nat "frames" [:is "bytes"] "part" :nat "ledger" [:is "parts"]}])
+   ;; [DX-ERA9, A1] `archive`: the cursor of an account whose ledgers keep their retired items as archive rows (U9)
+   {"erasureSeq" :nat "frames" [:is "bytes"] "part" :nat "ledger" [:is "parts"] "archive" [:is true]}])
 (def ^:private selection-form
   [:or [:map {"kind" [:is "census"]} {}] [:map {"kind" [:is "subjects"] "ids" [:vec :subject]} {}]])
 ;; notify1/journal.ts Recipe: `document` is the release document (the business's rules, not a subject's value) or
@@ -912,9 +913,11 @@
                      (= doc (vec (sort (distinct doc)))))
         (unsealed! kind))
       :retired
-      (do (exact-keys! kind doc ["id" "retired" "seq" "subject"] [])
+      ;; [DX-ERA9, A1] under the option the row also names the subject's notice generation (a number; absent means 0)
+      (do (exact-keys! kind doc ["id" "retired" "seq" "subject"] ["generation"])
           (when-not (and (= (nth m 2) (get doc "id")) (= (nth m 1) (get doc "subject")) (true? (get doc "retired"))
-                         (nat? (get doc "seq")) (>= (long (get doc "seq")) 1))
+                         (nat? (get doc "seq")) (>= (long (get doc "seq")) 1)
+                         (if (contains? doc "generation") (nat? (get doc "generation")) true))
             (unsealed! kind)))
       :stopped
       (do (exact-keys! kind doc ["at" "code"] [])

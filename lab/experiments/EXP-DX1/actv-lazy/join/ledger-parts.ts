@@ -164,6 +164,18 @@ export const retiredKey = (subject: string, id: string) => "recorded-retired:" +
 // protected value per retired item, for good) and sealing each row (a record per retired item, for a field never read).
 /** A retired item as its archive row holds it. */
 export const archivedItem = (it: W0.ItemState) => ({ id: it.id, retired: true as const, seq: it.seq, subject: it.subject });
+/** [DX-ERA9, A1] Under TX2_DERIVED_SEAL a retired item's archive row also holds the subject's notice generation (absent
+ * means 0): a subject forgotten after a removal (era4/DERIVED-COPIES.md 3.4) starts again at sequence 1 in a new
+ * generation, so a row of an earlier generation must not continue an item's sequence. Still no payload, nothing of a
+ * subject's facts: the ID (a hash of the item's key, kind, rule and subject), the subject, the sequence, the generation. */
+export const archivedItemSealed = (it: W0.ItemState, generation: number) => ({ ...archivedItem(it), generation });
+/** [DX-ERA9, A1] The archive rows of `subject` that belong to its current generation (a row with none is generation 0);
+ * the others are left out of the fold, as if absent. */
+export function rowsOfGeneration(archived: ReadonlyMap<string, Row<W0.ItemState>>, generation: number) {
+  const out = new Map<string, Row<W0.ItemState>>();
+  for (const [k, r] of archived) if (((r.value as { generation?: number }).generation ?? 0) === generation) out.set(k, r);
+  return out;
+}
 /** An archive row read back as a kernel item state, its payload (which the fold never reads) the JSON `null`. */
 const fromArchive = (v: { id: string; retired: true; seq: bigint; subject: string }): W0.ItemState =>
   ({ id: v.id, payload: "null", retired: true, seq: v.seq, subject: v.subject }) as W0.ItemState;
@@ -375,11 +387,14 @@ export function noticeCandidateUnits(
   units: readonly unknown[],
   mode: LedgerMode,
   kept: readonly string[] = [],
+  rows: readonly Op[][] = [],
 ): NoticeCandidate {
   const change = ledgerChangeUnits(db, subject, event, old, units, mode, kept);
+  // [DX-ERA9, A1] with the archive, each retired item's row is one more unit after the parts, always written, as in
+  // clear (`noticeCandidate`): a row is written before the head, which is harmless (until the head the ledger holds it)
   return {
     subject,
-    units: [...deliveries, ...change.parts],
+    units: [...deliveries, ...change.parts, ...rows],
     deliveries: deliveries.length,
     closing: change.closing.length > 0,
     ledger: change.closing,

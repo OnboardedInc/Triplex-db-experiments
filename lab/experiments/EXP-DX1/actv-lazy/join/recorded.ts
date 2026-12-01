@@ -27,7 +27,10 @@ import {
   noticeCandidateUnits,
   readLedgers,
   readRetired,
+  retiredKey,
   retiredWanted,
+  rowsOfGeneration,
+  archivedItemSealed,
   type Ledger,
   type LedgerMode,
 } from "./ledger-parts.ts";
@@ -481,13 +484,11 @@ export class RecordedNotices {
     ]);
     for (const [i, id] of missing.entries()) known.set(id, fresh[i]!);
     const items = ids.map((id) => known.get(id)!);
-    // [DX-ERA8] The sealed path and the subject stops (TX2_DERIVED_SEAL, TX2_SUBJECT_STOP) neither read nor write the
-    // notice archive (the account settings' `archive`, U9): the combination is refused here until it is built (open in
-    // era8/ON-ONE-BRANCH.md). Both options off: unchanged.
-    assert(!archive || !(derivedSealOn() || subjectStopsOn()), "TX2_DERIVED_SEAL or TX2_SUBJECT_STOP with the notice archive is not built yet");
     // [U9] The archive rows each subject's fold reads or replaces (none for a subject whose items in force did not move).
-    const archived = archive
-      ? await readRetired(db, ids.map((subject, i) => [subject, retiredWanted(previous.get(subject)!, items[i]!)] as const), at)
+    // [DX-ERA9, A1] Under TX2_DERIVED_SEAL the sealed path reads them itself, once the ledgers are opened (their item IDs
+    // are inside the sealed records); a subject whose evaluation failed (TX2_SUBJECT_STOP) has no work items to fold.
+    const archived = archive && !derivedSealOn()
+      ? await readRetired(db, ids.map((subject, i) => [subject, isFailed(items[i]) ? [] : retiredWanted(previous.get(subject)!, items[i]!)] as const), at)
       : undefined;
     const stopsOn = subjectStopsOn();
     const stopRows: Stopped = stopsOn ? await db.rows(ids.map(stoppedKey), at) : new Map();
@@ -502,7 +503,7 @@ export class RecordedNotices {
         },
       ]);
     const candidates = derivedSealOn()
-      ? await this.sealedCandidates(ids, items, previous, at, current, mode, authority, record, keptRows, stopRows)
+      ? await this.sealedCandidates(ids, items, previous, at, current, mode, authority, record, keptRows, stopRows, archive)
       : ids.map((subject, i) => {
           const old = previous.get(subject)!;
           if (!stopsOn) {
@@ -512,7 +513,9 @@ export class RecordedNotices {
           const w = items[i] as unknown;
           if (isFailed(w)) return stoppedCandidate(db, subject, current.event, stopPrior(subject), w.failed);
           try {
-            return cleared(noticeCandidate(db, subject, current.event, old, record(subject, i, old.items), mode), stopPrior(subject));
+            // [DX-ERA9, A1] with the archive, the fold and the rows exactly as without the stops
+            const input = archived ? foldInput(subject, old, items[i]!, archived) : old.items;
+            return cleared(noticeCandidate(db, subject, current.event, old, record(subject, i, input), mode, archived), stopPrior(subject));
           } catch (e) {
             const code = codeOf(e);
             if (!code) throw e;
@@ -578,6 +581,7 @@ export class RecordedNotices {
     record: (subject: string, i: number, state: readonly W0.ItemState[]) => ReturnType<typeof W0.publish>,
     keptRows: Map<string, Awaited<ReturnType<Documents["row"]>>> = new Map(),
     stopRows: Stopped = new Map(),
+    archive = false,
   ) {
     const stopPrior = (subject: string) => stopRows.get(stoppedKey(subject));
     // [DX-ERA4, third review T2] the subjects stopped in this event, and why
@@ -591,18 +595,44 @@ export class RecordedNotices {
       event = current.event;
     const generations = await db.rows<number>(ids.map(generationKey), at);
     const opened = await openLedgers(source, previous, authority?.seq ?? 0);
+    // [DX-ERA9, A1] The Publish line's retired-item archive (U9) under the option. The ledger holds the items in force
+    // only, sealed in chunks as before; each retired item is a row of its own, content-free and in clear (its ID, subject,
+    // sequence and the subject's generation: `archivedItemSealed`), written as a unit before the head, as in clear. The
+    // rows a subject's fold reads or replaces are known only once its ledger is opened (the item IDs are inside the
+    // sealed records), so they are read here. A forgotten subject (a record of it opened as removed) folds nothing: its
+    // ledger is taken as empty and its rows are all of an earlier generation (`rowsOfGeneration` leaves them out), so its
+    // items start again at sequence 1, exactly as without the archive (era4/DERIVED-COPIES.md 3.4).
+    const archived = archive
+      ? await readRetired(db, ids.map((subject, i) => {
+          const o = opened.get(subject)!;
+          const none = stops.has(subject) || o.forget !== undefined;
+          return [subject, none ? [] : retiredWanted({ items: o.items, parts: [] }, items[i]!)] as const;
+        }), at)
+      : undefined;
     const plans = ids.map((subject, i) => {
       const o = opened.get(subject)!;
       const before = generations.get(generationKey(subject));
       const generation = o.forget === undefined ? (before?.value ?? 0) : o.forget;
       assert(generation >= (before?.value ?? 0), "A subject's notice generation went back");
+      const input = o.forget !== undefined
+        ? []
+        : archived
+          ? foldInput(subject, { items: o.items, parts: [] }, items[i]!, rowsOfGeneration(archived, generation))
+          : o.items;
       const result = stops.has(subject)
         ? { deliveries: [] as W0.Delivery[], state: { items: o.items } }
-        : record(subject, i, o.forget === undefined ? o.items : []);
+        : record(subject, i, input);
       // a stopped subject's evaluation failed: no output, no world to name
       const inputs = stops.has(subject) ? [] : outputInputs(items[i]!);
       const named = (id: string) => inputUnion(inputs, o.forget === undefined ? (o.named.get(id) ?? []) : []);
-      return { subject, generation, before, result, named, forget: o.forget !== undefined };
+      // [A1] with the archive: the items in force are the ledger; each retired one becomes its row (of this generation)
+      const split = archived !== undefined && !stops.has(subject);
+      const live = split ? result.state.items.filter((it) => !it.retired) : result.state.items;
+      const rows: Op[][] = split
+        ? result.state.items.filter((it) => it.retired).map((it) =>
+            db.change(retiredKey(subject, it.id), archived.get(retiredKey(subject, it.id)), archivedItemSealed(it, generation)))
+        : [];
+      return { subject, generation, before, result, live, rows, named, forget: o.forget !== undefined };
     });
     // [DX-ERA4, second review N1] Deliveries are sealed one each. The ledger is sealed in chunks of items, one record of
     // bytes each (compressed canonical JSON), under what its items name and its subject's protected values (N3), so a
@@ -615,12 +645,19 @@ export class RecordedNotices {
     // the subject is forgotten at its next event.
     const kept = new Map<number, { values: string[]; units: (string | Removed)[]; from: number }>();
     const first = plans[0];
-    const partsWritten = first && mode === "parts" ? Math.max(0, (current.part ?? 0) - first.result.deliveries.length) : 0;
+    const unitsWritten = first && mode === "parts" ? Math.max(0, (current.part ?? 0) - first.result.deliveries.length) : 0;
+    // [DX-ERA9, A1] the units written after the deliveries are the parts, then (with the archive) the rows: the parts
+    // written are the keys of this event that exist, in order; the units after them are rows, recomputed exactly
+    const present = unitsWritten > 0
+      ? await db.rows<string>(Array.from({ length: unitsWritten }, (_, i) => ledgerPartKey(first!.subject, event, i)), at)
+      : new Map<string, Row<string>>();
+    let partsWritten = 0;
+    while (partsWritten < unitsWritten && present.has(ledgerPartKey(first!.subject, event, partsWritten))) partsWritten++;
+    assert(archive || partsWritten === unitsWritten, "A ledger part the cursor counts is missing: " + (first?.subject ?? ""));
     if (first && partsWritten > 0) {
       const keys = Array.from({ length: partsWritten }, (_, i) => ledgerPartKey(first.subject, event, i));
-      const rows = await db.rows<string>(keys, at);
       const values = keys.map((k) => {
-        const r = rows.get(k);
+        const r = present.get(k);
         assert(r && typeof r.value === "string", "A ledger part the cursor counts is missing: " + k);
         return r.value;
       });
@@ -647,7 +684,7 @@ export class RecordedNotices {
         k = kept.get(i);
       if (k && k.from < 0) return [];
       if (stops.has(p.subject)) return [];
-      return ledgerChunks(p.result.state.items, budget, k?.from ?? 0).map((chunk): Queued => ({
+      return ledgerChunks(p.live, budget, k?.from ?? 0).map((chunk): Queued => ({
         inputs: inputUnion(...chunk.items.map((it) => p.named(it.id))),
         bytes: ledgerChunkData(chunk),
         place: placeOf(source, p.subject),
@@ -724,7 +761,7 @@ export class RecordedNotices {
       const old = previous.get(p.subject)!;
       let c: NoticeCandidate;
       try {
-        c = cleared(noticeCandidateUnits(db, p.subject, event, old, deliveries, allUnits(i), mode, kept.get(i)?.values ?? []), stopPrior(p.subject));
+        c = cleared(noticeCandidateUnits(db, p.subject, event, old, deliveries, allUnits(i), mode, kept.get(i)?.values ?? [], p.rows), stopPrior(p.subject));
       } catch (e) {
         const code = codeOf(e);
         if (!code || !subjectStopsOn()) throw e;
