@@ -5,6 +5,7 @@ import {
   registerCommit,
   endCommit,
   sendCommit,
+  reserveCommitTurn,
   commitClientIdFor,
   physicalInstant,
   observeInstant,
@@ -581,6 +582,7 @@ export const makeDatomicStorageAdapter = (
     attemptId: string,
     sourceTicket: ReturnType<typeof erasureWriteTicket> | null,
     pendingProtection?: PendingProtectionRetry,
+    turn?: ReturnType<typeof reserveCommitTurn>,
   ): Effect.Effect<void, WriteError> => {
     return Effect.tryPromise({
       try: async () => {
@@ -667,15 +669,15 @@ export const makeDatomicStorageAdapter = (
           };
         }
         let submitError: unknown;
-        let queuedDeadline: ReturnType<typeof setTimeout> | undefined;
         try {
-          state.submitted = true;
+          if (!pendingProtection) state.submitted = true;
           const ticket = state.serverRecordTime
             ? undefined
             : (state.order?.ticket ?? registerCommit(-Infinity, client));
           if (state.order && ticket) state.order.ticket = ticket;
+          const readyAt = turn?.readyAt ?? performance.now();
           if (state.diagnostic) {
-            state.diagnostic.ready = performance.now();
+            state.diagnostic.ready = readyAt;
             state.diagnostic.transactionIds = [
               ...new Set(
                 [...state.rows.values()]
@@ -686,14 +688,11 @@ export const makeDatomicStorageAdapter = (
           }
           // [DX-T1-5] Why: server-assigned strict clocks eliminate timestamp tickets and client-wide send head-of-line waits.
           // Rejected: queueing strict writes by a provisional client timestamp after the transactor owns record time.
-          const readyAt = performance.now();
           const submit = (sendSequence?: number, sent?: (published?: boolean) => void) => {
-            clearTimeout(queuedDeadline);
             if (pendingProtection && performance.now() >= pendingProtection.deadline) {
-              state.submitted = false;
-              sent?.(false);
               return Promise.reject(pendingProtection.refusal);
             }
+            state.submitted = true;
             if (state.serverRecordTime) client.commitDiagnostics.serverAssignedSubmissions++;
             else {
               client.commitDiagnostics.clientOrderedSubmissions++;
@@ -706,19 +705,21 @@ export const makeDatomicStorageAdapter = (
           };
           // [DX-SDK2] Why: the pending check can refuse before the gateway consumes a turn. On client-clock
           // scopes in this profile, send in local ticket order through the reply. Rejected: leaving a gateway sequence gap.
-          const queuedLimit = pendingProtection && ticket && new Promise<never>((_resolve, reject) => {
-            queuedDeadline = setTimeout(() => {
-              state.submitted = false;
-              endCommit(ticket);
-              reject(pendingProtection.refusal);
-            }, Math.max(0, pendingProtection.deadline - performance.now()));
-          });
-          const sending = state.serverRecordTime
-            ? submit()
-            : perAccountRemoval
-              ? sendCommit(ticket!, (_sequence, sent) => submit().finally(() => sent(false)))
-              : sendCommit(ticket!, submit);
-          const ack = await bounded(queuedLimit ? Promise.race([sending, queuedLimit]) : sending);
+          const sendReserved = async (reservation: NonNullable<typeof turn>) => {
+            try {
+              return await submit();
+            } finally {
+              reservation.release();
+            }
+          };
+          const sending = turn
+            ? sendReserved(turn)
+            : state.serverRecordTime
+              ? submit()
+              : perAccountRemoval
+                ? sendCommit(ticket!, (_sequence, sent) => submit().finally(() => sent(false)))
+                : sendCommit(ticket!, submit);
+          const ack = await bounded(sending);
           // [EXP-DX1] Why: a bound transaction ACK is already a receipt; resolve only ambiguous ACKs.
           // Rejected: unconditional operation lookup (adds a third HTTP request).
           if (
@@ -820,8 +821,6 @@ export const makeDatomicStorageAdapter = (
             throw new WriteError({ message: "Datomic transaction was rejected (" + error.code + ", " + error.status + ")", cause: error });
           }
           submitError = error;
-        } finally {
-          clearTimeout(queuedDeadline);
         }
         do {
           try {
@@ -916,6 +915,25 @@ export const makeDatomicStorageAdapter = (
         const duration = deadline - performance.now();
         return duration <= 0 ? Effect.fail(refusal) : work.pipe(
           Effect.timeoutOrElse({ duration, orElse: () => Effect.fail(refusal) }),
+        );
+      };
+      const persistAttempt = (state: TransactionState) => {
+        const send = (turn?: ReturnType<typeof reserveCommitTurn>) =>
+          persist(state, operationId, randomUUID(), sourceTicket, pendingProtection, turn);
+        if (!pendingProtection || state.serverRecordTime) return Effect.uninterruptible(send());
+        // [DX-SDK3] Why: interruption can withdraw the queued retry until its turn is granted.
+        // Rejected: masking the queue wait along with HTTP dispatch and outcome resolution.
+        return Effect.uninterruptibleMask((restore) =>
+          Effect.suspend(() => {
+            const ticket = (state.order!.ticket ??= registerCommit(-Infinity, client));
+            const turn = reserveCommitTurn(ticket);
+            return restore(restageWithinBudget(Effect.promise(() => turn.ready))).pipe(
+              Effect.flatMap(() => send(turn)),
+              Effect.ensuring(Effect.sync(() => {
+                if (!state.submitted) turn.release();
+              })),
+            );
+          }),
         );
       };
       const diagnostic: import("./DatomicClient.js").DatomicCommitSample | undefined =
@@ -1126,7 +1144,7 @@ export const makeDatomicStorageAdapter = (
             const exit = yield* Effect.exit(
               traced(
                 "client.persist-and-resolve",
-                Effect.uninterruptible(persist(state, operationId, randomUUID(), sourceTicket, pendingProtection)),
+                persistAttempt(state),
               ),
             );
             if (Exit.isSuccess(exit)) return result;

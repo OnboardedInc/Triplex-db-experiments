@@ -66,20 +66,52 @@ export function endCommit(item: OrderedCommit | undefined) {
   if (index >= 0) pending.splice(index, 1);
   drain();
 }
+
+function commitWaitSpan(item: OrderedCommit) {
+  const head = pending.reduce<OrderedCommit | undefined>(
+    (a, b) => (!a || b.timestamp < a.timestamp ? b : a),
+    undefined,
+  );
+  return beginSpan("client.commit-send-queue", "event-loop", {
+    behindTraceId: head !== item ? (head?.traceId ?? null) : null,
+    headReady: head?.ready ?? false,
+    pending: pending.length,
+  });
+}
+
+// [DX-SDK3] Why: an unsequenced retry waits for its turn before starting the protected send.
+// Rejected: letting the queue invoke the HTTP send (an interrupted caller could still write).
+export function reserveCommitTurn(item: OrderedCommit) {
+  const readyAt = performance.now();
+  const wait = commitWaitSpan(item);
+  const ready = new Promise<void>((resolve) => {
+    item.send = () => {
+      endSpan(wait);
+      resolve();
+    };
+    item.ready = true;
+    drain();
+  });
+  let released = false;
+  return {
+    readyAt,
+    ready,
+    release() {
+      if (released) return;
+      released = true;
+      if (!item.sending) endSpan(wait);
+      item.sending = false;
+      endCommit(item);
+    },
+  };
+}
+
 export function sendCommit<A>(
   item: OrderedCommit,
   send: (sequence: number, sent: CommitSendComplete) => Promise<A>,
 ): Promise<A> {
   return new Promise((resolve, reject) => {
-    const head = pending.reduce<OrderedCommit | undefined>(
-      (a, b) => (!a || b.timestamp < a.timestamp ? b : a),
-      undefined,
-    );
-    const wait = beginSpan("client.commit-send-queue", "event-loop", {
-      behindTraceId: head !== item ? (head?.traceId ?? null) : null,
-      headReady: head?.ready ?? false,
-      pending: pending.length,
-    });
+    const wait = commitWaitSpan(item);
     // [DX-T1-2] Why: preserve this ticket's exact trace parent when a predecessor releases it.
     // Rejected: borrowing the predecessor's context, which falsely charges its HTTP work to that commit.
     item.send = bindTraceCallback((number) => {

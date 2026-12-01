@@ -247,3 +247,49 @@ it("records the source ticket on each send when an unrelated reply releases the 
   );
 });
 });
+
+describe.skip("superseded by DX-SDK3: interruption withdraws queued retries", () => {
+it("records whether abort can cancel a retry held before HTTP submission", async () => {
+  const aborter = new AbortController();
+  const stored: Wire[] = [];
+  let replyToOtherSave: () => void = () => {
+    throw new Error("Other save did not reach the peer");
+  };
+  await withPeer(
+    ({ body }, res, n) => {
+      if (n === 1) pending(res, "1");
+      else if (n === 2) replyToOtherSave = () => json(res, receipt(body));
+      else {
+        stored.push(body);
+        json(res, receipt(body));
+      }
+    },
+    async (client, requests) => {
+      const adapter = adapterFor(client);
+      const retrying = Effect.runPromiseExit(save(adapter), { signal: aborter.signal });
+      await vi.waitFor(() => expect(requestsTo(requests, "transact")).toHaveLength(1));
+      const other = Effect.runPromise(save(adapter, "other"));
+      let abortedAt = 0;
+      try {
+        await vi.waitFor(() => expect(requestsTo(requests, "transact")).toHaveLength(2));
+        await vi.waitFor(() => expect(requestsTo(requests, "begin")).toHaveLength(1), {
+          timeout: 1_500,
+        });
+        await sleep(40);
+        expect(requestsTo(requests, "transact")).toHaveLength(2);
+        abortedAt = performance.now();
+        aborter.abort();
+        await sleep(20);
+      } finally {
+        replyToOtherSave();
+        await other;
+      }
+      const outcome = await retrying;
+      const [, , late] = requestsTo(requests, "transact");
+      expect(Exit.isFailure(outcome)).toBe(true);
+      expect(late?.at).toBeGreaterThan(abortedAt);
+      expect(stored.map((body) => body.claims[0]?.commandId)).toEqual(["command"]);
+    },
+  );
+});
+});

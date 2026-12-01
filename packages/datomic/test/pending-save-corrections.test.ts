@@ -307,3 +307,101 @@ it.each([true, false])(
     );
   },
 );
+
+// [DX-SDK3] Why: an interrupted retry cannot submit from a predecessor's completion callback.
+// Rejected: aborting during the retry delay (the send ticket has not arrived in the queue).
+it.each(["abort", "timeout"])(
+  "withdraws a queued retry on caller %s and releases its cut",
+  async (how) => {
+    const aborter = new AbortController();
+    const timeoutMs = 1_750;
+    let replyToOtherSave: () => void = () => {
+      throw new Error("Other save did not reach the peer");
+    };
+    await withPeer(
+      ({ body }, res, n) => {
+        if (n === 1) pending(res, "1");
+        else if (n === 2) replyToOtherSave = () => json(res, receipt(body));
+        else json(res, receipt(body));
+      },
+      async (client, requests) => {
+        const adapter = adapterFor(client);
+        const work = save(adapter);
+        const started = performance.now();
+        const retrying = Effect.runPromiseExit(
+          how === "timeout" ? work.pipe(Effect.timeout(timeoutMs)) : work,
+          { signal: aborter.signal },
+        );
+        await vi.waitFor(() => expect(requestsTo(requests, "transact")).toHaveLength(1));
+        const other = Effect.runPromise(save(adapter, "other"));
+        let completedBeforePredecessor = false;
+        try {
+          await vi.waitFor(() => expect(requestsTo(requests, "transact")).toHaveLength(2));
+          await vi.waitFor(() => expect(requestsTo(requests, "begin")).toHaveLength(1), {
+            timeout: 1_500,
+          });
+          await sleep(40);
+          expect(requestsTo(requests, "transact")).toHaveLength(2);
+          if (how === "abort") aborter.abort();
+          const wait =
+            how === "abort" ? 250 : Math.max(250, started + timeoutMs + 250 - performance.now());
+          completedBeforePredecessor = await Promise.race([
+            retrying.then(() => true),
+            sleep(wait, false),
+          ]);
+        } finally {
+          replyToOtherSave();
+          await other;
+        }
+        const outcome = await retrying;
+        expect(Exit.isFailure(outcome)).toBe(true);
+        expect(
+          requestsTo(requests, "transact").map(({ body }) => body.claims[0]?.commandId),
+        ).toEqual(["command", "other"]);
+        expect(completedBeforePredecessor).toBe(true);
+        expect(requestsTo(requests, "release").map(({ body }) => body.handle)).toEqual(["cut-1"]);
+        expect(requestsTo(requests, "operation")).toHaveLength(0);
+        await Effect.runPromise(save(adapter, "next"));
+        expect(requestsTo(requests, "transact").at(-1)?.body.claims[0]?.commandId).toBe("next");
+      },
+    );
+  },
+);
+
+it("resolves a dispatched retry even when the caller aborts before its reply", async () => {
+  const aborter = new AbortController();
+  let submitted: Wire | undefined;
+  let dropReply: (() => void) | undefined;
+  let replyToLookup: (() => void) | undefined;
+  await withPeer(
+    ({ path, body }, res, n) => {
+      if (path.endsWith("/transact")) {
+        if (n === 1) pending(res);
+        else {
+          submitted = body;
+          dropReply = () => res.destroy();
+        }
+      } else if (path.endsWith(`/operation/${submitted?.operationId}`)) {
+        replyToLookup = () => json(res, receipt(submitted!));
+      } else {
+        json(res, { code: "UnexpectedRoute" }, 400);
+      }
+    },
+    async (client, requests) => {
+      const adapter = adapterFor(client);
+      const retrying = Effect.runPromiseExit(save(adapter), { signal: aborter.signal });
+      try {
+        await vi.waitFor(() => expect(dropReply).toBeDefined());
+        aborter.abort();
+        dropReply!();
+        await vi.waitFor(() => expect(replyToLookup).toBeDefined());
+        expect(await Promise.race([retrying.then(() => true), sleep(50, false)])).toBe(false);
+      } finally {
+        replyToLookup?.();
+      }
+      expect(Exit.isFailure(await retrying)).toBe(true);
+      expect(requestsTo(requests, "transact")).toHaveLength(2);
+      expect(requestsTo(requests, "operation")).toHaveLength(1);
+    },
+  );
+});
