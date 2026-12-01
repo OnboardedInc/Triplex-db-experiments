@@ -5,7 +5,8 @@
 #     bash lab/experiments/EXP-DX1/era3/paired7.sh NEW_ABSOLUTE_DIR ONE_REF A_REF B_REF TOOLS_REF
 # Arms: one (twice) every option off; A and B every option off, per account (subject check), commit boundary; and the
 # workload with a save that says nothing about its frame (PAIRED_SOURCELESS=1) on one, A and B with every option off.
-# One ordinary heavy token; every container carries tx2.holder=DX-ERA3.
+# One ordinary heavy token; every container carries tx2.holder=DX-ERA3. Exits 0 exactly when era3/paired7_cmp.py finds
+# every expected PAIRED7_ line present and identical (PAIRED7_VERDICT OK), else 1.
 set -uo pipefail
 out=${1:?absolute new output directory}; one=${2:?one}; a=${3:?A}; b=${4:?B}; tools=${5:?tools ref}
 [[ $out == /* && ! -e $out ]] || { echo "paired7.sh: give a new absolute output directory" >&2; exit 2; }
@@ -42,36 +43,6 @@ run a-off a off; run a-subject a subject; run a-commit a commit
 run b-off b off; run b-subject b subject; run b-commit b commit
 run sl-one one off PAIRED_SOURCELESS=1; run sl-a a off PAIRED_SOURCELESS=1; run sl-b b off PAIRED_SOURCELESS=1
 echo "$image" > "$out/image"
-python3 -I - "$out" <<'PY'
-import re, sys, hashlib
-out = sys.argv[1]
-def f(l, k):
-    m = re.search(r':' + k + r' ("[^"]*"|[0-9]+|true|false)', l)
-    return m.group(1) if m else None
-def arm(name):
-    text = open(f"{out}/{name}.log").read().splitlines()
-    logs = [l for l in text if l.startswith("ERA2_PAIRED ")]
-    reps = [l for l in text if l.startswith("ERA2_PAIRED_REPLIES")]
-    return logs, hashlib.md5("\n".join(reps).encode()).hexdigest()[:12], reps
-arms = ["one-1", "one-2", "a-off", "a-subject", "a-commit", "b-off", "b-subject", "b-commit", "sl-one", "sl-a", "sl-b"]
-data = {a: arm(a) for a in arms}
-for a in arms:
-    logs, md5, _ = data[a]
-    print("PAIRED7", a, "replies-md5", md5)
-    for l in logs:
-        print("   ", " ".join(f"{k}={f(l, k)}" for k in ["sealed", "datoms", "sha256", "r22-datoms", "sha256-without-r22", "reads"]))
-full = lambda a: [(f(l, "sealed"), f(l, "datoms"), f(l, "sha256")) for l in data[a][0]]
-wo = lambda a: [(f(l, "sealed"), f(l, "sha256-without-r22"), f(l, "reads"), int(f(l, "datoms") or 0) - int(f(l, "r22-datoms") or 0)) for l in data[a][0]]
-ref = full("one-1")
-print("PAIRED7_ONE_STABLE", full("one-2") == ref and len(ref) == 2)
-for a in ["a-off", "b-off"]:
-    print("PAIRED7_EVERY_DATOM", a, "vs one:", "identical" if full(a) == ref else "DIFFERENT", "| replies", "identical" if data[a][1] == data["one-1"][1] else "DIFFERENT")
-for a in ["a-subject", "a-commit", "b-subject", "b-commit"]:
-    print("PAIRED7_WITHOUT_DECLINE", a, "vs one:", "identical" if wo(a) == wo("one-1") else "DIFFERENT", "| decline datoms", [f(l, "r22-datoms") for l in data[a][0]],
-          "| replies", "identical" if data[a][1] == data["one-1"][1] else "DIFFERENT")
-case = lambda reps: [re.search(r'\["sourceless-removed" ([0-9]+) ([^\]]*)\]', r).groups() if re.search(r'\["sourceless-removed" ([0-9]+) ([^\]]*)\]', r) else None for r in reps]
-for a in ["sl-a", "sl-b"]:
-    print("PAIRED7_SOURCELESS", a, "vs one: every datom", "identical" if full(a) == full("sl-one") else "DIFFERENT",
-          "| replies", "identical" if data[a][1] == data["sl-one"][1] else "DIFFERENT", "| the case", case(data[a][2]), "one:", case(data["sl-one"][2]))
-PY
+python3 -I "$repo/lab/experiments/EXP-DX1/era3/paired7_cmp.py" "$out"; status=$?
 rm -rf "$out/one/packages" "$out/a/packages" "$out/b/packages"
+exit "$status"
