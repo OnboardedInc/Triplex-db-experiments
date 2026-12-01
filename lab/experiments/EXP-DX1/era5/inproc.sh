@@ -56,5 +56,11 @@ docker rm "$name" > /dev/null
 echo "$(( $(date +%s) - started ))" > "$out/seconds"
 [[ $(cat "$out/image-ran") == "$image" ]] || { echo "inproc.sh: the container ran $(cat "$out/image-ran"), not $image" >&2; status=3; }
 grep -E "^ERA[567]_(SUMMARY|TALLY|PROGRESS|VIOLATIONS|VIOLATION|CASE|FINDING|FINDINGS|BOUNDARY)|ERA3_VIOLATION|Exception in|CompilerException|Syntax error" "$out/run.log" | cut -c1-2500 | tail -60
+# [DX-ERA5, sixth review] The exit status carries the verdict: 1 unless the run printed an ERA5_SUMMARY line (every
+# phase's main prints one) and every one says 0 violations. A printed finding (ERA6_FINDINGS, ERA7_FINDINGS) is not a
+# violation.
+summaries=$(grep -E '^ERA5_SUMMARY ' "$out/run.log")
+failed=$(grep -E '^ERA5_SUMMARY ' "$out/run.log" | grep -vE ':violations 0\}')
+if [[ $status == 0 && ( -z $summaries || -n $failed ) ]]; then status=1; echo "inproc.sh: verdict FAILED (${failed:-no ERA5_SUMMARY line})" >&2; fi
 rm -rf "$out/src"
 exit "$status"
