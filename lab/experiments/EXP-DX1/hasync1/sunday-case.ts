@@ -7,7 +7,7 @@ import { Stack, type Site } from "../ha1/stack.ts";
 import type { Row } from "../scale1/decision/field-save.ts";
 import { checkAdoptedPeer, type AdoptedSeed } from "../v01/adopt.ts";
 import { checkOldRestart } from "./faults.ts";
-import { SyncPair, sundayProfile, type SundayPair } from "./pair.ts";
+import { SyncPair, agedSundayProfile, sundayProfile, type SundayPair } from "./pair.ts";
 import { lsn, wait } from "./supervisor.ts";
 import { recoveryOptionsOn } from "./recovery-options.ts";
 import {
@@ -34,7 +34,7 @@ export async function sundayCase(
   parent: string,
   session: string,
   cell: Cell,
-  seed: SundayPair & { origin: AdoptedSeed; agedHead?: number },
+  seed: SundayPair & { origin: AdoptedSeed },
   assign: (e: Evidence) => { a: Site; b: Site },
 ) {
   const mode = cell.kind === "planned" ? "hasync-move" : "hasync-ack";
@@ -51,6 +51,7 @@ export async function sundayCase(
     agedHead: seed.agedHead ?? null,
   };
   e.write("sunday-inputs", bindings);
+  const profile = seed.agedHead ? agedSundayProfile : sundayProfile;
   const sizes: [Role, number, string][] = [
     ["tool", 256, "9"],
     ["pg", sundayProfile.pg.memoryMiB, sundayProfile.pg.cpus],
@@ -58,7 +59,7 @@ export async function sundayCase(
     ...(["active", "standby", "write", "read", "write-b"] as const).map(
       (role): [Role, number, string] => {
         const p =
-          sundayProfile[
+          profile[
             role === "active" || role === "standby" ? "tx" : role === "read" ? "gw-r" : "gw-w"
           ];
         return [role, p.memoryMiB, p.cpus!];
@@ -268,6 +269,13 @@ export async function sundayCase(
     }
     const result = {
       ...boundary,
+      ...(seed.agedHead ? {
+        protectedReceiptMsByAccount: Array.from({ length: 10 }, (_, account) => {
+          const answers = flow.rows.filter(row => row.kind === "save" && row.ordinal % 10 === account &&
+            row.receipt && row.end >= routedAt && row.epoch === newEpoch);
+          return answers.length ? Math.min(...answers.map(row => row.end - faultAt)) : null;
+        }),
+      } : {}),
       sender: {
         offered: flow.rows.filter((r) => r.kind === "save").length,
         lastSecondOffered: recent.length,

@@ -41,7 +41,7 @@ allowed=" SESSION MACHINE COMMIT BUILD OUT_ROOT SCRATCH WAL_ROOT PRICE_PER_HOUR 
   MACHINE1_PRIVATE DRY_ROOT DRY_IMAGE DRY_CHECKOUT EVIDENCE_HOST_DIR
   WAL_DEVICE STAGE_CARD_DRY CARD_PERMITS CARD_PARTS VERIFY_SAMPLES REBUILD_DRY_RUN DEMO_TRACE A1_VARIANTS A1_PINS
   A1_SEATS PERMITS_LINE PUBLISH_BESIDE DEMO_TRACE_COMPONENTS READ_OPTIONS_REF STAGED_ROW_LIMIT
-  SRV6_LEDGER SRV6_LOSS_CONFIG SRV6_NOTICES_REF SRV6_CATALOGUE SRV6_CATALOGUE_DRIVER "
+  SRV6_LEDGER SRV6_LOSS_CONFIG SRV6_NOTICES_REF SRV6_CATALOGUE SRV6_CATALOGUE_DRIVER SRV6_CATALOGUE_DRIVER_SHA256 "
 allowed=" $(echo $allowed) "
 settings_sha256=$( (command -v sha256sum >/dev/null && sha256sum "$settings" || shasum -a 256 "$settings") | cut -d' ' -f1)
 while IFS= read -r line || [[ -n $line ]]; do
@@ -79,6 +79,13 @@ if [[ $SESSION == srv6 && $action == srv6-describe ]]; then
   esac
   [[ -f "$here/../$target" ]] || { echo "[srv6] missing driver $target" >&2; exit 2; }
   case $target in *.sh) bash -n "$here/../$target";; *.mjs) node --check "$here/../$target";; esac
+  case $step in
+    removal) bash "$here/../$target" --describe "$OUT_ROOT" off
+             bash "$here/../$target" --describe "$OUT_ROOT" on;;
+    loss) role=a; [[ $MACHINE == A ]] || role=b
+          printf -v toy_pin '%064d' 0
+          bash "$here/../$target" --describe "$role" /toy/pair.json /toy/handoff.json "$toy_pin";;
+  esac
   printf '[srv6] driver %s accepts %s\n' "$target" "$step"
   exit 0
 fi
@@ -107,8 +114,13 @@ if [[ $SESSION == srv6 && $step != finish ]]; then
      $STAGE_CARD_DRY == 0 && $REBUILD_DRY_RUN == on ]] || exit 2
   export TRIPLEX_DATOMIC_FAST_PATHS=save-wire DX_REMOVAL_PER_ACCOUNT=1 DX_REMOVAL_SUBJECT_CHECK=1 DX_REMOVAL_COMMIT_BOUNDARY=1
   export DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 DX_RD1_READ_FILTER=1
+  export SRV6_PROFILE=1
+  if [[ $SRV6_CATALOGUE == 1 && $step != stage ]]; then
+    need SRV6_CATALOGUE_DRIVER SRV6_CATALOGUE_DRIVER_SHA256
+    [[ $SRV6_CATALOGUE_DRIVER == /* && $SRV6_CATALOGUE_DRIVER_SHA256 =~ ^[a-f0-9]{64}$ &&
+       $(sha256sum "$SRV6_CATALOGUE_DRIVER" | cut -d' ' -f1) == "$SRV6_CATALOGUE_DRIVER_SHA256" ]] || exit 2
+  fi
   if [[ $SRV6_CATALOGUE == 1 && $step != stage && $step != catalogue && $step != catalogue-pair ]]; then
-    need SRV6_CATALOGUE_DRIVER
     bash "$SRV6_CATALOGUE_DRIVER" preflight "$step" "$COMMIT" "$settings"
     export DX_GATEWAY_ENV_READ="${DX_GATEWAY_ENV_READ:-} TX2_ATTRIBUTE_CATALOGUE=1"
     export DX_GATEWAY_ENV_WRITE="${DX_GATEWAY_ENV_WRITE:-} TX2_ATTRIBUTE_CATALOGUE=1"

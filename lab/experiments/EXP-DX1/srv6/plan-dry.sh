@@ -9,9 +9,10 @@ repo=$(cd "$here/../../../.." && pwd)
 cd "$repo"
 mkdir -m 700 "$out"
 source=$(git rev-parse HEAD)
+[[ -z $(git status --porcelain) ]]
 printf '%s\n' "$source" > "$out/source"
 for script in "$here"/*.sh "$here/../srv2/session.sh"; do bash -n "$script"; done
-for file in "$here"/*.mjs "$here/../hasync1"/{pair,sunday,sunday-config,sunday-case,sunday-traffic}.ts \
+for file in "$here"/*.mjs "$here/notice-probe.ts" "$here/../actv-lazy/join/held-server.ts" "$here/../hasync1"/{pair,sunday,sunday-config,sunday-case,sunday-traffic}.ts \
   "$here/../srv4/protect/"{stack,run}.ts "$here/../v01/run.ts"; do
   node --no-warnings --experimental-transform-types --check "$file"
 done
@@ -40,7 +41,7 @@ fixture ok "$now"
 fixture costly "$((now - 34 * 3600))"
 fixture pair "$((now - 3600))" ',{"role":"B","start":'"$now"',"timerVerified":true}'
 fixture pair-b "$((now - 3600))" ',{"role":"B","start":'"$now"',"timerVerified":true}' B
-fixture costly-pair "$((now - 20 * 3600))" ',{"role":"B","start":'"$((now - 10 * 3600))"',"timerVerified":true}'
+fixture costly-pair "$((now - 30 * 3600))" ',{"role":"B","start":'"$now"',"timerVerified":true}'
 fixture finish "$((now - 37 * 3600))"
 run() { node "$here/session.mjs" "$1" "$2" --settings "$out/$3.settings" --dry-run; }
 check() {
@@ -71,6 +72,53 @@ const assert = require("node:assert/strict");
 const rec = require(process.argv[2]);
 assert.deepEqual(rec.admission.live, ["A", "B"]);
 assert(rec.admission.elapsed < 36);
-assert(Math.abs(rec.admission.projected - rec.admission.elapsed - 9.81) < 0.000001);
-console.log("[srv6] two-machine forecast adds USD 9.81 (work and both cleanup clocks)");
+const extra = rec.admission.projected - rec.admission.elapsed;
+assert(extra > 10.30 && extra <= 10.35500001);
+console.log("[srv6] two-machine forecast includes both running clocks and A's final cleanup");
+JS
+
+cat > "$out/fixture-driver.sh" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+node - "$@" <<'JS'
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { createHash } = require("node:crypto");
+const path = require("node:path");
+const [phase, source, settings, out] = process.argv.slice(2);
+const output = name => path.join(out, name + ".json");
+const read = name => JSON.parse(fs.readFileSync(output(name), "utf8"));
+if (phase === "approve-margin") {
+  assert.equal(read("margin").marginMs, 3);
+  assert(!fs.existsSync(output("on-off")));
+  process.exit(0);
+}
+const calibration = phase === "off-off";
+if (!calibration) assert.equal(read("margin").marginMs, 3);
+const modes = calibration ? Array(6).fill("off") : ["on", "off", "off", "on", "on", "off"];
+const p99 = calibration ? [50, 52, 50, 47, 49, 50] : [51, 50, 50, 52, 49, 49];
+const arms = modes.map((mode, index) => ({
+  source, settingsSha256: createHash("sha256").update(fs.readFileSync(settings)).digest("hex"),
+  mode, copy: phase + "-" + index, readers: 256, facts: 10, n: 500, p50Ms: 9, p99Ms: p99[index],
+  tapeSha256: "a".repeat(64), sealSha256: "b".repeat(64),
+}));
+if (process.env.SRV6_TOY_MISMATCH && !calibration) arms[0].tapeSha256 = "c".repeat(64);
+fs.writeFileSync(output(phase), JSON.stringify(arms), { flag: "wx" });
+JS
+SH
+mkdir "$out/repeat" "$out/repeat-mismatch"
+node "$here/catalogue.mjs" catalogue-pair "$source" "$out/ok.settings" "$out/repeat" "$out/fixture-driver.sh" > "$out/catalogue-repeat.log"
+cat "$out/catalogue-repeat.log"
+status=0
+SRV6_TOY_MISMATCH=1 node "$here/catalogue.mjs" catalogue-pair "$source" "$out/ok.settings" "$out/repeat-mismatch" "$out/fixture-driver.sh" \
+  > "$out/catalogue-mismatch.log" 2>&1 || status=$?
+[[ $status == 1 && ! -e $out/repeat-mismatch/comparison.json ]]
+node - "$out/repeat/comparison.json" <<'JS'
+const assert = require("node:assert/strict");
+const record = require(process.argv[2]);
+assert.equal(record.marginMs, 3);
+assert.deepEqual(record.deltasMs, [1, 2, 0]);
+assert.deepEqual(record.intervalMs, [0, 2]);
+assert.equal(record.meanDeltaMs, 1);
+console.log("[srv6] toy catalogue: 3 ms frozen, deltas 1/2/0 ms, mismatched tape refused");
 JS

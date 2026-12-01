@@ -174,8 +174,11 @@ async function readLine(label: string, duration: number, outcomes: Outcome[], pi
   const basisAt = { recordedPosition: position, validAt: SEED_VALID_FROM };
   const fingerprint = (rows: unknown[]) => sha(rows.map(row => JSON.stringify(row)).sort());
   const reference = new Map<string, string>();
-  if (exclude) for (const subject of entities)
-    reference.set(subject, fingerprint(await available("pinned control", () => writerClient.rows(db, { entityIds: [subject], basis: basisAt }))));
+  if (exclude) for (let i = 0; i < entities.length; i += 64) {
+    const batch = entities.slice(i, i + 64);
+    const rows = await available("pinned control", () => writerClient.rows(db, { entityIds: batch, basis: basisAt }));
+    for (const subject of batch) reference.set(subject, fingerprint(rows.filter(row => row.entity_id === subject)));
+  }
   const lat: number[] = [], refused: Record<string, number> = {};
   const end = now() + duration * 1000;
   await Promise.all(Array.from({ length: seats }, async (_, seat) => {
@@ -184,9 +187,11 @@ async function readLine(label: string, duration: number, outcomes: Outcome[], pi
       const subject = entities[k % entities.length]!;
       try {
         const rows = await readerClient.rows(db, { entityIds: [subject], basis: basisAt });
-        const t1 = now(); lat.push(t1 - t0); outcomes.push({ kind: "read", subject, start: t0, end: t1, status: "ok" });
-        if (exclude && reference.get(subject) !== fingerprint(rows))
-          outcomes.push({ kind: "read", subject, start: t0, end: t1, status: 0, code: "PinnedRowsDiffer" });
+        const t1 = now();
+        const correct = !exclude || reference.get(subject) === fingerprint(rows);
+        if (correct) lat.push(t1 - t0);
+        outcomes.push({ kind: "read", subject, start: t0, end: t1, status: correct ? "ok" : 0,
+          ...(correct ? {} : { code: "PinnedRowsDiffer" }) });
       } catch (error: any) {
         const status = error?.status ?? 0, code = error?.code ?? "error";
         refused[status + " " + code] = (refused[status + " " + code] ?? 0) + 1;
@@ -274,18 +279,26 @@ if (values.removal === "on") {
     playCell(rate, "k4-control", control, undefined, "k4-matched"),
     readLine("k4-control", seconds, control, undefined, victim),
   ]);
+  const accountKey = victim.split("/")[1]!;
+  const notice = process.env.SRV6_NOTICES === "on" ? await (async () => {
+    const { startNoticeProbe } = await import("../../srv6/notice-probe.ts");
+    process.env.DATOMIC_URL = write;
+    return startNoticeProbe({ scope: JSON.parse(scope)[3], account: accountKey, before: (await basis()).head, out,
+      source: process.env.COMMIT!, agedSha256: process.env.AGE_HANDOFF_SHA256!, readHead: async () => (await basis()).head });
+  })() : undefined;
   const pin = (await basis()).head;
   const before: any[] = await available("victim", () => readerClient.rows(db, { entityIds: [victim], basis: { recordedPosition: pin, validAt: SEED_VALID_FROM } })) as any[];
   const removedRows = before.filter((r) => fields.includes(r.attribute));
   const removedIds = removedRows.map((r) => r.id), removedValues = new Set(removedRows.map((r) => r.value_string));
   assert(removedIds.length > 0, "K4: the victim has no protected value");
   let removal: any, asked = 0, acked = 0;
+  const removalCommand = "k4/" + victim;
   let startRemoval!: (start: number) => void;
   const startOfOffers = new Promise<number>(resolve => { startRemoval = resolve; });
   const removing = (async () => {
     await sleep(Math.max(0, await startOfOffers + Math.max(1000, seconds * 1000 / 3) - now()));
     asked = now();
-    removal = await writerClient.erase(db, "k4/" + victim, fields.map((attribute) => ({ entityId: victim, attribute })));
+    removal = await writerClient.erase(db, removalCommand, fields.map((attribute) => ({ entityId: victim, attribute })));
     acked = now();
   })();
   const [cell, reads] = await Promise.all([
@@ -309,7 +322,8 @@ if (values.removal === "on") {
       seen[`${name}/${label}`] = { removedRowsAnswered: hit.length, erased: hit.filter((r) => r.value_type === "erased").length,
         protectedRowsNow: mine.length, rewrittenAfter: mine.filter((r) => !removedIds.includes(r.id)).length, removedValuesAnswered: leaked };
     }
-  k4 = { rate, victimFields: removedIds.length, removalMs: acked - asked, seq: removal?.seq, cell, reads,
+  k4 = { rate, victimFields: removedIds.length, removalMs: acked - asked, command: removalCommand,
+    removalPosition: Number(removal?.position), seq: removal?.seq, cell, reads,
     refused503: { saves: refusedAt.filter((o) => o.kind === "save").length, reads: refusedAt.filter((o) => o.kind === "read").length, windowMs: window },
     otherRefusals: outcomes.filter((o) => o.status !== "ok" && o.status !== 503).length,
     refused503AfterAck: { saves: after.filter((o) => o.status === 503 && o.kind === "save").length, reads: after.filter((o) => o.status === 503 && o.kind === "read").length,
@@ -342,6 +356,13 @@ if (values.removal === "on") {
   log("K4", k4);
   assert(Object.values(gone).every(Boolean), "K4: a removed value is still answered");
   assert((k4 as any).afterAck.saves > 0 && (k4 as any).afterAck.reads > 0, "K4: saves or reads did not resume");
+  if (notice) {
+    try {
+      await notice.finish({ command: removalCommand, position: Number(removal.position), sequence: removal.seq }, removedValues);
+    } finally {
+      await notice.close();
+    }
+  }
 }
 fs.writeFileSync(path.join(out, "k-result.json"), JSON.stringify({ writer, fields, rates, seconds, seats, off, k0, on, readBack: { checked, checkedProtected }, k4 }, null, 2) + "\n");
 for (const s of savers.values()) await s.close();

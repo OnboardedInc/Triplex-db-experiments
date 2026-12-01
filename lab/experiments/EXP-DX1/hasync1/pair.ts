@@ -48,7 +48,8 @@ type SqlRole = "pg" | "target";
 export const replicationPort = 25432;
 const coldBudgetMs = 20 * 60000;
 export const sundayProfile = launchProfile("server");
-export type SundayPair = { primary: ColdSeed; standby: ColdSeed; scope: string };
+export const agedSundayProfile = launchProfile("server", { readTuned: true, readCacheMiB: 3072 });
+export type SundayPair = { primary: ColdSeed; standby: ColdSeed; scope: string; agedHead?: number };
 export class SyncPair {
   readonly latch: string;
   readonly primaryData: string;
@@ -699,7 +700,10 @@ export class SyncPair {
   }
   async gateway(role: "write" | "read" | "write-b", site: Site, storage: SqlRole, grouped = false) {
     const s = this.s;
-    const profile = sundayProfile[role === "read" ? "gw-r" : "gw-w"];
+    // [DX-SRV6] Why: the billion-record pair uses the release reader on both
+    // peers. Rejected: keeping the historical one-core Sunday reader.
+    const launch = this.sunday?.agedHead ? agedSundayProfile : sundayProfile;
+    const profile = launch[role === "read" ? "gw-r" : "gw-w"];
     await s.start(
       role,
       site,
@@ -720,8 +724,9 @@ export class SyncPair {
               ...Object.entries(selectedWriter("per-person-ordered"))
                 .filter(([key]) => key.startsWith("TX2_") && key !== "TX2_LOAD1_PRIORITY" && key !== "TX2_LOAD2_TIMING")
                 .map(([key, value]) => key + "=" + value),
-              ...(this.sunday && process.env.SRV6_AGED_HANDOFF ? [
+              ...(this.sunday?.agedHead ? [
                 "TX2_PINNED_SHORTCUT=1", "TX2_PINNED_CUT_LOOKUP=1", "TX2_READ_FILTER_EARLY=1",
+                ...(role === "read" ? ["TX2_READ_PERMITS=12", "TX2_READ_PREFETCH=1"] : []),
                 "TX2_REMOVAL_PER_ACCOUNT=1", "TX2_REMOVAL_SUBJECT_CHECK=1", "TX2_REMOVAL_COMMIT_BOUNDARY=1",
                 ...(process.env.SRV6_CATALOGUE === "1" ? ["TX2_ATTRIBUTE_CATALOGUE=1"] : []),
               ] : []),
@@ -743,11 +748,12 @@ export class SyncPair {
   }
   async checkServerProfile() {
     if (!this.sunday) return;
+    const launch = this.sunday.agedHead ? agedSundayProfile : sundayProfile;
     for (const [role, profile] of [
       ["active", sundayProfile.tx],
       ["standby", sundayProfile.tx],
       ["write", sundayProfile["gw-w"]],
-      ["read", sundayProfile["gw-r"]],
+      ["read", launch["gw-r"]],
     ] as const) {
       await this.checkJvm(role, profile);
     }

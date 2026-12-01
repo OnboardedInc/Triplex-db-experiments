@@ -76,6 +76,9 @@ const slot = "tx2-dxscale1-publish-" + randomUUID().slice(0, 12).replace("-", ""
 const memoryIndex = process.env.DX_LOAD2_MEMORY_INDEX;
 const baseProfile = launchProfile(heldProfile, {
   jvm: "j21-g1", txJvm: "j25-zgc", ...(fair ? { writeJvm: "j25-zgc" as const } : {}),
+  // [DX-SRV6] Why: Publish runs beside the release reader and saves.
+  // Rejected: keeping the historical one-core reader in the release comparison.
+  ...(process.env.SRV6_PROFILE === "1" ? { readTuned: true, readCacheMiB: 3072 as const } : {}),
 });
 let indexSuffix = "";
 if (memoryIndex) {
@@ -176,7 +179,10 @@ process.once("SIGTERM", () => {
   process.exit(124);
 });
 try {
-  const { engines } = startScaleStack(out, slot, source, false, stackOptions("per-person-ordered", attempt), {
+  const { engines } = startScaleStack(out, slot, source, false, {
+    ...stackOptions("per-person-ordered", attempt),
+    ...(process.env.SRV6_PROFILE === "1" ? { DX_READ_PERMITS: "12", DX_READ_PREFETCH: "1" } : {}),
+  }, {
     policy,
     prepared: { data: prepared, wal },
   });

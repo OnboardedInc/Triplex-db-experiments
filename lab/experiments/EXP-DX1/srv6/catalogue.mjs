@@ -22,7 +22,8 @@ function readArms(file, modes) {
   for (const [index, arm] of arms.entries()) {
     assert(arm.source === source && arm.settingsSha256 === binding.settingsSha256 && arm.mode === modes[index] &&
       typeof arm.copy === "string" && arm.copy.length > 0 && arm.readers === 256 && arm.facts === 10 &&
-      arm.n >= 500 && Number.isFinite(arm.p99Ms) && arm.p99Ms > 0 &&
+      Number.isSafeInteger(arm.n) && arm.n >= 500 && Number.isFinite(arm.p50Ms) &&
+      arm.p50Ms > 0 && Number.isFinite(arm.p99Ms) && arm.p99Ms >= arm.p50Ms &&
       /^[a-f0-9]{64}$/.test(arm.tapeSha256) && /^[a-f0-9]{64}$/.test(arm.sealSha256));
   }
   assert(arms.every(arm => arm.tapeSha256 === arms[0].tapeSha256 && arm.sealSha256 === arms[0].sealSha256));
@@ -56,5 +57,12 @@ if (step === "catalogue") {
     const pair = paired.slice(index, index + 2);
     return pair.find(arm => arm.mode === "on").p99Ms - pair.find(arm => arm.mode === "off").p99Ms;
   });
-  write(path.join(out, "comparison.json"), { ...seal, onOffSha256: hash(comparison), deltasMs });
+  // Enumerate every three-pair bootstrap resample. This interval describes
+  // variation across the measured pairs, including their randomized tape clocks.
+  const resamples = deltasMs.flatMap(a => deltasMs.flatMap(b => deltasMs.map(c => (a + b + c) / 3))).sort((a, b) => a - b);
+  const intervalMs = [resamples[Math.floor(resamples.length * 0.025)], resamples[Math.ceil(resamples.length * 0.975) - 1]];
+  write(path.join(out, "comparison.json"), { ...seal, onOffSha256: hash(comparison), deltasMs, intervalMs,
+    meanDeltaMs: deltasMs.reduce((sum, n) => sum + n, 0) / deltasMs.length,
+    arms: paired.map(({ mode, p50Ms, p99Ms, n }) => ({ mode, p50Ms, p99Ms, n })),
+  });
 }

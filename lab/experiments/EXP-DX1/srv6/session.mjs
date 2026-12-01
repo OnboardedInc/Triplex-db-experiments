@@ -60,6 +60,10 @@ const outRoot = dry ? path.resolve(settings.DRY_ROOT, "." + settings.OUT_ROOT) :
 if (dry) assert(path.isAbsolute(settings.DRY_ROOT ?? ""));
 else {
   assert(process.platform === "linux" && process.getuid() === 0, "Server mode requires root on Linux");
+  for (const file of [values.settings, settings.SRV6_LEDGER]) {
+    const stat = fs.lstatSync(file);
+    assert(stat.isFile() && stat.uid === 0 && (stat.mode & 0o077) === 0, "Use a root-owned private file");
+  }
   if (step !== "finish") {
     assert(git("rev-parse", "HEAD") === settings.COMMIT &&
       git("rev-parse", "refs/tags/v0.1.0-rc1^{commit}") === settings.COMMIT, "Run from the release candidate checkout");
@@ -109,9 +113,10 @@ function admission() {
   const holdLoss = optional.includes(step) && ledger.lossCompleted !== true;
   // [DX-SRV6] Why: reserve both machine clocks before optional work or the second order.
   // Rejected: waiting until B is billed to discover the paired work does not fit.
-  const projected = elapsed + dollars(minutes * machines + reserveMinutes * machines +
-    (holdLoss ? rows.loss[0] * 2 + reserveMinutes : 0));
-  return { elapsed, live, projected, allow: projected <= booking };
+  const remaining = step === "loss" ? minutes - (now() - ledger.hosts[1].start) / 60 : minutes;
+  const projected = elapsed + dollars(Math.max(0, remaining) * machines + reserveMinutes * machines +
+    (loss ? reserveMinutes : 0) + (holdLoss ? rows.loss[0] * 2 + reserveMinutes * 2 : 0));
+  return { elapsed, live, projected, allow: projected <= booking && remaining > 0 };
 }
 const fit = admission();
 const out = path.join(outRoot, "dispatch", settings.MACHINE, tag);
@@ -153,6 +158,11 @@ if (!fit.allow) {
   console.log("[srv6] second order fits the spend forecast; apply the usage, timer and scheduled-deletion rules");
   close(0);
 } else {
+  if (step !== "finish" && fs.existsSync(path.join(outRoot, legacyStep))) {
+    console.error("[srv6] legacy step evidence already exists; preserve it and stop");
+    close(2);
+    process.exit(2);
+  }
   // [DX-SRV6] Why: the second role may start in parallel on B. Locally a single
   // paid step owns the slot. Rejected: letting two detached launches share scratch.
   const lock = path.join(outRoot, "dispatch", settings.MACHINE, "active");
@@ -184,8 +194,9 @@ if (!fit.allow) {
     }
     if (step === "finish") return;
     try {
-      const { elapsed, live } = readLedger();
-      if (!live.includes(settings.MACHINE) || (step === "loss" && live.length !== 2) ||
+      const { elapsed, live, ledger } = readLedger();
+      const expiredPair = step === "loss" && now() - ledger.hosts[1].start >= minutes * 60;
+      if (!live.includes(settings.MACHINE) || (step === "loss" && live.length !== 2) || expiredPair ||
         elapsed >= cap - dollars(reserveMinutes * live.length) - 0.25) {
         console.error("[srv6] stop line reached; collect evidence and delete promptly");
         stop();
