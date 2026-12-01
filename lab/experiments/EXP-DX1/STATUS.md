@@ -8139,3 +8139,33 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   identities, key gate and the race step queued behind a waiting merge step.
 - **Read options merge:** save-wire full live gate `b-livegate-wire-t1 exit 0`; the 13 live files running next.
 - **Observed:** `DX-S7C2` holds two heavy slots at times, against the one-slot rule; a merge step waited behind it.
+
+## 2026-12-01 11:09 EST: Sam approves the provider key through the connector; design second round: the narrow first step is not worth building yet
+
+- **Sam, 11:08:** "yes you can" to creating and deleting the self-delete timer's provider key through the connector
+  (verbatim in the decisions file). The last blocker on renting is gone; the order stays: read options merged, plan
+  with written predictions, one machine, the provider's scheduled deletion at order time.
+- **Started:** `DX-SRV5` (Sol, high): the session plan and scripts refreshed against the one branch
+  (`srv5/SESSION-PLAN-3.md`): the approved purpose first (question speed on the index, Publish beside saves at 1
+  billion), then the frame price (writer occupancy against bytes sent, to confirm or replace the 70 µs per KiB model),
+  the declaration scan, the per-account removal rule; the start-up order rewritten for the key being created after the
+  machine exists; dry run and timer tests on the Mac.
+- **Design, second round** (`dsn1/STEP-1.md` on `exp/DX-DSN1-notices-removal-at-scale` at `70ec7dc8f`, Astra medium,
+  design only, nothing executed):
+  - **The narrow first step ("keep the stream's place when the removed field never influenced a notice") is specified
+    but expected to apply to very few removals:** the notice rules read the fields a removal takes away (the expired
+    document rule reads and embeds the expiry; the submission rules use the identity number's presence), and an
+    earlier release that still owes values or holds answers stamped before the removal also disqualifies. Its
+    recommendation: measure how many real removals would qualify before building it.
+  - **The mixed packet on paper:** keep the packet's digest immutable over an ordered envelope of entry references; a
+    receiver that is behind skips the revoked entry through an authoritative revocation record and still applies its
+    neighbour; both receivers converge when the subject's repair closes, including with zero survivors; an
+    all-revoked packet advances the checkpoint with nothing opened. A legacy stream can be bridged from an
+    acknowledged digest; a lagging legacy receiver needs a safe catch-up or a fresh snapshot.
+  - **Five decisions for the owner,** each with options, cost and a recommendation: fund the narrow continuation now
+    or measure first (measure); managed "forget this subject" on new negotiated streams, keeping the whole-account
+    restart for legacy recovery (yes); immediate removal promised only inside managed views (yes); a rule with a
+    removed required input holds until the owner approves each rule's meaning, starting with document expiry (hold);
+    start with fresh accounts and qualify conversion of old data separately (yes).
+- **Lab:** `evidence/ORCH-s3-turn/merge-state-watch.sh` now keeps the merge's state file current every 10 seconds; the
+  preamble gained rule 17 (one heavy slot at a time) after `DX-S7C2` held three of the four.
