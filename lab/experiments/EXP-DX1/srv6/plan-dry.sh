@@ -120,13 +120,13 @@ const arms = modes.map((mode, index) => ({
   label, runId: process.env.SRV6_COST_RUN, source,
   settingsSha256: createHash("sha256").update(fs.readFileSync(settings)).digest("hex"),
   mode, copy: phase + "-" + index, slot: phase + "-" + index, readers: 256, facts: 10,
-  perAccount: true, synchronous: true, declarations: 0, readinessStart: "NOT READY", readinessEnd: "NOT READY",
+  perAccount: true, synchronous: true, declarations: 0, readinessStart: "NOT READY", readinessEnd: "NOT READY", readinessTransitions: 0,
   sealSha256: "b".repeat(64), cut: 42, hot: makeCell(hot[index], mode, false),
   firstUse: makeCell(firstUse[index], mode, true),
 }));
 if (!calibration && variant === "tape") arms[0].hot.tapeSha256 = "c".repeat(64);
 if (!calibration && variant === "name") arms[0].hot.seenBefore = names.slice(1);
-if (!calibration && variant === "ready") arms[0].readinessEnd = "READY";
+if (!calibration && variant === "ready") arms[0].readinessTransitions = 2;
 fs.writeFileSync(output(phase), JSON.stringify(arms), { flag: "wx" });
 JS
 SH

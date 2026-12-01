@@ -74,7 +74,7 @@ function readArms(file, modes) {
     assert(arm.mode === modes[i] && typeof arm.copy === "string" && arm.copy &&
       typeof arm.slot === "string" && arm.slot && arm.readers === 256 && arm.facts === 10 &&
       arm.perAccount === true && arm.synchronous === true && arm.declarations === 0 &&
-      arm.readinessStart === "NOT READY" && arm.readinessEnd === "NOT READY" &&
+      arm.readinessStart === "NOT READY" && arm.readinessEnd === "NOT READY" && arm.readinessTransitions === 0 &&
       digest.test(arm.sealSha256) && Number.isSafeInteger(arm.cut) && arm.cut > 0);
     for (const phase of phases) checkPhase(arm[phase], phase, arm.mode);
     assert.notEqual(arm.hot.tapeSha256, arm.firstUse.tapeSha256);
