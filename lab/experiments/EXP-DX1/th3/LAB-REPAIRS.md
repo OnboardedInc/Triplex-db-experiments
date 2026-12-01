@@ -2,9 +2,11 @@
 
 North star — P1 and P2 correctness. The pinned-read and save proofs must check the results they claim to check. [Scope](../../../SCOPE.md), [North star](../../../NORTH-STAR.md), [Targets](../../../TARGETS.md).
 
-Worktree base `b022fcd96b32daee104d25e4118206f349eb9be9`, with `53f131393` as its one-branch baseline. Fresh after checks used offline fixtures. The managed sandbox denied the required `ps -Ao pid,etime,command` preflight, so the heavy-token owner files alone could not establish that no merge step was waiting. No heavy token, engine reservation, container, or image build was started. Live after counts for the four Clojure suites, the clean group-commit PostgreSQL stack, and the Datomic plant and fleet runs remain open.
-
-Publication status is uncommitted. `git add` could not create the worktree's Git `index.lock` under the managed sandbox. The changes are in the assigned worktree, and `origin` shows no `exp/DX-TH3-lab-repairs` head.
+Branch `exp/DX-TH3-lab-repairs`, base `b022fcd96` (the row-text head: the one branch `53f131393` plus the row-text
+fix). The first commit (`cb6806a8a`, by a Codex builder) was checked offline only; the independent review is
+`th3/REVIEW-1.md` on `exp/DX-TH3R-lab-repairs-review` (`93cf92ec7`). The builder is gone; the later commits on this
+branch (from 2026-12-01 03:30 EST) finish it as that review asks. The first commit carries the Mac's own Git identity
+rather than the lab's (TH3R-7); fast-forward pushes only, so it stays as it is.
 
 ## 1. Four stale suites
 
@@ -37,39 +39,18 @@ The historical group-commit runs reported 725 and 876 `receiptDiffers` in `rt2/R
 
 The normal stack wrapper accepts `TX2_GROUP_COMMIT=1` and `S6_FAULTS=0 S6_DROP=0` for a clean group run. With grouping requested, the driver requires a logged physical commit with multiple commands and positions and reports `groupedPhysicalCommits` with `receiptDiffers`. The fixture exercised the live driver's comparison functions. A clean PostgreSQL run on the repaired tree remains unverified.
 
-## 3. Read-option audit and fleet
+## 3. Read-option audit and fleet: moved to the read-options branches
 
-Imported the R3 proof, audit runner and Clojure dependencies under `rd6/` and `rd7/`, plus the fleet driver and sweep under `rd8/`, from `2a1441fa1b8740809166b525eb3bf351d7604dfa`. The R8-4 reproduction and fleet finding are in the review addendum at `b95aa7303ea767b390b86871abe9cb27dfd3da3f`. The separate fleet launcher remains on the source branch. The R3 proof supplies its own `PRODUCTION_OUT` log to the audit gate. The base checkout lacks the production audit hook needed to launch the full standalone writers' gate without `PRODUCTION_OUT`.
-
-Each R3 fixture result now carries its database and its own audit's positive transaction count. The proof requires exactly one matching `DX-RD7_AUDIT_DB` record as read by the audit gate, with the same count and rule list. It checks the runner and gate exits and requires a result for every requested run. It emits `DX-RD7_R3_DIAGNOSTIC` for any explicit `R3_DIR`, `R3_TARGETS`, `R3_PLANTS`, or `R3_SRC`, records their values, and names missing clean controls. An attempt to reclassify a plant as `pass` fails even in diagnostic mode.
-
-| R3 case | Before, scripts at `2a1441fa1` | After, same fixture inputs |
-| --- | --- | --- |
-| Valid matrix | 15/15, exit 0 | 15/15, exit 0. Eleven targeted plants caught and four legitimate cases matched |
-| `clean` reported 14 transactions for its own database, gate audited a different database with one transaction | Exit 0 | Exit 1, missing audit of the named database |
-| Gate audited the named database at the wrong count or rule list | Exit 0 | Exit 1 for each |
-| Missing or duplicate per-database audit, duplicate own result, or aborted runner | Exit 0 | Exit 1 for each |
-| Malformed `clean` result with valid `root-clean` | Exit 0 with one row missing | Exit 1 naming the missing run |
-| Selected only `d-old-value`, or used an alternate fixture directory | Standing pass, exit 0 | Diagnostic pass, exit 0, with inputs recorded. The one-case summary names both missing controls |
-| Overrode a missed `d-old-value` plant to `pass` | Standing pass, exit 0 | Diagnostic fail, exit 1 |
-| Explicitly empty selection | Fell back to the default matrix | Diagnostic fail, exit 1 with 0 runs |
-
-The live historical R8-4 case also exited 0 after the clean fixture deleted its database and left the gate with a one-transaction database. The after matrix used synthetic JVM output through the real Bash proof and Python audit gate.
-
-The fleet driver requires one result, `pass: true`, zero differences, and `compared` strictly greater than the sum of `unavailable`. The producer counts a refusal once per comparison even when both sides return the same refusal. The old counters omitted that case.
-
-| Fleet verdict input | Before | After |
-| --- | --- | --- |
-| Three comparisons, two refused, zero differences | Exit 0 | Exit 0 |
-| Two comparisons, both refused, zero differences | Exit 0 | Exit 1 |
-| One difference despite `pass: true` | Exit 0 | Exit 1 |
-| Missing refusal counts | Exit 0 | Exit 1 |
-| Missing result | Exit 1 | Exit 1 |
-| Duplicate result | Exit 0 | Exit 1 |
+The first commit copied 13 files of the read-options line (`rd6/`, `rd7/`, `rd8/`) onto this branch and changed six
+of them (R8-4: each plant run bound to the gate's audit of its own database; the fleet phase needing answered
+comparisons). None of the 13 exists on the one branch, so merging them from here would give five add/add conflicts
+when the read-options branch merges (TH3R-4). All 13 are removed from this branch. The six changed files landed whole
+as one commit on `exp/DX-RD8-pinned-read-default-off`, and the four of them that exist there on
+`exp/DX-RD7-pinned-read-hardening`; their pages (`rd8/DEFAULT-OFF.md`, `rd7/HARDENING.md`) have the runs.
 
 ## Gate exit status
 
-Paths are relative to `lab/experiments/EXP-DX1/`. The wrapper rows describe the verdict after the requested arms have run. A startup failure can still exit nonzero before those arms run.
+Paths are relative to `lab/experiments/EXP-DX1/`. The read-options scripts (`rd6/`, `rd7/`, `rd8/`) are no longer on this branch; their rows are on `rd8/DEFAULT-OFF.md`. The wrapper rows describe the verdict after the requested arms have run. A startup failure can still exit nonzero before those arms run.
 
 | Gate or driver | Exit status carries the verdict | Printed verdict when the exit does not carry it |
 | --- | --- | --- |
@@ -84,22 +65,14 @@ Paths are relative to `lab/experiments/EXP-DX1/`. The wrapper rows describe the 
 | `s6/stack.sh`, `s6/stack-run.sh`, `s6/sdk-stack.ts` | Yes | |
 | `s6/image.sh` (image build only) | Yes | |
 | `rt1/stack.sh`, `rt1/stack-run.sh` | Yes | |
-| `rd6/r3/clj-run.sh`, `rd6/r3/jvm.sh`, `rd6/r3/r3.clj` | Yes | Raw exit 1 represents the audit finding for a plant. The separate R3 proof decides whether it was the intended finding. |
-| `rd7/audit-gate.sh`, `rd7/audit.clj` (`uri-main`) | Yes | |
-| `rd7/clj-run.sh`, `rd7/harness.clj`, `rd6/attacks.clj` (fuzz, fold and attack correctness modes) | Yes | |
-| `rd7/r3-plants.sh` | Yes | See the `DX-RD7_R3_PLANTS` or `DX-RD7_R3_DIAGNOSTIC` tag for the kind of verdict. |
-| `rd6/fleet.clj` (`main`, `groups-main`) | No | `DX-RD6_FLEET` with `pass`, `differences`, `compared` and `unavailable`. The raw exit alone can succeed without checked answers. |
-| `rd8/mixed-run.sh` (read from source), `rd8/mixed-driver.sh`, `rd8/fleet-verdict.mjs`, `rd8/sweep.clj` | Yes | |
 
 ## Verdict audit and evidence
 
 - Suite receipt assertions use exact maps, with the independently supplied logical ID. The fixtures use fresh test scopes and compare the operation or claim fetched in that scope against the frame and ACK sent in the same test.
 - `DX-S6_VERIFY` and the driver's exit compare the current SDK reply bytes against a log and receipt fetched on the same stack and database after the saves. The claim is tied to the physical `t` and the logical coordinates of its commit. The wrapper records the image ID, image source label, checkout head and dirty state. `results.json` captures the two sides of the comparison.
-- `DX-RD7_R3_RUN` checks the named case evidence, expected rule, own audit database and count, and matching gate per-database record. Both logs are under fresh output directories. The runner records its checkout, harness, image, optional mounted gateway source and dirty state. The final line requires complete coverage of the requested matrix and records all case overrides. The audit gate's production-log input remains the caller's responsibility; the R3 proof supplies only its fresh case log.
-- The fleet driver truncates its JVM log for the phase and reads the exact `DX-RD6_FLEET` result back from that file. It requires a clean payload and positive coverage of answered comparisons, in addition to the current JVM exit. The mixed runner supplies the writer and reader settings and records the image and source inputs.
 
 No contract pins moved. No new product defect was demonstrated. The protected `int5/compare-idents.py` and `era3/` paths were left untouched. Bash syntax, Node syntax and the offline checks ran. No live suite result is claimed.
 
-Evidence is in the lab's private `evidence/DX-TH3/`. The [checksum manifest](SHA256SUMS) covers the final fixture logs, scripts and copied stack results. Historical suite logs are in `evidence/DX-RT1c/`. The reviewer run which audited the wrong database is recorded in `evidence/DX-RD6-7/lane.log`.
+Evidence is in the lab's private `evidence/DX-TH3/`. The [checksum manifest](SHA256SUMS) covers the final fixture logs, scripts and copied stack results. Historical suite logs are in `evidence/DX-RT1c/`. 
 
 Cleanup listing for `tx2-dxth3`: 0 matching containers, running or stopped. No image or volume was created.
