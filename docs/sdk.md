@@ -1,15 +1,15 @@
-# Model a subject, save facts and read the receipt
+# Save a subject and read its receipt with the TypeScript SDK
 
-Use `Triples` from `@triplex-build/triplex` to save facts and read the journal. `Triples` is an Effect service, a set of operations you supply to an Effect program through a layer. Use `@triplex-build/triplex/config` to name fields and encode their values, and `@triplex-build/triplex-datomic` to connect to the Datomic gateway.
+Use `Triples` from `@triplex-build/triplex` to save facts and read the journal, the stored record of commits. `Triples` is an Effect service, a set of operations an Effect program receives from a layer. For example, `KvTriples.layer` supplies the in-memory store in the example below. Use `@triplex-build/triplex/config` to name fields and encode their values.
 
-## Run the checked subject example
+## Run the checked in-memory example
 
-The example models `person:deep-1:0000001` with a text note and status. `Attribute.text` declares a stored field key and how to encode a string. `EntityType.make` groups these fields under a subject type. The example runs in a fresh in-memory layer. Datomic connection and durability are outside this example.
+The example gives the invented subject `person:deep-1:0000001` a text note and status. `Attribute.text` names a stored field and encodes strings for it. `EntityType.make` groups the fields under one subject type. The example uses a fresh store in memory.
 
-1. Seed `Active` and a note in one `Triples.transact`. Read one page and keep its continuation, which is the token for the exact same query and read basis.
-2. Retract the old status and assert `Review` in one save. Pass `EntityState` with the complete live assertion IDs you observed. That precondition makes a change to the observed set fail the save atomically.
-3. Look up the committed transaction with `transactionByCommand`. The receipt's `txId` identifies the save and `position` names its recorded cut.
-4. Verify the current read in the isolated store reports the receipt position. Follow the earlier page's cursor after the save to read the earlier status at the same `validAt`.
+1. **Create the subject.** Seed the note and `Active` in one `Triples.transact`. Keep the first read page's continuation, the token for the same query at the same read position and valid time.
+2. **Save a replacement.** Retract `Active` and assert `Review` in one save. Pass `EntityState` with the complete set of live assertion IDs you observed. The save fails as a whole if that set changed.
+3. **Find the committed transaction.** Use `transactionByCommand` to look it up. The receipt's `txId` identifies the transaction and `position` gives its [commit position](/concepts).
+4. **Read both versions.** Check that the current read shows the receipt position. Use the earlier page's cursor after the save to read the old status at the same `validAt`. [Pinned reads](/pinned-reads)
 
 <<< @/snippets/release/outputs.ts
 
@@ -23,15 +23,15 @@ node_modules/.bin/tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/relea
 {"receiptPosition":2,"current":"Review","earlier":"Active"}
 ```
 
-## Save against the state you observed
+## Retry the same save with the same command ID
 
-Use one `Triples.transact` for all facts in a subject's save. Give the save a `commandId` that stays the same for retries of that intent. If a reply goes missing, retry the same save or look up its committed transaction. The in-memory example submits the same command twice, checks `CommandAlreadyCommittedError` and resolves the original receipt by command ID.
+Put all facts in a subject's save in one `Triples.transact`. Give the save a `commandId` and keep it with the same input for retries. If a reply goes missing, retry the same save or look up its committed transaction. The in-memory example checks `CommandAlreadyCommittedError` on a duplicate and looks up the original receipt.
 
-The playground accepts `expectedPosition` and `commandId` on `save`. Send the position from `current` as `expectedPosition`. The service reads the subject's assertions at that position and uses their IDs as the `EntityState` precondition. If the facts changed, `StaleSave` tells you to read again and prepare a new intent. If you reuse the ID with a changed payload, the service returns `CommandReused`. [Local tools](/tools)
+**Playground saves.** Set `expectedPosition` to the position returned by `current`, and supply a `commandId`. The service checks the assertion IDs from that commit with `EntityState`. After `StaleSave`, read again before preparing a new save. Reusing an ID with a different request returns `CommandReused`. [Local tools](/tools)
 
-## Compose the Datomic runtime
+## Configure a Datomic layer for your program
 
-Use the host's gateway URL and database scope to construct the Datomic layer. A scope is the runtime identity of the database you have been granted. This example constructs a layer for a test scope and prints the runtime name. The layer opens the connection when an Effect program uses it.
+Use `makeDatomicRuntime` from `@triplex-build/triplex-datomic` with the host's gateway URL and select the database scope. A scope identifies the database for the program. This example constructs a layer for a test scope and prints its runtime name. Constructing the layer here makes no gateway request. [Architecture](/architecture)
 
 ```ts check
 /// <reference types="node" />
@@ -54,4 +54,4 @@ console.log(runtime.name);
 datomic
 ```
 
-Use `DatomicClient.rows` with the receipt's `position` as `basis.recordedPosition` when other saves may be running. Pass the same `basis.validAt` at both positions to compare recorded knowledge at one business instant. [Pinned reads](/pinned-reads)
+To read at a receipt's commit while other saves run, pass its `position` as `basis.recordedPosition` to `DatomicClient.rows`. Use the same `basis.validAt` at both positions to compare what the store knew about the same business date. [Pinned reads](/pinned-reads)

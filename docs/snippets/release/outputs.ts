@@ -35,8 +35,8 @@ const example = Effect.gen(function* () {
       ...status.assertion("Active", { validFrom: validAt }),
     },
   ]);
-  // [DX-DOC1] Why: the cursor keeps the exact earlier cut across the next save.
-  // Rejected: pinning by wall time (two commits can share a timestamp).
+  // [DX-DOC3] Why: keep the earlier read at its original commit.
+  // Rejected: using a timestamp (two commits can have the same time).
   const earlierPage = yield* store.query(query, read);
   const earlierCursor = earlierPage.nextCursor;
   assert(earlierCursor);
@@ -75,9 +75,11 @@ const example = Effect.gen(function* () {
   assert.equal(current.basis?.recordedPosition, receipt.position);
   assert.equal(earlier.basis?.recordedPosition, seed.position);
   assert.deepEqual(earlier.results, [{ "?field": status.key, "?value": "Active" }]);
-  assert(current.results.some((row) => row["?field"] === status.key && row["?value"] === "Review"));
+  const currentStatus = current.results.find((row) => row["?field"] === status.key)?.["?value"];
+  const earlierStatus = earlier.results[0]?.["?value"];
+  assert.equal(currentStatus, "Review");
 
-  return { receiptPosition: receipt.position, current: "Review", earlier: "Active" };
+  return { receiptPosition: receipt.position, current: currentStatus, earlier: earlierStatus };
 });
 
 const result = await Effect.runPromise(example.pipe(Effect.provide(KvTriples.layer)));

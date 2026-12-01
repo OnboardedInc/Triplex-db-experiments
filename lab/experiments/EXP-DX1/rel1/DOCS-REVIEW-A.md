@@ -30,3 +30,22 @@ Findings quote the draft at `0e7758599`. Each finding is counted under its prima
 | CF2 | W6 | 24, “A save made after the first poll becomes available to a later poll from its `nextT`.” | Put restart, repeat processing and page size in the steps where they matter. |
 
 **Fixed:** CF1–CF2. Checked `feed.clj`, `DatomicClient.log`, the playground action schema, and the page and ID mapping in `service.ts`. **Open:** None.
+
+## sdk.md
+
+| ID | Rule | Draft line and quote | Fix |
+| --- | --- | --- | --- |
+| SD1 | W7 | 3, “Use `Triples` from `@triplex-build/triplex` to save facts and read the journal.” | Define journal and show which layer supplies the service in the example. |
+| SD2 | A1 | 36, “The layer opens the connection when an Effect program uses it.” | State what the inline example actually verifies. |
+| SD3 | W2 | 57, “compare recorded knowledge at one business instant.” | Explain the two-position comparison in ordinary words. |
+
+**Fixed:** SD1–SD3. **Open:** The base root `docs:outputs` script has a placeholder path. The release template supplies the exact runnable path documented here.
+
+## snippets/release/outputs.ts
+
+| ID | Rule | Draft line and quote | Fix |
+| --- | --- | --- | --- |
+| SN1 | A1 | 80, “`return { receiptPosition: receipt.position, current: "Review", earlier: "Active" };`” | Print the values read by the example, and compare the observed status in each result with the expected status. |
+| SN2 | W2 | 38, “Rejected: pinning by wall time (two commits can share a timestamp).” | Explain in plain words why the example keeps the cursor. |
+
+**Fixed:** SN1–SN2. The runner uses a fresh in-memory layer, compares the duplicate command with the original receipt and checks the current and previous positions and statuses. **Open:** None for the example itself. Each assertion compares actual output with the expected value in a fresh in-memory run, tied to this example by its inputs, saved receipt and continuation token. The example issues no release verdict.
