@@ -376,9 +376,10 @@ reviewer's narrowed oracle; F1 partly closed, with V1 open (medium); the frame p
   exemption's case run: a release of 700 forms (the first pass refused it) and a subset of it, X holding 200 expired
   documents, both recorded, no stop (4.4, `big`); a subject stopped `LedgerFull` by the first pass's own recorder gets
   out at its next release, no removal, and the first pass's rows go at the change after (4.4, `legacy`).
-- **Item 4, every option off: nothing changes against `ed7df9601`**: identities, paired runs, the key gate's paired
-  phase, the load fix's two commands, the SDK suite plain and `save-wire` (4.5). The SDK's live files: waiting for room
-  (two live stacks of other agents were up) when this was pushed; their result follows in the next push.
+- **Item 4, every option off: nothing changes against `ed7df9601`** in identities, paired runs, the key gate's
+  paired phase, the load fix's two commands and the SDK suite plain and `save-wire` (4.5). **The SDK's 18 live files
+  are owed:** neither mode has a complete run (my stack's transactor was lost in both attempts: undersized; the plain
+  run's first 8 files passed, the rest are void), and the rerun on a larger stack is handed to the next builder (4.5).
 - **Where this line meets `exp/DX-ACT11-notices-after-removal`:** 4.7.
 
 ### 4.1 Item 1
@@ -560,6 +561,11 @@ column reads the first pass's kept row, which this head no longer writes, so it 
 
 ### 4.5 Item 4: every option off, against `ed7df9601`
 
+**The one branch this branch contains:** `53f131393` (through `ed7df9601`, the derived copies line re-applied on it).
+Not `0a14aa4ca` nor `756bea034` (`origin/exp/DX-INT1` at 08:49 EST: the test repairs, test and lab files only). So two
+live files repaired on `756bea034`, `history-grouping` and `layout-differential`, are known failures here when they
+fail with the message they fail with on a base without the repairs.
+
 This pass changes, with every option off: nothing in `packages/datomic/src`; in the gateway, two entries of the
 option's list of derived kinds (read only on a database that requires sealed derived documents); in the lab writers,
 code under `TX2_DERIVED_SEAL` only, a WeakMap note beside each retraction a `Documents` builds (read by nobody with the
@@ -575,7 +581,33 @@ from `ed7df9601` by one early return under the option (F1's change to it is gone
 | The load fix's two commands (`B2_GATE_PHASES=lr1`: `race` against `060ad0fdd`; `static inventory served entries hook2 throws idents`) | exit status and printed lines | both exit 0; every `LR1_SUMMARY` `:ok true`; `LR2C_INVENTORY lazy lookups: 199 sites, 113 symbols; review's list 113; new []`, `LR2C_INVENTORY OK`, `LR2C_PLANT OK` |
 | The SDK suite, plain and `TRIPLEX_DATOMIC_FAST_PATHS=save-wire` (`era3/sdk-suite.sh`) | exit status (build, vitest, tsc) | each: `datomic build exit 0`, `Test Files  79 passed \| 17 skipped (96)`, `Tests  509 passed \| 53 skipped (562)`, `tsc exit 0`. The 53 skipped are the live files' tests, which skip without `DATOMIC_INTEGRATION`: next row |
 | The Mac unit tests with no gateway (the join and notify tests, `derived-seal.test.ts`), `28ab13290` | each file's `node --test` exit | 20 files, 0 failed |
-| The SDK's live files, plain and `save-wire`, on a stack of my own built from the head | vitest's exit status | not yet run at this push: held while two live stacks of other agents were up (the rule of 2026-12-01) |
+| The SDK's live files, plain and `save-wire`, on a stack of my own built from the head | vitest's exit status | **not passed yet, owed**: no complete run in either mode (below); handed to the next builder (2026-12-01 10:35) |
+
+**The live files: how they ran, and the attempts that do not count.** Every file under `packages/datomic/test` that
+reads `DATOMIC_INTEGRATION`: 18 files, 64 tests (the merge's 13 among them, and `concurrent-commits`,
+`history-grouping`, `layout-differential`, `reach`, `record-time-peer`). One vitest run per mode, one file at a time
+(`--no-file-parallelism`), against a stack of my own (`stack/up.sh`: PostgreSQL, a transactor, a write and a read
+gateway on the images the stack pins by ID; the gateway source `git archive` of the head under test; every option
+off), under one heavy slot, after the count of the rule of 2026-12-01 (fewer than two 5 GiB live stacks besides the
+merge's, logged) and the coordinator's holds (09:14 to 09:19 for the removal reviewer's step; 09:58 to 11:15 for the
+notices fix and the SDK read fix).
+- **Plain, 08:49 (`fc8caa5b1`), does not count whole:** 8 files passed every test (`adapter` 11, `cache-budget` 1,
+  `clock-order` 1, `commit-fast` 3, `concurrent-commits` 4, `head-version` 1, `journal-fast` 9, `predecessor` 13);
+  `history-grouping` failed with its known message ("seed command ...:seed:s0-53 failed 8 times: WriteError Datomic
+  transaction was rejected (InvalidValue, 400)"); then my stack's transactor was lost during `layout-differential`
+  (its container of 1,536 MiB at 1.3 GiB; the gateway: "Transactor not available"), and that file and the 8 after it
+  failed against a stack with no transactor: void, not results.
+- **`save-wire`, 09:30 (`fc8caa5b1`), does not count:** `layout-differential` timed out at its own 900 s and
+  `history-grouping` failed with its known message (both as on a base without `756bea034`); then the transactor ended
+  ("java.lang.OutOfMemoryError: Cannot reserve 8192 bytes of direct buffer memory (allocated: 134213243, limit:
+  134217728)", "Terminating process - Critical background task failed": the toy profile's 128 MiB of direct memory),
+  and every later file failed against it.
+- **Both modes again** with the transactor at 2,048 MiB and 512 MiB of direct memory (4.9 GiB in all, within this
+  task's 5), and `DATOMIC_READ_URLS` set to the stack's read gateway so `record-time-peer` runs instead of skipping:
+  **owed**, not run: held by the coordinator from 09:58 for the pool, then all work moved to another builder at 10:31.
+  The two known failures on this base, if they recur with their messages, are `history-grouping` ("seed command
+  ...:seed:s0-53 failed 8 times: WriteError Datomic transaction was rejected (InvalidValue, 400)") and
+  `layout-differential` ("Test timed out in 900000ms"), both repaired on `756bea034`.
 
 **The ways the SDK builds a save, and which live file makes each** (its source, not a generator; with every option off
 this pass changes none of them, and the gateway's check it adds runs only on a database that requires sealed derived
