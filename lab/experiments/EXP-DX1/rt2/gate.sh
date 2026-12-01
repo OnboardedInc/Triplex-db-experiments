@@ -5,7 +5,8 @@
 #   1. rt2/journal_gate.clj, every option off, the card and group commit: every journal shape that does not describe
 #      its save's facts (R1-3 and the builder's 8b, sealed and unsealed) refused 400 with nothing stored and 0 plain
 #      copies after the removal on request; the controls stored (the journal as the save line's frame writes it, an
-#      update that retires, the SDK's number spelling of 2^69 in rows mode and the compact map); the journal audit
+#      update that retires, the SDK's number spelling of 2^69 in rows and texts, in rows mode, the compact map, the
+#      ordered frame and fresh texts); the journal audit
 #      (rt2/journal_audit.clj) reports each planted kind and nothing on the controls;
 #   2. the first review's journal cases (rt1r/attack.clj `journal`, unchanged), every option off, the card and group
 #      commit: each refused, with 0 plain copies and a feed that names no other account's entity.

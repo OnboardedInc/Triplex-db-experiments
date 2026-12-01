@@ -127,19 +127,41 @@
   ;; [DX-RT2] The case that refused 41 SDK-built saves under the rule's first form (the review's generator, rows mode):
   ;; the SDK spells the double 2^69 as the integer 590295810358705700000, in the tagged row and in the change record
   ;; alike; the gateway reads the row as a double (codec "double"). A record and its row must compare as the gateway
-  ;; reads a double, not by exact value. Rows mode and the compact map: stored.
-  (doseq [compact? [false true]]
+  ;; reads a double, not by exact value.
+  ;; [DX-S7, for the row-text rule] The SDK prints that spelling in all three places, every one through JSON.stringify
+  ;; of the JavaScript number 2**69 (590295810358705700000: below 1e21, so no exponent):
+  ;;   - the row text's body, column value_number (packages/datomic/src/rowText.ts `encode`);
+  ;;   - the change record's "value": {"type": "number", "value": 590295810358705700000}, inside the record row's
+  ;;     value_json (packages/core/src/store/transactionMetadata.ts `transactionChangeFromTriple`, then JSON.stringify);
+  ;;   - the tagged wire row's value_number.
+  ;; So the case writes the spelling into the rows first and computes every text after (selftest/row-text prints the
+  ;; integer as written), then sends each wire form an SDK sends: rows mode, the compact map, the ordered frame and
+  ;; fresh texts. Before, it rewrote the wire rows after the texts were made, so in rows mode the pair differed (refused
+  ;; by the row-text rule, rightly) and the text forms never carried the spelling at all. Expected: stored, 200.
+  (doseq [form ["rows" "compact" "ordered" "freshTexts"]]
     (reference/in-scope
       (fn [name conn]
         (let [S (str "acct/rt2/subject/n" (swap! counter inc))
               spelled 590295810358705700000N
               input (save conn [{:owner S :field ":a/n" :type :number :value (double spelled) :pred nil}])
               id (business-id input S ":a/n")
-              input (rewrite-rows input (names? id) #(assoc % :value_json (json/write-str (assoc-in (change-of %) ["value" "value"] spelled))))
+              ;; rows and texts together: the record's value and the business row's value_number, both spelled
+              input (rewrite-rows input #(or ((names? id) %) (= id (:id %)))
+                                  (fn [r] (if (= id (:id r))
+                                            (assoc r :value_number spelled)
+                                            (assoc r :value_json (json/write-str (assoc-in (change-of r) ["value" "value"] spelled))))))
+              ;; the tagged wire row carries the integer as written (wire-row would print the double's spelling)
               input (update input "rows" (fn [rows] (mapv (fn [r] (if (= id (get-in r ["id" "v"])) (assoc-in r ["value_number" "v"] spelled) r)) rows)))
-              input (if compact? (assoc input "rowMode" "texts" "rowOrder" (vec (get input "newIds")) "rows" []) input)
+              ids (vec (get input "newIds"))
+              texts (mapv #(get-in input ["rowTexts" %]) ids)
+              _ (assert (str/includes? (get-in input ["rowTexts" id]) "590295810358705700000") "the business row's text carries the spelling")
+              input (case form
+                      "rows" input
+                      "compact" (assoc input "rowMode" "texts" "rowOrder" ids "rows" [])
+                      "ordered" (-> input (dissoc "newIds") (assoc "rowMode" "texts" "rowOrder" "assertions-first-v1" "rowTexts" texts "rows" []))
+                      "freshTexts" (-> input (dissoc "rows" "newIds" "rowTexts" "rowOrder") (assoc "rowMode" "texts" "freshTexts" texts)))
               reply (reference/send name input)
-              r (line {:case "an SDK number spelling: 2^69 as the integer 590295810358705700000" :form (if compact? "compact" "rows")
+              r (line {:case "an SDK number spelling: 2^69 as the integer 590295810358705700000" :form form
                        :save (outcome reply) :rows (stored-rows conn S)})]
           (is (= 200 (first (:save r))) [(:form r) "an SDK-built save is never refused"]))))))
 
