@@ -4,7 +4,7 @@ Reviewer's branch `exp/DX-RT1R-row-text-review`. Under review: `origin/exp/DX-RT
 (pinned; read from the remote at 05:26 EST on 2026-12-01), which contains the one branch `origin/exp/DX-INT1`
 `0a14aa4ca` (the row-text fix merged). Its product diff against `0a14aa4ca`: `journal_rule.clj` (new, 210 lines),
 `storage.clj` (+17), `selftest.clj`, `group_test.clj` and `journal_page_test.clj`; the third pass's own code change is
-`511d39ebc` (the rule only). Page `rt2/JOURNAL-TEXT.md`, section "Third pass". Started 05:27 EST, written 09:00 to 09:59 EST (first push; the base's live runs and the imports follow).
+`511d39ebc` (the rule only). Page `rt2/JOURNAL-TEXT.md`, section "Third pass". Started 05:27 EST, written 09:00 to 10:05 EST. Closed at 10:00 EST at the coordinator's request, so the fix can start: the base's live runs and the imports under the import clock were not done in this pass and move to the recheck (section 6).
 Every figure is toy-size and diagnostic; Mac correctness only. One heavy slot at a time, every step through
 `lab/bin/heavy.mjs` behind a wrapper that waits while a merge step (`DX-INT`) waits for a slot or a merge scorecard step
 runs, withdraws from the queue when one starts waiting, and checks again inside the slot (`evidence/DX-RT2R3/step.sh`);
@@ -27,7 +27,7 @@ it changes exactly the two answers of that save, every other gate of mine and th
 2. **The live files on the pin:** all 18 files, plain and `save-wire`, raised caps: the 13 of the list **53 passed, 0
    failed, 0 skipped** in both modes; the other 5: 8 passed, 2 failed, 1 skipped in both modes (`history-grouping`: its
    seeder's save is over the SDK's own 4 MiB limit and never sent; `layout-differential`: its 900 s timeout), with the
-   base's run queued at 09:55 EST behind a full lab memory pool (its result will be added to this page); the skipped one
+   same messages as the removal reviewer's run on `9aec768ca`; not compared with `0a14aa4ca` here (the base runs were not done in this pass; they move to the recheck, section 6); the skipped one
    is `record-time-peer` (it needs a second gateway). The questions index's stored-log phase prints `XQ4_EXIT loghash 0`
    and `XQ4_LOGHASH … 7cd30f5f…` (33,609 datoms, 620 positions), equal to the one branch's, and the index-on loader's
    log equals the one branch's too.
@@ -94,7 +94,7 @@ shape through the route with a removal.
   with a base.** At the dev settings' 160 MiB class-memory caps my stacks of the pin ended with `OutOfMemoryError:
   Metaspace` during `reach` (container exit 1, the same start time before and after), so every later test met a dead
   gateway: that is the builder's "ECONNREFUSED, nothing listens on 8470", not a test that connects to the wrong port.
-  With the raised caps (transactor 512 MiB, gateway 768 MiB) the pin's stack stays up: 8 passed, 2 failed, 1 skipped in both modes: `history-grouping` (its seeder's save is refused by the SDK itself, over 4 MiB, before sending) and `layout-differential` (its 900 s timeout); neither recording holds a refusal by the rule. Whether `0a14aa4ca` fails the same two with the same messages: the base runs are queued at 09:55 EST behind a full lab memory pool (my stack waits, giving its heavy slot back); its result will be added to this page.
+  With the raised caps (transactor 512 MiB, gateway 768 MiB) the pin's stack stays up: 8 passed, 2 failed, 1 skipped in both modes: `history-grouping` (its seeder's save is refused by the SDK itself, over 4 MiB, before sending) and `layout-differential` (its 900 s timeout); neither recording holds a refusal by the rule. The two failures: same messages as the removal reviewer's run on `9aec768ca`; not compared with `0a14aa4ca` here (the base runs were not done in this pass; they move to the recheck, section 6).
 - **RT2R3-5 (Low): the builder's table of writers misses four ways a save is built, and one stored shape has no live
   case.** Not in the table: the imports under the import clock (`withDatomicImportClock`; the table's "imports" row is
   the write class), account-scoped saves (`account` in the body; the account check runs before the rule), a save stating
@@ -154,7 +154,7 @@ answer's message starts "A journal record must describe"). In L1w, 25,277 saves 
 | 13 | The client's record clock (`assignRecordTime: false`; `recordClock.ts` moves rows, retirements, the instant and the records together) | records' times equal to their rows' | yes | L1p: 21,828 saves; L1w 23,257 |
 | 14 | The server's record clock | records as sent; the commit sets the times | yes | L1p: 2,006 saves, all stored; L1w 2,020, all stored |
 | 15 | Wire forms: legacy rows; compact (row texts by ID); ordered (`assertions-first-v1`, `save-wire`); fresh texts; the protected-write envelope; the fast encoders | the same decoded rows | yes | legacy: L1p 20,210; compact: L1p 3,624; ordered: L1w 3,494 (and legacy 21,091, compact 692); fresh texts, the envelope, the fast encoders: G only (no live file sends them) |
-| 16 | **Imports under the import clock** (`withDatomicImportClock`, `ImportClock` in `DatomicStorageAdapter.ts`: a named history-import database, the source instant as record time; lab `import1`) | one journal at a historical record time on a strict scope | **no**: the table's "imports" row is the write class | I: queued after the base's live run |
+| 16 | **Imports under the import clock** (`withDatomicImportClock`, `ImportClock` in `DatomicStorageAdapter.ts`: a named history-import database, the source instant as record time; lab `import1`) | one journal at a historical record time on a strict scope | **no**: the table's "imports" row is the write class | I: **not done in this pass**; moved to the recheck, on the fixed head |
 | 17 | Write classes (`transactBulkFrames`: `import`, `activation`, `notice`) | as row 1 with `writeClass` | yes (as one transact) | G's import mode; none in the live files |
 | 18 | **Account-scoped saves** (`claimAccount`: `account` in the body; `account-claims/check-row-accounts!` runs on the decoded rows before the rule) | as row 1 | **no** | J and A3 with the account setting: A3 with the account setting (`TX2_ACCOUNT_CLAIMS=1`): 196 of 196, every answer as with every option off; its saves name no account, so the named-account check runs only in J's two cases that name one ("a tail with a fabricated `:subject/account` row … the request naming the account": refused `400` in each setting); J (`RT1R_ONLY=journal,journal2,journal3,journal4`) with the account setting: 10 tests, 801 passed, 0 failed, 377 cases (237 refused, 140 stored), no plain copy after a removal except the out-of-rule `:_tx/memo` case |
 | 19 | **A save stating the removal it saw** (`removalSeen`; sent only once the replay rule, an option, hands out a stamp) | as row 1 | **no** | none (option on; see section 7) |
@@ -189,8 +189,8 @@ every run the container's start time is the same before the first vitest run and
 | --- | --- | --- | --- | --- | --- |
 | L1p (`live-pin-plain-r`) | pin | 512 / 768 MiB | **13 files, 53 passed, 0 failed, 0 skipped** | 5 files: 2 passed (`concurrent-commits`, `reach`), 2 failed, 1 skipped; tests 8 passed, 2 failed, 1 skipped | up, health 200, 0 restarts |
 | L1w (`live-pin-wire-r`) | pin | 512 / 768 MiB | **13 files, 53 passed, 0 failed, 0 skipped** | the same: 2 passed, 2 failed (the same two tests, the same messages), 1 skipped; tests 8 passed, 2 failed, 1 skipped | up, health 200, 0 restarts |
-| L0p (`live-base-plain-r`) | `0a14aa4ca` | 512 / 768 MiB | queued | queued | — |
-| L0w (`live-base-wire-r`) | `0a14aa4ca` | 512 / 768 MiB | queued | queued | — |
+| L0p (`live-base-plain-r`) | `0a14aa4ca` | 512 / 768 MiB | **not done in this pass**: started 09:57 EST on slot `s2` and stopped at 10:00 during its 13 files, at the coordinator's request; moved to the recheck | — | brought `down` by me |
+| L0w (`live-base-wire-r`) | `0a14aa4ca` | 512 / 768 MiB | **not done in this pass**; moved to the recheck | — | — |
 | `live-pin-plain` (first) | pin | 160 / 160 MiB (the dev settings) | 13 files, 53 passed | tests 4 passed, 6 failed, 1 skipped | **exited, `OutOfMemoryError: Metaspace`** during `reach` |
 | `live-pin-wire` (first) | pin | 160 / 160 MiB | 13 files, 53 passed | tests 0 passed, 10 failed, 1 skipped | **exited, the same** |
 | `meta-pin-plain` | pin | 160 / 512 MiB | not run | tests 0 passed, 10 failed, 1 skipped | **exited, the same**: raising the gateway alone is not enough (the log does not say which JVM ended) |
@@ -199,9 +199,9 @@ every run the container's start time is the same before the first vitest run and
 - `history-grouping` "keeps 1,000 worlds and pinned cuts exact…": `seed command dxt1-history-…:seed:s0-53 failed 8
   times: WriteError … (400 InvalidValue Request too large)`. No such answer is in the recording: the SDK refuses a save
   over 4 MiB before sending it (its fourteen largest saves, 0.28 to 3.56 MB, were sent and stored). The rule never
-  sees the refused save. On the base: queued at 09:55 EST behind a full lab memory pool (my stack waits, giving its heavy slot back); its result will be added to this page.
+  sees the refused save. On the base: same messages as the removal reviewer's run on `9aec768ca`; not compared with `0a14aa4ca` here (the base runs were not done in this pass; they move to the recheck, section 6).
 - `layout-differential` "compares 300 deterministic scenarios…": `Test timed out in 900000ms`, with no refusal in the
-  recording. On the base: queued at 09:55 EST behind a full lab memory pool (my stack waits, giving its heavy slot back); its result will be added to this page.
+  recording. On the base: same messages as the removal reviewer's run on `9aec768ca`; not compared with `0a14aa4ca` here (the base runs were not done in this pass; they move to the recheck, section 6).
 
 **Skipped: 1 in every run, `record-time-peer.test.ts`**, skipped unless `DATOMIC_READ_URLS` names a second gateway.
 
@@ -501,6 +501,14 @@ not touch `storage.clj` or the rule's hook. What to recheck on the merged head:
    gateway that requires the transport, since that is the only way the SDK's saves meet the new check.
 4. **Identities and the paired run** against the merged base, and that `row_text.clj` and its hook are present.
 
+**The recheck of the fixed head** (the builder fixes RT2R3-1, RT2R3-3 and RT2R3-2 in the rule on a head merged with
+`756bea034`): my test `rt2r3-1-a-journal-names-only-what-its-own-transaction-writes` (must pass), my case for RT2R3-3
+(a later save writing into an earlier journal entity, which must then be refused), my whole file (202 cases) in four
+settings, the builder's gate, all 18 live files in both modes **on the fixed head and on `756bea034` itself** (where
+`history-grouping` and `layout-differential` are repaired, so the comparison is test by test), **the imports under the
+import clock on the fixed head** and the other three writers RT2R3-5 names where they can be run, and the
+transport-check items above.
+
 **My second review, in one line.** I took the generator's and the s5 frame's single-transact saves as the definition of
 "what the SDK builds" and accepted "53 skipped" in the SDK suite without asking which tests they were: they were the
 live files, the only place nested `withTransaction` saves and an SPI write beside a journal are built. In this one the
@@ -528,6 +536,8 @@ stored shape through the route with a removal.
 - **The builder's SDK-on-PostgreSQL stacks under faults with the journal audit** (`rt2/stack.sh`, plain and
   `save-wire`): not run, for time; its numbers stand as the builder's claims.
 - **The live files on the fixed tree** (an engine image of `trees/fix1`): the builder's recheck must run them.
+- **The base's live runs on `0a14aa4ca` (plain and `save-wire`) and the imports under the import clock:** not done in
+  this pass (closed at 10:00 EST); moved to the recheck.
 - **XQ4's `world` phases on the base**, so `XQ4_G5`'s printed failure on the pin is not compared with the base.
 
 ## 8. Evidence and cleanup
@@ -539,12 +549,17 @@ stored shape through the route with a removal.
   folder: every run's log and vitest output, the recordings (`requests.jsonl`) and their `shapes.txt`, the step queue
   (`queue.log`), the scripts (`step.sh`, `live.sh`, `units.sh`, `imports.sh`, the chains), my slot files
   (`slots-raised.json`), the engine receipts, the review copy of the gateway with the RT2R3-1 fix (`trees/fix1`) and
-  its diff (`rt2r3-1-fix.diff`), the copy of the XQ4 gate that prints a refused reply. Archived as `DX-RT2R3-2026-12-01.tar.gz` with `SHA256SUMS`.
+  its diff (`rt2r3-1-fix.diff`), the copy of the XQ4 gate that prints a refused reply. Archived as
+  `DX-RT2R3-2026-12-01.tar.gz` (SHA-256 `3f7cb7293b96…`, in `DX-RT2R3-2026-12-01.SHA256SUMS`).
 - **Heavy slots:** one at a time, each step through `step.sh`, which waits while a merge step waits for a slot or a
   merge scorecard step runs, withdraws from the queue when one starts waiting, and gives the slot back (exit 75) when
   no engine slot is free or two other live stacks are up; after the coordinator's 08:50 rule, my s3 steps waited until
   DX-ERA10R had held `s3` once or 20 minutes had passed (`s3turn.sh`: "20 minutes passed" at 09:16:22 EST).
 
-- **At this push** my two engine images (pin `ff9a5cb883b7…`, base `4d519795ba61…`) are kept for the queued base runs
-  and the imports; each is removed by ID after them. No container of mine runs between steps (every run uses `--rm`
-  or brings its stack `down`); the scratch checkouts `dx-rt2r3` (the pin) and `dx-rt2r3-base` stay until then.
+- **Closed at 10:00 EST:** the base's plain live run stopped during its 13 files and its stack on `s2` brought `down`
+  by me (`engine.mjs down --slot s2 --holder DX-RT2R3`: "reservation and slot lock released"; the slot's standard
+  volume retained, as the engine keeps it); the imports and the base's save-wire run not started; no heavy token of
+  mine held; no container of mine left (checked by name). My two engine images removed by ID: `ff9a5cb883b7…` (the
+  pin's) and `4d519795ba61…` (the base's). The scratch copy of the one branch's SDK (`era3-sdk-one`) removed from the
+  pin's checkout. Kept for the recheck: my review worktree, the evidence folder and its scripts, the scratch checkouts
+  of the pin and of `0a14aa4ca` (clean), the review copy of the fix.
