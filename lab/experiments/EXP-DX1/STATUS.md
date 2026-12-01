@@ -8169,3 +8169,25 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
     start with fresh accounts and qualify conversion of old data separately (yes).
 - **Lab:** `evidence/ORCH-s3-turn/merge-state-watch.sh` now keeps the merge's state file current every 10 seconds; the
   preamble gained rule 17 (one heavy slot at a time) after `DX-S7C2` held three of the four.
+
+## 2026-12-01 11:19 EST: cloud machine spending stopped by Sam; version 0.1 release check started
+
+- **Sam, 11:15:** "ok so is this good enough to call it an 0.1 release? I want to stop of spending now on the cloud
+  machines, but let things finish if they are in flight though."
+- **At the provider (read 11:17):** 0 servers; one object storage bucket (the 1 billion archive, 160 GB, about 1.36 US
+  dollars a month on the current bill); one firewall rule set left from the sessions; one API key (the connector's
+  own). Bill for the period 2026-11-18 to 2026-12-18 so far: 287.49 US dollars. Nothing was in flight. **No machine is
+  rented again unless Sam re-opens it.** The session approved on 2026-11-30 is not run; no key is created; the plan
+  being refreshed by `DX-SRV5` finishes and is kept on the shelf. The bucket and the firewall are put to Sam; nothing
+  is deleted.
+- **Consequence for the scorecard:** the rows never measured at 1 billion stay unmeasured: question timings on the
+  backfilled index, Publish beside saves, machine loss, removal; and the frame price stays a model.
+- **Version 0.1's finish line (`lab/V0.1.md`):** the scorecard has run on the merged branch at both ages, every
+  failing line has a written cause and next step, and the playground starts from a clean clone with one command; not
+  every line must pass.
+- **Started:** `DX-V01A` (Sol, high): a clean clone of the one branch, the one-command build and the one-command
+  playground with calls to its local API, what exists of the full test data set (from files only), and
+  `v01/RELEASE-0.1.md`: the finish line clause by clause, the nine rows with cause and next step, the known faults
+  with every option off, and two cut lines (the branch as it stands, or after a short named list of merges).
+- **Running Codex agents:** `DX-ACT11C`, `DX-S7C2`, `DX-ERA10C`, `DX-SRV5`, `DX-V01A` (all Sol, high). Scripts: the
+  read options merge's last gates; the journal rule's gates. One branch `756bea034`.
