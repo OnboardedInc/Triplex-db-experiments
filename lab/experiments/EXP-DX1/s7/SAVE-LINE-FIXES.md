@@ -373,6 +373,35 @@ on both trees.
 | The answer table (`s7/answers.py`), 2,310 cases each | — | **0 changed**: the one branch now answers the R6-4 bodies `400` itself |
 | The review's `s5/attack6_gate.clj`, 6 settings | — | **39 passed, 0 failed** in each (R6-1's rows-mode case now passes with the row-text fix); R6-2 **0 of 72** committed twice |
 | The review's `s5/rawtext6.clj` (`alloff`, `server`) | — | **21 passed, 0 failed** in each |
+| `s3/idents.clj` with account-claims loaded (`general`, `server`, `accounts-on`) | 77 keys | **79 keys**: 77 equal, 0 differ, 0 missing, 2 new (`account-claims/claim-guard`, `claim-guard-code`) in each |
+
+**The 13 live files (lane F, 08:15 EST onward).**
+- **Where they ran:** as in 5.4. On no shared slot and never through `engine.mjs`. One private container per file
+  (`tx2-dxs7-live-<pid>-<file>`, `--memory 3g`), from `s7/image7.sh`'s image of this branch (`sha256:3421fca73a92…`,
+  gateways `one` = `96ff4eaf9` and `head`, removed after). Before each container, the run waited while two live stacks
+  were up (`tx2-datomic-dev`, `tx2-datomic-s3` or another `-live-` container). No stack or test log shows an
+  `OutOfMemoryError`.
+- **The driver:** vitest on the Mac from this branch's `packages/datomic`, every option off, `w0`, `testkit` and
+  `qualification` built.
+
+| Run | Gateway | Files | Tests |
+| --- | --- | --- | --- |
+| Plain, every request recorded | `96ff4eaf9` | **13 of 13** | **53 of 53** |
+| Plain, every request recorded | the head's | **13 of 13** | **53 of 53** |
+| `TRIPLEX_DATOMIC_FAST_PATHS=save-wire` | the head's | SAVEWIRE_FILES | SAVEWIRE_TESTS |
+
+**The requests, `96ff4eaf9` against the head** (`compare-masked.py`, test by test as multisets of method, path and body):
+- **26,699 requests on each side**, every test in both, none only in one; **statuses equal in every test**.
+- **Journal page requests:** 405 on each side, all `200`, equal under m0; no `413` anywhere.
+- **Equal under m0** (names only) in 26 of the 35 test groups.
+- **Equal under m1** in 3: `read-pins` and `layout-unsupported` differ only in `timeoutMs`; `route-equivalence` in
+  196 of 3,743 requests, in `timeoutMs`, `recordedPosition`, `validAt`, `basisT` and the numbers of the visibility
+  rules built from them. Two runs of this branch's own gateway (the head at `867efc702` and at `ab7638867`) differ in
+  the same keys (181 requests), so these are run-to-run clock values, not this branch's change.
+- **Equal under m3** in 5 (`clock-order`, `commit-fast` ×2, `head-version`, `predecessor`): tokens of 12 or more
+  letters and digits inside row texts, the client's IDs.
+- **`da01`:** the order flipped (the one branch `a` first, the head `b` first). By the readiness page's rule, with the
+  writers' names exchanged the bodies are equal under m0; statuses 55 × 200 and 2 × 409 on each side.
 
 ## 6. The proposed standing gate
 
@@ -382,12 +411,12 @@ under one ordinary heavy token. A run passes only when each listed check passes,
 1. **This pass's gate, every setting:** `s7/clj-tree.sh OUT <tree> seventh "server general alloff accounts-on
    accounts-on-general group-accounts group-accounts-general"` on `ONE` and on `H`, then `s7/answers.py`.
    - 0 failures on `H`.
-   - The answer table equal, case for case, except changes the page lists.
+   - The answer table equal, case for case (on `96ff4eaf9`, 0 changes).
 2. **The review's tests:**
    - `s7/clj-tree.sh OUT H attack6 "accounts-on accounts-on-nopred accounts-on-general accounts-on-serial
-     group-accounts group-accounts-general"`: 0 committed twice, and no failure on a tree that carries the row-text
-     fix;
-   - `s5/rawtext6-run.sh OUT H "alloff server"`.
+     group-accounts group-accounts-general"`: 0 committed twice, 0 failed;
+   - `s5/rawtext6-run.sh OUT H "alloff server"`: 0 failed;
+   - `s7/clj-tree.sh OUT <tree> idents "general server accounts-on"` on `ONE` and `H`: no key differs or is missing.
 3. **The save line's standing gate** (the merge's lane C):
    - `s6/final.sh` steps `review`, `review3`, `review4`, `gates`, `older`, `accounts`, `fuzz-protected` and
      `fuzz-faults-4`;
@@ -401,8 +430,12 @@ under one ordinary heavy token. A run passes only when each listed check passes,
    - the load fix's two commands (race control `060ad0fdd`);
    - `r9one` as two commands: the control `r9one_cmp.py` against `f3d229a76`, and `r9one_eq.py` against `ONE`;
    - the SDK suite and `era3/sdkdiff.sh`;
-   - the 13 live files, plain (recorded) and save-wire, compared request for request against `ONE`'s recording
-     (`da01`'s rule).
+   - the 13 live files on `s7/image7.sh`'s image (`s5/live6.sh` with `LIVE_FILES` naming them, `LIVE_GW` `one` and
+     `head`), one private container per file and no shared slot: `ONE`'s gateway and `H`'s plain, every request
+     recorded through the review's `rec-proxy.mjs`, and `H`'s with save-wire. Every file passes; the recordings are
+     compared test by test with the review's `compare-masked.py`: statuses equal in every test, and every test equal
+     under m0, or under m1 or m3 only where the differences are `timeoutMs` or client-made IDs in row texts; `da01`
+     by the readiness page's rule.
 5. **R6-5 on a stack:** the review's `s5/q3.ts` (`s5/stack8-run.sh`) through `s7/stack7.sh` on `s7/image7.sh`'s image.
    No call of S3 or S4 may wait in `d/connect` behind another database's first open.
 
