@@ -67,3 +67,13 @@ Run public-entry comparisons as well as SPI fixtures. Check out the candidate an
 Run option off (absent and false) and on, each with ordinary and `save-wire` encoding. Off must match base bytes and outcomes on success, refusal, queue contention, overlapping allocation and rollback. On must match base sends and terminal results except the documented delay on the refusal. Record source heads, settings and captured requests. Run the SDK live files in both encodings before release.
 
 Add three public-entry cases: (a) refuse between declaration steps, assert the typed delay and one send, release the declaration and manually resubmit the same command, verify one durable claim and matching journal; (b) lose the successful resubmission reply, verify operation lookup and one stored result; (c) refuse a ticketed derived save, a nested import and a guarded Publish write, check the original ticket/clock on the sole send and zero stored mutations.
+
+## 6. Release condition and caller guidance
+
+Choose manual resubmission whenever an enabled retry cannot prove all four together: frame eligibility, original source and operation binding, cancellation up to dispatch, and a five-second total from the first refusal through cleanup. The base's uninterruptible queue and submitted-cut finalizer already meet that fallback condition. Restricting to server-assigned clocks could avoid the client queue but leaves the deadline, source and cleanup problems.
+
+The base sends HTTP `Retry-After: 1`. The SDK decoder only reads numeric JSON `retryAfterMs` (`DatomicClient.ts:849–856`). **Gate the fallback on delivering the delay through the SDK.** A gateway-only response change can carry the same duration in both places. In the guarded-route error response (`gateway/main.clj:844–847`), add `retryAfterMs: 1000` to the body for this exact 409, derived from the existing header. Preserve the header, code and message. A generic conditional there also executes on unrelated errors: if literal option-off line identity covers the gateway, use an isolated per-account pending response at the refusal site, or withhold release until the isolated change is demonstrated. The SDK requires zero hooks in either case.
+
+Caller guidance: “If the cause is HTTP 409 with code `ProtectedAttributePending`, wait the indicated delay. Resubmit the same logical save with its original command ID and source constraints if it is still intended. For a derived or grouped write, return to the owning writer so it can validate the source before submitting. For an unknown outcome, resolve the reported operation first.”
+
+This is a design recommendation. Shipping requires the release owner's decision on the review condition, a live check of the SDK-visible delay, and the comparisons above.
