@@ -23,4 +23,4 @@ Later saves can change a subject's current status. The background scan uses the 
 
 A second Publish can receive `PublishBusy` while activation is committing or the same account is still writing. Continue polling the existing release before submitting another. The playground keeps progress in its running process. Durable progress across restart and the release candidate's shared change-feed and notice behavior remain unverified. [Measured results](/current-state)
 
-The console's demo MCP release tools have their own flow. `list_releases` shows saved configuration and the `test` and `live` references. `move_live` selects an existing release for future writes and returns the reference move's receipt. Use the playground `release` action for the progress fields above. [Console tour](/console)
+The console's demo MCP release tools have their own flow. `list_releases` shows saved configuration and the `test` and `live` references. `move_live` selects an existing release for future writes and returns the reference move's receipt. Use the playground `release` action for the progress fields above. [Local tools](/tools)
