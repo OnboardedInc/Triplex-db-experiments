@@ -140,11 +140,10 @@ encoder through the store as it was, then the new check active):
 
 ## 7. Cleanup
 
-At push time (22:09 EST):
-- the scratch checkout of RT1+RT2 is removed (`git worktree remove`); the local-only merge commits (RT1+RT2
-  `488b27bf6`, with the removal line `6f1dd5dd6` and `8db117ad8`) were never pushed;
-- lane 2's image was removed by its ID; one container of this review still runs (`tx2-dxrt2-stack-94919`, RT2's plain
-  stack, `--rm`), and its image `tx2-dxrt1r:488b27bf67eb` (`sha256:ee669a7d138d…`) is removed by its ID when it ends;
-  no stack or restart is started after it;
-- evidence in `evidence/DX-RT1R2/` outside the repository: archived with `SHA256SUMS` after the last run, the exported
-  trees deleted first. The follow-up commit gives the final line.
+Final (22:13 EST): 0 containers and 0 images of this review remain (lane 2's image and lane 6's
+`tx2-dxrt1r:488b27bf67eb`, `sha256:ee669a7d138d…`, removed by their IDs after their runs); the scratch checkout of
+RT1+RT2 is removed (`git worktree remove`); the local-only merge commits (RT1+RT2 `488b27bf6`; with the removal line
+`6f1dd5dd6` and `8db117ad8`) were never pushed. No stack or restart was started after the coordinator's 22:08 EST hold
+(lane 6's `save-wire` stack was stopped before it began). Evidence, outside the repository:
+`evidence/DX-RT1R2-2026-11-30.tar.gz` (6.7 MB, sha256 `d3c88d1d…`; 944 files, `SHA256SUMS` inside), the exported
+trees deleted before archiving and the raw folder after.

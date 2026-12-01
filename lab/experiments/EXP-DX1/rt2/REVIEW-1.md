@@ -186,7 +186,7 @@ storage before it; it is required last; the only call is `storage.clj` 283 in `t
 | Gateway suites | 92 tests, 236,380 passed, the 1 known error, on both sides; sweep shapes 89 of 89; RT2 and RT1+RT2 |
 | SDK suite | 489 passed, 53 skipped, 0 failed (image of RT1+RT2) |
 | PostgreSQL stacks, RT1's stack and audit | plain: 12,000 of 12,000 under 11 faults; `save-wire`: 12,000 of 12,000 under 12 faults; 0 violations; 0 read-back differences; row audit 129,900 and 129,854 rows, 0 disagreeing |
-| RT2's own stack with its journal audit (`rt2/stack.sh`, image of RT1+RT2), plain | **pending**: running when this page was pushed; the number follows in a later commit. The `save-wire` run is not started: the coordinator held new stack runs at 22:08 EST (the lab's memory pool) |
+| RT2's own stack with its journal audit (`rt2/stack.sh`, image of RT1+RT2), plain | **12,000 of 12,000 ok under 13 faults** (transactor SIGTERM, SIGKILL, SIGSTOP 3 each; gateways SIGKILL 4); 0 violations; 1,889 subjects read back, 0 differences; constraints and replay ok. **Journal audit: 89,409 records in 12,070 journals, 2 databases, 0 disagreeing** (the builder: 178,785 over plain and `save-wire`). The `save-wire` run was not started: the coordinator held new stack runs at 22:08 EST (the lab's memory pool) |
 
 ## 7. Question 7: how RT2 relates to RT1, and the merge order
 
@@ -208,16 +208,17 @@ its `storage.clj` changes (`git merge-base` of the two is `b75d15488`).
 - **RT2's journal audit against RT2-1 and RT2-2's stores** (N2): by reading only.
 - **RT2-3's and RT2-4's other forms:** a missing retract record, a record repeated with different keys, a changed-entity
   row repeated.
+- **RT2's stack with its journal audit under `save-wire`** on RT1+RT2: held by the coordinator (22:08 EST); RT1's
+  `save-wire` stack on the same tree ran (question 6).
 - Any size above toy; any timing (diagnostic only; two lanes of this review ran at once).
 - Clients other than the SDK and the lab's frames; the Cloudflare adapter's journal.
 
 ## 9. Cleanup
 
-At push time (22:09 EST):
-- the scratch checkout of RT1+RT2 is removed (`git worktree remove`); the local-only merge commits (RT1+RT2
-  `488b27bf6`, with the removal line `6f1dd5dd6` and `8db117ad8`) were never pushed;
-- lane 2's image was removed by its ID; one container of this review still runs (`tx2-dxrt2-stack-94919`, RT2's plain
-  stack, `--rm`), and its image `tx2-dxrt1r:488b27bf67eb` (`sha256:ee669a7d138d…`) is removed by its ID when it ends;
-  no stack or restart is started after it;
-- evidence in `evidence/DX-RT1R2/` outside the repository: archived with `SHA256SUMS` after the last run, the exported
-  trees deleted first. The follow-up commit gives the final line.
+Final (22:13 EST): 0 containers and 0 images of this review remain (lane 2's image and lane 6's
+`tx2-dxrt1r:488b27bf67eb`, `sha256:ee669a7d138d…`, removed by their IDs after their runs); the scratch checkout of
+RT1+RT2 is removed (`git worktree remove`); the local-only merge commits (RT1+RT2 `488b27bf6`; with the removal line
+`6f1dd5dd6` and `8db117ad8`) were never pushed. No stack or restart was started after the coordinator's 22:08 EST hold
+(lane 6's `save-wire` stack was stopped before it began). Evidence, outside the repository:
+`evidence/DX-RT1R2-2026-11-30.tar.gz` (6.7 MB, sha256 `d3c88d1d…`; 944 files, `SHA256SUMS` inside), the exported
+trees deleted before archiving and the raw folder after.
