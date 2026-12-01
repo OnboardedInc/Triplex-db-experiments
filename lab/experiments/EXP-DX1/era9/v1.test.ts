@@ -10,7 +10,8 @@ import assert from "node:assert/strict";
 import { Documents, pack, type Op, type Row } from "../notify1/store.ts";
 import { frameEstimate } from "../actv-lazy/join/frames.ts";
 import {
-  headKey, keptPartIds, largestCursor, ledgerChangeUnits, ledgerKey, ledgerPartKey, ledgerPartValueMax, legacyKeptKey,
+  headKey, keptPartIds, largestCursor, ledgerCapacity, ledgerChangeUnits, ledgerKey, ledgerPartChars, ledgerPartKey,
+  ledgerPartsMax, ledgerPartValueMax, legacyKeptKey,
   longestSubject, noticeItems, previousClosingPiece, previousPartsMax, readLedgers, sealedClosingPiece, sealedItemBytesMax,
   staleKeys, staleUnits, worstLedgerStates, type Ledger, type LedgerHead,
 } from "../actv-lazy/join/ledger-parts.ts";
@@ -104,6 +105,25 @@ test("the first pass's cap under the corrected price (reported, not used)", () =
   const caps = Object.fromEntries([0, 8, 9, 10, 25, 26, 41, 42, 57, 58].map((k) => [k, previousPartsMax(k)]));
   const piece = frameEstimate(previousClosingPiece(1, 8));
   console.log("V1_TEST previous-cap " + JSON.stringify({ caps, onePartKept8: { us: piece.us, wire: piece.wire, fits: piece.fits } }));
+});
+
+test("every option off, the clear caps by the estimate in force, and what the corrected price would make of them (reported)", () => {
+  // the one branch's own caps: computed with the option unset (its estimate, unchanged by this branch)
+  delete process.env.TX2_DERIVED_SEAL;
+  const before = { wholeMax: ledgerCapacity("whole"), partsMax: ledgerPartsMax() };
+  process.env.TX2_DERIVED_SEAL = "1";
+  // the same frames, each retraction noted with the row it sends, priced with the correction on
+  const row = (key: string, value: unknown) => ({ key, id: "f".repeat(40), value });
+  const cursor = () => [db.retraction(row("notice-progress", largestCursor)), db.put("notice-progress", largestCursor)];
+  const whole = (n: number) => frameEstimate([db.retraction(row(ledgerKey(S), "A".repeat(n))), db.put(ledgerKey(S), "A".repeat(n)), ...cursor()]).fits;
+  let lo = 0, hi = 1 << 20;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (whole(m)) lo = m; else hi = m - 1; }
+  const head = (n: number) => ({ parts: n, event: safe, chars: n * ledgerPartChars, sha: "0".repeat(64) });
+  const parts = (k: number) => [...Array.from({ length: k }, (_, i) => db.retraction(row(ledgerPartKey(S, safe, i), "A".repeat(ledgerPartChars)))),
+    db.retraction(row(ledgerKey(S), head(k))), db.put(ledgerKey(S), head(k + 1)), ...cursor()];
+  let k = 0;
+  while (k < 64 && frameEstimate(parts(k + 1)).fits) k++;
+  console.log("V1_TEST clear-caps " + JSON.stringify({ everyOptionOff: before, ifPricedWithWhatIsSent: { wholeMax: lo, partsMax: k } }));
 });
 
 for (const docs of [0, 9, 10, 25, 26, 57, 58, 100, 200]) {
