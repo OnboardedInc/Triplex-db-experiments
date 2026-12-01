@@ -449,3 +449,50 @@ it("withdrawing a middle turn leaves both the earlier and the later turns runnab
   nextTurn.release();
   expect(granted).toEqual(["head", "next"]);
 });
+
+// [DX-SDK4R] Why: the second send reaches the peer near the cutoff and is refused. Rejected: timing out a callback that never sends (only exercises the finalizer).
+it("a second refusal near cutoff detaches its cut release", async () => {
+  let refusedAt = 0;
+  let staged = 0;
+  let releaseFinished = 0;
+  const released = Promise.withResolvers<void>();
+  await withPeer(
+    async ({ client, scope, requests }) => {
+      const adapter = makeDatomicStorageAdapter(client, scope, { optimisticCommits: false });
+      const work = adapter.withTransaction(
+        Effect.gen(function* () {
+          if (++staged === 2)
+            yield* Effect.sleep(Math.max(0, refusedAt + 4_850 - performance.now()));
+          yield* stage(adapter, "deadline", 100);
+        }),
+        { replaySafe: true },
+      );
+      const outcome = await Effect.runPromiseExit(work);
+      const returned = performance.now();
+      expect(failure(outcome)).toMatchObject({ cause: { status: 409, code: pending } });
+      expect(names(requests)).toEqual(["deadline", "deadline"]);
+      expect(returned - refusedAt).toBeGreaterThanOrEqual(4_950);
+      expect(returned - refusedAt).toBeLessThan(5_080);
+      await released.promise;
+      expect(returned).toBeLessThan(releaseFinished);
+      expect(
+        requests.filter(({ action }) => action === "release").map(({ body }) => body.handle),
+      ).toEqual(["review-cut-1", "review-cut-2"]);
+    },
+    (_body, respond) => {
+      if (refusedAt === 0) refusedAt = performance.now();
+      respond(pending);
+    },
+    {
+      release: (handle, done) => {
+        if (handle === "review-cut-2")
+          setTimeout(() => {
+            done();
+            releaseFinished = performance.now();
+            released.resolve();
+          }, 230);
+        else done();
+      },
+    },
+  );
+}, 8_000);
