@@ -9,7 +9,7 @@ Triplex stores typed facts about subjects. A subject is something the applicatio
 | Typed value | The string `Review` |
 | Validity starts | January 6, 2020 UTC |
 
-A reference value points to another subject ID, such as a placement's reference to a form. Text and references are different value types. The playground stores `:person/account` as the text `deep-1`.
+A reference value points to another subject ID, such as a placement's reference to a form. Text and references are different value types. The playground stores `:person/account` as a reference from the example subject to `deep-1`.
 
 ## Select a subject within an account
 

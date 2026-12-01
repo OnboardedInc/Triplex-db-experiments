@@ -6,12 +6,11 @@ Findings quote the draft at `0e7758599`. Each finding is counted under its prima
 
 | ID | Rule | Draft line and quote | Fix |
 | --- | --- | --- | --- |
-| C1 | A1 | 12, “`:person/account` points from the example subject to `deep-1`.” | Separate the reference example from the actual text field. |
 | C2 | W4 | 16, “The local API calls these fields `accountId` and `personId` for this fixture.” | Explain the historical fixture name at first use. |
 | C3 | W6 | 27, “Business time     Jan 6: Review ------ Feb 10: Active” | Keep both dates and show a correction at the same valid time on either side of a save. |
 | C4 | W7 | 31, “A receipt gives you that position.” | Define receipt and show the assertion interval next to the save. |
 
-**Fixed:** C1–C4. The fixture generator and service's `opsFor` and subject selection establish the example and its account scope. **Open:** None.
+**Fixed:** C2–C4. The fixture generator and service's `initial` and subject selection establish the example and its account scope. **Open:** None. The fixture holds a string that the playground saves as a reference.
 
 ## pinned-reads.md
 
