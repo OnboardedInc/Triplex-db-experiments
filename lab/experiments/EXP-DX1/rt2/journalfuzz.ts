@@ -215,9 +215,11 @@ while (newRows < target) {
           for (let k = 0; k < journals; k++) {
             if (rand() < 0.35) { // an SPI write with no journal between (or after) the journals
               const p: number = yield* a.nextCommitPosition();
-              const row = { id: `spi-${seedArg}-${attempts}-${k}`, entityId: owners.length ? pick(owners) : subject(int(0, 199)), attribute: ":t/s", value: value(":t/s") };
+              // IDs in the SDK's own forms (a 26-character triple ID; a `_tx/` transaction ID), or its reads refuse the row
+              const n26 = (tag: string) => tag + String(Number(seedArg) % 1000).padStart(3, "0") + String(attempts * 10 + k).padStart(20, "0");
+              const row = { id: n26("SPR"), entityId: owners.length ? pick(owners) : subject(int(0, 199)), attribute: ":t/s", value: value(":t/s") };
               yield* a.insert({ entityId: row.entityId, attribute: row.attribute, value: row.value, entityType: "subject" },
-                `spi-${seedArg}-${attempts}`, previous.instant, row.id, p);
+                `_tx/${n26("SPT")}`, previous.instant, row.id, p);
               spiRows.push(row);
             }
             const more: any[] = [];
