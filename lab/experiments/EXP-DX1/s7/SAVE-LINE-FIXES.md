@@ -133,6 +133,169 @@ served start. The keys it then sees are listed in 5.
 
 ## 5. The gates
 
+Mac, toy sizes, times diagnostic. The base is the one branch `53f131393`.
+
+### 5.1 In process: this pass's gate, the review's tests, the identity keys (2026-12-01 03:45 to 03:54 EST)
+
+These runs use `s7/clj-tree.sh`: the pinned runtime (`tx2-datomic:dx-s4-runtime`, by ID) with each tree's gateway
+mounted. The tests are this branch's at `23a39bdd3` on both trees. The head's gateway is `d09c6e5b6`'s (every later
+commit is lab only).
+
+**`s7/seventh_gate.clj`, 7 settings each:** `server`, `general`, `alloff` (no `TX2_` variable), and four with the
+account setting: `accounts-on`, `accounts-on-general`, `group-accounts`, `group-accounts-general`.
+
+| Tree | Without the setting (3 settings) | With it (4 settings) |
+| --- | --- | --- |
+| Base | 4 passed, 19 failed in each: the 18 scalar bodies and the slow-connect case | 17 passed, 43 failed in each |
+| Head | **23 passed, 0 failed** in each | **60 passed, 0 failed** in each |
+
+**R6-2 on the head, in every one of the 4 settings with the setting:**
+- **The five orders.** In all four single orders, the first is stored and the second answers
+  `409 CommandConflict`, committed once:
+  - named committed, then unnamed;
+  - unnamed committed, then named;
+  - named planned first, with unnamed inside its gap;
+  - unnamed planned first, with named inside its gap.
+
+  In 10 pairs on two threads, exactly one of each pair is stored, and none is committed twice.
+- **A system save, then the account's save of the same command ID:** both stored, as before.
+
+**R6-5:** a first open of database B started 0.5 s after A's 3-second connect:
+
+| | Base | Head |
+| --- | --- | --- |
+| B opened at | 3,001 ms | **503 ms** |
+| Eight threads opening one database | 1 connect, 1 subscription, 1 view | the same |
+| A failing first open (4 threads) | 1 threw, 3 opened, 2 connects | the same |
+
+**R6-4, the full answer table** (`s7/answers.py`):
+- **What was compared:** 2,310 cases on each tree, the same keys: 15 POST routes × 14 bodies, setting off in 7
+  settings and on in 4.
+- **198 cases changed, all R6-4:** transact, fence and settings × 6 scalar bodies (a number, a negative decimal, a
+  string, an empty string, `true`, `false`) × 11 setting runs. Each changed from `503 OutcomeUnknown` to
+  `400 InvalidValue`.
+- **0 other changes.**
+
+**The review's `s5/attack6_gate.clj` on the head, 6 settings** (`accounts-on`, `-nopred`, `-general`, `-serial`,
+`group-accounts`, `group-accounts-general`):
+- 35 passed and 4 failed in each. The 4 failures are R6-1's rows-mode case (`r5-2-rows-mode-with-a-text-that-differs`),
+  which belongs to the row-text fix.
+- R6-2: **0 of 72** committed twice (the review: 60 of 60 on its head). The same test on the base reproduced it: 55 of
+  60 committed twice, in 5 settings.
+
+**The review's `s5/rawtext6.clj`** (`alloff`, `server`):
+- **Base:** 11 failed in each: R6-1 3, R6-3 2, and the 6 bodies.
+- **Head:** 5 failed in each: R6-1 3 and R6-3 2, the row-text fix's. The bodies pass.
+
+**R6-6, the identity script with account-claims loaded (`s3/idents.clj`, settings `general`, `server`,
+`accounts-on`):**
+- The base (`53f131393`, the same script) shows 77 keys; the head shows 79.
+- The two new keys are `account-claims/claim-guard` and `account-claims/claim-guard-code`. No key is gone and none
+  differs.
+- The account-claims keys it now sees are, on the head, `claim-guard`, `claim-guard-code`, `hash-attr`, `hash2-attr`,
+  `setting-attr`, `setting-guard` and `setting-guard-code` (the base has the same five without the claim guard's two).
+
+### 5.2 Every option off, the head against `53f131393` (2026-12-01 03:54 to 04:13 EST)
+
+These are the one branch's commands, run on the pinned runtime `tx2-datomic:1.0.7745-da00` by ID
+(`sha256:21a67288…`), each with the trees' sources mounted. The head is `23a39bdd3`, whose gateway equals
+`d09c6e5b6`'s.
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Stored log and replies | `era3/paired7.sh OUT 53f131393 H H H` | **every datom identical, replies identical**: one branch against itself twice; head arms off, subject and commit; without the decline datoms (0 on each side); the source-less case (both 409 `ErasureReplayDeclined` twice) |
+| Native log, replies, key store after a served start | `B2_GATE_PHASES=paired b2-keys/gate.sh OUT 53f131393` | **identical**, with removals and without (647 and 697 datoms, unsealed and sealed; key stores equal after a shred pass) |
+| The 72-key identities, 13 settings with import | the merge's `int5/idents.sh` form, on both trees | **72 of 72 equal in every setting, 0 differ, 0 missing, 0 new** |
+| Identities after a served start | `era3/idents9.sh OUT 53f131393 H origin/exp/DX-LR1R-answer-path-review` | **81 of 81 equal in all 12 settings, 0 moved, 0 missing, 2 new** (`account-claims/claim-guard`, `claim-guard-code`); installed functions equal |
+| The load fix's race step | `B2_GATE_PHASES=lr1 LR1_STEPS=race b2-keys/gate.sh OUT 060ad0fdd` | **exit 0**: the control broken; the head every case the typed 409, `loop` 1,600 of 1,600 |
+| The load fix's other steps | `B2_GATE_PHASES=lr1 LR1_STEPS="static inventory served entries hook2 throws idents" b2-keys/gate.sh OUT 53f131393` | **exit 0**: static 186 sites, 104 symbols, the list 104, nothing new; plants caught; served 0 unbound at the first accept, 64 of 64 twice; entries 7 of 7, 104 tracked, 0 unbound; throws 8 JSON, `:leaking []`; idents 81 equal, 2 new |
+| `r9one`, case by case against the previous head | `era3/run.sh` with `ERA3_MAIN=r9one`, file and PostgreSQL authorities, on `53f131393` and the head; the merge's `r9one_eq.py` | **equal**: file 6 cases, PostgreSQL 4 cases, 0 violations on each side |
+
+**This pass adds no lazily resolved site.** Its only new `requiring-resolve` symbol would have had to be listed; there
+is none, and the static step found nothing new.
+
 ## 6. The proposed standing gate
 
 ## 7. Open, not tested, cleanup
+
+## 8. `fuzz6` and the row-text rule (2026-12-01, pushed to `exp/DX-RT1-row-text-equals-row` as `54fda3ac2`)
+
+**What failed.** On the row-text fix's merged head (`38d09fe31`), `fuzz6` exited 1 in both settings within 8 seconds.
+Its seed saves were answered `400 TransactionRejected`, "A row text must decode to the row sent beside it".
+
+**The cause: `fuzz6`'s second form wrote another value, not another spelling.** The gateway's decoder reads `\/` as
+`/`. It was measured on this branch with `selftest/row-text` (the lab's fixture encoder) and the fixture's own input,
+using `row-text/same-row?` and `lean/decode` (the probe is in the private evidence, `DX-S7/escape/probe2.clj`).
+
+- **The fixture already writes `\/`.** It builds the body with clojure.data.json's `write-str`, whose default writes
+  every `/` as `\/`. So its texts already carry `\/`, and they are read as their rows.
+- **`fuzz6`'s second form doubled the escape.** It replaced every `/` of that text by `\/`, so `\/` became `\\/`. That
+  is a backslash, then `/`: a different value. Before the rule, both scopes stored the same wrong text and compared
+  equal. The rule now refuses it, rightly.
+
+Every spelling, on the fixture's input (5 rows):
+
+| Spelling of `/` in the body | Read as the row (`same-row?`, `lean/decode`) |
+| --- | --- |
+| As the fixture writes it (`\/`) | yes, 5 of 5 |
+| Every `\/` written as a plain `/` | yes, 5 of 5 |
+| Every `/` escaped once (unescape, then escape) | yes, 5 of 5 (equal to the fixture's text) |
+| `fuzz6`'s old replacement (`\/` becomes `\\/`) | **no**, 0 of 5: a different value |
+
+**So there is no open item for the gateway's decoder.** The merge's probe applied the same replacement to the fixture's
+already escaped text, so it measured the double escape.
+
+**The aged databases.** The old fixture encoder wrote `\/` too: the row-text fix changed only the position row's marker
+and payload, not the `write-str` call. So AGE1's loader (which used this fixture) wrote `\/` in every save. The gateway
+reads those texts as their rows, and the SDK's reader (`JSON.parse`) reads `\/` as `/` too. No reader meets a double
+escape unless a client wrote one, and the rule now refuses it on a new save.
+
+**The change (lab only, `s6/fuzz6.clj` and `s6/expected.sh`).**
+- **Three true spellings are stored.** Each save takes one form, chosen by its operation ID:
+  - as written (`\/`);
+  - every `\/` written as a plain `/`;
+  - the field names' colon written as `:`.
+- **The old double escape is now a case that must be refused.** For every save that takes the plain-slash form, a
+  double-escaped copy is sent first to the same scope, with its own operation ID and no client ordering fields. It
+  must be answered `400` and store nothing:
+  - no transaction with its operation ID, so no journal record and no claim;
+  - no new row with its row IDs on their entities.
+- **Changes in the scope's removal directory are counted, not judged.** They appear as `keyDirChanged`. In the
+  concurrent phase another save or removal of the same scope can write that directory while the copy is answered.
+- **No copy is sent inside the fuzzer's fault steps.** Those steps redefine `d/transact-async` to fail the first
+  transaction sent inside them, and a copy sent there could take that fault in the save's place. Such copies are
+  counted as `skippedInFaultStep`.
+- **No copy is sent from inside another request.** The fuzzer's races send a competing save from inside the first
+  save's request (its submit hook), while that request holds the scope's removal-directory lock. In this setting's
+  counted form, on an earlier run of this change, 548 copies sent there were answered `503 OutcomeUnknown`, with none
+  stored. Before them the gateway logged `OverlappingFileLockException` (the same JVM locking the file again), so the
+  lock answered before the text was judged. Such copies are counted as `skippedInsideAnotherRequest`.
+- **Then the save itself is sent** in the plain-slash form and must be stored as before.
+- **`expected.sh` fails a run** on any `slashViolations` (a copy stored, or answered anything but `400`).
+
+**Runs** (image of this commit's tests, `s6/image.sh`, by ID; times diagnostic):
+
+Image: `s6/image.sh` of `54fda3ac2`, `sha256:6e40a1cbee87…`, run by ID and removed after. 2026-12-01, 03:10 to 03:44 EST.
+Every run's expected-failures check passed.
+
+| Form, setting | Serial + concurrent | Differing | Committed twice | Texts (rewritten) | Copies refused `400` / stored / other answer | Not sent: fault step, inside another request |
+| --- | --- | --- | --- | --- | --- | --- |
+| The merge's (no `S5_` variable), `accounts-on` | 2,000 + 900 | 0 | 0 | 125,884 (82,276) | 1,774 / 0 / 0 | 27, 124 |
+| The merge's, `accounts-on-general-nopred` | 2,000 + 900 | 0 | 0 | 123,577 (79,484) | 1,754 / 0 / 0 | 27, 124 |
+| Counted (seeds 731 to 733, faults, accounts, transition, older opens, unsealed protection, removals), `accounts-on` | 11,725 + 2,700 | 0 | 0 | 531,677 (358,752) | 8,421 / 0 / 0 | 955, 524 |
+| Counted, `accounts-on-general-nopred` | 11,723 + 2,700 | 0 | 0 | 537,451 (363,398) | 8,382 / 0 / 0 | 1,033, 548 |
+
+The sixth pass's last counted run, on the one branch's save line, for comparison: 11,795 + 2,700 and 11,763 + 2,700
+saves; 522,985 and 513,756 texts; 0 differing and 0 committed twice. The counts move with the tree (this one carries
+the Publish, removal and row-text lines).
+
+**Other save-line files that write a non-SDK spelling into a row text:**
+
+| File | Cases | Effect of the rule |
+| --- | --- | --- |
+| `s5/attack5_gate.clj` `r4-2-*` | Rows texts, fresh texts, the compact map and the ordered frame, written with `\/` (`write-str`'s default), without it, with the colon as `:`, or compressed (`Z1`) | **Unaffected.** Each spelling is written once, through `write-str` (a true spelling, read as the row). Every case is expected refused, and the account check or the rule refuses it. The merge's run passed |
+| `s5/attack6_gate.clj` `r5-2-rows-mode-with-a-text-that-differs` | A text written with and without `\/` whose body differs from its row | **Unaffected.** The text is meant to differ from the row. The test asserts the entity is not made B's; the rule refuses the save |
+| `s5/rawtext6.clj` | The review's R6-1 and R6-3 cases, `\/` on in one, off in two | **Unaffected.** Those texts are meant to differ from their rows (expected refused after the fix) |
+| `s6/window_gate.clj`, `s6/sixth_gate.clj`, `s6/accounts_gate.clj`, `s5/fuzz.clj` (`fuzz-protected`, `fuzz-faults-*`) | Texts only from the fixture encoder | **Unaffected.** The fixture's `\/` is read as the row |
+| `s6/fuzz6.clj` | The three forms above | **Changed** (above) |
+
