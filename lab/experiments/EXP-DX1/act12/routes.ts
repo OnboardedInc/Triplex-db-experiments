@@ -13,7 +13,7 @@
 // Printed: `ACT12 <step> <json>` lines; `ACT12_ROUTES ...`, `ACT12_PUBLISH ok|refused <cause>` (reported only: past the
 // SDK's reads a W0 Publish meets the Publish line's own walk, account.ts `suffix`), and `ACT12_VERDICT PASS|FAIL` (every
 // route answers, apart from Datalog, which the lean layout refuses before any removal too; no answer holds a removed
-// value in clear).
+// value in clear). The exit status is 0 exactly when the verdict is PASS.
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -202,6 +202,8 @@ print("publish", publish);
 console.log(`ACT12_ROUTES ${ok}/${routes.length} answered, ${unsupported} unsupported on the lean layout as before any removal, clear=${clear}`);
 // Reported, not judged here: past the SDK's reads the W0 Publish meets the Publish line's own walk (DX-ACT11's line).
 console.log("ACT12_PUBLISH " + (publish.ok ? "ok" : "refused " + publish.error));
-console.log("ACT12_VERDICT " + (ok + unsupported === routes.length && clear === 0 ? "PASS" : "FAIL"));
+const pass = ok + unsupported === routes.length && clear === 0;
+console.log("ACT12_VERDICT " + (pass ? "PASS" : "FAIL"));
 peer.close();
-process.exit(0);
+// The exit status carries the verdict: 0 exactly when ACT12_VERDICT PASS printed (ACT12_PUBLISH is reported only).
+process.exit(pass ? 0 : 1);
