@@ -25,7 +25,7 @@ No code under review was changed.
 - Mac only, toy sizes, the lab's four heavy slots shared with other agents, at most two of mine at once.
 - Every container ran image `sha256:21a67288007d...` with the reviewed source mounted.
 - Every time on this page is a Mac diagnostic.
-- Written 2026-11-30, 19:29 to 21:00 EST.
+- Written 2026-11-30, 19:29 to 20:58 EST.
 
 ## Verdict
 
@@ -237,6 +237,9 @@ I ran the cases on `060ad0fdd`'s source and on the head's (`review9one`, `r9one`
   one branch's SDK takes it as decided, with no lookup.
 - **On the file authority nothing changes.** Both branches answered my two cases 503 `OutcomeUnknown`: a missing source,
   and a source that cannot be opened. The lock on the source's directory fails first.
+- **On the PostgreSQL authority** (`ERA3_PG=1`), the head answered both 409 `ErasureFrontierChanged`, as section 0 says.
+  Nothing was stored. The one branch on PostgreSQL answered both 503 `OutcomeUnknown`, also storing nothing. The
+  FAULT answers on PostgreSQL were the same as on the file authority, on both sources.
 - **Low:** a source that cannot be opened for a passing reason is answered as a stale ticket.
 
 **Row 4 (accepted, confirmed).** The case: three removals published; a writer holding the cut from before the second
@@ -253,7 +256,8 @@ publishes the second's entry again.
 - **PostgreSQL cannot do it.** Its publication updates the head only `WHERE ... payload=?` (the head it read) in one
   transaction, and throws otherwise (`authority_sql.clj` `publish!`, the same on `060ad0fdd`).
 - **Seriousness on the one branch:** a lost file lock makes the database unavailable until an operator rewrites
-  `head.json` by hand. The acknowledged later removal's key is also never deleted, because the key pass reads the head.
+  `head.json` by hand. By the builder's reading, which I did not run, the later removal's key is also never deleted,
+  because the key pass reads the head.
 
 **Row 5 (accepted):** a fixed text in place of an exception's. The SDK reads codes, not texts.
 
@@ -412,7 +416,18 @@ database my part B runs wrote (`review9`, inside each scope before it was delete
 No transaction retracted a subject's datom without asserting on that subject. No removal on request retracted a
 subject's datom (rule c). Rule d (revision) and rule e (regression) were both 0.
 
-**Removed values at every pin under every option set:** [P runs]
+**Removed values at every pin under every option set** (the eighth review's P cases, `review8.clj`, on the merged head,
+with the batched read on as in the eighth review). The case: a removal left pending and completed; 10 pins before,
+between and after; the 4 pinned routes (rows, rows with history, Reach many, batch); the 4 read-option sets (pinned
+short-cut and cut lookup off and on); 160 reads a setting.
+
+| Mode | Settings | Removed values answered | The control (a value saved after the removal, at the head) | The pinned-read review's log audit |
+| --- | --- | --- | --- | --- |
+| Every option off | log boundary, unsealed and sealed | 0 | answered on all 4 routes | 0 violations |
+| Per account | log and commit boundary, unsealed and sealed | 0 | answered on all 4 routes | 0 violations |
+
+My first P runs left out `TX2_READ_BATCH=1`. With the batch route absent (404), the control failed on 4 of 4 per-account
+settings, so those runs are not counted. The reruns above are the counted ones.
 
 ## Findings
 
@@ -467,7 +482,17 @@ DX-ERA3-<step> -- ...`; the chains that ran them are `chain9a.sh` to `chain9h.sh
 - `era3/arm3.sh OUT` and `era3/j1.sh OUT`;
 - `era3/row1.test.ts`, copied into `packages/datomic/test` for its run and removed after.
 
-**Evidence:** `~/Claude/Projects/triplex-db-2/evidence/DX-ERA3-9.tar.gz` (every run's directory and log, the chains). The
+**Evidence:** `DX-ERA3-9.tar.gz` in the project's private evidence folder (every run's directory and log, the chains). The
 key store's files never left their containers (`gwdrive.sh` lists their names only).
 
-**Cleanup:** [container listing]
+**Cleanup (the lab VM listed at 20:54 EST):** `docker ps -a`, `docker volume ls` and `docker network ls` filtered on
+`tx2.holder=DX-ERA3` and on names holding `dxera3` all list nothing.
+- **Removed by exact name:**
+  - two `sdkdiff` containers, stopped after a diagnosis run;
+  - the containers of two runs whose chains I stopped (their logs were kept);
+  - one PostgreSQL network a stopped run left behind (`tx2-dxera3-pg-3202-net`).
+- **No image was built this pass.** Every run used the runtime image by ID.
+- **Left in the worktree, untracked and not committed, for the final head's rerun of the standing gate:**
+  `packages/datomic/era3-sdk-one/` (the one branch's SDK source) and the build output of
+  `pnpm install --store-dir <the lab store>`.
+- **Free disk on the Mac:** 15 GiB.
