@@ -14,6 +14,11 @@ import { packValue } from "../src/rows.js";
 // 1, 2. A save the PostgreSQL removal authority fails mid-way: 503 ErasureFrontierUnavailable (the one branch: 400
 //    GatewayError, or 503 OutcomeUnknown). The adapter treats every 5xx as an unknown outcome: it looks the operation
 //    up and fences it, never sends the save again blind; a committed one settles on its receipt.
+//    [the ninth review's condition] These two cases cover the storage adapter only. The claimed-command path
+//    (`transactCommand`) looks a 503 up only when its code is OutcomeUnknown (CommandConflict, OperationDuplicate):
+//    a committed save answered ErasureFrontierUnavailable is thrown with no lookup (the reviewer's row1.test.ts). So
+//    with every option off the gateway answers the one branch's OutcomeUnknown again (main.clj `authority-fault?`,
+//    the typed 503 only per account), and the case "answer 1-2, claimed command" below holds the SDK to it.
 // 3. A delivery naming a source database that does not exist: 409 ErasureFrontierChanged (the one branch: 503
 //    OutcomeUnknown). A 4xx is a decided refusal: no lookup, no fence, no resend.
 // 4. A removal on the file authority whose lock did not hold: 503 ErasureFrontierUnavailable, nothing written (the one
@@ -173,3 +178,26 @@ it("every removal option off, answer 5: a refusal's text is not read: two texts,
   }
   expect(outcomes).toEqual(["true transact,basis", "true transact,basis"]);
 });
+
+it("every removal option off, answer 1-2, claimed command: a committed save answered 503 OutcomeUnknown is looked up, its receipt returned", async () => {
+  // with every option off a SQL failure after the commit is answered as on the one branch: 503 OutcomeUnknown
+  let n = 0;
+  const g = await gateway((s) => {
+    n++;
+    if (s.path.endsWith("/transact")) return refused(503, "OutcomeUnknown", "The save's outcome is unknown");
+    if (s.path.endsWith("/claim"))
+      return { body: { commandId: "edit", txId: "_tx/original", receipt: { status: "committed", operationId: "op-1", position: { t: "long", v: "2" }, t: { t: "long", v: "1012" }, recordedAt: { t: "double", v: 1001 } } } };
+    return refused(500, "Unexpected", s.path);
+  });
+  const client = new DatomicClient(g.url);
+  try {
+    const input = { operationId: "op-1", attemptId: "a-1", sourceK: null, claims: [{ commandId: "edit", txId: "_tx/original", timestamp: 1000 }], position: 2, newIds: [], rows: [] };
+    await expect(client.transactCommand("s2-test", input as never)).resolves.toMatchObject({ commandId: "edit", txId: "_tx/original", operationId: "op-1", position: 2 });
+    expect(routes(g.sent)).toEqual(["transact", "claim"]);
+    expect(n).toBe(2);
+  } finally {
+    client.close();
+    g.server.close();
+  }
+});
+
