@@ -578,7 +578,7 @@
         ;; an assert record: the secret in each key the SDK writes besides op, tripleId, entityId, attribute and value,
         ;; and in two keys it does not; the journal unchanged as the control. Sealed and unsealed declarations; the
         ;; server's clock and the client's (the SDK's recordClock, applied before the edit).
-        (doseq [sealed [true false] server-clock [true false]
+        (doseq [sealed [true false] server-clock [true false] [form-label form] (sort forms)
                 k (concat [nil] sdk-written-keys not-sdk-keys)]
           (reference/in-scope
             (fn [name conn]
@@ -592,21 +592,22 @@
                     input (if k (rewrite-rows input #(= (:id %) (:id (record-for input id)))
                                               #(assoc % :value_json (json/write-str (assoc (change-of %) k secret))))
                               input)
-                    reply (reference/send name (compact-all input))
+                    reply (reference/send name (form input))
                     before {:plainInStore (stored-containing conn secret) :feedHasPlain (str/includes? (:text (feed name)) secret)}
                     removal (reference/route name "v1" "erase" {"commandId" (str "rm-rt1r-" (swap! counter inc)) "selectors" [{"entityId" S "attribute" ":p/secret"}]})
                     after {:plainInStore (stored-containing conn secret) :feedHasPlain (str/includes? (:text (feed name)) secret)}
-                    r {:case "an assert record carries the secret in one key" :key (or k "none (control)") :sealed sealed :serverClock server-clock
+                    r {:case "an assert record carries the secret in one key" :form form-label :key (or k "none (control)") :sealed sealed :serverClock server-clock
                        :declared (:status declared) :save (outcome reply) :before before :removal [(:status removal) (get-in removal [:body "code"])]
                        :after after :storedTexts (when (pos? (:plainInStore after)) (store-texts-containing conn secret))}]
                 (line r)
                 (if k
-                  (is (= 400 (:status reply)) [k sealed server-clock "an assert record with a key not its row's is refused"])
-                  (is (= 200 (:status reply)) [sealed server-clock "the journal unchanged is stored"]))
-                (when sealed (is (zero? (:plainInStore after)) [k server-clock "no plain copy of a sealed value after its removal"]))))))
+                  (is (= 400 (:status reply)) [form-label k sealed server-clock "an assert record with a key not its row's is refused"])
+                  (is (= 200 (:status reply)) [form-label sealed server-clock "the journal unchanged is stored"]))
+                (when sealed (is (zero? (:plainInStore after)) [form-label k server-clock "no plain copy of a sealed value after its removal"]))))))
         ;; a retract record: the secret in its value, each key the SDK writes, and two it does not; the retired row is
         ;; :a/f0 (unprotected) or :p/secret (sealed or unsealed); the journal unchanged as the control.
         (doseq [sealed [true false] server-clock [true false] retired-field [":a/f0" ":p/secret"]
+                [form-label form] [["compact" compact-all] ["rows" identity]]
                 k (concat [nil "value"] sdk-written-keys not-sdk-keys)]
           (reference/in-scope
             (fn [name conn]
@@ -624,22 +625,22 @@
                     input (if k (rewrite-rows input #(and (journal-change? %) (= old-id (get (change-of %) "tripleId")))
                                               #(assoc % :value_json (json/write-str (assoc (change-of %) k (if (= k "value") {"type" "string" "value" copy} copy)))))
                               input)
-                    reply (reference/send name (compact-all input))
+                    reply (reference/send name (form input))
                     before {:copyInStore (stored-containing conn copy) :feedHasCopy (str/includes? (:text (feed name)) copy)}
                     removal (reference/route name "v1" "erase" {"commandId" (str "rm-rt1r-" (swap! counter inc)) "selectors" [{"entityId" S "attribute" ":p/secret"}]})
                     after {:copyInStore (stored-containing conn copy) :feedHasCopy (str/includes? (:text (feed name)) copy)
                            :plainInStore (stored-containing conn secret)}
-                    r {:case "a retract record carries a copy of the secret in one key" :key (or k "none (control)") :retiredField retired-field
+                    r {:case "a retract record carries a copy of the secret in one key" :form form-label :key (or k "none (control)") :retiredField retired-field
                        :sealed sealed :serverClock server-clock :declared (:status declared) :first (outcome first-reply) :save (outcome reply)
                        :before before :removal [(:status removal) (get-in removal [:body "code"])] :after after
                        :storedTexts (when (pos? (:copyInStore after)) (store-texts-containing conn copy))}]
                 (line r)
                 (is (= 200 (:status first-reply)))
-                (cond (nil? k) (is (= 200 (:status reply)) [retired-field sealed server-clock "the retirement as framed is stored"])
-                      (some #{k} ["retractedAt" "retractionTxId"]) (is (= 400 (:status reply)) [k retired-field sealed server-clock "a retraction key not the save's is refused"])
-                      (some #{k} not-sdk-keys) (is (= 400 (:status reply)) [k retired-field sealed server-clock "a key the SDK does not write is refused"])
-                      :else (is (zero? (:copyInStore before)) [k retired-field sealed server-clock "a row-derived key is replaced: no copy stored"]))
-                (is (zero? (:copyInStore after)) [k retired-field sealed server-clock "no copy after the removal"])))))))))
+                (cond (nil? k) (is (= 200 (:status reply)) [form-label retired-field sealed server-clock "the retirement as framed is stored"])
+                      (some #{k} ["retractedAt" "retractionTxId"]) (is (= 400 (:status reply)) [form-label k retired-field sealed server-clock "a retraction key not the save's is refused"])
+                      (some #{k} not-sdk-keys) (is (= 400 (:status reply)) [form-label k retired-field sealed server-clock "a key the SDK does not write is refused"])
+                      :else (is (zero? (:copyInStore before)) [form-label k retired-field sealed server-clock "a row-derived key is replaced: no copy stored"]))
+                (is (zero? (:copyInStore after)) [form-label k retired-field sealed server-clock "no copy after the removal"])))))))))
 
 ;; ---------------------------------------------------------------- 4d. rows written by the old fixture encoder (review 2)
 
