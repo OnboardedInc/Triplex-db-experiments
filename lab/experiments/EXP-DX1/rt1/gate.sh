@@ -10,11 +10,14 @@
 #      frame or a column is not its row's, each form's control stored; after every case the read-only audit
 #      (rt1/audit.clj) on that toy database finds 0 disagreeing rows; one planted row of each kind is reported, and
 #      only it, with nothing written;
-#   3. [review R1-1, R1-2, R1-6] the first review's rt1r/attack.clj, unchanged, narrowed to its row-text cases (tails,
-#      tails2, spellings, other, race, race-route), every option off, the card and group commit: a text carrying more
-#      than its row (bytes or a row after the array, an 18th column, another marker; business and journal rows, sealed
-#      tails) refused with nothing stored and no plain copy; a long integer beside its double refused in rows mode; 8
-#      first saves at once never call the check unbound and are all stored.
+#   3. [review R1-2, R1-6] the first review's rt1r/attack.clj, unchanged, narrowed to its row-text cases (tails,
+#      tails2, spellings, other), every option off, the card and group commit: a text carrying more than its row (bytes
+#      or a row after the array, an 18th column, another marker; business and journal rows, sealed tails) refused with
+#      nothing stored and no plain copy; a long integer beside its double refused in rows mode.
+#      Not its `race` and `race-route` cases (R1-1): they remove the check's namespace before each round, a state no
+#      product path reaches (the gateway has no remove-ns; LR2's inventory counts every unload) and in which, with the
+#      check required by storage, nothing reloads it. R1-1's check is rt1/restart.sh (fresh JVMs, simultaneous first
+#      saves) and LR2's gate (rt1/ROW-TEXT.md, second pass).
 # About 10 minutes on the Mac under load (diagnostic).
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
@@ -27,7 +30,7 @@ status=0
 echo "DX-RT1_GATE tree $tree tree-head $(git -C "$tree" rev-parse HEAD 2>/dev/null) tests-head $(git -C "$here" rev-parse HEAD) started $(date -u +%FT%TZ)"
 bash "$here/../rt1r/run.sh" "$out/rawtext6" "$tree" rawtext6 "alloff server group" || { echo "DX-RT1_GATE part 1 (rawtext6) FAILED"; status=1; }
 bash "$here/run.sh" "$out/neighbours" "$tree" neighbours "alloff server group" || { echo "DX-RT1_GATE part 2 (neighbours and audit) FAILED"; status=1; }
-RT1R_ONLY=tails,tails2,spellings,other,race,race-route bash "$here/../rt1r/run.sh" "$out/review" "$tree" attack "alloff server group" \
-  || { echo "DX-RT1_GATE part 3 (the first review's row-text cases) FAILED"; status=1; }
+RT1R_ONLY=tails,tails2,spellings,other bash "$here/../rt1r/run.sh" "$out/review" "$tree" attack "alloff server group" \
+  || { echo "DX-RT1_GATE part 3 (the first review's R1-2 and R1-6 cases) FAILED"; status=1; }
 echo "DX-RT1_GATE_EXIT $status $(date -u +%FT%TZ)"
 exit "$status"
