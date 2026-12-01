@@ -1,4 +1,5 @@
 import { readErasure, recheckErasure, withErasure } from "../../../../bench/lib/datomic-erasure.ts";
+import { derivedSealOn, servedCurrent } from "../../../../bench/lib/derived-seal.ts";
 import { bytes as transport } from "../../import1/source.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -204,6 +205,13 @@ const stamp = (t: number) =>
       (_, x) => x + String(Math.round((t - Math.floor(t)) * 1000)).padStart(3, "0") + "Z",
     );
 const dataKey = (seq: number, i: number) => "join-output:" + seq + ":" + i;
+// [DX-ERA4, third review T7] Under TX2_DERIVED_SEAL the account's calendar (`join-calendar`, a clear document) keeps no
+// day derived from a document's date: an expiry date is a protected value, and its day in clear would be a copy no
+// removal reaches. It holds instead the next end of day after the clock, renewed at each one, so the account still
+// passes every document-date boundary (each is an end of day, W0.endOfDay) without the calendar naming any. Unset: the
+// calendar is as before.
+export const nextEndOfDay = (at: string) => W0.endOfDay(W0.parseDate(at.slice(0, 10)));
+const endOfDayInstant = (d: string) => d.endsWith("T00:00:00.000000Z");
 /** A joined command's planned transaction. [DX-ACT8] `guards` replaces the whole-head fence (with `inside` and `onAck`
  * diagnostic hooks); absent, the commit requires the head it was planned at, as before. */
 type Plan = {
@@ -360,6 +368,9 @@ export class JoinedAccount {
           );
         assert(
           allowed ||
+            // [DX-ERA4] TX2_DERIVED_SEAL=1: a removal on request writes no content of the joined source (its changes are
+            // `erase` records only); the account goes on after it (era4/DERIVED-COPIES.md 3.4).
+            (derivedSealOn() && t.changes.length > 0 && t.changes.every((v: any) => v.op === "erase")) ||
             (setup && beside && foreign(t.changes)) ||
             // [DX-ACT8, review F6] A rival enrolment of this same account whose record lands inside this walk: its
             // command ID is this account's enrolment command, so this enrolment then recovers it (one record, not two).
@@ -404,7 +415,7 @@ export class JoinedAccount {
       record = [
         fact(namesOf(this.s).ORIGIN, "lazy/generation", { profile: s.profile, held: source.seal }),
         this.db.put("join-meta", meta),
-        this.db.put("join-calendar", []),
+        this.db.put("join-calendar", derivedSealOn() ? [nextEndOfDay(at)] : []),
         fact(namesOf(this.s).CLOCK, "lazy/slot", { joined: source.seal, kind: "baseline", at }),
       ];
     // [DX-ACT8] TX2_ENROL_BESIDE_SAVES=1 (a namespaced account): the enrolment record commits only if its four entities
@@ -522,6 +533,9 @@ export class JoinedAccount {
     }
   }
   async install(ids: string[], at: string, expanded = false) {
+    // [DX-ERA4] The expanded reconcile index stores each subject's world facts verbatim (join/index.ts `entry`), so a
+    // protected value would sit there in clear, out of every removal's reach; under TX2_DERIVED_SEAL it is refused.
+    assert(!expanded || !derivedSealOn(), "TX2_DERIVED_SEAL refuses the expanded reconcile index (it stores world facts in clear)");
     ids = [...ids];
     const s = this.s,
       p = await s.head(),
@@ -563,7 +577,7 @@ export class JoinedAccount {
             "Protected input requires a retention ruling",
           );
           if (row.op !== "assert") continue;
-          if (["expiresOn", ":file/expiresOn"].includes(row.attribute)) {
+          if (["expiresOn", ":file/expiresOn"].includes(row.attribute) && !derivedSealOn()) {
             const date = W0.parseDate(row.value.value);
             if (date >= 0) days.add(W0.endOfDay(date));
           }
@@ -640,7 +654,8 @@ export class JoinedAccount {
       [
         this.db.put("join-meta", meta),
         // [DX-ACT8, fifth review Y9] The calendar in bounded rows (calendar.ts): one list as before while it fits a leaf.
-        ...calendarPuts(this.db, [...days].filter((d) => d > at).sort()),
+        // [DX-ERA4, third review T7] Under TX2_DERIVED_SEAL: the next end of day, and no document date (above).
+        ...calendarPuts(this.db, (derivedSealOn() ? [...new Set([...days, nextEndOfDay(at)])] : [...days]).filter((d) => d > at).sort()),
         ...(c.clock ? [{ op: "retract", id: c.clock.id }] : []),
         fact(namesOf(this.s).CLOCK, "lazy/slot", { joined: c.generation, kind: "baseline", at }),
       ],
@@ -943,7 +958,9 @@ export class JoinedAccount {
     // (it was settled before the re-stamp); otherwise a typed refusal.
     if (m.compiler !== selector && !(await this.earlierStamps()).some((x) => x.compiler === m.compiler && e.value.sequence <= x.sequence))
       throw new CompilerChanged(m.compiler, selector, "the release record of event " + e.value.sequence);
-    await recheckErasure(this.s.comp, m.erasureSeq);
+    // [DX-ERA4] TX2_DERIVED_SEAL=1: a marker holds no subject value; its readers seal what they derive (the line's
+    // markerCurrent under the option). Option off: as before.
+    await servedCurrent(this.s.comp, m.erasureSeq);
     // [DX-ACT8] A record written under the account guard stores where it read its account's state (`cut`, and the
     // event's `sourceBefore`); the guard proves that state unchanged up to the record's own position, so the record holds
     // at its own position like every other: its effective cut is that position minus one, which every reader of a marker
@@ -1400,6 +1417,8 @@ export class JoinedAccount {
           cal = new CalendarWork(this.db, k);
         assert((await cal.min()) === due && c.at <= due);
         assert.equal(await cal.removeMin(), due);
+        // [DX-ERA4, third review T7] Under TX2_DERIVED_SEAL an end of day passed is followed by the next one.
+        if (derivedSealOn() && endOfDayInstant(due)) await cal.insert(nextEndOfDay(due));
         const ops: any[] = [
           ...cal.ops(),
           ...(c.clock ? [{ op: "retract", id: c.clock.id }] : []),
@@ -1664,7 +1683,7 @@ export class JoinedAccount {
             newDates = edit.values.map((v) => {
               assert(typeof v === "string" && W0.parseDate(v) >= 0);
               return W0.endOfDay(W0.parseDate(v));
-            });
+            }).filter(() => !derivedSealOn());
           for (const d of newDates) if (d > at) await cal.insert(d);
           ops.push(...cal.ops());
         }

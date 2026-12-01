@@ -18,6 +18,19 @@ import { worldsAt, winner } from "../decision.ts";
 import { LazyReader } from "../read.ts";
 import { JoinedAccount, type Marker } from "./account.ts";
 import { address } from "./index.ts";
+import {
+  derivedSealOn,
+  isRemoved,
+  isSealed,
+  sealBySubject,
+  subjectStopsOn,
+  type StopCode,
+  open as openDerived,
+  placeOf,
+  seal,
+  servedCurrent,
+  worldInputs,
+} from "../../../../bench/lib/derived-seal.ts";
 import { evaluateRows } from "./material.ts";
 import { BulkQueue, bulkClaim, frameCountersOn, frameEstimates, type BulkClass } from "./bulk.ts";
 import {
@@ -26,6 +39,7 @@ import {
   frameMode,
   preconditionMode,
   windowOf,
+  FrameTooLarge,
   type Candidate,
   type FrameMode,
   type Piece,
@@ -36,6 +50,8 @@ const step = 16;
 assert(width % step === 0);
 const progressKey = (sequence: number) => "values:" + sequence;
 const pageKey = (sequence: number, from: number) => "answer:" + sequence + ":" + from;
+/** [DX-ERA4, third review T2] a subject the settlement of release `sequence` went past without its changes */
+export const settledStoppedKey = (sequence: number, subject: string) => "settled-stopped:" + sequence + ":" + subject;
 type Answer = { subject: string; changes: [string, string | null][]; json: string };
 type Page = { identity: string; start: number; through: number; previous: string; bytes: string };
 export type Progress = {
@@ -93,6 +109,9 @@ export function valuesFrame(
   pageKey: string,
   candidates: Candidate<[string, string | null]>[],
   count: number,
+  // [DX-ERA4, third review T2] the named stops of the subjects a frame ending at subject `through` goes past, written
+  // with it and counted in its bound
+  extra: (through: number) => Op[] = () => [],
 ) {
   const start = current.through,
     part = current.part!,
@@ -122,7 +141,7 @@ export function valuesFrame(
       frame,
       part: tail,
     };
-    return { next, ops: [...db.change(key, prior, next), db.put(pageKey, page)], entries };
+    return { next, ops: [...db.change(key, prior, next), db.put(pageKey, page), ...extra(through)], entries };
   };
   const filled = fillFrame(candidates, part, (pieces) => frameEstimate(build(pieces).ops).fits);
   return { ...build(filled.pieces), filled };
@@ -268,6 +287,7 @@ export class Archive {
             kind,
             () => this.store.commit(id, "lazy/settlement", ops, at, context, undefined, undefined, guards),
             authority,
+            derivedSealOn() ? this.source.s.held?.account : undefined,
           );
         } finally {
           c.turn(begun, performance.now());
@@ -303,7 +323,8 @@ export class Archive {
       this.frameTail = { entityId: a.db.prefix + "tail", tripleIds: tail ? [tail.id] : [] };
     }
     assert.equal(m.storage, "owed");
-    const authority = await recheckErasure(s.comp, m.erasureSeq);
+    // [DX-ERA4] TX2_DERIVED_SEAL=1: settlement goes on after a removal (its changes are sealed); the current frontier.
+    const authority = derivedSealOn() ? await readErasure(s.comp) : await recheckErasure(s.comp, m.erasureSeq);
     const identity = identityOf(s.scope, m, e.at),
       key = progressKey(sequence),
       prior = await this.db.row<Progress>(key, at);
@@ -343,6 +364,7 @@ export class Archive {
     if (displaced) return finish({ ...current, status: "superseded" });
     if (current.through === census.count) return finish({ ...current, status: "stored" });
     if (current.frames === "bytes") return this.byteFrame(sequence, r, current, prior, at, authority);
+    assert(!derivedSealOn(), "TX2_DERIVED_SEAL needs TX2_SETTLE_FRAMES=bytes");
     assert(current.through % step === 0);
     const start = current.through,
       page = Math.floor(start / width) * width;
@@ -389,7 +411,7 @@ export class Archive {
   // current census page, evaluated at the record's cut once per page (kept in `window` for the page's later frames);
   // it writes the subjects that fit, each as its changes only. A subject whose changes alone exceed the bound is split
   // by change: its first changes here, the rest in the next frames.
-  private window?: { key: string; changes: Map<string, [string, string | null][]> };
+  private window?: { key: string; changes: Map<string, [string, string | null][]>; stops?: Map<string, StopCode> };
   private async byteFrame(
     sequence: number,
     r: Awaited<ReturnType<JoinedAccount["receipt"]>>,
@@ -407,8 +429,9 @@ export class Archive {
     const ids = (await memberPage(a.db, census, begin, m.cut)).slice(start - begin, end - begin);
     assert(ids.length === end - start && ids.length >= 1);
     const key = canonical([identity, authority?.seq ?? null, begin]);
-    if (this.window?.key !== key) this.window = { key, changes: new Map() };
+    if (this.window?.key !== key) this.window = { key, changes: new Map(), stops: new Map() };
     const known = this.window.changes,
+      stops = (this.window.stops ??= new Map()),
       missing = ids.filter((id) => !known.has(id));
     if (missing.length) {
       const basis = { tx: e.at, validTime: m.at };
@@ -423,12 +446,57 @@ export class Archive {
         W0.compileRelease(m.document),
         false,
       );
-      for (const id of missing) known.set(id, []);
-      for (const row of values.rows) known.set(row.subject, row.rows.map(([k, , value]) => [k, value]));
+      // [DX-ERA4, after DX-ERA5's B1] the frame's changes are computed into a local map and enter the frame cache only
+      // once they are what is stored: with the option, sealed. A seal call that fails throws here and caches nothing,
+      // so the next turn computes and seals again; a clear unit is never cached under the option.
+      const fresh = new Map<string, [string, string | null][]>(missing.map((id) => [id, []]));
+      for (const row of values.rows) {
+        // [DX-ERA4, third review T2] a subject that failed its evaluation: no changes, a named stop, the frame goes on
+        if (row.failed) stops.set(row.subject, row.failed.failed);
+        else fresh.set(row.subject, row.rows.map(([k, , value]) => [k, value]));
+      }
+      // [DX-ERA4] TX2_DERIVED_SEAL=1: each change is stored as ["", sealed [field, value]] under the protected
+      // assertions of its subject's world, placed for its subject (a change computed from none stays as it was; one
+      // whose input was already removed is stored as ["", null], the removed marker). era4/DERIVED-COPIES.md 3.1.
+      if (derivedSealOn()) {
+        const queue: { inputs: readonly string[]; value: string; subject: string; place: string }[] = [];
+        for (const [i, id] of missing.entries())
+          if (!stops.has(id))
+            for (const unit of fresh.get(id)!)
+              queue.push({ inputs: worldInputs(worlds[i]!), value: canonical(unit), subject: id, place: placeOf(s.comp, id) });
+        // [DX-ERA4, third review T2] a subject whose own items the gateway refuses gets a named stop; the rest are sealed
+        const { out: sealed, refused } = subjectStopsOn() ? await sealBySubject(s.comp, queue) : { out: await seal(s.comp, queue), refused: new Map() };
+        for (const id of refused.keys()) stops.set(id, "SealRefused");
+        const next = new Map<string, [string, string | null][]>(missing.map((id) => [id, []]));
+        sealed.forEach((v, j) => {
+          const q = queue[j]!;
+          if (refused.has(q.subject)) return;
+          next.get(q.subject)!.push(isSealed(v) ? ["", v] : isRemoved(v) ? ["", null] : (JSON.parse(q.value) as [string, string | null]));
+        });
+        for (const [id, units] of next) known.set(id, units);
+      } else for (const [id, units] of fresh) known.set(id, units);
     }
-    const candidates = ids.map((subject) => ({ subject, units: known.get(subject)!, closing: false }));
-    const { next, ops } = valuesFrame(this.db, progressKey(sequence), prior, current,
-      framePageKey(sequence, current.frame! + 1), candidates, census.count);
+    // [DX-ERA4, third review T2] each stopped subject the frame goes past: its named stop, with the frame and within its
+    // bound (written after the frame was sized, two stops pushed a full frame over it: one-subject.ts, fourth round)
+    const stopDocs = (through: number) =>
+      ids.slice(0, Math.max(0, through - start)).filter((subject) => stops.has(subject))
+        .map((subject) => this.db.put(settledStoppedKey(sequence, subject), { at: sequence, code: stops.get(subject)! }));
+    // a subject one change of which alone exceeds the writer's bound gets its named stop, and the frame is filled again
+    let framed: ReturnType<typeof valuesFrame>;
+    for (;;) {
+      const candidates = ids.map((subject) => ({ subject, units: stops.has(subject) ? [] : known.get(subject)!, closing: false }));
+      try {
+        framed = valuesFrame(this.db, progressKey(sequence), prior, current,
+          framePageKey(sequence, current.frame! + 1), candidates, census.count, stopDocs);
+        break;
+      } catch (e) {
+        const who = (e as { subject?: string }).subject;
+        if (!subjectStopsOn() || !(e instanceof FrameTooLarge) || who === undefined || stops.has(who) ||
+          (who === ids[0] && (current.part ?? 0) > 0)) throw e;
+        stops.set(who, "FrameTooLarge");
+      }
+    }
+    const { next, ops } = framed;
     await this.write(
       "activation",
       "settled-values:" + hash([identity, current.through, current.part, next]),
@@ -459,8 +527,8 @@ export class Archive {
     assert(frontier.identity === identity && frontier.through <= census.count);
     assert(frontier.status !== "stored" || frontier.through === census.count);
     if (frontier.frames === "bytes") {
-      const output = await this.storedFrames(sequence, frontier, identity, at);
-      await recheckErasure(this.source.s.comp, marker.erasureSeq);
+      const output = await openChanges(this.source.s.comp, await this.storedFrames(sequence, frontier, identity, at));
+      await servedCurrent(this.source.s.comp, marker.erasureSeq);
       return { frontier, output, frames: "bytes" as FrameMode };
     }
     let previous = identity;
@@ -490,7 +558,7 @@ export class Archive {
       previous === frontier.hash &&
         frontier.changes === output.reduce((n, row) => n + row.changes.length, 0),
     );
-    await recheckErasure(this.source.s.comp, marker.erasureSeq);
+    await servedCurrent(this.source.s.comp, marker.erasureSeq);
     return { frontier, output: output as (Answer | Changes)[], frames: "count" as FrameMode };
   }
   /**
@@ -535,7 +603,7 @@ export class Archive {
             open.changes.push(...piece.changes);
           } else {
             assert(open?.subject !== piece.subject, "Duplicate settled subject");
-            if (open) yield open;
+            if (open) yield derivedSealOn() ? (await openChanges(this.source.s.comp, [open]))[0]! : open;
             open = { subject: piece.subject, changes: [...piece.changes] };
           }
         }
@@ -544,9 +612,9 @@ export class Archive {
         tail = p.tail;
       }
     }
-    if (open) yield open;
+    if (open) yield derivedSealOn() ? (await openChanges(this.source.s.comp, [open]))[0]! : open;
     assert(previous === frontier.hash && through === frontier.through && tail === frontier.part && frontier.changes === changes);
-    await recheckErasure(this.source.s.comp, marker.erasureSeq);
+    await servedCurrent(this.source.s.comp, marker.erasureSeq);
     return frontier;
   }
   // [DX-ACT4] Reads every frame page of a byte-framed release in order and joins split subjects: each page must start
@@ -689,4 +757,25 @@ export class Contest {
       perSecond: [...this.seconds].sort((a, b) => a[0] - b[0]).map(([s, v]) => ({ s, ...v })),
     };
   }
+}
+
+/** [DX-ERA4] Settled changes with their sealed units opened. A subject any of whose units opens as removed reads
+ * `{subject, changes: [], removed}` (all of a subject's units name the same world, so they are removed together). */
+export async function openChanges(source: { backend?: { name: string; url: string }; scopeName?: string }, list: Changes[]) {
+  if (!derivedSealOn()) return list;
+  const flat = list.flatMap((c) => c.changes.map((u) => (u[0] === "" ? u[1] : null)));
+  const places = list.flatMap((c) => c.changes.map(() => placeOf(source, c.subject)));
+  const values = await openDerived(source.backend!.url, flat.map((v) => v ?? undefined), places);
+  let j = 0;
+  return list.map((c): Changes & { removed?: string[] } => {
+    const units: [string, string | null][] = [];
+    let removed: string[] | undefined;
+    for (const u of c.changes) {
+      const v = values[j++];
+      if (u[0] !== "") units.push(u);
+      else if (u[1] === null || isRemoved(v)) removed = [...(removed ?? []), ...(isRemoved(v) ? v.removed : [])];
+      else units.push(JSON.parse(v as string) as [string, string | null]);
+    }
+    return removed ? { subject: c.subject, changes: [], removed } : { ...c, changes: units };
+  });
 }

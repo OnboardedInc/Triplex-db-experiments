@@ -123,7 +123,10 @@
                      ;; [DX-S4] Why: the creation function is installed only when its option is on (default off).
                      (subject-create/install! conn current))))
         ;; [DX-XQ4] The index fence (sequence 0) from the moment a scope is opened with the option on.
-        current (if (and cross-find/enabled (lean/enabled? current)) (cross-find/ensure-installed! conn current) current)]
+        current (if (and cross-find/enabled (lean/enabled? current)) (cross-find/ensure-installed! conn current) current)
+        ;; [DX-ERA4, second review N7] with the option, the derived-documents setting has a value every derived write
+        ;; can fence on
+        current (if (= "1" (System/getenv "TX2_DERIVED_SEAL")) ((requiring-resolve 'triplex.gateway.derived-seal/install!) conn current) current)]
 
     (cond-> {:db name :created created :schemaHash schema/schema-hash
              :strictRecordClocks (true? (:triplex.scope/strict-record-clocks (d/entity current [:triplex.scope/key scope])))}
@@ -567,6 +570,34 @@
     (privacy/guard scope #(with-privacy-guards more work))
     (work)))
 
+;; [DX-ERA4] TX2_DERIVED_SEAL=1: the derived-record routes (derived_seal.clj; the hook below loads it at start, and
+;; with the option off nothing of it runs). Written with `if`, `let` and calls only, as the rest of this file's late
+;; additions.
+(def derived-seal-on (= "1" (System/getenv "TX2_DERIVED_SEAL")))
+(defn- derived-action? [action] (if (= action "derived-seal") true (= action "derived-open")))
+(defn- derived-seal! [name conn db per-account action input]
+  (let [cut (if per-account (first (removal-scope/request-cut name conn db)) (privacy/cut name db))]
+    (if per-account nil (privacy/verify-data! cut db))
+    ;; [DX-ERA4, after DX-ERA5's M2] the key re-sweep starts with the first derived call on this gateway
+    ((requiring-resolve 'triplex.gateway.derived-seal/start-resweep!))
+    ((requiring-resolve 'triplex.gateway.derived-seal/handle!) name db cut action input)))
+
+(defn- derived-preview-ok? [input] ((requiring-resolve 'triplex.gateway.derived-seal/preview-ok?) input))
+(if derived-seal-on (alter-var-root #'privacy/derived-preview (constantly derived-preview-ok?)) nil)
+(defn- removal-tx-id [] ((requiring-resolve 'triplex.gateway.derived-seal/removal-tx-id)))
+;; [DX-ERA4, after DX-ERA5's B1 and M3] the database's one-way setting that its derived documents are sealed: a gateway
+;; with the option checks every write against it; a gateway of this build without the option refuses the database.
+(defn- derived-check-rows [db rows new-ids input] ((requiring-resolve 'triplex.gateway.derived-seal/check-rows!) db rows new-ids input))
+(if derived-seal-on (alter-var-root #'privacy/derived-check (constantly derived-check-rows)) nil)
+(defn- derived-required? [db]
+  ;; a database value this cannot read (a test's fake peer) is left to the request path, exactly as before the option
+  (try
+    (if (d/entid db :triplex.scope/derived-sealed)
+      (true? (:v (first (d/datoms db :eavt (:e (first (d/datoms db :aevt :triplex.scope/key))) :triplex.scope/derived-sealed))))
+      false)
+    (catch Exception _ false)))
+(if derived-seal-on (alter-var-root #'privacy/derived-tx-id (constantly removal-tx-id)) nil)
+
 (defn route-handler-routed [{:keys [uri request-method body query-string] :as request}]
   (if-let [[_ name action] (re-matches #"/v[12]/db/(s2-[A-Za-z0-9_-]+)/(.+)" uri)]
     ;; [DX-ERA2 fifth pass] a delivery's source database, kept for the refusal handler below
@@ -581,6 +612,14 @@
             ;; the published cut while another removal is prepared, and writes are fenced on their own accounts.
             per-account (removal-scope/per-account? db)]
         (cond
+          (if derived-seal-on false (derived-required? db))
+          (response 503 {:code "DerivedSealRequired"
+                         :message "This database requires sealed derived documents: this gateway runs without TX2_DERIVED_SEAL"})
+          (if (= :post request-method) (if derived-seal-on (= action "derived-seal-required") false) false)
+          (response 200 ((requiring-resolve 'triplex.gateway.derived-seal/require!) name conn))
+          ;; [DX-ERA4, third review T3 and T4] the database's subject boundary, declared once
+          (if (= :post request-method) (if derived-seal-on (= action "subject-boundary") false) false)
+          (response 200 ((requiring-resolve 'triplex.gateway.derived-seal/declare-boundary!) conn (request-json body)))
           (and (= :post request-method) (= action "protection"))
           (let [input (request-json body)]
             ;; [DX-XQ4] A declared attribute is keyed by value; protecting it would make the index a lookup by protected value.
@@ -626,6 +665,8 @@
           ;; [DX-ERA2 fifth pass] the one-way move to the commit boundary (a process allowed to: TX2_REMOVAL_COMMIT_BOUNDARY=1)
           (and removal-scope/enabled (= :post request-method) (= action "removal-commit-boundary"))
           (response 200 ((requiring-resolve 'triplex.gateway.removal-commit/turn-on!) name conn))
+          (if (= :post request-method) (if derived-seal-on (derived-action? action) false) false)
+          (response 200 (derived-seal! name conn db per-account action (request-json body)))
           ;; [DX-ERA2 fifth pass] the operator's way out of RemovalLogConflict (records that differ only in position)
           (and removal-scope/enabled (= :post request-method) (= action "removal-log-reconcile"))
           (response 200 ((requiring-resolve 'triplex.gateway.removal-commit/reconcile!) name conn (request-json body)))
@@ -877,7 +918,12 @@
     ;; files (erase, storage, envelope, subject-create, removal-scope) and from main, never required by main. Last, after
     ;; account-claims: removal-commit's stored function is a quoted literal without generated names (`commit-code`), so
     ;; its text is the same whenever it loads; its load reads only environment settings (era6/REMOVAL-ON-SAVE-LINE.md 11).
-    triplex.gateway.removal-ack triplex.gateway.removal-repair triplex.gateway.removal-commit])
+    triplex.gateway.removal-ack triplex.gateway.removal-repair triplex.gateway.removal-commit
+    ;; [DX-ERA8] the derived copies line (TX2_DERIVED_SEAL): resolved lazily from main and from its own re-sweep worker,
+    ;; never required by main. Last: it requires only namespaces main has loaded (storage, privacy, envelope, scope,
+    ;; removal-scope, lean, authority-sql), its load creates no thread and transacts nothing, and it holds no stored
+    ;; function, so loading it here moves no identity (lr1's idents step)
+    triplex.gateway.derived-seal])
 
 (defn load-answer-path!
   "[DX-LR1] Loads `answer-path-namespaces`; idempotent. serve! calls it first, and so does every entry point that
@@ -892,6 +938,8 @@
   ;; [DX-LR1] before the key-shred worker starts and before Jetty accepts a request
   (load-answer-path!)
   (envelope/start!)
+  ;; [DX-ERA4, after DX-ERA5's M2] with the option the key re-sweep runs from the start, not only after a derived call
+  (if derived-seal-on ((requiring-resolve 'triplex.gateway.derived-seal/start-resweep!)) nil)
   (d/create-database (db-uri "tx2-health"))
   ;; [EXP-DX1] Why: synchronize existing databases before accepting HTTP, not from their first read.
   ;; Rejected: per-read initialization barriers.

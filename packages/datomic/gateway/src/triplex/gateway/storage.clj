@@ -281,6 +281,9 @@
          ;; [DX-ERA6 eighth pass, REVIEW-4 R4-3] the save line's frame check on the replay rule's off path; with the rule
          ;; on, removal-commit/decline-check! and after-refusal judge (the merged rule)
          _ (when (not ((requiring-resolve 'triplex.gateway.removal-commit/replay-rule?) db)) (frame-check! privacy/*cut* input rows new-ids))
+         ;; [DX-ERA4, after DX-ERA5] a database that requires sealed derived documents refuses one that is not; the
+         ;; answer is the fence on the setting's value read here (second review N7), nil without the option
+         derived-ops (if privacy/derived-check (privacy/derived-check db rows new-ids input) nil)
          protected (trace/span "privacy/prepare-envelopes" "gateway"
                      (envelope/protect privacy/*database* privacy/*cut* input rows))
          input (:input protected) rows (:rows protected)
@@ -314,6 +317,7 @@
                  :triplex.tx/operation-id (get input "operationId") :triplex.tx/id (or (:id metadata) "")
                  :triplex.tx/recorded-at [:triplex/record-time (finite! (:recorded-at metadata))]}]
                (:bodies protected)
+               derived-ops
                ;; [DX-ERASE1] Why: a late native write is fenced even if its peer request timed out.
                ;; Rejected: releasing the gateway lock and trusting the delayed transactor outcome.
                (when-let [seq (:seq privacy/*cut*)]
@@ -933,10 +937,12 @@
           (d/as-of db (d/tx->t tx)))))))
 (defn read-db [name current input]
   (when (and (:sealed privacy/*cut*) (contains? input "staged"))
-    (privacy/failure! 409 "ProtectedPreviewUnavailable" "A protected row preview requires a guarded save"))
+    ;; [DX-ERA4] TX2_DERIVED_SEAL=1 serves a preview whose staged rows hold no protected attribute (it seals nothing).
+    (if (if privacy/derived-preview (privacy/derived-preview input) false) nil
+      (privacy/failure! 409 "ProtectedPreviewUnavailable" "A protected row preview requires a guarded save")))
   (let [db (if-let [handle (get input "handle")]
              (let [held (held-db name handle)]
-               (if-let [staged (get input "staged")] (:db-after (admission/execute admission/reads #(trace/span "d/with" "peer-call" (d/with held (tx-data held staged))))) held))
+               (if-let [staged (get input "staged")] (:db-after (admission/execute admission/reads #(trace/span "d/with" "peer-call" (d/with held (tx-data held (if privacy/derived-check (assoc staged ::preview true) staged)))))) held))
              current)
         p (get-in input ["basis" "recordedPosition"])]
     ;; [EXP-DA01] Why: a held value cannot advance even if another writer commits; refuse future requests against that exact pin. Rejected: replacing a held db with a newer one mid-query.
@@ -1058,10 +1064,12 @@
 ;; Rejected: interpreting interior logical positions as physical transaction cuts.
 (defn read-rows [name current input]
   (when (and (:sealed privacy/*cut*) (contains? input "staged"))
-    (privacy/failure! 409 "ProtectedPreviewUnavailable" "A protected row preview requires a guarded save"))
+    ;; [DX-ERA4] TX2_DERIVED_SEAL=1 serves a preview whose staged rows hold no protected attribute (it seals nothing).
+    (if (if privacy/derived-preview (privacy/derived-preview input) false) nil
+      (privacy/failure! 409 "ProtectedPreviewUnavailable" "A protected row preview requires a guarded save")))
   (let [db (if-let [handle (get input "handle")]
              (let [held (held-db name handle)]
-               (if-let [staged (get input "staged")] (:db-after (admission/execute admission/reads #(trace/span "d/with" "peer-call" (d/with held (tx-data held staged))))) held)) current)]
+               (if-let [staged (get input "staged")] (:db-after (admission/execute admission/reads #(trace/span "d/with" "peer-call" (d/with held (tx-data held (if privacy/derived-check (assoc staged ::preview true) staged)))))) held)) current)]
     (if-not (lean/enabled? db)
       (if (get input "historyPage") (lean/unsupported! "historyPage") (legacy-read-rows name current input))
       (let [page (history-page-input input)

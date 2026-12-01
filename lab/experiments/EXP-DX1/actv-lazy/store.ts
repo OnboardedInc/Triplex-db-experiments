@@ -8,6 +8,8 @@ import {
 } from "../../../../packages/datomic/dist/index.js";
 import { Effect, openTriples, runtimeApi } from "../../../bench/lib/triplex.ts";
 import { openComposition } from "../../../bench/lib/composition.ts";
+import { declareBoundary, derivedSealOn } from "../../../bench/lib/derived-seal.ts";
+import { ids } from "../../../bench/lib/world.ts";
 import { canonical, sha256, W0, type WorldRow } from "../../../bench/lib/w0-world.ts";
 
 export const RELEASE = "lazy/account/releases",
@@ -82,6 +84,11 @@ export async function rejectUnrecordedWrite(
       (native.status === 429 && native.code === "WriteQueueFull"))
   )
     throw native;
+  // [DX-ERA4, second review N10] a refusal by the database's derived-seal setting names it (the adapter's own message is
+  // "Datomic read failed"): the frame wrote nothing, and retrying it the same way is refused the same way
+  for (let c: unknown = failure, depth = 0; c instanceof Error && depth < 6; c = c.cause, depth++)
+    if (c instanceof DatomicHttpError && c.code.startsWith("Derived"))
+      throw new Error("Refused by the database's derived-seal-required setting (" + c.code + "): " + c.message, { cause: c });
   if ((await head()) !== expected) throw new Conflict("Source changed at admission", { cause: failure });
   throw new Error(
     "Native write had no receipt: " + (failure instanceof Error ? failure.message : exit._tag),
@@ -154,6 +161,15 @@ export async function openStore(
   const h = access === "write" ? await openTriples("datomic", scope) : undefined,
     comp = await openComposition("reach", "datomic", scope,
       options.readAtLeast === undefined ? undefined : { readAtLeast: options.readAtLeast });
+  // [DX-ERA4, third review T3 and T4] A held account in the deep format keeps a subject's facts on its own entities
+  // `acct/<account>/pl:N`, `wk:N`, `i9:N...`, `sec:N:...`, `ev:N:...`, `doc:N:...`, `evt:N:...` (bench/lib/world.ts
+  // `subjectOf`). Under TX2_DERIVED_SEAL the database declares that as its subject boundary (once; the same value again
+  // changes nothing): the gateway then finds a place's subject's root itself and takes the protected values of exactly
+  // those entities, and refuses a protected value written anywhere else. The place no longer carries the root.
+  // A held store's derived records are placed in its account (derived-seal.ts placeOf).
+  if (held) Object.defineProperty(comp, "derivedAccount", { value: held.account });
+  if (held && profile === "act2-deep" && derivedSealOn() && access === "write" && held.prefix === "acct/" + held.account + "/")
+    await declareBoundary(comp as never);
   const counters = {
     writes: 0,
     accountReads: 0,

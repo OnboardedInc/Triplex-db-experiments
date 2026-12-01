@@ -11,7 +11,9 @@ import { bulkUs, bulkWireLimit } from "./bulk.ts";
 export type FrameMode = "count" | "bytes";
 export function frameMode(value = process.env.TX2_SETTLE_FRAMES): FrameMode {
   assert(value === undefined || value === "" || value === "bytes", "TX2_SETTLE_FRAMES is unset or bytes");
-  return value === "bytes" ? "bytes" : "count";
+  // [DX-ERA4, fourth round] under TX2_DERIVED_SEAL frames are byte-sized by themselves (ledgers in parts need them:
+  // ledger-parts.ts `ledgerMode`); without the option, unset is count, exactly as before
+  return value === "bytes" || process.env["TX2_DERIVED_SEAL"] === "1" ? "bytes" : "count";
 }
 
 /** The writer's own bound, as `Archive.write` checks it before a frame is queued. */
@@ -120,8 +122,10 @@ export function fillFrame<U>(
     else top = t - 1;
   }
   if (m === 0)
-    throw new FrameTooLarge(
-      "Subject " + c.subject + (remaining ? ": one unit" : ": its closing piece") + " alone exceeds the writer's bound",
+    // [DX-ERA4, third review T2] named, so a writer under subject stops can stop that subject alone
+    throw Object.assign(
+      new FrameTooLarge("Subject " + c.subject + (remaining ? ": one unit" : ": its closing piece") + " alone exceeds the writer's bound"),
+      { subject: c.subject },
     );
   pieces.push({ index: lo, from, to: from + m, close: false });
   return { pieces, advance: lo, tail: from + m, split: true };

@@ -11,7 +11,9 @@ export type ErasureSource = Pick<CompositionHandle, "backend" | "scopeName">;
 // Rejected: treating the position or the presence of a native handle as an erasure ticket.
 // [DX-ERA2] `account` (optional): on a database guarded per account the answer also carries that account's removal
 // sequence (accountSeq) and the sequence of entities outside every account (unscopedSeq). Without it, as before.
-export async function readErasure(source: Partial<ErasureSource>, account?: string) {
+// [DX-ERA4, second review N6] `stampOnly` (optional): the gateway leaves the removed set out (?stampOnly=1, DX-ERA2
+// sixth pass V3). Without it the request is exactly as before.
+export async function readErasure(source: Partial<ErasureSource>, account?: string, stampOnly?: boolean) {
   if (source.backend?.name !== "datomic" || source.backend.url.startsWith("memory://")) return;
   if (!source.scopeName) throw new ErasureChanged("Datomic scope identity is absent");
   const scope = String(runtimeApi.DatabaseScope.test(source.scopeName));
@@ -19,10 +21,12 @@ export async function readErasure(source: Partial<ErasureSource>, account?: stri
   try {
     const db = "s2-" + Buffer.from(scope).toString("base64url");
     const cut = account === undefined
-      ? await client.erasureFrontier(db)
+      ? stampOnly
+        ? await client.request<Awaited<ReturnType<DatomicClient["erasureFrontier"]>>>("GET", `/v2/db/${db}/erasure-frontier?stampOnly=1`)
+        : await client.erasureFrontier(db)
       : await client.request<Awaited<ReturnType<DatomicClient["erasureFrontier"]>> & {
           perAccount?: boolean; accountSeq?: number; unscopedSeq?: number;
-        }>("GET", `/v2/db/${db}/erasure-frontier?account=${encodeURIComponent(account)}`);
+        }>("GET", `/v2/db/${db}/erasure-frontier?account=${encodeURIComponent(account)}` + (stampOnly ? "&stampOnly=1" : ""));
     if (cut.protected) return cut;
   } finally {
     client.close();

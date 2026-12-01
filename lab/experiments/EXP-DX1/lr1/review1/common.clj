@@ -5,7 +5,8 @@
 
 (def lazy-syms
   "The 44 distinct symbols of the gateway's 75 requiring-resolve sites (grep on the pinned source; 34 and 62 before
-  the save line's sixth pass joined the one branch), and the removal line's 60 (104 symbols in all)."
+  the save line's sixth pass joined the one branch), the removal line's 60 (104 symbols), and the derived copies
+  line's 9 (113 symbols in all)."
   '[datomic.config/prefetch-enabled? triplex.gateway.account-claims/account-for triplex.gateway.account-claims/apply-ids
     triplex.gateway.account-claims/check-ids! triplex.gateway.account-claims/find-claim triplex.gateway.account-claims/installing
     triplex.gateway.account-claims/on? triplex.gateway.account-claims/plain triplex.gateway.account-claims/route-data
@@ -56,7 +57,13 @@
     triplex.gateway.removal-scope/entry-buckets triplex.gateway.removal-scope/entry-ops
     triplex.gateway.removal-scope/log-tries! triplex.gateway.removal-scope/per-account?
     triplex.gateway.removal-scope/selector-buckets triplex.gateway.removal-scope/verify-data!
-    triplex.gateway.removal-scope/without-fence-ops])
+    triplex.gateway.removal-scope/without-fence-ops
+    ;; [DX-ERA8] the derived copies line (TX2_DERIVED_SEAL) added these 9: 8 in derived-seal, resolved from main (the
+    ;; hook loads derived-seal, last), and stats' bump!, resolved from derived-seal's re-sweep (main requires stats)
+    triplex.gateway.derived-seal/check-rows! triplex.gateway.derived-seal/declare-boundary!
+    triplex.gateway.derived-seal/handle! triplex.gateway.derived-seal/install! triplex.gateway.derived-seal/preview-ok?
+    triplex.gateway.derived-seal/removal-tx-id triplex.gateway.derived-seal/require!
+    triplex.gateway.derived-seal/start-resweep! triplex.gateway.stats/bump!])
 
 (defn sym-state [s]
   (let [n (symbol (namespace s))]

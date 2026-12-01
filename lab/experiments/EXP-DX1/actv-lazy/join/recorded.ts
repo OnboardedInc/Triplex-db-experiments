@@ -10,19 +10,140 @@ import { width } from "../../notify1/census.ts";
 import type { Event } from "../../notify1/journal.ts";
 import type { Packet } from "../../notify1/dispatcher.ts";
 import { receiveOrdered } from "../../notify1/receiver.ts";
-import { Documents, hash, pack, unpack, type Op } from "../../notify1/store.ts";
+import { Documents, hash, pack, parse, unpack, type Op, type Row } from "../../notify1/store.ts";
 import { Conflict } from "../store.ts";
 import type { Archive } from "./archive.ts";
 import { fillFrame, frameEstimate, type Candidate, type Piece } from "./frames.ts";
 import type { JoinedAccount } from "./account.ts";
-import { epochMax, foldInput, ledgerMode, noticeCandidate, readLedgers, readRetired, retiredWanted, type LedgerMode } from "./ledger-parts.ts";
+import {
+  epochMax,
+  foldInput,
+  ledgerChunkBytes,
+  ledgerMode,
+  ledgerPartChars,
+  ledgerPartKey,
+  ledgerPartValueMax,
+  noticeCandidate,
+  noticeCandidateUnits,
+  readLedgers,
+  readRetired,
+  retiredWanted,
+  type Ledger,
+  type LedgerMode,
+} from "./ledger-parts.ts";
 import { ledgerFor, originAt } from "./account-settings.ts";
 import type { AccountSettings } from "../store.ts";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { FrameTooLarge } from "./frames.ts";
+import {
+  derivedSealOn,
+  inputUnion,
+  isRemoved,
+  isSealed,
+  namedInputs,
+  open,
+  outputInputs,
+  placeOf,
+  seal,
+  servedCurrent,
+  sealBySubject,
+  subjectStopsOn,
+  isFailed,
+  type Removed,
+  type StopCode,
+} from "../../../../bench/lib/derived-seal.ts";
 
 const step = 4;
 assert(width % step === 0);
 const stateKey = "notice-progress";
 const packetKey = (n: number) => "recorded-notices:" + n;
+// [DX-ERA4] TX2_DERIVED_SEAL=1: a subject's notice generation (written only when it changes; absent means 0), and a
+// delivery as recorded: its subject and generation in clear, the delivery itself sealed (a string), clear when computed
+// from no protected value (its canonical JSON), or the removed marker when its input was removed before it was sealed.
+const generationKey = (subject: string) => "recorded-generation:" + subject;
+// [DX-ERA4, third review T1, the owner's ruling of 2026-11-25] the work items a subject holds that read a removable value
+// (DOCEXP's expired-document notices), as their ids only, sorted: written with the subject's ledger when it changes, in
+// clear (an id is a hash of the subject, rule, kind and document key; it holds no value), so that after a removal of
+// such a value the notice the subject held is kept (W0-1.2 7.0) although every sealed record of the subject is removed.
+const keptKey = (subject: string) => "recorded-kept:" + subject;
+// [DX-ERA4, third review T2] one subject never stops an account: a subject the recorder cannot record in an event (its
+// evaluation failed, the gateway refused its seal, or its ledger or one of its units does not fit the writer's bound)
+// gets this named stop, written as its closing piece, and the frame goes on past it; the next event tries it again, and
+// a recording that succeeds retracts the stop. Under TX2_DERIVED_SEAL, or TX2_SUBJECT_STOP=1 in clear.
+export const stoppedKey = (subject: string) => "recorded-stopped:" + subject;
+type Stopped = Awaited<ReturnType<Documents["rows"]>>;
+const stoppedCandidate = (db: Documents, subject: string, event: number, prior: Row<unknown> | undefined, code: StopCode): NoticeCandidate => ({
+  subject, units: [], deliveries: 0, closing: true, ledger: db.change(stoppedKey(subject), prior as never, { at: event, code }),
+});
+/** A recorded subject's candidate, with its stop retracted when it had one. */
+const cleared = (c: NoticeCandidate, prior: Row<unknown> | undefined): NoticeCandidate =>
+  prior ? { ...c, closing: true, ledger: [...c.ledger, { op: "retract" as const, id: prior.id }] } : c;
+const codeOf = (e: unknown): StopCode | undefined =>
+  e instanceof FrameTooLarge ? (/ledger needs/.test(e.message) ? "LedgerFull" : "FrameTooLarge") : undefined;
+const keptOf = (work: readonly W0.WorkItem[]) =>
+  [...new Set(work.filter((w) => w.rule === "DOCEXP" && w.kind === "notify.document-expired").map((w) => w.id))].sort();
+export type SealedDelivery = { subject: string; generation: number; sealed: string | Removed };
+/** [DX-ERA4] Every subject's ledger opened: its readable items, what each names, and, when an item opens as removed,
+ * the generation the subject takes (the removal's sequence). */
+async function openLedgers(source: { backend?: { name: string; url: string }; scopeName?: string }, previous: Map<string, Ledger>, fallback: number) {
+  const url = source.backend!.url;
+  const flat: unknown[] = [],
+    where: string[] = [];
+  for (const [s, l] of previous) for (const it of l.items) (flat.push(it), where.push(s));
+  const values = await open(url, flat, where.map((s) => placeOf(source, s)));
+  const out = new Map<string, { items: W0.ItemState[]; named: Map<string, string[]>; forget?: number }>();
+  for (const s of previous.keys()) out.set(s, { items: [], named: new Map() });
+  values.forEach((v, j) => {
+    const o = out.get(where[j]!)!;
+    if (isRemoved(v)) {
+      o.forget = Math.max(o.forget ?? 0, v.seq ?? fallback);
+      return;
+    }
+    // [DX-ERA4, second review N1] a record of bytes is a chunk of the ledger: `{start, items}`, compressed canonical
+    // JSON, the chunks of a subject contiguous in order (checked); each item names what its chunk was sealed under
+    let items: W0.ItemState[];
+    if (v !== null && typeof v === "object" && Buffer.isBuffer((v as { bytes?: Buffer }).bytes)) {
+      const c = ledgerChunkOf((v as { bytes: Buffer }).bytes);
+      assert(o.forget !== undefined || c.start === o.items.length, "A subject's ledger chunks are not contiguous: " + where[j]);
+      items = c.items;
+    } else items = [typeof v === "string" ? parse<W0.ItemState>(v) : (v as W0.ItemState)];
+    for (const item of items) {
+      o.items.push(item);
+      o.named.set(item.id, namedInputs(flat[j]));
+    }
+  });
+  return out;
+}
+/** [DX-ERA4, second review N1] A subject's ledger items, in order, in chunks whose compressed canonical JSON is at most
+ * `budget` bytes (an item larger than that alone is a chunk of its own). Searched by doubling, then halving. */
+export type LedgerChunk = { start: number; items: W0.ItemState[] };
+export const ledgerChunkData = (c: LedgerChunk) => deflateRawSync(canonical(c), { level: 9 });
+export const ledgerChunkOf = (b: Buffer) => {
+  const c = parse<LedgerChunk>(inflateRawSync(b).toString());
+  assert(Number.isSafeInteger(c.start) && c.start >= 0 && Array.isArray(c.items), "A ledger chunk is malformed");
+  return c;
+};
+export function ledgerChunks(items: readonly W0.ItemState[], budget: number, from = 0): LedgerChunk[] {
+  const out: LedgerChunk[] = [];
+  const fits = (s: number, e: number) => ledgerChunkData({ start: s, items: items.slice(s, e) }).length <= budget;
+  const n = items.length;
+  let guess = 64;
+  for (let s = from; s < n; ) {
+    let good = s + 1,
+      bad = n + 1,
+      e = Math.min(n, s + guess);
+    while (bad - good > 1) {
+      if (fits(s, e)) good = Math.max(good, e);
+      else bad = e;
+      if (bad - good <= 1) break;
+      e = bad === n + 1 ? Math.min(n, s + 2 * (good - s)) : Math.floor((good + bad) / 2);
+    }
+    out.push({ start: s, items: items.slice(s, good) });
+    guess = good - s;
+    s = good;
+  }
+  return out;
+}
 type Cursor = {
   epoch: string;
   event: number;
@@ -68,11 +189,13 @@ export function noticeFrame(
     erasureSeq?: number;
     ledger?: LedgerMode;
     archive?: boolean;
+    /** [DX-ERA4, fourth round T2] the writer stops one subject at a time (subjectStopsOn): see the split check below */
+    stops?: boolean;
   },
 ) {
   const part = current.part ?? 0;
   if (part) assert(part <= candidates[0]!.units.length, "A split subject's deliveries moved");
-  const build = (pieces: readonly Piece[]) => {
+  const build = (pieces: readonly Piece[], cur: Cursor = current, last0: typeof prior = prior) => {
     const ops: Op[] = [],
       deliveries: W0.Delivery[] = [];
     for (const p of pieces) {
@@ -87,20 +210,20 @@ export function noticeFrame(
       if (p.close) ops.push(...c.ledger);
     }
     const last = pieces.at(-1);
-    const end = last ? current.start + last.index + Number(last.close) : current.start,
+    const end = last ? cur.start + last.index + Number(last.close) : cur.start,
       tail = last && !last.close ? last.to : 0;
     const done = end === event.size && !tail;
     const seq = event.erasureSeq === undefined ? {} : { erasureSeq: event.erasureSeq };
     const packet: FramePacket | undefined = deliveries.length
       ? {
           account: event.account,
-          epoch: current.epoch,
-          batch: current.batch + 1,
-          previous: current.previous,
-          event: current.event,
+          epoch: cur.epoch,
+          batch: cur.batch + 1,
+          previous: cur.previous,
+          event: cur.event,
           position: event.position,
           recipe: event.recipe,
-          start: current.start,
+          start: cur.start,
           through: end,
           ...(part ? { part } : {}),
           ...(tail ? { tail } : {}),
@@ -109,13 +232,13 @@ export function noticeFrame(
         }
       : undefined;
     const next: Cursor = {
-      epoch: current.epoch,
-      batch: packet?.batch ?? current.batch,
-      previous: packet ? hash(packet) : current.previous,
-      event: current.event + Number(done),
+      epoch: cur.epoch,
+      batch: packet?.batch ?? cur.batch,
+      previous: packet ? hash(packet) : cur.previous,
+      event: cur.event + Number(done),
       start: done ? 0 : end,
-      parent: done ? event.next : current.parent,
-      entries: current.entries + deliveries.length,
+      parent: done ? event.next : cur.parent,
+      entries: cur.entries + deliveries.length,
       ...seq,
       frames: "bytes",
       part: tail,
@@ -126,13 +249,36 @@ export function noticeFrame(
     // characters and counters that are safe integers. Refused here, at the account's first notice frame, never later.
     assert(next.epoch.length <= epochMax && [next.event, next.start, next.batch, next.entries, next.part ?? 0, next.erasureSeq ?? 0]
       .every((x) => Number.isSafeInteger(x) && x >= 0), "Notice cursor outside the sized bounds");
-    ops.push(...db.change(stateKey, prior, next));
+    ops.push(...db.change(stateKey, last0, next));
     if (packet) ops.push(db.put(packetKey(packet.batch), pack(packet)));
     return { next, ops, packet };
   };
   const filled = candidates.length
     ? fillFrame(candidates, part, (p) => frameEstimate(build(p).ops).fits)
     : { pieces: [], advance: 0, tail: 0, split: false };
+  // [DX-ERA4, fourth round T2] A subject split over frames writes its deliveries first and its ledger (the closing piece)
+  // last. If the closing piece alone cannot fit a frame, the last frame fails after the deliveries are written, and the
+  // subject can be neither stopped (its deliveries would be written again) nor finished: the account stopped (a whole
+  // ledger of 200 sealed forms). So when a split begins, under subject stops, the closing piece alone is priced first,
+  // with the cursor's two growing counters at the most they can reach by then (a packet a frame, at most one frame a
+  // unit; every delivery of the subjects up to this one) and the retraction of a cursor row (there is always one by
+  // then, though not before the first frame of all); if it does not fit, the subject is refused here, before anything
+  // of it is written, and the writer gives it its named stop (LedgerFull). The other fields of the cursor are the same
+  // then (hashes and positions of fixed length, the subject's own end).
+  if (event.stops && filled.split && (filled.advance > 0 || part === 0)) {
+    const c = candidates[filled.advance]!;
+    const most: Cursor = {
+      ...current,
+      batch: current.batch + c.units.length + 1,
+      entries: current.entries + candidates.slice(0, filled.advance + 1).reduce((n, x) => n + x.deliveries, 0),
+    };
+    const row = prior ?? ({ key: stateKey, id: "f".repeat(40), at: 0, value: current } as unknown as NonNullable<typeof prior>);
+    const alone = build([{ index: filled.advance, from: c.units.length, to: c.units.length, close: true }], most, row).ops;
+    if (!frameEstimate(alone).fits)
+      throw Object.assign(new FrameTooLarge("Subject " + c.subject + ": its ledger needs a frame larger than the writer's bound"), {
+        subject: c.subject,
+      });
+  }
   return { ...build(filled.pieces), filled };
 }
 export type { Cursor };
@@ -141,6 +287,9 @@ export type { Cursor };
 export class RecordedNotices {
   private activation?: { id: string; subjects: string[] };
   private window?: { key: string; work: Map<string, Awaited<ReturnType<JoinedAccount["notices"]["work"]>>[number]> };
+  /** [DX-ERA4, second review N1] Deliveries sealed for the page of subjects in progress (in memory only), so the later
+   * frames of a page do not seal its deliveries again: by place, names and content. */
+  private sealedDeliveries?: { page: string; map: Map<string, string | Removed> };
   readonly archive: Archive;
   /** [DX-ACT6] How new events write ledgers (an event already started keeps its own, named in the cursor). */
   ledger: LedgerMode;
@@ -174,7 +323,12 @@ export class RecordedNotices {
     const b = this.archive,
       a = b.source,
       db = b.db;
-    const authority = await readErasure(a.s.comp);
+    // [DX-ERA4] TX2_DERIVED_SEAL=1: the recorder goes on after any removal (a record computed from a removed value is
+    // sealed under its key; section 3.4 of era4/DERIVED-COPIES.md); its frames carry the current frontier, read after the
+    // cursor. Otherwise here, as before.
+    const sealOn = derivedSealOn();
+    assert(!sealOn || b.frames === "bytes", "TX2_DERIVED_SEAL needs TX2_SETTLE_FRAMES=bytes");
+    let authority = sealOn ? undefined : await readErasure(a.s.comp);
     const sourceAt = await a.s.head(),
       at = await b.store.head(),
       tail = await a.notices.event(through, sourceAt);
@@ -195,7 +349,8 @@ export class RecordedNotices {
       previous: hash([a.db.prefix, t.epoch, "receiver-genesis"]),
     };
     assert(current.epoch === t.epoch);
-    if (prior && current.erasureSeq !== authority?.seq)
+    if (sealOn) authority = await readErasure(a.s.comp);
+    else if (prior && current.erasureSeq !== authority?.seq)
       throw new ErasureChanged("Recorded notices belong to an earlier removal sequence");
     if (current.event > through) {
       assert(prior);
@@ -317,20 +472,28 @@ export class RecordedNotices {
     const mode: LedgerMode = archive || (fresh0 ? own === "parts" : current.ledger === "parts")
       ? "parts"
       : "whole";
+    // [DX-ERA4, third review T1] the kept sets, read before the evaluation that may keep them
+    const keptRows = derivedSealOn() ? await db.rows<string[]>(ids.map(keptKey), at) : new Map();
+    const keptIn = new Map(ids.map((id) => [id, (keptRows.get(keptKey(id))?.value ?? []) as string[]]));
     const [previous, fresh] = await Promise.all([
       readLedgers(db, ids, at),
-      missing.length ? a.notices.work(e, missing, sourceAt) : [],
+      missing.length ? a.notices.work(e, missing, sourceAt, keptIn) : [],
     ]);
     for (const [i, id] of missing.entries()) known.set(id, fresh[i]!);
     const items = ids.map((id) => known.get(id)!);
+    // [DX-ERA8] The sealed path and the subject stops (TX2_DERIVED_SEAL, TX2_SUBJECT_STOP) neither read nor write the
+    // notice archive (the account settings' `archive`, U9): the combination is refused here until it is built (open in
+    // era8/ON-ONE-BRANCH.md). Both options off: unchanged.
+    assert(!archive || !(derivedSealOn() || subjectStopsOn()), "TX2_DERIVED_SEAL or TX2_SUBJECT_STOP with the notice archive is not built yet");
     // [U9] The archive rows each subject's fold reads or replaces (none for a subject whose items in force did not move).
     const archived = archive
       ? await readRetired(db, ids.map((subject, i) => [subject, retiredWanted(previous.get(subject)!, items[i]!)] as const), at)
       : undefined;
-    const candidates = ids.map((subject, i) => {
-      const old = previous.get(subject)!;
-      const input = archived ? foldInput(subject, old, items[i]!, archived) : old.items;
-      const result = W0.publish({ items: input, subjects: [], pending: [] }, [
+    const stopsOn = subjectStopsOn();
+    const stopRows: Stopped = stopsOn ? await db.rows(ids.map(stoppedKey), at) : new Map();
+    const stopPrior = (subject: string) => stopRows.get(stoppedKey(subject));
+    const record = (subject: string, i: number, state: readonly W0.ItemState[]) =>
+      W0.publish({ items: state, subjects: [], pending: [] }, [
         {
           subject,
           release: e.value.nextHash,
@@ -338,9 +501,25 @@ export class RecordedNotices {
           workItems: items[i]!,
         },
       ]);
-      return noticeCandidate(db, subject, current.event, old, result, mode, archived);
-    });
-    const { next, ops } = noticeFrame(db, prior, current, candidates, {
+    const candidates = derivedSealOn()
+      ? await this.sealedCandidates(ids, items, previous, at, current, mode, authority, record, keptRows, stopRows)
+      : ids.map((subject, i) => {
+          const old = previous.get(subject)!;
+          if (!stopsOn) {
+            const input = archived ? foldInput(subject, old, items[i]!, archived) : old.items;
+            return noticeCandidate(db, subject, current.event, old, record(subject, i, input), mode, archived);
+          }
+          const w = items[i] as unknown;
+          if (isFailed(w)) return stoppedCandidate(db, subject, current.event, stopPrior(subject), w.failed);
+          try {
+            return cleared(noticeCandidate(db, subject, current.event, old, record(subject, i, old.items), mode), stopPrior(subject));
+          } catch (e) {
+            const code = codeOf(e);
+            if (!code) throw e;
+            return stoppedCandidate(db, subject, current.event, stopPrior(subject), code);
+          }
+        });
+    const frameOf = () => noticeFrame(db, prior, current, candidates, {
       account: a.db.prefix,
       position: e.at,
       recipe: hash(e.value),
@@ -349,7 +528,28 @@ export class RecordedNotices {
       ...(authority ? { erasureSeq: authority.seq } : {}),
       ledger: mode,
       archive,
+      stops: stopsOn,
     });
+    // [DX-ERA4, third review T2] a candidate one unit or closing piece of which alone exceeds the writer's bound: that
+    // subject's named stop takes its place, and the frame is filled again. Not once part of it is written (a split
+    // subject past its first frame): its deliveries would be written again; the split check in noticeFrame refuses a
+    // closing piece that cannot fit before that. A stop itself refused is not retried.
+    let framed: ReturnType<typeof frameOf>;
+    const retried = new Set<string>();
+    for (;;) {
+      try {
+        framed = frameOf();
+        break;
+      } catch (e) {
+        const who = (e as { subject?: string }).subject;
+        const k = who === undefined ? -1 : candidates.findIndex((c) => c.subject === who);
+        if (!stopsOn || !(e instanceof FrameTooLarge) || k < 0 || retried.has(who!)) throw e;
+        if (k === 0 && (current.part ?? 0) > 0) throw e;
+        retried.add(who!);
+        candidates[k] = stoppedCandidate(db, who!, current.event, stopPrior(who!), codeOf(e)!);
+      }
+    }
+    const { next, ops } = framed;
     const ack = await b.write(
       "notice",
       "settled-notice:" + hash([a.s.scope, current, next]),
@@ -360,6 +560,211 @@ export class RecordedNotices {
       { key: stateKey, prior },
     );
     return next.event > through ? { current: next, at: ack.position } : undefined;
+  }
+  /**
+   * [DX-ERA4] TX2_DERIVED_SEAL=1: the frame's candidates with every delivery and ledger item sealed under the protected
+   * assertions it was computed from: its subject's world, and what the item it continues named (DERIVED-COPIES.md 3.2).
+   * A subject whose ledger holds a record that opens as removed is forgotten: its ledger is taken as empty and it takes a
+   * new generation, the sequence of the removal (3.4). Deliveries carry `{subject, generation, sealed}`.
+   */
+  private async sealedCandidates(
+    ids: string[],
+    items: Awaited<ReturnType<JoinedAccount["notices"]["work"]>>,
+    previous: Map<string, Ledger>,
+    at: number,
+    current: Cursor,
+    mode: LedgerMode,
+    authority: Awaited<ReturnType<typeof readErasure>>,
+    record: (subject: string, i: number, state: readonly W0.ItemState[]) => ReturnType<typeof W0.publish>,
+    keptRows: Map<string, Awaited<ReturnType<Documents["row"]>>> = new Map(),
+    stopRows: Stopped = new Map(),
+  ) {
+    const stopPrior = (subject: string) => stopRows.get(stoppedKey(subject));
+    // [DX-ERA4, third review T2] the subjects stopped in this event, and why
+    const stops = new Map<string, StopCode>();
+    ids.forEach((subject, i) => {
+      const w = items[i] as unknown;
+      if (isFailed(w)) stops.set(subject, w.failed);
+    });
+    const db = this.archive.db,
+      source = this.archive.source.s.comp,
+      event = current.event;
+    const generations = await db.rows<number>(ids.map(generationKey), at);
+    const opened = await openLedgers(source, previous, authority?.seq ?? 0);
+    const plans = ids.map((subject, i) => {
+      const o = opened.get(subject)!;
+      const before = generations.get(generationKey(subject));
+      const generation = o.forget === undefined ? (before?.value ?? 0) : o.forget;
+      assert(generation >= (before?.value ?? 0), "A subject's notice generation went back");
+      const result = stops.has(subject)
+        ? { deliveries: [] as W0.Delivery[], state: { items: o.items } }
+        : record(subject, i, o.forget === undefined ? o.items : []);
+      // a stopped subject's evaluation failed: no output, no world to name
+      const inputs = stops.has(subject) ? [] : outputInputs(items[i]!);
+      const named = (id: string) => inputUnion(inputs, o.forget === undefined ? (o.named.get(id) ?? []) : []);
+      return { subject, generation, before, result, named, forget: o.forget !== undefined };
+    });
+    // [DX-ERA4, second review N1] Deliveries are sealed one each. The ledger is sealed in chunks of items, one record of
+    // bytes each (compressed canonical JSON), under what its items name and its subject's protected values (N3), so a
+    // ledger in parts is one record per part and the gateway's check reads each part alone. A chunk whose part would
+    // not fit the writer's bound with the cursor is resealed smaller (its subject's chunks with a lower budget).
+    type Queued = { inputs: readonly string[]; value?: string; bytes?: Buffer; place: string; subject: string };
+    // The subject at the cursor may have this event's first parts written by an earlier frame (or before a restart):
+    // they are kept exactly as stored, and its items are chunked on from where they end, so every part a head names
+    // comes from one sealing (a part is never sealed twice). A kept part that opens as removed ends the ledger there:
+    // the subject is forgotten at its next event.
+    const kept = new Map<number, { values: string[]; units: (string | Removed)[]; from: number }>();
+    const first = plans[0];
+    const partsWritten = first && mode === "parts" ? Math.max(0, (current.part ?? 0) - first.result.deliveries.length) : 0;
+    if (first && partsWritten > 0) {
+      const keys = Array.from({ length: partsWritten }, (_, i) => ledgerPartKey(first.subject, event, i));
+      const rows = await db.rows<string>(keys, at);
+      const values = keys.map((k) => {
+        const r = rows.get(k);
+        assert(r && typeof r.value === "string", "A ledger part the cursor counts is missing: " + k);
+        return r.value;
+      });
+      const units = values.map((v) => {
+        const u = unpack<(string | Removed)[]>(v);
+        assert(u.length === 1, "A ledger part holds one unit");
+        return u[0]!;
+      });
+      const opened = await open(source.backend!.url, units, units.map(() => placeOf(source, first.subject)));
+      let from = 0;
+      for (const v of opened) {
+        if (isRemoved(v)) {
+          from = -1;
+          break;
+        }
+        const c = ledgerChunkOf((v as { bytes: Buffer }).bytes);
+        assert(c.start === from, "A kept ledger part does not continue the one before it");
+        from += c.items.length;
+      }
+      kept.set(0, { values, units, from });
+    }
+    const chunkOf = (i: number, budget: number) => {
+      const p = plans[i]!,
+        k = kept.get(i);
+      if (k && k.from < 0) return [];
+      if (stops.has(p.subject)) return [];
+      return ledgerChunks(p.result.state.items, budget, k?.from ?? 0).map((chunk): Queued => ({
+        inputs: inputUnion(...chunk.items.map((it) => p.named(it.id))),
+        bytes: ledgerChunkData(chunk),
+        place: placeOf(source, p.subject),
+        subject: p.subject,
+      }));
+    };
+    // kept for the current page of subjects of this event only (at most 64 subjects' deliveries)
+    const page = [current.epoch, event, Math.floor(current.start / width)].join("|");
+    if (this.sealedDeliveries?.page !== page) this.sealedDeliveries = { page, map: new Map() };
+    const cache = this.sealedDeliveries.map;
+    const keyOf = (q: Queued) => hash([q.place, q.inputs, q.value]);
+    const queue: Queued[] = [];
+    for (const p of plans) {
+      if (stops.has(p.subject)) continue;
+      const place = placeOf(source, p.subject);
+      for (const d of p.result.deliveries) queue.push({ inputs: p.named(d.id), value: canonical(d), place, subject: p.subject });
+    }
+    const fresh = queue.filter((q) => !cache.has(keyOf(q)));
+    const budgets = plans.map(() => ledgerChunkBytes);
+    const chunks = plans.map((_, i) => chunkOf(i, budgets[i]!));
+    // [DX-ERA4, third review T2] a subject whose own items the gateway refuses gets a named stop; the rest are sealed
+    let out: (string | Removed)[];
+    if (subjectStopsOn()) {
+      const all = [...fresh, ...chunks.flat()];
+      const r = await sealBySubject(source, all);
+      for (const sj of r.refused.keys()) stops.set(sj, "SealRefused");
+      out = r.out as (string | Removed)[];
+      if (r.refused.size) {
+        // drop the refused subjects' items everywhere (their deliveries and chunks), keeping each answer with its item
+        const keepFresh = fresh.map((q, j) => [q, out[j]!] as const).filter(([q]) => !r.refused.has(q.subject));
+        let k = fresh.length;
+        const chunkOut = chunks.map((c) => out.slice(k, (k += c.length)));
+        fresh.length = 0;
+        fresh.push(...keepFresh.map(([q]) => q));
+        out = [...keepFresh.map(([, v]) => v), ...chunks.flatMap((c, i) => (r.refused.has(plans[i]!.subject) ? [] : chunkOut[i]!))];
+        chunks.forEach((c, i) => { if (r.refused.has(plans[i]!.subject)) c.length = 0; });
+        for (let i = queue.length - 1; i >= 0; i--) if (r.refused.has(queue[i]!.subject)) queue.splice(i, 1);
+      }
+    } else out = await seal(source, [...fresh, ...chunks.flat()]);
+    fresh.forEach((q, j) => cache.set(keyOf(q), out[j]!));
+    const sealed = queue.map((q) => cache.get(keyOf(q))!);
+    const units: (string | Removed)[][] = [];
+    let k = fresh.length;
+    for (const c of chunks) units.push(out.slice(k, (k += c.length)));
+    const partMax = mode === "parts" ? ledgerPartValueMax() : Infinity;
+    const over = (u: readonly (string | Removed)[]) =>
+      pack(u).length > ledgerPartChars ? Math.max(0, ...u.map((x) => pack([x]).length - partMax)) : 0;
+    const allUnits = (i: number) => [...(kept.get(i)?.units ?? []), ...units[i]!];
+    for (let round = 0; ; round++) {
+      const redo = plans.flatMap((_, i) => (over(units[i]!) > 0 ? [i] : []));
+      if (!redo.length) break;
+      if (round >= 4) {
+        if (!subjectStopsOn())
+          throw new FrameTooLarge("Subject " + plans[redo[0]!]!.subject + ": a sealed ledger part does not fit the writer's bound");
+        for (const i of redo) (stops.set(plans[i]!.subject, "FrameTooLarge"), (units[i] = []));
+        break;
+      }
+      const again = redo.map((i) => {
+        // one size class (512 bytes) or the overshoot in compressed bytes, whichever is more
+        budgets[i] = budgets[i]! - Math.max(512, Math.ceil(over(units[i]!) * 0.8));
+        assert(budgets[i]! >= 512, "A sealed ledger part's header leaves no room for its items");
+        return chunkOf(i, budgets[i]!);
+      });
+      const resealed = await seal(source, again.flat());
+      let j = 0;
+      redo.forEach((i, r) => (units[i] = resealed.slice(j, (j += again[r]!.length))));
+    }
+    let d = 0;
+    return plans.map((p, i) => {
+      if (stops.has(p.subject)) return stoppedCandidate(db, p.subject, event, stopPrior(p.subject), stops.get(p.subject)!);
+      const deliveries = p.result.deliveries.map(
+        () => ({ subject: p.subject, generation: p.generation, sealed: sealed[d++] }) as unknown as W0.Delivery,
+      );
+      const old = previous.get(p.subject)!;
+      let c: NoticeCandidate;
+      try {
+        c = cleared(noticeCandidateUnits(db, p.subject, event, old, deliveries, allUnits(i), mode, kept.get(i)?.values ?? []), stopPrior(p.subject));
+      } catch (e) {
+        const code = codeOf(e);
+        if (!code || !subjectStopsOn()) throw e;
+        return stoppedCandidate(db, p.subject, event, stopPrior(p.subject), code);
+      }
+      if (p.generation !== (p.before?.value ?? 0)) {
+        // The new generation is written with the subject's ledger (its closing piece), or alone.
+        c.ledger.push(...db.change(generationKey(p.subject), p.before, p.generation));
+        c.closing = true;
+      }
+      // [DX-ERA4, third review T1] the subject's kept set, when it changes, with its ledger (its closing piece)
+      const keptBefore = keptRows.get(keptKey(p.subject));
+      const keptNow = keptOf(items[i]!);
+      if (canonical(keptNow) !== canonical(keptBefore?.value ?? [])) {
+        c.ledger.push(...(keptNow.length || keptBefore ? db.change(keptKey(p.subject), keptBefore, keptNow) : []));
+        c.closing = true;
+      }
+      return c;
+    });
+  }
+  /** [DX-ERA4] The recorded packets with every sealed delivery opened (a removed one reads `{subject, removed}`). */
+  async openedPackets(at: number) {
+    const comp = this.archive.source.s.comp,
+      url = comp.backend!.url;
+    const out: Packet[] = [];
+    for await (const p of this.orderedPackets(at)) {
+      const values = await open(url, p.deliveries.map((d) => (d as unknown as SealedDelivery).sealed ?? d),
+        p.deliveries.map((d) => placeOf(comp, (d as unknown as SealedDelivery).subject)));
+      out.push({
+        ...p,
+        deliveries: p.deliveries.map((d, i) => {
+          const v = values[i];
+          const sd = d as unknown as SealedDelivery;
+          if (sd.sealed === undefined) return d;
+          if (isRemoved(v)) return { subject: sd.subject, generation: sd.generation, ...v } as unknown as W0.Delivery;
+          return { ...parse<W0.Delivery>(typeof v === "string" ? v : canonical(v)), generation: sd.generation } as W0.Delivery;
+        }),
+      });
+    }
+    return out;
   }
   async record(through: number, afterFrame?: () => Promise<void>) {
     try {
@@ -407,7 +812,8 @@ export class RecordedNotices {
         );
         entries += p.deliveries.length;
         previous = hash(p);
-        await recheckErasure(a.s.comp, p.erasureSeq);
+        // [DX-ERA4] TX2_DERIVED_SEAL=1: a packet is sealed, so it is served whatever removals came after it
+        await servedCurrent(a.s.comp, p.erasureSeq);
         yield p;
       }
     }
@@ -438,6 +844,7 @@ export class RecordedNotices {
           undefined,
           undefined,
           frontier,
+          derivedSealOn() ? source.s.comp : undefined,
         )
       )
         effects += packet.deliveries.length;

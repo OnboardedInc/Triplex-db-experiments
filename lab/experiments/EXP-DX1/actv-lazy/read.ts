@@ -1,3 +1,4 @@
+import { derivedSealOn } from "../../../bench/lib/derived-seal.ts";
 import {
   DatomicClient,
   Replica,
@@ -96,7 +97,7 @@ export class LazyReader {
   private cache = new Map<string, string>();
   private used = 0;
   private erased = -1;
-  private removed?: number;
+  private removed?: number | string;
   private replica?: Awaited<ReturnType<typeof captureDemand>>;
   attach(view: Awaited<ReturnType<typeof captureDemand>>) {
     assert(view.scope === this.store.scope && this.format === "w0");
@@ -106,6 +107,26 @@ export class LazyReader {
   private readonly path: "legacy" | "shared-cut";
   private readonly archive?: ArchivedAnswer;
   private readonly protectedScope: boolean;
+  /** [DX-ERA4] The removal state the answer cache keys on and checks. Option off: the frontier and its sequence, exactly
+   * as before. */
+  private removal() {
+    // [DX-ERA4, second review N6] with TX2_DERIVED_SEAL the key is the gateway's removal stamp: the removed set is not
+    // fetched (it grows with every removal the database ever had: 13 MB and 77 ms per key at 100,000)
+    return derivedSealOn() ? readErasure(this.store.comp, undefined, true) : readErasure(this.store.comp);
+  }
+  private stamp(f: Awaited<ReturnType<typeof readErasure>>) {
+    const base = f?.seq;
+    // [DX-ERA4] TX2_DERIVED_SEAL=1: the key also holds the removal stamp. With TX2_REMOVAL_COMMIT_BOUNDARY=1 a removal
+    // takes effect for reads at its commit in Datomic while the frontier keeps the log's sequence until the publication,
+    // so a key on the sequence alone served an answer computed before the commit, removed value included, to a read
+    // pinned before it (era4/held.ts; era4/DERIVED-COPIES.md 11.9). The cache is cleared whenever this stamp changes.
+    // [DX-ERA4, second review N6] Since the removal builder's B5 fix the key is the gateway's removal stamp alone: it
+    // moves at the commit with the commit boundary and at the publication otherwise, exactly when the removed set does.
+    if (!derivedSealOn() || !f) return base;
+    const removal = (f as { removalStamp?: unknown }).removalStamp;
+    assert(removal !== undefined, "TX2_DERIVED_SEAL's held reader needs a gateway that sends removalStamp");
+    return `${base}|${String(removal)}`;
+  }
   constructor(
     store: Store,
     format: Format = "w0",
@@ -118,7 +139,9 @@ export class LazyReader {
     this.now = now;
     this.path = path;
     this.archive = archive;
-    this.protectedScope = protectedScope;
+    // [DX-ERA4] TX2_DERIVED_SEAL=1: every reader's answer cache keys on, and checks, the removal state (a subject's
+    // computed answers are a derived copy; era4/DERIVED-COPIES.md row 19).
+    this.protectedScope = protectedScope || derivedSealOn();
     this.store = store;
     this.format = format;
     this.limit = byteLimit;
@@ -139,7 +162,7 @@ export class LazyReader {
     // [DX-INT1] Why: a declared protected scope needs authority on every cached read.
     // Rejected: a new authority request on the ordinary Publish path.
     const [head, initialAuthority] = this.protectedScope
-      ? await Promise.all([s.head(), readErasure(s.comp)])
+      ? await Promise.all([s.head(), this.removal()])
       : [await s.head(), undefined];
     stage?.("pin");
     const p = await resolvePin(s, pin, head);
@@ -149,11 +172,11 @@ export class LazyReader {
     assert(W0.isInstant(b.validTime));
     const shared = this.path === "shared-cut";
     let frontier = head;
-    for (let authority = initialAuthority; ; authority = this.protectedScope ? await readErasure(s.comp) : undefined) {
+    for (let authority = initialAuthority; ; authority = this.protectedScope ? await this.removal() : undefined) {
       stage?.("erasure-before");
       // [DX-ERASE1] Why: a native removal changes every old pin without writing a Lazy account mask.
       // Rejected: relying on the mask revision alone to authorize cached output.
-      const sequence = authority?.seq;
+      const sequence = this.stamp(authority);
       const latest = shared
           ? frontier === p
             ? c
@@ -164,9 +187,9 @@ export class LazyReader {
       const stable = async () => {
         const [end, verified] = await Promise.all([
           s.head(),
-          sequence === undefined ? undefined : readErasure(s.comp),
+          sequence === undefined ? undefined : this.removal(),
         ]);
-        if (sequence !== verified?.seq) return false;
+        if (sequence !== this.stamp(verified)) return false;
         if (shared && end === frontier) return true;
         frontier = end;
         const after = await s.controls(end);
@@ -255,14 +278,14 @@ export class LazyReader {
     const b = { tx: position, validTime },
       c = await s.controls(position);
     for (;;) {
-      const sequence = this.protectedScope ? (await readErasure(s.comp))?.seq : undefined;
+      const sequence = this.protectedScope ? this.stamp(await this.removal()) : undefined;
       const current = await s.controls(await s.head()),
         worlds = await worldsAt(s, this.format, subjects, b);
       await prefetchWinner(s, c, b); // [DX-ACT6]
       const rows = worlds.map((w) => evaluate(s, this.format, w, b, c, current).json);
       if (
         maskVersion(current) === maskVersion(await s.controls(await s.head())) &&
-        (sequence === undefined || (await readErasure(s.comp))?.seq === sequence)
+        (sequence === undefined || this.stamp(await this.removal()) === sequence)
       )
         return rows;
     }

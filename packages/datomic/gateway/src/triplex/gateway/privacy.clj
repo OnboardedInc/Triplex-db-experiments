@@ -21,6 +21,15 @@
 (def cache (atom {}))
 (def local-guards (atom {}))
 (def zeros (apply str (repeat 64 "0")))
+;; [DX-ERA4] Set by main.clj only with TX2_DERIVED_SEAL=1 (derived_seal.clj `preview-ok?`); nil otherwise.
+(def derived-preview nil)
+;; [DX-ERA4] Set by main.clj only with TX2_DERIVED_SEAL=1: a removal's transaction takes a well-formed transaction ID
+;; (`_tx/` and 26 base-32 characters) instead of `_tx/erase-<uuid>`, which the SDK's TransactionId refuses (so every feed
+;; read crossing a removal, and every save of a lazy account after one, fails); nil otherwise.
+(def derived-tx-id nil)
+;; [DX-ERA4, after DX-ERA5's B1 and M3] TX2_DERIVED_SEAL=1: the check of a write's rows against the database's one-way
+;; setting that its derived documents are sealed (derived_seal.clj `check-rows!`); nil unless the option is on.
+(def derived-check nil)
 
 (defn failure! [status code message]
   (throw (ex-info message {:status status :code code})))
