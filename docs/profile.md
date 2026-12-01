@@ -1,24 +1,23 @@
-# The shipped 0.1 profile
+# Triplex 0.1 release profile
 
-The 0.1 target uses one Datomic database for all accounts, backed by PostgreSQL with synchronous commit on. A profile is the set of choices that run together, such as the save path and the read gateway's settings. The table gives the release choices while their integration is still being confirmed. [Architecture](/architecture)
+Triplex 0.1 uses one Datomic database for all accounts, backed by PostgreSQL with synchronous commit on. Synchronous commit makes PostgreSQL wait for the commit record to reach durable storage before acknowledging it. A profile is the set of settings that run together, such as the writer's commit mode and the read gateway's cache size. [Architecture](/architecture)
 
-| Choice                   | 0.1 target                    | What it governs                                                                                                             |
-| ------------------------ | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Subject saves            | One commit per subject's save | A form edit and its related fact changes get one receipt.                                                                   |
-| Pinned read shortcut     | On                            | A reader can reuse current rows when it can prove the subject has not changed since the requested position.                 |
-| Pinned cut lookup        | On                            | The reader can use the current index to locate a named cut when it can verify the commit is visible at the requested basis. |
-| Tuned reader             | On                            | A separate read gateway runs the selected reader tuning and read concurrency limits.                                        |
-| Per-account removal rule | On                            | Removal guards track the affected subjects and accounts in the shared database.                                             |
-| Attribute catalogue      | On                            | The database records which field names have been used so protection declarations can check a field's history.               |
-| Derived copies           | Deferred to 0.2               | A derived copy is a separate store built from the fact database for a read workload, such as reporting.                     |
+Declare protected fields before saving values to them. The declaration lists the fields covered by the removal policy. For example, declare `:person/protected-code` before the first protected write to it. `TX2_PROTECTION_UNSEALED_FOR_TESTS` is a test override. [Removal on request](/removal)
 
-Protection needs an explicit field declaration. The catalogue records field names, and a removal policy identifies the fields whose values it covers. Test overrides such as `TX2_PROTECTION_UNSEALED_FOR_TESTS` are for tests. [Removal on request](/removal)
+The playground uses a laptop configuration and an invented fixture. Verify server settings and timings on the server. [Local settings](/settings)
 
 ## To confirm at the release candidate
 
-1. Record the candidate source, gateway image and source hash, database identity and profile used in each scorecard run. Compare the actual launch settings with that record. [Measured results](/current-state)
-2. Read the selected stored commit function and its installation state from the write gateway's options for that database. Check the receipt and read-back from a multi-field subject save. Read `pinnedShortcut` and `pinnedCutLookup` on the read gateway, then check the reader's effective cache, CPU and read permits against the candidate profile.
-3. Confirm the database has an active per-account removal configuration and a ready attribute catalogue, and check its behavior on a newly created database. Record the enabled declaration, replay, removal worker and Publish settlement settings and any database restrictions.
-4. Read back PostgreSQL's effective `synchronous_commit` and check the measured source before comparing a run with this profile. Confirm the declared protected save and an old read after removal through the candidate's supported paths.
+Check these 0.1 targets on the same release candidate.
 
-The playground on this branch uses its own laptop configuration and synthetic fixture. Its settings and correctness checks do not establish the server's effective profile or timings. [Local settings](/settings)
+- **One commit per subject's save.** Read the write gateway's selected commit function and confirm that it is installed in the database. Save several fields for one subject, then check that one receipt covers the save and all fields are visible at its position.
+- **Pinned read shortcut on.** Read back `pinnedShortcut` on the read gateway. Compare a [pinned read](/pinned-reads) with the shortcut on and off for an unchanged subject, where the reader may reuse current rows, and for a subject changed after the requested position.
+- **Pinned cut lookup on.** Read back `pinnedCutLookup` on the read gateway. Confirm that finding a commit in the current index yields the same answer as finding it in the requested database view, which controls which commits are visible.
+- **Tuned reader on.** Read back the dedicated read gateway's cache size, CPU allocation and how many reads it admits at once. Match those settings to the candidate profile and the recorded scorecard settings.
+- **Per-account removal rule on.** Check the active rule on the shared database and record the removal worker and authority settings. Check a protected save and an old read after removal. Confirm how the candidate handles dependent writes, replay and Publish answer and notice writes.
+- **Attribute catalogue on.** The catalogue remembers field names already used, such as `:person/status`, so a protection declaration can check whether a field has held values. Confirm the catalogue is ready on a newly created database. Record its startup requirements, which declarations it allows, and how it handles databases created without it.
+- **PostgreSQL and scorecard identity.** Read back `synchronous_commit`. Record candidate source, gateway image and source hash, database identity and actual startup settings for each scorecard run. Match each reported measurement to the source and settings that produced it. [Measured results](/current-state)
+
+## Derived copies move to 0.2
+
+A derived copy is a separate store built from the fact database for a read workload such as reporting. The work to verify these copies moves to 0.2. [Roadmap](/roadmap)

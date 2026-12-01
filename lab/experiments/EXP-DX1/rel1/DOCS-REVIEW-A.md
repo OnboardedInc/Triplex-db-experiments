@@ -93,3 +93,14 @@ Findings quote the draft at `0e7758599`. Each finding is counted under its prima
 | ST4 | W5 | 20, “Restart to change startup settings” | Name the settings readers can change and put the candidate checks in one list. |
 
 **Fixed:** ST1–ST4. Compared `cli.ts`, `stack.ts`, the laptop launch profile, and the portable branch’s console listing. The base launcher help command exited 0 and showed the four numeric defaults. **Open:** Console listener and effective candidate settings need the listed checks.
+
+## profile.md
+
+| ID | Rule | Draft line and quote | Fix |
+| --- | --- | --- | --- |
+| PF1 | W8 | 1, “The shipped 0.1 profile” | Name the release profile without saying the integration has shipped. |
+| PF2 | A2 | 3, “The table gives the release choices while their integration is still being confirmed.” | Give each target choice one entry under the requested candidate heading with its own readback or functional check. |
+| PF3 | W7 | 8, “A reader can reuse current rows when it can prove the subject has not changed since the requested position.” | Link pinned reads and say what to compare for unchanged and changed subjects. |
+| PF4 | A3 | 12, “The database records which field names have been used so protection declarations can check a field's history.” | Keep the catalogue on in the target and distinguish readiness on a new database from support for a database created without it. |
+
+**Fixed:** PF1–PF4. Checked the gateway's options, pinned lookup code, removal rule flag and development catalogue code. **Open:** Effective settings and combined behavior on the named release candidate are pending.
