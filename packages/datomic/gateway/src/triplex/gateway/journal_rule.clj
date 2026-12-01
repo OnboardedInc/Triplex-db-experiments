@@ -22,8 +22,8 @@
   Otherwise the save is refused `400` before anything is submitted. With the attribute equal to the fact's, sealing by
   attribute seals every journal copy of a protected value.
 
-  Loaded with the answer path (main/answer-path-namespaces), and resolved lazily from storage/tx-data, so no stored
-  function's generated names move."
+  Required by storage.clj, last in its ns form (after every namespace whose stored code is compared), so it is loaded
+  before any save can call it and no stored function's generated names move."
   (:require [clojure.data.json :as json] [triplex.gateway.codec :as codec] [triplex.gateway.lean :as lean]))
 
 (def sdk-keys #{"op" "tripleId" "entityId" "attribute" "entityType" "value" "validFrom" "validTo" "recordedAt"

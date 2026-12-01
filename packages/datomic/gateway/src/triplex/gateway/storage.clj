@@ -9,7 +9,12 @@
             ;; [DX-S3] Last, so that it loads after every namespace whose stored code it must not move.
             [triplex.gateway.subject-owners :as owners]
             ;; [DX-S4] After subject-owners, for the same reason.
-            [triplex.gateway.subject-create :as create])
+            [triplex.gateway.subject-create :as create]
+            ;; [DX-RT2, RT1 review R1-3] Loaded with storage, so no save can call the journal rule before it is loaded
+            ;; (a lazily resolved check can be called unbound by a save arriving during the first save's load: RT1's
+            ;; R1-1). Last, after every namespace above whose stored code is compared; identities measured equal
+            ;; (rt2/JOURNAL-TEXT.md). It requires only codec, lean and data.json, which storage has loaded.
+            [triplex.gateway.journal-rule :as journal-rule])
   (:import [java.util UUID]))
 
 (set! *warn-on-reflection* false)
@@ -275,7 +280,7 @@
          _ (when (get input "account") ((requiring-resolve 'triplex.gateway.account-claims/check-row-accounts!) input rows new-ids))
          ;; [DX-RT2] RT1 review R1-3: the save's journal describes its own facts (journal_rule.clj), before anything is
          ;; checked or sealed; sealing by attribute then seals every journal copy of a protected value.
-         _ ((requiring-resolve 'triplex.gateway.journal-rule/check!) db rows new-ids)
+         _ (journal-rule/check! db rows new-ids)
          _ (trace/span "privacy/validate-rows" "gateway" (privacy/validate-write! privacy/*cut* (framed-input input) rows))
          _ (frame-check! privacy/*cut* input rows new-ids)
          protected (trace/span "privacy/prepare-envelopes" "gateway"
