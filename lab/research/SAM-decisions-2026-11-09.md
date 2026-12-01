@@ -1151,3 +1151,10 @@ The orchestrator's reading of the rest, for Sam to correct: a server session of 
 
 - **Decision:** the orchestrator may create, through the provider's connector, one API key for the next server session's self-delete timer, and delete it when the session ends. As proposed to him: named for the session, its allowed addresses set to the rented machine's public address only, able to delete (not read-only), copied only into the machine's root-only file; the timer's install must print `HTTP 200` before anything else runs, otherwise the machine is deleted.
 - **Reading (orchestrator's):** this answers the key question only. The session's money was approved on 2026-11-30 (about 20 US dollars); the order of work he agreed then stands (the read options merged first, written predictions before any run, one machine, the provider's scheduled deletion at order time).
+
+## 2026-12-01 11:11 local, Sam, verbatim
+
+> whats our status overall against our priorities and goals and such? what are biggest blockers?
+
+- **Action (orchestrator):** answered in the session against the nine priorities (numbers from the full scorecard at 1 billion of 2026-11-26 and the readiness page), the four parts of version 0.1, his direction of 2026-11-24, and blockers ranked.
+- **Reading (orchestrator's):** a question, not a change of direction.
