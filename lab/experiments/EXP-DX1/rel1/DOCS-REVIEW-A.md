@@ -49,3 +49,14 @@ Findings quote the draft at `0e7758599`. Each finding is counted under its prima
 | SN2 | W2 | 38, “Rejected: pinning by wall time (two commits can share a timestamp).” | Explain in plain words why the example keeps the cursor. |
 
 **Fixed:** SN1–SN2. The runner uses a fresh in-memory layer, compares the duplicate command with the original receipt and checks the current and previous positions and statuses. **Open:** None for the example itself. Each assertion compares actual output with the expected value in a fresh in-memory run, tied to this example by its inputs, saved receipt and continuation token. The example issues no release verdict.
+
+## publish.md
+
+| ID | Rule | Draft line and quote | Fix |
+| --- | --- | --- | --- |
+| PB1 | A1 | 22, “`failed` means the writer stopped with an error, which appears as `progress.error`.” | Say it returns the error name and distinguish the initial position from background positions. |
+| PB2 | W4 | 20, “Call `publish` with `accountId`, `personId`, `label` and `reviewStatus`.” | Explain the historical fixture name at first use. |
+| PB3 | W6 | 11, “Playground -> save release and move reference -> receipt.position” | Show where the request crosses the read and write gateways. |
+| PB4 | W7 | 26, “The console's demo MCP release tools have their own flow.” | Define MCP and give the console reference tools their own heading. |
+
+**Fixed:** PB1–PB4. Checked the playground action schema and `publish` and `readRelease` service methods, and the demo tool definitions. **Open:** Release-candidate restart, shared feed and notice behavior are still unverified.
