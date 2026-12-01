@@ -4,8 +4,9 @@
 and change feed described in [scope](../../../SCOPE.md), [north star](../../../NORTH-STAR.md) and
 [targets](../../../TARGETS.md).
 
-The starting reference was `65a851d1b0fa38efd2809d98b149bc789aca1df2`. This branch incorporates the one-branch
-tip `060ad0fdd656b124c60944bf74f35e3a54b316d2`. Mac durations are diagnostic.
+The starting reference was `65a851d1b0fa38efd2809d98b149bc789aca1df2`. This branch incorporates both
+`060ad0fdd656b124c60944bf74f35e3a54b316d2` and the subsequent gateway startup merge at
+`b75d154886d35eb01f9f0dc08d21f15fbdc0155f`. Mac durations are diagnostic.
 
 | Item                          | Before                                                                                                                                                                       | Change                                                                                                   | After                                                                                                                                                                                                                                                        | Files                                   |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
@@ -68,11 +69,12 @@ the test blob index for each run. It checked the gateway source digest against t
 the launched container's immutable image ID and reservation holder. Class-memory records came from each gateway's
 in-process `Metaspace` MXBean peak and the transactor's GC log. Container peak and OOM events were captured independently.
 
-The literal source diff against the incorporated one-branch tip shows one file,
-`packages/datomic/gateway/src/triplex/gateway/feed_test.clj`. That is the Clojure test in item 1. The same diff
-excluding that test is empty. The acceptance contract and its pinned files are unchanged by this branch.
+`git diff --name-status b75d1548 -- 'packages/*/src' packages/datomic/gateway/src` reports only
+`M packages/datomic/gateway/src/triplex/gateway/feed_test.clj`, the Clojure test in item 1. The same diff
+excluding that test is empty. The acceptance contract and its pinned files are unchanged. Q64e leaves
+`slots.json` unhashed, and the lane image pins checked under Q61i are unchanged.
 
-## Gate results
+## Gate results after the first upstream merge
 
 The gateway image, `sha256:e39d0e6dabd28962ab942dd58fa6db37913749ed02a244aca2ecdb41ef41a6e0`, was built
 from merge commit `7c5855ef81c1e1f57f6bc7cdeb244979d165a83d`. Later commits change only SDK tests, lab settings,
@@ -112,6 +114,40 @@ writer, while both had the same Metaspace cap.
 | Save-wire | Read gateway    |   71.586 |        76.000 |     768 |      692.000 |
 | Save-wire | Transactor (GC) |  464.718 |       484.500 |     512 |       27.500 |
 
+## Rerun after the gateway startup merge
+
+The next upstream fetch brought in the gateway startup hook and the served identity checks. The rerun uses image
+`sha256:09929c4e7b58376a30c5563d0a3e763da56ac565a0844e0c4ac2bc2617825064`, baked from hygiene merge
+`172fb82469004c3f3ecc1018a351e937775c435a`. The Clojure suites again completed 92 tests and 236,383 assertions
+plus the 1-test, 89-assertion sweep-shapes run, with zero failures and errors. The writer-heap test passed all
+six cases separately from each directory. From the package directory, the unit invocation passed all 489 enabled
+cases, with the 55 live cases skipped as configured.
+
+All 48 main-only maps still match the original base. Comparing the two freshly built images at
+`b75d1548` and `172fb824` also gives exact equality for all 12 served 75-key maps and the installed bodies in
+both layouts, plus the two startup-hook settings. Details are in [IDENTITY-CHECKS.md](IDENTITY-CHECKS.md).
+
+The plain package-directory invocation passed 68 tests in 19 files. The save-wire invocation from the repository
+root passed all 544 tests in 93 files. Each zero-skip invocation covered all 18 files that read
+`DATOMIC_INTEGRATION`, with 66 passing tests across those files.
+
+The plain and save-wire history tests passed in 1,251.331 s and 1,093.345 s. Both repeated all 300 layout
+scenarios with the same 95,028 comparisons and 5,664 fast reach/row-closure pairs per mode. The rechecked
+plain slice durations were 355.061 s, 387.086 s and 390.685 s. The save-wire durations were 453.987 s,
+410.589 s and 355.028 s.
+
+The cgroup peaks were 4,978,221,056 bytes (4.636 GiB) plain and 4,907,659,264 bytes (4.571 GiB) with save-wire.
+Each run had zero `max`, `oom` and `oom_kill` events.
+
+| Mode      | Role            | Peak used MiB | Peak committed MiB | Cap MiB | Headroom MiB |
+| --------- | --------------- | ------------: | -----------------: | ------: | -----------: |
+| Plain     | Writer gateway  |       359.141 |            376.812 |     768 |      391.188 |
+| Plain     | Read gateway    |        70.543 |             75.000 |     768 |      693.000 |
+| Plain     | Transactor (GC) |       464.188 |            483.062 |     512 |       28.938 |
+| Save-wire | Writer gateway  |       321.408 |            338.188 |     768 |      429.812 |
+| Save-wire | Read gateway    |        70.524 |             74.875 |     768 |      693.125 |
+| Save-wire | Transactor (GC) |       464.802 |            485.500 |     512 |       26.500 |
+
 ## Holder lists
 
 - [v01/mac.ts](../v01/mac.ts) takes `DX_V01_MAC_HOLDER`, defaults to `DX-V01`, and accepts `DX-V01` and
@@ -135,12 +171,13 @@ That step can verify the saved result. A fresh standing run still needs to submi
 
 ## Evidence and remaining review
 
-[SHA256SUMS](SHA256SUMS) indexes two compressed archives in the private DX-TH1 evidence directory.
+[SHA256SUMS](SHA256SUMS) indexes three compressed archives in the private DX-TH1 evidence directory.
 
-| Archive                     | Contents                                                                                                                                                                        |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dx-th1-diagnostics.tar.gz` | Starting-image failures, focused reproductions, holder guard refusals, gateway suite logs, primary identity comparisons and the earlier memory attempts.                        |
-| `dx-th1-final.tar.gz`       | Terminal Vitest reports, input and source receipts, role and cgroup measurements, the original layout control, the five extra identity settings and the prefix cleanup listing. |
+| Archive                         | Contents                                                                                                                                                                        |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dx-th1-diagnostics.tar.gz`     | Starting-image failures, focused reproductions, holder guard refusals, gateway suite logs, primary identity comparisons and the earlier memory attempts.                        |
+| `dx-th1-final.tar.gz`           | Terminal Vitest reports, input and source receipts, role and cgroup measurements, the original layout control, the five extra identity settings and the prefix cleanup listing. |
+| `dx-th1-load-race-merge.tar.gz` | Rerun reports, image and source receipts, the paired served identity maps from the new upstream and hygiene images, memory evidence and the final prefix listing.               |
 
 The index timing counterexample was replayed using the values from the brief. The original assertion passed in
 the fresh focused run, so the timing failure itself was not observed again. The change in accepted duration
@@ -148,5 +185,9 @@ is recorded above for an independent ruling. The holder runs stopped at their ad
 task asked for a proposal. The scope of execution was Mac correctness on private stacks, with the shared dev
 resident and measuring stacks left alone.
 
-Cleanup after these runs yielded `tx2-dxth1- containers 0` and `tx2-dxth1- volumes 0` in the prefix listing.
+The historical [B2 suite phase](../b2-keys/gate.sh) compares the complete `B2_SUITES` count lines to its chosen
+reference. A reference with the old feed error gives a count mismatch against the clean suite. The Clojure
+runs here execute the same standard and optioned test groups and check their own failure and error totals.
+
+Final cleanup yielded `tx2-dxth1- containers 0` and `tx2-dxth1- volumes 0` in the prefix listing.
 The owned images were removed after checking for containers referencing their image IDs.

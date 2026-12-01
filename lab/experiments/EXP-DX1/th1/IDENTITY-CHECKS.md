@@ -51,16 +51,26 @@ and S6. All five 70-key maps matched between the starting reference and the merg
 bodies and their twin idents in fresh scopes. Their checks cover transitions to account IDs and old writers;
 the expected body and twin predicates apply per installed writer and carry no fixed namespace-key count.
 
-## Why the LR1 review reports 73
+## The served identity checks
 
-The separate load-race branch's `lr1/idents-hook.clj` loads `main` and then `reply`, `outcome`, `failures`,
-`account-claims`, `key-pool` and `import-bound`. It uses the startup hook when present and can put
-`account-claims` first with `LR1_ORDER=claims-first`. The review's `lr1/review1/idents-served.clj` serves the
-gateway, opens fresh lean and legacy scopes and makes the first protection, read and save requests before collecting.
-The twelve settings are the first six S3 settings plus `several`, `create`, `questions`, `index`, `accounts` and
-`import`. The served collector reports **73 namespace keys**. It also dumps installed `:db/fn` bodies separately
-and reports 3–6 in lean scopes and 1–4 in legacy scopes, depending on the setting. The extra namespace keys are
-from `account-claims`, reached lazily on the one-branch reference.
+The load-race fix joined the one branch at `b75d154886d35eb01f9f0dc08d21f15fbdc0155f`. Its
+[key gate](../b2-keys/gate.sh) adds these collectors alongside the main-only checks.
+
+| Entry point                                                       | Namespace loading and settings                                                                                                                                                                                                                                                                                             | Expected count after the load-race merge                                                                         |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| [lr1/idents-hook.clj](../lr1/idents-hook.clj)                     | Loads `main`, then `reply`, `outcome`, `failures`, `account-claims`, `key-pool` and `import-bound` through the startup hook or its fallback. The `server` writer setting runs with both the default load order and `LR1_ORDER=claims-first`. The standing comparison checks the account-claim vars between the two orders. | 75 gateway keys, 5 of them from `account-claims`                                                                 |
+| [lr1/review1/idents-served.clj](../lr1/review1/idents-served.clj) | Loads `main` and calls `serve!`, which uses those same six answer-path namespaces after the merge. Opens fresh lean and legacy scopes and makes the first protection, read and save requests before collecting. Runs the first six S3 settings plus `several`, `create`, `questions`, `index`, `accounts` and `import`.    | 75 namespace keys, plus 3–6 installed `:db/fn` bodies in lean and 1–4 in legacy, depending on the writer setting |
+
+The historical LR1 review reported 73 namespace keys on `65a851d1b`. The main-only count was 70 because requiring
+`main` leaves `account-claims` lazy on that reference. The original first-use sequence or explicit hook adds three
+account-claim vars. The save-line merge then added `account-claims/hash-attr` and `account-claims/hash2-attr`,
+giving the 75-key total from the served check. Requiring `main` alone still does not call the startup hook.
+
+DX-TH1 compared the latest merged image against the `b75d1548` image. All 12 served namespace maps, both stored
+body maps per setting, and the first-request outcomes matched. The base writer installed 3 lean and 1 legacy
+body. `several` installed 5 and 3. `server-wide-hints`, `owner-head` and `create` installed 6 and 4. The other
+seven settings installed 4 and 2. Both hook runs produced 75 keys in each image, with all five `account-claims`
+values equal across the default and claims-first orders.
 
 ## Full installer inventory
 
@@ -82,6 +92,8 @@ the merge each has 78 keys. The added keys are `triplex.gateway.account-claims/h
 `triplex.gateway.account-claims/hash2-attr`. The value of `triplex.gateway.layout-replay/c-code` also differs.
 The replay source file is byte-identical on the two refs, and the cause of the code-form hash difference
 was outside this comparison. The legacy collector does not load that namespace.
+After the load-race merge, all 48 checked main-only maps still matched the starting reference, and the two full
+maps retained the 78-key result and the same differences against that reference.
 
 Run the script with `/opt/datomic/bin/run /path/to/full-idents.clj` in a fresh process on the pinned gateway image
 with `DATOMIC_EXT_CLASSPATH=/opt/gateway/src` and the chosen writer environment. Use the same settings, Java version
