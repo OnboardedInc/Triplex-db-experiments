@@ -150,6 +150,31 @@ settings call took 8,305 ms in the review.
   - nothing else ran at first open under the lock. The scope's installs run on the create route and at a save's
     first use, not in `connection-view`.
 
+**The review's S3 and S4 on a stack, before and after** (2026-12-01 05:37 to 05:45 EST). `s5/q3.ts` through
+`s7/stack7.sh`, on `s7/image7.sh` images of `7bc33ca61` (before: R6-2 and R6-4, without R6-5) and of the merged head
+`867efc702` (after). Each image was started by ID and removed after. The driver dumps a gateway's threads when a call
+has been waiting 2 s.
+
+| Case | Before (`7bc33ca61`) | After (`867efc702`) |
+| --- | --- | --- |
+| Verdicts (S1, S2, S3 ×2, S4 ×3, U) | all true | all true |
+| S3 Y, the first caller to G2 while the transactor is paused | 2,839 and 2,753 ms; 1 dump each | 2,643 and 2,720 ms; 1 dump each |
+| Where S3's Y waits | in `d/connect`, inside `connection-view`, **holding the `connections` lock** (`- locked … (a clojure.lang.Atom)`) | in `d/connect`, inside `connection-view`, **holding no lock of the gateway's**: no thread holds or waits on `connections` |
+| S4 first call, killed 0, 25, 80 ms in | `503 OutcomeUnknown` in 58, 68, 117 ms; no dump | `503 OutcomeUnknown` in 48, 68 and **10,127** ms; 3 dumps for S4-80 |
+| Where S4-80's first call waits | (under 2 s, no dump) | in `d/connect` for its own new database, inside the Datomic peer's session creation (`lockFailover`), while the transactor is dead; three Datomic pool threads wait on the same Datomic lock; no thread is in the gateway's lock |
+| S4 again, about 20 s after the restart | 268, 172, 7 ms | 803, 897, 227 ms; no dump |
+
+**Reading the two runs:**
+- **The lock is gone from every wait.** In S3 the waiting thread is the database's own first opener, so its time is
+  the transactor's pause in both runs. Before, it held the gateway-wide lock while it waited; after, it holds none.
+- **No call of S3 or S4 waits behind another database's first open** in the after run.
+- **S4-80's 10 s is Datomic's own wait, not this change's.** Each S4 case uses a new database, so the first call is a
+  first open. When the kill lands while `d/connect` is still creating its session, the peer waits on the dead
+  transactor until it gives up; when it lands after, the call is answered at once. One sample per delay cannot say
+  which phase a kill hits. The answer is the same (`503 OutcomeUnknown`), and the call again is ok in both runs.
+- **These are single Mac samples.** S3's and S4's times are diagnostic; the in-process case in 5.1 (B opened at
+  3,001 ms before, 503 ms after) is the measure of the fix.
+
 ## 4. R6-6: the identity script sees account-claims (`ee8d08ff7`, lab only)
 
 `s3/idents.clj` now loads `triplex.gateway.account-claims` after `triplex.gateway.main`, as the load hook does at a
@@ -260,6 +285,36 @@ check passed.
 | `fuzz6`, the merge's form | `accounts-on` 125,528 texts, 1,803 double-escaped copies all `400`, 0 stored; `accounts-on-general-nopred` 122,814 texts, 1,830 copies all `400`, 0 stored; 0 differing, committedTwice 0 |
 
 Every count equals the one branch's own run of these steps (the readiness page's tables) where both exist.
+
+### 5.4 The merged head (`867efc702`) against the one branch's new head `0a14aa4ca`
+
+**The 13 live files** (2026-12-01 05:44 to 06:13 EST).
+- **Where they ran:** on no shared slot. Not through `engine.mjs`, and never on the dev slot. Each file had its own
+  private container (`tx2-dxs7-live-<pid>-<file>`, `--memory 3g`), started by ID from `s7/image7.sh`'s image of the
+  merged head (`sha256:89feed779e9f…`, removed after). Each container held PostgreSQL, a transactor and one gateway
+  (`s5/live-run.sh`) and was stopped after its file. One container was up at a time.
+- **Memory:** `live-run.sh` sets no class-memory cap (transactor `-Xmx368m`, gateway `-Xmx400m`, metaspace unbounded).
+  No stack or test log shows an `OutOfMemoryError`.
+- **No overlap with the 05:51 to 06:02 incident:** these runs never touched the dev slot or another holder's stack.
+- **The driver:** vitest on the Mac, from the merged head's `packages/datomic`, every option off.
+
+| Run | Gateway | Files passed | Tests |
+| --- | --- | --- | --- |
+| Plain, every request recorded | the one branch's (`0a14aa4ca`) | 11 of 13 ran and passed; `w0-page` and `route-equivalence` did not load (the worktree had not built `packages/w0` and `packages/testkit`; built at 05:56) | 50 of 50 |
+| Plain, every request recorded | the head's | **13 of 13** | 53 of 53 |
+| `TRIPLEX_DATOMIC_FAST_PATHS=save-wire` | the head's | **13 of 13** | 53 of 53 |
+
+**The requests, one branch against head** (`compare-masked.py`, test by test as multisets of method, path and body):
+- **11 files compared:** every test in both, none only in one, **statuses equal in every test**.
+- **Equal under m0** (run-to-run names only) in 24 of the 31 tests.
+- **Equal under m1** in 2 tests (`read-pins`, `layout-unsupported`): the only differing digits are `timeoutMs`, the
+  remaining time the SDK sends.
+- **Equal under m3** in 5 tests (`clock-order`, `commit-fast` ×2, `head-version`, `predecessor`): the only differences
+  are tokens of 12 or more letters and digits inside row texts. In `commit-fast`'s, read by hand, they are ULIDs the
+  client makes.
+- **`da01`:** both recordings sent `b` first and stored `b` first; equal as recorded, no swap needed (statuses 55 × 200
+  and 2 × 409 on each side).
+- **`w0-page` and `route-equivalence`:** the one branch's recording is rerun in 5.5 (pending at this writing).
 
 ## 6. The proposed standing gate
 
