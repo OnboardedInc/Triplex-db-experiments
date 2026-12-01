@@ -5,7 +5,7 @@ frame service and save delay. [Scope](../../../SCOPE.md) · [North star](../../.
 
 ## Changes from PREP-2
 
-- Merged `756bea034` into the SRV4 preparation branch cleanly with Git's `ort` strategy (merge `f1921d5f9`).
+- Merged `756bea034` into the SRV4 preparation branch cleanly with Git's `ort` strategy (merge `e8c7fde89`).
   The later read-options merge remains a server-build prerequisite. The shared driver keeps the legacy steps for
   their legacy settings and admits the booked queue with `SESSION=srv4`. The prepared branch leaves product defaults alone.
 - S0 now schedules provider deletion once, then installs a per-machine key issued after the machine exists. The
@@ -44,4 +44,29 @@ orchestration and accounting reproduction with no Datomic stack. PREP-2's live r
 
 ## Mac execution
 
-Pending on the committed preparation revision.
+- Plan dry run on `3eebe12ec8ec9f515e9ba3b60dcf121be3ab7945`, plan blob
+  `69749c88662deae00e8e931eb4106ca69e1abb37`, ended 2026-12-01 11:29:50 EST. Exit 0.
+  The log `agents/DX-SRV5/plan-dry-retry.log` prints `SRV5 PLAN DRY PASS` and
+  `SRV5 FRAME FIXTURE PASS 20 cells, 70 us/KiB, held-out error 900 us`. It found 30 checked page scripts.
+  The pushed history's equivalent source commit is `9e1fe4886`. Git gives both commits tree
+  `f5270fc1469349f83f027bb8961b5fe5d2b906a8` after correcting the local merge trailer.
+  It exercised new-step exit 98 and hard-stop exit 99. Per-case logs, toy settings and records are under
+  `agents/DX-SRV5/plan-dry-retry/`. Log SHA-256
+  `c61043547d1344224fbd405d61ca89a17f6872badf79b213b2db2fb3a5a96abb`.
+- The first plan dry run exited 1 during Bash 3.2 arithmetic on digit separators. The original
+  `agents/DX-SRV5/plan-dry.log` is preserved. The passing run used a fresh directory and portable decimal literals.
+- Timer local stand-in, exit 0. `agents/DX-SRV5/timer-local.log` prints
+  `PASS check: one GET, prints HTTP 200 only, exit 0`,
+  `PASS check with a wrong key: HTTP 401, exit 1`,
+  `PASS no key and no server ID in any output or log`, and
+  `self-delete tests: 29 passed, 0 failed`. Case evidence is under `agents/DX-SRV5/timer-local/`.
+  Log SHA-256 `ad55f54899a1433f043de8560e556a1402902f2d749e47418193e8d8cb10e255`.
+  The tester, stand-in and script under test are byte-identical on the dry-run revision and the merge baseline.
+- `git diff --check`, standalone Bash parsing of the touched shell scripts and Node 22 syntax checks of the
+  changed TypeScript runners all exited 0. The plan run and timer used one ordinary heavy token each, sequentially.
+
+No provider call, key issuance, rental, or engine start took place. The live toy gates from PREP-2 were not rerun.
+They require the older private-stack launcher, which starts and stops Docker containers directly. Frame and
+declaration diagnostics are wired for their bare-metal staging stack. The first live run should retain the
+launcher output even if an early refusal prevents a timed cell. Preserve each failed step's evidence and
+verify cleanup before reusing a canonical output or scratch name.
