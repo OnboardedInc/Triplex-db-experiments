@@ -28,6 +28,7 @@ const log = (tag: string, m: unknown) => { const l = `RT2_FUZZ_${tag} ${JSON.str
 // ---------------------------------------------------------------- the proxy: wire forms and refusals
 const forms: Record<string, number> = {};
 const refusals: unknown[] = [];
+let conflicts = 0;
 const firstRequests: string[] = [];
 let firstSaveForm: string | undefined;
 const classify = (raw: Buffer): string => {
@@ -57,6 +58,9 @@ const proxied = await new Promise<string>((resolve) => {
           if (form) {
             firstSaveForm ??= form;
             if (answer.statusCode === 200) forms[form] = (forms[form] ?? 0) + 1;
+            // [third pass] a 409 CasConflict is the commit's answer to a stale source (the nested saves' second client
+            // interleaves with the store's): the SDK reads again and retries. Counted apart; never a refusal.
+            else if (answer.statusCode === 409 && /"CasConflict"/.test(text.toString("utf8"))) conflicts++;
             else refusals.push({ form, status: answer.statusCode, body: text.toString("utf8").slice(0, 400) });
           }
           res.writeHead(answer.statusCode ?? 502, answer.headers); res.end(text);
@@ -158,6 +162,7 @@ const model = new Map<string, Map<string, Live>>(); // subject -> row ID -> what
 const clientErrors: unknown[] = [];
 let saves = 0, attempts = 0, failed = 0, fresh = 0, newRows = 0, retired = 0, onlyRetire = 0, otherFailures = 0;
 const nested = process.env.RT2_NESTED === "1";
+let previewRefused = 0;
 let nestedTried = 0, nestedSaves = 0, journalsInNested = 0, spiWrites = 0, bornRetired = 0;
 const routes = () => Object.fromEntries((store.client?.saveRoutes as Map<string, number> | undefined) ?? []);
 while (newRows < target) {
@@ -271,7 +276,11 @@ while (newRows < target) {
   } else {
     failed++;
     const cause = String(exit.cause);
-    if (!/InvalidTripleError/.test(cause)) otherFailures++;
+    // [third pass] Not failures of a save: a value outside the domain (refused by the SDK before sending), and a read
+    // inside a nested save on a sealed scope (the SDK reads the row it retires; the gateway answers a staged read of a
+    // sealed scope "A protected row preview requires a guarded save", a 409 before any save is sent). Counted apart.
+    if (/A protected row preview requires a guarded save/.test(cause)) previewRefused++;
+    else if (!/InvalidTripleError/.test(cause)) otherFailures++;
     if (clientErrors.length < 10) clientErrors.push({ commandId, cause: cause.slice(0, 500) });
   }
   if (attempts % 1000 === 0) log("PROGRESS", { attempts, saves, failed, newRows, forms, refusals: refusals.length });
@@ -294,7 +303,7 @@ for (const [s, rows] of model) {
   for (const t of read) if (!rows.has(t.id)) diffs.push(`${s} ${t.attribute} ${t.id} extra`);
 }
 log("DONE", { mode, clock, protection, declared, fastPaths: process.env.TRIPLEX_DATOMIC_FAST_PATHS ?? "", envelope: !!process.env.TRIPLEX_DATOMIC_WRITE_PUBLIC_KEY,
-  nested, nestedTried, nestedSaves, journalsInNested, spiWrites, bornRetired,
+  nested, nestedTried, nestedSaves, journalsInNested, spiWrites, bornRetired, conflicts, previewRefused,
   validTimeProbe, domainRejects, target, attempts, saves, failed, otherFailures, newRows, retired, onlyRetire, refusals: refusals.length, firstRefusals: refusals.slice(0, 5), clientErrors,
   savesByForm: forms, firstSaveForm, firstRequests, routes: routes(), readbackSubjects: subjects, rowsCompared, readbackDiffs: diffs.length, firstDiffs: diffs.slice(0, 8) });
 direct.close(); await nestedRuntime.dispose(); nestedClient.close(); await store.close();
