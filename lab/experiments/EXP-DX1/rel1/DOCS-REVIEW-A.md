@@ -21,3 +21,12 @@ Findings quote the draft at `0e7758599`. Each finding is counted under its prima
 | PR3 | W7 | 21, “Keep the first page's snapshot for the entire history scan.” | Define the snapshot as a commit position and connect the playground and SDK fields at first use. |
 
 **Fixed:** PR1–PR3. See `examples/playground/service.ts` for the read and history actions, and `Triples.transactionsForEntity` for SDK pagination. **Open:** None.
+
+## change-feed.md
+
+| ID | Rule | Draft line and quote | Fix |
+| --- | --- | --- | --- |
+| CF1 | W7 | 7, “A `commit` entry groups changes under the physical Datomic tick `t`.” | Define the log and tick, and describe each transaction field. |
+| CF2 | W6 | 24, “A save made after the first poll becomes available to a later poll from its `nextT`.” | Put restart, repeat processing and page size in the steps where they matter. |
+
+**Fixed:** CF1–CF2. Checked `feed.clj`, `DatomicClient.log`, the playground action schema, and the page and ID mapping in `service.ts`. **Open:** None.
