@@ -44,30 +44,66 @@ export function makeDatomicQueryExecutor(
   const source = Effect.map(CurrentTransactions, (transactions) =>
     [...transactions.values()].find((s) => s.client === client && s.scopeKey === scopeKey),
   );
-  const evaluateNative = async (q: DatalogQuery, basis: ResolvedTemporalBasis, request: Record<string, unknown>) => {
+  const evaluateNative = async (
+    q: DatalogQuery,
+    basis: ResolvedTemporalBasis,
+    request: Record<string, unknown>,
+  ) => {
     const compiled = traceSync("client.query-planning", () => compileDatomic(q, basis));
     const atLeast = request["handle"] === undefined ? atLeastFor(basis) : undefined;
-    const wire = await client.request<{ rows: TaggedValue[][]; recordedPosition?: number; database?: string; atLeast?: number }>(
-      "POST", `/v1/db/${db}/q`, { edn: compiled.edn, basis, ...request, ...(atLeast ? atLeastBody(atLeast) : {}) },
-    );
+    const wire = await client.request<{
+      rows: TaggedValue[][];
+      recordedPosition?: number;
+      database?: string;
+      atLeast?: number;
+    }>("POST", `/v1/db/${db}/q`, {
+      edn: compiled.edn,
+      basis,
+      ...request,
+      ...(atLeast ? atLeastBody(atLeast) : {}),
+    });
     if (atLeast) checkAtLeastAnswer(atLeast, wire.atLeast, wire.recordedPosition ?? -1);
-    return { scope: wire.database, position: wire.recordedPosition, rows: wire.rows.map((row) =>
-      Object.fromEntries(compiled.variables.map((v, i) => [v, decode(row[i]!)])),
-    ) };
+    return {
+      scope: wire.database,
+      position: wire.recordedPosition,
+      rows: wire.rows.map((row) =>
+        Object.fromEntries(compiled.variables.map((v, i) => [v, decode(row[i]!)])),
+      ),
+    };
   };
   const onePage = (query: WrappedQuery, basis: ResolvedTemporalBasis, cursor?: PageCursor) =>
     Effect.gen(function* () {
       const inner = query.inner;
-      if (process.env["TRIPLEX_DATOMIC_POINT_QUERY"] !== "1" || inner.rules?.length || inner.optionalProjection ||
-          !inner.where.length || !inner.where.every((c) => c.length === 3 && typeof c[0] === "string" && !isVariable(c[0]) &&
-            typeof c[1] === "string" && c[1].startsWith(":"))) return undefined;
+      if (
+        process.env["TRIPLEX_DATOMIC_POINT_QUERY"] !== "1" ||
+        inner.rules?.length ||
+        inner.optionalProjection ||
+        !inner.where.length ||
+        !inner.where.every(
+          (c) =>
+            c.length === 3 &&
+            typeof c[0] === "string" &&
+            !isVariable(c[0]) &&
+            typeof c[1] === "string" &&
+            c[1].startsWith(":"),
+        )
+      )
+        return undefined;
       if (yield* source) return undefined;
       return yield* Effect.tryPromise({
         try: async () => {
-          const response = await evaluateNative(inner, basis, { singleRequest: true, timeoutMs: 30000 });
+          const response = await evaluateNative(inner, basis, {
+            singleRequest: true,
+            timeoutMs: 30000,
+          });
           const p = response.position;
-          if (response.scope !== db || p === undefined || !Number.isSafeInteger(p) || p < 0 ||
-              (basis.recordedPosition !== undefined && p !== basis.recordedPosition))
+          if (
+            response.scope !== db ||
+            p === undefined ||
+            !Number.isSafeInteger(p) ||
+            p < 0 ||
+            (basis.recordedPosition !== undefined && p !== basis.recordedPosition)
+          )
             throw new TypeError("Point query returned a different recorded position");
           return { position: p, result: page(query, finish(inner, response.rows), cursor) };
         },
@@ -95,7 +131,9 @@ export function makeDatomicQueryExecutor(
       const started = Date.now();
       return yield* Effect.tryPromise({
         try: async () => {
-          const snapshot = state ? undefined : await client.begin(db, requested, atLeastFor(requested));
+          const snapshot = state
+            ? undefined
+            : await client.begin(db, requested, atLeastFor(requested));
           try {
             // [EXP-DA01] Why: all rule rounds, the final query and optional pulls share one immutable source and frozen overlay (Q89d). Rejected: syncing to latest for each subrequest.
             const handle = state?.handle ?? snapshot!.handle;
@@ -112,8 +150,13 @@ export function makeDatomicQueryExecutor(
             const evaluate = async (q: DatalogQuery): Promise<QueryContext[]> => {
               if (Date.now() - started > 30000)
                 throw new RangeError("Datomic query deadline exceeded");
-              return (await evaluateNative(q, cut, { relations,
-                timeoutMs: Math.max(1, 30000 - (Date.now() - started)), ...pin })).rows;
+              return (
+                await evaluateNative(q, cut, {
+                  relations,
+                  timeoutMs: Math.max(1, 30000 - (Date.now() - started)),
+                  ...pin,
+                })
+              ).rows;
             };
             // Adapt the existing XTDB/QLever bounded binary frontier contract, without recursive Datomic rules.
             const rules = checked.rules ?? [];

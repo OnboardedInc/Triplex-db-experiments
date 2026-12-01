@@ -2,8 +2,8 @@
   "name": "triplex-console",
   "version": "0.1.0",
   "private": true,
-  "license": "UNLICENSED",
   "description": "Triplex Console: a local web app for one Triplex database. It calls only the tool catalogue (POST /api/tools/:name).",
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 28581 --strictPort",

@@ -3,9 +3,21 @@
 // config nodes in an immutable, content-addressed release; `test` and `live` are refs; rollback moves a ref.
 // Why: the console says "Commit release" and "Move live" (ConfigStore.commit and setRef), never "Publish", which in
 // this project means release activation. Rejected: storing types anywhere but Triplex's own configuration records.
-import { Attribute, type ConfigNode, EntityType, InMemoryConfigStore } from "@triplex-build/triplex/config";
+import {
+  Attribute,
+  type ConfigNode,
+  EntityType,
+  InMemoryConfigStore,
+} from "@triplex-build/triplex/config";
 import { Effect } from "effect";
-import { compile, Config, constraintStatus, snapshotFor, SubjectType, valueTypeOf } from "./config.ts";
+import {
+  compile,
+  Config,
+  constraintStatus,
+  snapshotFor,
+  SubjectType,
+  valueTypeOf,
+} from "./config.ts";
 import { DemoError } from "./errors.ts";
 import type { Demo } from "./store.ts";
 
@@ -26,7 +38,17 @@ export const LOADER_PREFIXES = new Set(["pl", "wk", "i9", "sec", "doc", "page", 
 export const kebab = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 const reservedAttribute = /^:(_|subject\/|tenant\/|triplex|f\/|db\/|console\/)/;
 const attributeKey = /^:[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
-export const VALUE_TYPES = ["text", "number", "integer", "int64", "boolean", "date", "instant", "enumOf", "ref"] as const;
+export const VALUE_TYPES = [
+  "text",
+  "number",
+  "integer",
+  "int64",
+  "boolean",
+  "date",
+  "instant",
+  "enumOf",
+  "ref",
+] as const;
 export type ValueType = (typeof VALUE_TYPES)[number];
 export type AttributeInput = {
   key: string;
@@ -38,10 +60,15 @@ export type AttributeInput = {
   enumValues?: string[] | undefined;
 };
 
-const releaseOf = (s: Snapshot | undefined) => (s ? { id: s.id, label: s.label, sequence: s.seq, parent: s.parentId } : null);
+const releaseOf = (s: Snapshot | undefined) =>
+  s ? { id: s.id, label: s.label, sequence: s.seq, parent: s.parentId } : null;
 const topObjects = (s: Snapshot | undefined) => (s ? s.root.children.map((c) => c.node) : []);
 const typeNamesOf = (s: Snapshot | undefined) =>
-  new Set(topObjects(s).filter((n) => n.kind === "entity-schema").map((n) => n.key));
+  new Set(
+    topObjects(s)
+      .filter((n) => n.kind === "entity-schema")
+      .map((n) => n.key),
+  );
 
 async function describeTypes(store: Store, s: Snapshot) {
   const compiled = await compile(s);
@@ -69,7 +96,10 @@ async function describeTypes(store: Store, s: Snapshot) {
           attribute: r.attribute,
           status: constraintStatus(r, consoleTypes),
         }));
-      const revisions = InMemoryConfigStore.historyOf(store, { kind: "entity-schema", key: e.entityType }).map((rev) => ({
+      const revisions = InMemoryConfigStore.historyOf(store, {
+        kind: "entity-schema",
+        key: e.entityType,
+      }).map((rev) => ({
         sequence: rev.seq,
         revision: rev.id,
         release: store.snapshots.find((x) => x.revisionIds.includes(rev.id))?.label ?? null,
@@ -77,14 +107,19 @@ async function describeTypes(store: Store, s: Snapshot) {
       }));
       return { name: e.entityType, attributes, constraints, revisions };
     })
-    .sort((a, b) => (a.name === "Subject" ? -1 : b.name === "Subject" ? 1 : a.name.localeCompare(b.name)));
+    .sort((a, b) =>
+      a.name === "Subject" ? -1 : b.name === "Subject" ? 1 : a.name.localeCompare(b.name),
+    );
 }
 
 const subjectNote =
   "Subjects came from the bulk import, which did not tag them with a type, so they are listed by account and number. Subject exists so a new type can point at a real subject; the console does not create entities of type Subject.";
 
 /** Per type, how many entities the console created (filled in by entities.ts once it exists). */
-export let createdCounts: (demo: Demo, types: string[]) => Promise<Record<string, Record<string, number>>> = async () => ({});
+export let createdCounts: (
+  demo: Demo,
+  types: string[],
+) => Promise<Record<string, Record<string, number>>> = async () => ({});
 export const setCreatedCounts = (f: typeof createdCounts) => {
   createdCounts = f;
 };
@@ -95,16 +130,25 @@ export function listEntityTypes(demo: Demo, ref: "live" | "test" = "live") {
     const { store, discovery } = await config.load();
     const s = snapshotFor(store, ref);
     const types = s ? await describeTypes(store, s) : [];
-    const counts = await createdCounts(demo, types.map((t) => t.name).filter((t) => t !== "Subject"));
+    const counts = await createdCounts(
+      demo,
+      types.map((t) => t.name).filter((t) => t !== "Subject"),
+    );
     const { position } = await demo.head();
     return {
       ref,
       release: releaseOf(s),
-      refs: { test: releaseOf(snapshotFor(store, "test")), live: releaseOf(snapshotFor(store, "live")) },
+      refs: {
+        test: releaseOf(snapshotFor(store, "test")),
+        live: releaseOf(snapshotFor(store, "live")),
+      },
       types: types.map((t) => ({
         name: t.name,
         attributes: t.attributes.length,
-        created: t.name === "Subject" ? null : Object.values(counts[t.name] ?? {}).reduce((n, x) => n + x, 0),
+        created:
+          t.name === "Subject"
+            ? null
+            : Object.values(counts[t.name] ?? {}).reduce((n, x) => n + x, 0),
         createdByAccount: t.name === "Subject" ? null : (counts[t.name] ?? {}),
         ...(t.name === "Subject" ? { note: subjectNote } : {}),
       })),
@@ -121,12 +165,19 @@ export function describeEntityType(demo: Demo, name: string, ref: "live" | "test
     const s = snapshotFor(store, ref);
     if (!s) throw new DemoError("NoRelease", `No release on ${ref} yet`);
     const t = (await describeTypes(store, s)).find((x) => x.name === name);
-    if (!t) throw new DemoError("UnknownType", `${name} is not an entity type in release ${s.label} (${ref}). Types: ${[...typeNamesOf(s)].join(", ")}`);
+    if (!t)
+      throw new DemoError(
+        "UnknownType",
+        `${name} is not an entity type in release ${s.label} (${ref}). Types: ${[...typeNamesOf(s)].join(", ")}`,
+      );
     const { position } = await demo.head();
     return {
-      ref, release: releaseOf(s), type: t,
+      ref,
+      release: releaseOf(s),
+      type: t,
       ...(name === "Subject" ? { note: subjectNote } : {}),
-      uniqueness: "Uniqueness is declared in Triplex but not enforced on this engine: it needs an index by type, attribute and value (gap G4).",
+      uniqueness:
+        "Uniqueness is declared in Triplex but not enforced on this engine: it needs an index by type, attribute and value (gap G4).",
       position,
     };
   });
@@ -134,19 +185,37 @@ export function describeEntityType(demo: Demo, name: string, ref: "live" | "test
 
 function definition(a: AttributeInput): Attribute.AnyDefinition {
   switch (a.valueType) {
-    case "text": return Attribute.text(a.key);
-    case "number": return Attribute.number(a.key);
-    case "integer": return Attribute.integer(a.key);
-    case "int64": return Attribute.int64(a.key);
-    case "boolean": return Attribute.boolean(a.key);
-    case "date": return Attribute.date(a.key);
-    case "instant": return Attribute.instant(a.key);
+    case "text":
+      return Attribute.text(a.key);
+    case "number":
+      return Attribute.number(a.key);
+    case "integer":
+      return Attribute.integer(a.key);
+    case "int64":
+      return Attribute.int64(a.key);
+    case "boolean":
+      return Attribute.boolean(a.key);
+    case "date":
+      return Attribute.date(a.key);
+    case "instant":
+      return Attribute.instant(a.key);
     case "enumOf":
-      if (!a.enumValues?.length || a.enumValues.length > 64 || a.enumValues.some((v) => !v || v.length > 100))
-        throw new DemoError("InvalidInput", `${a.key}: an enum needs 1 to 64 values of 1 to 100 characters`);
+      if (
+        !a.enumValues?.length ||
+        a.enumValues.length > 64 ||
+        a.enumValues.some((v) => !v || v.length > 100)
+      )
+        throw new DemoError(
+          "InvalidInput",
+          `${a.key}: an enum needs 1 to 64 values of 1 to 100 characters`,
+        );
       return Attribute.enumOf(a.key, a.enumValues);
     case "ref":
-      if (!a.refTarget) throw new DemoError("InvalidInput", `${a.key}: a reference needs refTarget, the entity type it points to`);
+      if (!a.refTarget)
+        throw new DemoError(
+          "InvalidInput",
+          `${a.key}: a reference needs refTarget, the entity type it points to`,
+        );
       return Attribute.ref(a.key, { entityType: a.refTarget });
   }
 }
@@ -156,15 +225,26 @@ function definition(a: AttributeInput): Attribute.AnyDefinition {
  * undefined field is simply missing) compares equal to the same type built here. A different type still differs.
  */
 export const canon = (v: unknown): string =>
-  Array.isArray(v) ? "[" + v.map(canon).join(",") + "]"
-  : v && typeof v === "object"
-    ? "{" + Object.keys(v).filter((k) => (v as Record<string, unknown>)[k] !== undefined).sort()
-        .map((k) => JSON.stringify(k) + ":" + canon((v as Record<string, unknown>)[k])).join(",") + "}"
-    : JSON.stringify(v) ?? "null";
+  Array.isArray(v)
+    ? "[" + v.map(canon).join(",") + "]"
+    : v && typeof v === "object"
+      ? "{" +
+        Object.keys(v)
+          .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+          .sort()
+          .map((k) => JSON.stringify(k) + ":" + canon((v as Record<string, unknown>)[k]))
+          .join(",") +
+        "}"
+      : (JSON.stringify(v) ?? "null");
 
 export function defineEntityType(
   demo: Demo,
-  input: { name: string; attributes: AttributeInput[]; label?: string | undefined; moveLive?: boolean | undefined },
+  input: {
+    name: string;
+    attributes: AttributeInput[];
+    label?: string | undefined;
+    moveLive?: boolean | undefined;
+  },
 ) {
   demo.requireWorkingCopy();
   return demo.measure(async () => {
@@ -180,14 +260,32 @@ export function defineEntityType(
 
 async function defineOnce(
   demo: Demo,
-  input: { name: string; attributes: AttributeInput[]; label?: string | undefined; moveLive?: boolean | undefined },
+  input: {
+    name: string;
+    attributes: AttributeInput[];
+    label?: string | undefined;
+    moveLive?: boolean | undefined;
+  },
 ): Promise<Record<string, unknown> & { position: number }> {
   {
     const { name } = input;
-    if (!/^[A-Z][A-Za-z0-9]*$/.test(name) || name.length > 64) throw new DemoError("InvalidInput", "An entity type name is PascalCase, such as Review or VehicleCheck");
-    if (name === "Subject") throw new DemoError("Reserved", "Subject is the starter type; its definition follows the loader's data");
-    if (LOADER_PREFIXES.has(kebab(name))) throw new DemoError("Reserved", `${name} would number its entities like the loader's ${kebab(name)} entities`);
-    if (!input.attributes.length || input.attributes.length > 40) throw new DemoError("InvalidInput", "A type has 1 to 40 attributes");
+    if (!/^[A-Z][A-Za-z0-9]*$/.test(name) || name.length > 64)
+      throw new DemoError(
+        "InvalidInput",
+        "An entity type name is PascalCase, such as Review or VehicleCheck",
+      );
+    if (name === "Subject")
+      throw new DemoError(
+        "Reserved",
+        "Subject is the starter type; its definition follows the loader's data",
+      );
+    if (LOADER_PREFIXES.has(kebab(name)))
+      throw new DemoError(
+        "Reserved",
+        `${name} would number its entities like the loader's ${kebab(name)} entities`,
+      );
+    if (!input.attributes.length || input.attributes.length > 40)
+      throw new DemoError("InvalidInput", "A type has 1 to 40 attributes");
     const config = configOf(demo);
     const { store } = await config.load();
     const base = snapshotFor(store, "test") ?? store.snapshots[store.snapshots.length - 1];
@@ -196,52 +294,93 @@ async function defineOnce(
     // Subject is always known: the first release adds the starter type (below) when the store has none yet.
     const known = new Set([...typeNamesOf(base), name, "Subject"]);
     const keys = new Set<string>();
-    const uses: Record<string, Attribute.Use<Attribute.AnyDefinition, boolean, "one" | "many">> = {};
+    const uses: Record<
+      string,
+      Attribute.Use<Attribute.AnyDefinition, boolean, "one" | "many">
+    > = {};
     for (const a of input.attributes) {
-      if (!attributeKey.test(a.key)) throw new DemoError("InvalidInput", `${a.key}: an attribute key is a lowercase keyword such as :review/outcome`);
-      if (reservedAttribute.test(a.key)) throw new DemoError("Reserved", `${a.key}: attributes beginning :_, :subject/, :tenant/, :triplex, :f/, :db/ or :console/ are reserved`);
+      if (!attributeKey.test(a.key))
+        throw new DemoError(
+          "InvalidInput",
+          `${a.key}: an attribute key is a lowercase keyword such as :review/outcome`,
+        );
+      if (reservedAttribute.test(a.key))
+        throw new DemoError(
+          "Reserved",
+          `${a.key}: attributes beginning :_, :subject/, :tenant/, :triplex, :f/, :db/ or :console/ are reserved`,
+        );
       if (keys.has(a.key)) throw new DemoError("InvalidInput", `${a.key} appears twice`);
       keys.add(a.key);
-      if (a.valueType === "ref" && !known.has(a.refTarget ?? "")) throw new DemoError("UnknownType", `${a.key}: refTarget ${a.refTarget} is not a type in the release (${[...known].join(", ")})`);
+      if (a.valueType === "ref" && !known.has(a.refTarget ?? ""))
+        throw new DemoError(
+          "UnknownType",
+          `${a.key}: refTarget ${a.refTarget} is not a type in the release (${[...known].join(", ")})`,
+        );
       const def = definition(a);
       const prior = existing.find((n) => n.kind === Attribute.KIND && n.key === a.key);
       if (prior && canon((prior.attrs as { valueType: unknown }).valueType) !== canon(def.type))
-        throw new DemoError("AttributeTypeFixed", `${a.key} already exists with another value type; in Triplex the attribute owns its type. Add a new attribute key.`);
+        throw new DemoError(
+          "AttributeTypeFixed",
+          `${a.key} already exists with another value type; in Triplex the attribute owns its type. Add a new attribute key.`,
+        );
       const alias = "a" + keys.size + "_" + a.key.slice(1).replace(/[^a-z0-9]+/g, "_");
-      uses[alias] = Attribute.use(def, { required: a.required ?? false, cardinality: a.cardinality ?? "one", unique: a.unique ?? false }) as never;
+      uses[alias] = Attribute.use(def, {
+        required: a.required ?? false,
+        cardinality: a.cardinality ?? "one",
+        unique: a.unique ?? false,
+      }) as never;
     }
     const type = EntityType.make(name, { attributes: uses });
     const nodes = await Effect.runPromise(type.nodes);
-    const subject = existing.some((n) => n.kind === "entity-schema" && n.key === "Subject") ? [] : await Effect.runPromise(SubjectType.nodes);
+    const subject = existing.some((n) => n.kind === "entity-schema" && n.key === "Subject")
+      ? []
+      : await Effect.runPromise(SubjectType.nodes);
     const slot = (n: ConfigNode.ConfigNode) => n.kind + "\u0000" + n.key;
     const replacing = new Set([...nodes, ...subject].map(slot));
     const objects = [...existing.filter((n) => !replacing.has(slot(n))), ...subject, ...nodes];
     const label = input.label?.trim() || `${kebab(name)}-${(base?.seq ?? 0) + 1}`;
-    if (label.length > 80) throw new DemoError("InvalidInput", "A release label has at most 80 characters");
+    if (label.length > 80)
+      throw new DemoError("InvalidInput", "A release label has at most 80 characters");
     const committed = await config.commit(label, objects, snapshotFor(store, "test")?.id ?? null);
     const after = committed.store;
     const changes = base ? InMemoryConfigStore.changesBetween(after, base, committed.snapshot) : [];
     const objectsSummary = base
       ? {
           added: changes.filter((c) => c._tag === "ObjectAdded").map((c) => `${c.kind} ${c.key}`),
-          changed: changes.filter((c) => c._tag === "ObjectChanged").map((c) => `${c.kind} ${c.key}`),
-          removed: changes.filter((c) => c._tag === "ObjectRemoved").map((c) => `${c.kind} ${c.key}`),
+          changed: changes
+            .filter((c) => c._tag === "ObjectChanged")
+            .map((c) => `${c.kind} ${c.key}`),
+          removed: changes
+            .filter((c) => c._tag === "ObjectRemoved")
+            .map((c) => `${c.kind} ${c.key}`),
           unchanged: objects.length - changes.filter((c) => c._tag !== "ObjectRemoved").length,
         }
       : { added: objects.map((n) => `${n.kind} ${n.key}`), changed: [], removed: [], unchanged: 0 };
-    const receipt = { txId: committed.transaction.txId, position: committed.transaction.position, recordedAt: new Date(committed.transaction.instant).toISOString(), actor: "triplex/config-store" };
+    const receipt = {
+      txId: committed.transaction.txId,
+      position: committed.transaction.position,
+      recordedAt: new Date(committed.transaction.instant).toISOString(),
+      actor: "triplex/config-store",
+    };
     let liveReceipt: Awaited<ReturnType<Config["moveLive"]>>["receipt"] | null = null;
-    if (input.moveLive !== false) liveReceipt = (await config.moveLive(committed.snapshot.id)).receipt;
+    if (input.moveLive !== false)
+      liveReceipt = (await config.moveLive(committed.snapshot.id)).receipt;
     const { store: now } = await config.load();
     return {
       type: name,
       release: releaseOf(committed.snapshot),
       basedOn: releaseOf(base),
       objects: objectsSummary,
-      refs: { test: releaseOf(snapshotFor(now, "test")), live: releaseOf(snapshotFor(now, "live")), liveBefore: releaseOf(live) },
+      refs: {
+        test: releaseOf(snapshotFor(now, "test")),
+        live: releaseOf(snapshotFor(now, "live")),
+        liveBefore: releaseOf(live),
+      },
       receipt,
       liveReceipt,
-      note: "One transaction recorded the release and moved test. " + (liveReceipt ? "A second moved live to it." : "live did not move."),
+      note:
+        "One transaction recorded the release and moved test. " +
+        (liveReceipt ? "A second moved live to it." : "live did not move."),
       position: liveReceipt?.position ?? receipt.position,
     };
   }
@@ -251,22 +390,37 @@ export function listReleases(demo: Demo, limit = 20, compare?: [string, string])
   return demo.measure(async (): Promise<Record<string, unknown> & { position: number }> => {
     const { store } = await configOf(demo).load();
     const refsOf = (id: string) => ["test", "live"].filter((r) => store.refs.get(r) === id);
-    const releases = [...store.snapshots].reverse().slice(0, limit).map((s) => ({
-      id: s.id, label: s.label, sequence: s.seq, parent: s.parentId, objects: s.root.children.length,
-      types: [...typeNamesOf(s)], refs: refsOf(s.id),
-    }));
+    const releases = [...store.snapshots]
+      .reverse()
+      .slice(0, limit)
+      .map((s) => ({
+        id: s.id,
+        label: s.label,
+        sequence: s.seq,
+        parent: s.parentId,
+        objects: s.root.children.length,
+        types: [...typeNamesOf(s)],
+        refs: refsOf(s.id),
+      }));
     let difference: unknown;
     if (compare) {
       const [a, b] = compare.map((id) => InMemoryConfigStore.snapshotById(store, id));
       if (!a || !b) throw new DemoError("UnknownRelease", "Give two release IDs from this list");
       difference = InMemoryConfigStore.changesBetween(store, a, b).map((c) => ({
-        change: c._tag === "ObjectAdded" ? "added" : c._tag === "ObjectRemoved" ? "removed" : "changed", kind: c.kind, key: c.key,
+        change:
+          c._tag === "ObjectAdded" ? "added" : c._tag === "ObjectRemoved" ? "removed" : "changed",
+        kind: c.kind,
+        key: c.key,
       }));
     }
     const { position } = await demo.head();
     return {
-      refs: { test: releaseOf(snapshotFor(store, "test")), live: releaseOf(snapshotFor(store, "live")) },
-      releases, total: store.snapshots.length,
+      refs: {
+        test: releaseOf(snapshotFor(store, "test")),
+        live: releaseOf(snapshotFor(store, "live")),
+      },
+      releases,
+      total: store.snapshots.length,
       ...(compare ? { compared: compare, difference } : {}),
       position,
     };
@@ -279,9 +433,11 @@ export function moveLive(demo: Demo, snapshotId: string) {
     const config = configOf(demo);
     const { store } = await config.load();
     const target = InMemoryConfigStore.snapshotById(store, snapshotId);
-    if (!target) throw new DemoError("UnknownRelease", `No release ${snapshotId}. See list_releases.`);
+    if (!target)
+      throw new DemoError("UnknownRelease", `No release ${snapshotId}. See list_releases.`);
     const before = snapshotFor(store, "live");
-    if (before?.id === target.id) throw new DemoError("AlreadyLive", `live already points to ${target.label}`);
+    if (before?.id === target.id)
+      throw new DemoError("AlreadyLive", `live already points to ${target.label}`);
     const { receipt } = await config.moveLive(target.id);
     return {
       receipt,
@@ -294,4 +450,3 @@ export function moveLive(demo: Demo, snapshotId: string) {
     };
   });
 }
-

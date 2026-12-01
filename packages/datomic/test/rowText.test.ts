@@ -199,9 +199,19 @@ it("rejects malformed modern wire positions and non-null journal placeholders", 
 // encoder: the ordinary "-" marker and the position itself as the payload. They carry nothing else.
 // Rejected: any payload other than the position, or a "P" header with a payload.
 const fixtureRow = () => {
-  const row = { ...base(), attribute: ":_tx/position", recorded_position: 28_309_866, value_number: 28_309_866 };
+  const row = {
+    ...base(),
+    attribute: ":_tx/position",
+    recorded_position: 28_309_866,
+    value_number: 28_309_866,
+  };
   const canonical = encodeRowText(row);
-  return { canonical, fixture: canonical.replace('P["', '-["').replace('"number",null,null,', '"number",null,2.8309866E7,') };
+  return {
+    canonical,
+    fixture: canonical
+      .replace('P["', '-["')
+      .replace('"number",null,null,', '"number",null,2.8309866E7,'),
+  };
 };
 
 it("reads the fixture encoder's journal position row as the canonical row when the loader option is on", () => {
@@ -210,8 +220,12 @@ it("reads the fixture encoder's journal position row as the canonical row when t
   acceptLoaderPositionRows(true);
   try {
     expect(decodeRowText(fixture)).toEqual(decodeRowText(canonical));
-    expect(() => decodeRowText(fixture.replace("2.8309866E7", "2.8309867E7"))).toThrow(/payload must be null/);
-    expect(() => decodeRowText(canonical.replace('"number",null,null,', '"number",null,2.8309866E7,'))).toThrow();
+    expect(() => decodeRowText(fixture.replace("2.8309866E7", "2.8309867E7"))).toThrow(
+      /payload must be null/,
+    );
+    expect(() =>
+      decodeRowText(canonical.replace('"number",null,null,', '"number",null,2.8309866E7,')),
+    ).toThrow();
   } finally {
     acceptLoaderPositionRows(false);
   }

@@ -28,9 +28,9 @@ export const readFailure = (cause: unknown, message: string): ReadError =>
     ? cause
     : cause instanceof DatomicHttpError && cause.code === "AtLeastTimeout"
       ? new DatomicAtLeastTimeout({ message, cause })
-    : cause instanceof DatomicHttpError && cause.code === "LayoutUnsupported"
-      ? new DatomicLayoutUnsupported({ message, cause })
-      : cause instanceof DatomicHttpError &&
-          ["BasisNotAvailable", "SnapshotExpired"].includes(cause.code)
-        ? new DatomicBasisNotAvailable({ message, cause })
-        : new ReadError({ message, cause });
+      : cause instanceof DatomicHttpError && cause.code === "LayoutUnsupported"
+        ? new DatomicLayoutUnsupported({ message, cause })
+        : cause instanceof DatomicHttpError &&
+            ["BasisNotAvailable", "SnapshotExpired"].includes(cause.code)
+          ? new DatomicBasisNotAvailable({ message, cause })
+          : new ReadError({ message, cause });

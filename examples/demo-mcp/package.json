@@ -2,9 +2,9 @@
   "name": "triplex-demo-mcp",
   "version": "0.1.0",
   "private": true,
+  "description": "Triplex Console's local functions: the tool catalogue, the MCP server and the console's HTTP server, for one Triplex database reached through SSH port forwards.",
   "license": "UNLICENSED",
   "type": "module",
-  "description": "Triplex Console's local functions: the tool catalogue, the MCP server and the console's HTTP server, for one Triplex database reached through SSH port forwards.",
   "scripts": {
     "mcp": "node src/mcp.ts",
     "console": "node src/page.ts",

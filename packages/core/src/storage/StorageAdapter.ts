@@ -32,7 +32,10 @@ export interface StorageAdapterService {
   readonly saveIdentity?: (
     operations: readonly TransactOp[],
     meta: { readonly commandId?: string; readonly enforce?: unknown } | undefined,
-  ) => Effect.Effect<{ readonly txId: string; readonly tripleId: () => string } | undefined, WriteError>;
+  ) => Effect.Effect<
+    { readonly txId: string; readonly tripleId: () => string } | undefined,
+    WriteError
+  >;
   // [DX-B4-T1] Why: indexed journal pages avoid a whole-store poll. Rejected: requiring every backend to implement it.
   readonly getTransactionsAfter?: (
     after: number,

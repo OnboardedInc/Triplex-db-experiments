@@ -23,9 +23,10 @@ export function timedReplicaSource(
   const timings = new Map<number, { availableAt?: number; receivedAt: number }>();
   // [DX-R3] Why: inline journals contain the same original clock rows plus exact replacements.
   // Rejected: repairing every journal with a second reach request; omitted validAt keeps recorded legacy replay compatible.
-  const make = (transport: DatomicClient) => validAt === undefined
-    ? datomicReplicaSource(transport, db, head)
-    : Replica.source(transport, db, head, validAt);
+  const make = (transport: DatomicClient) =>
+    validAt === undefined
+      ? datomicReplicaSource(transport, db, head)
+      : Replica.source(transport, db, head, validAt);
   const base = make(client);
   const source: ReplicaSource = {
     ...base,
@@ -41,7 +42,8 @@ export function timedReplicaSource(
             for (const [id, position, wire] of response.transactions) {
               observed.set(position, { availableAt: response.availableAt, receivedAt });
               const end = response.clockEnds?.find((entry: number[]) => entry[0] === position)?.[1];
-              if (Number.isSafeInteger(end) && end >= position && end <= response.head) ends.set(position, end);
+              if (Number.isSafeInteger(end) && end >= position && end <= response.head)
+                ends.set(position, end);
               const typed = wire.filter(
                 (text: string) => decodeRowText(text).entity_type === "_Transaction",
               );
@@ -54,14 +56,17 @@ export function timedReplicaSource(
               const changes = rows.filter((row) => row.attribute === ":_tx/change");
               // [DX-R3] Why: strict source ordering applies to stored record clocks, not an unchecked instant value.
               // Rejected: an empty change list vacuously certifying a forged journal clock.
-              const regular = Number.isFinite(time) && rows.every(row => row.recordedAt === time) && changes.every((row) => {
-                if (row.value.type !== "json") return false;
-                const change = row.value.value as Record<string, unknown>;
-                return (
-                  (change["op"] === "retract" ? change["retractedAt"] : change["recordedAt"]) ===
-                  time
-                );
-              });
+              const regular =
+                Number.isFinite(time) &&
+                rows.every((row) => row.recordedAt === time) &&
+                changes.every((row) => {
+                  if (row.value.type !== "json") return false;
+                  const change = row.value.value as Record<string, unknown>;
+                  return (
+                    (change["op"] === "retract" ? change["retractedAt"] : change["recordedAt"]) ===
+                    time
+                  );
+                });
               staged.set(position, regular ? time : NaN);
             }
           }

@@ -75,7 +75,11 @@ export function makeDatomicRuntime(options: {
 }
 export * from "./codec.js";
 export * from "./DatomicClient.js";
-export { orderedSaveIdentity, wideOrderedSaveIdentity, type OrderedSaveIdentity } from "./orderedSaveIdentity.js";
+export {
+  orderedSaveIdentity,
+  wideOrderedSaveIdentity,
+  type OrderedSaveIdentity,
+} from "./orderedSaveIdentity.js";
 export {
   makeDatomicStorageAdapter,
   DatomicSerializationConflict,
@@ -89,7 +93,11 @@ export {
 } from "./DatomicStorageAdapter.js";
 export { makeDatomicQueryExecutor } from "./DatomicQueryExecutor.js";
 
-export { DatomicBasisNotAvailable, DatomicLayoutUnsupported, DatomicAtLeastTimeout } from "./readErrors.js";
+export {
+  DatomicBasisNotAvailable,
+  DatomicLayoutUnsupported,
+  DatomicAtLeastTimeout,
+} from "./readErrors.js";
 export { ReadAtLeast, type ReadAtLeastRequest } from "./readAtLeast.js";
 export {
   CallReads,

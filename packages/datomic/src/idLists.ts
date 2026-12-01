@@ -5,7 +5,12 @@
 // Rejected: guessing a type's IDs from its name (a type whose IDs are not under a declared prefix would lose entities).
 import type { ResolvedTemporalBasis } from "@triplex-build/triplex";
 import { ReadError, type TripleRow } from "@triplex-build/triplex/runtime";
-import { DatomicHttpError, type DatomicClient, type DatomicIdListPage, type DatomicIdListRequest } from "./DatomicClient.js";
+import {
+  DatomicHttpError,
+  type DatomicClient,
+  type DatomicIdListPage,
+  type DatomicIdListRequest,
+} from "./DatomicClient.js";
 
 /** One ID range a type's entities live in. */
 export interface IdListSource {
@@ -50,8 +55,10 @@ const startOf = (source: IdListSource) =>
 // object and type. Same decision: if some start b begins with another start a, every start sorted between a and b
 // also begins with a, so a's sorted successor begins with a; equal starts are neighbours. Only which offending pair
 // the message names can differ. Rejected: a prefix tree (more code for the same answer).
-export const manyAccountRanges = () => process.env["TRIPLEX_DATOMIC_ID_LISTS_MANY_ACCOUNTS"] === "1";
-const byStart = (a: IdListSource, b: IdListSource) => (startOf(a) < startOf(b) ? -1 : startOf(a) > startOf(b) ? 1 : 0);
+export const manyAccountRanges = () =>
+  process.env["TRIPLEX_DATOMIC_ID_LISTS_MANY_ACCOUNTS"] === "1";
+const byStart = (a: IdListSource, b: IdListSource) =>
+  startOf(a) < startOf(b) ? -1 : startOf(a) > startOf(b) ? 1 : 0;
 const sortedSources = new WeakMap<IdListOptions, Map<string, readonly IdListSource[]>>();
 const sortedFor = (options: IdListOptions, entityType: string): readonly IdListSource[] => {
   if (!manyAccountRanges()) return [...(options.types[entityType] ?? [])].sort(byStart);
@@ -77,7 +84,9 @@ export const validateIdListOptions = (options: IdListOptions): void => {
       for (const [i, a] of starts.entries())
         for (const [j, b] of starts.entries())
           if (i !== j && b.startsWith(a))
-            throw new TypeError(`idLists.types.${type}: range ${b} is inside range ${a} (entities would be listed twice)`);
+            throw new TypeError(
+              `idLists.types.${type}: range ${b} is inside range ${a} (entities would be listed twice)`,
+            );
     }
     for (const source of sources)
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(source.account))
@@ -101,7 +110,8 @@ export async function listIdsPage(
     try {
       return await client.listIds(db, request);
     } catch (error) {
-      if (!(error instanceof DatomicHttpError && error.code === "IndexBusy") || attempt >= attempts) throw error;
+      if (!(error instanceof DatomicHttpError && error.code === "IndexBusy") || attempt >= attempts)
+        throw error;
       await sleep(Math.min(1000, request.bounds?.ms ?? 100));
     }
   }
@@ -166,17 +176,31 @@ export async function entityPage(
   db: string,
   options: IdListOptions,
   read: ReadEntities,
-  request: { readonly entityType: string; readonly after?: string; readonly limit: number; readonly basis: ResolvedTemporalBasis },
+  request: {
+    readonly entityType: string;
+    readonly after?: string;
+    readonly limit: number;
+    readonly basis: ResolvedTemporalBasis;
+  },
   position: number,
 ): Promise<{ entities: (readonly [string, readonly TripleRow[]])[]; more: boolean }> {
   const kept: (readonly [string, readonly TripleRow[]])[] = [];
   const want = request.limit + 1;
-  for await (const ids of candidateIds(client, db, options, request.entityType, position, request.after, () => want - kept.length)) {
+  for await (const ids of candidateIds(
+    client,
+    db,
+    options,
+    request.entityType,
+    position,
+    request.after,
+    () => want - kept.length,
+  )) {
     if (ids.length === 0) continue;
     const rows = await read(ids, request.basis);
     for (const id of ids) {
       const entityRows = rows.get(id) ?? [];
-      if (entityRows.some((row) => row.entity_type === request.entityType)) kept.push([id, entityRows]);
+      if (entityRows.some((row) => row.entity_type === request.entityType))
+        kept.push([id, entityRows]);
       if (kept.length >= want) break;
     }
     if (kept.length >= want) break;
@@ -200,7 +224,15 @@ export async function boundedMatch(
 ): Promise<TripleRow[]> {
   const limit = options.matchFactLimit ?? 10_000;
   const found: TripleRow[] = [];
-  for await (const ids of candidateIds(client, db, options, entityType, position, undefined, () => 1000)) {
+  for await (const ids of candidateIds(
+    client,
+    db,
+    options,
+    entityType,
+    position,
+    undefined,
+    () => 1000,
+  )) {
     if (ids.length === 0) continue;
     const rows = await read(ids, basis);
     for (const id of ids)

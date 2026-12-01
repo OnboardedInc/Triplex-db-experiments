@@ -88,7 +88,11 @@ const measuringInputs = new WeakSet<object>();
 const measuringBodies = new WeakSet<object>();
 class DatomicProtectedWriteEncodingError extends DatomicHttpError {
   constructor() {
-    super(400, "ProtectedWriteUnavailable", "The configured protected save transport could not encode this request");
+    super(
+      400,
+      "ProtectedWriteUnavailable",
+      "The configured protected save transport could not encode this request",
+    );
   }
 }
 /** [DX-S6] The answer of the operation and fence routes. */
@@ -133,13 +137,20 @@ export class DatomicTransportError extends Error {
 export type CrossIndexFamily = "string" | "integer" | "number" | "datetime" | "boolean" | "ref";
 export interface CrossIndexDeclaration {
   readonly version: 1;
-  readonly attributes: readonly { readonly attribute: string; readonly code: string; readonly family: CrossIndexFamily }[];
+  readonly attributes: readonly {
+    readonly attribute: string;
+    readonly code: string;
+    readonly family: CrossIndexFamily;
+  }[];
   readonly types?: readonly (
     | { readonly entityType: string; readonly list: "entries" }
     | { readonly entityType: string; readonly list: "idPattern"; readonly idPattern: string }
   )[];
 }
-export interface CrossIndexEpoch { readonly position: number; readonly t: number }
+export interface CrossIndexEpoch {
+  readonly position: number;
+  readonly t: number;
+}
 export interface CrossIndexDeclarationState {
   readonly database: string;
   readonly seq: number;
@@ -159,7 +170,10 @@ export interface CrossIndexBackfill {
   readonly batches: number;
   readonly epochs?: Readonly<Record<string, CrossIndexEpoch>>;
 }
-export interface CrossIndexValue { readonly type: CrossIndexFamily; readonly value: string | number | boolean }
+export interface CrossIndexValue {
+  readonly type: CrossIndexFamily;
+  readonly value: string | number | boolean;
+}
 export type CrossIndexCondition =
   | { readonly attribute: string; readonly op: "eq"; readonly value: CrossIndexValue }
   | { readonly attribute: string; readonly op: "in"; readonly values: readonly CrossIndexValue[] }
@@ -171,11 +185,19 @@ export type CrossIndexCondition =
       readonly to?: CrossIndexValue;
       readonly toExclusive?: CrossIndexValue;
     }
-  | { readonly attribute: string; readonly op: "prefix"; readonly value: string | { readonly type: "string"; readonly value: string } }
+  | {
+      readonly attribute: string;
+      readonly op: "prefix";
+      readonly value: string | { readonly type: "string"; readonly value: string };
+    }
   | { readonly attribute: string; readonly op: "exists" | "missing" };
 export interface CrossIndexFindRequest {
   readonly account: string;
-  readonly basis?: { readonly recordedPosition?: number; readonly recordedAt?: number; readonly validAt?: number };
+  readonly basis?: {
+    readonly recordedPosition?: number;
+    readonly recordedAt?: number;
+    readonly validAt?: number;
+  };
   readonly atLeastPosition?: number;
   readonly basisWaitMs?: number;
   readonly from?: { readonly type: string } | { readonly prefix: string; readonly shape?: string };
@@ -203,7 +225,10 @@ export interface CrossIndexAnswer {
   readonly projected?: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
   readonly count?: number;
   readonly countExact?: boolean;
-  readonly counts?: readonly { readonly value: { readonly type: string; readonly value?: unknown }; readonly count: number }[];
+  readonly counts?: readonly {
+    readonly value: { readonly type: string; readonly value?: unknown };
+    readonly count: number;
+  }[];
   readonly matched?: number;
   readonly examined: number;
   readonly segmentsLoaded: number;
@@ -351,11 +376,19 @@ export const atLeastBody = (atLeast: ReadAtLeastRequest) => ({
   atLeastPosition: checkAtLeastRequest(atLeast).position,
   ...(atLeast.waitMs === undefined ? {} : { basisWaitMs: atLeast.waitMs }),
 });
-export const checkAtLeastAnswer = (atLeast: ReadAtLeastRequest, echo: unknown, position: number) => {
+export const checkAtLeastAnswer = (
+  atLeast: ReadAtLeastRequest,
+  echo: unknown,
+  position: number,
+) => {
   if (echo !== atLeast.position)
-    throw new TypeError("The gateway did not confirm the at-least read (it predates the parameter)");
+    throw new TypeError(
+      "The gateway did not confirm the at-least read (it predates the parameter)",
+    );
   if (!(position >= atLeast.position))
-    throw new TypeError(`The gateway answered at position ${position}, before the at-least position ${atLeast.position}`);
+    throw new TypeError(
+      `The gateway answered at position ${position}, before the at-least position ${atLeast.position}`,
+    );
 };
 
 /** [DX-SCALE2] The process-wide agent used by clients made with TRIPLEX_DATOMIC_SHARED_AGENT=1. */
@@ -495,7 +528,9 @@ export class DatomicClient {
   private readonly questionEndpoint: URL | undefined;
   /** The gateway a call goes to: the question reader for question routes when one is configured. */
   endpointFor(path: string): URL {
-    return this.questionEndpoint !== undefined && questionRoute.test(path) ? this.questionEndpoint : this.endpoint;
+    return this.questionEndpoint !== undefined && questionRoute.test(path)
+      ? this.questionEndpoint
+      : this.endpoint;
   }
   constructor(
     endpoint: string,
@@ -553,7 +588,11 @@ export class DatomicClient {
       throw new TypeError("Expected HTTP gateway URL without credentials");
     if (cacheOptions.questionReaderUrl !== undefined) {
       this.questionEndpoint = new URL(cacheOptions.questionReaderUrl);
-      if (this.questionEndpoint.protocol !== "http:" || this.questionEndpoint.username || this.questionEndpoint.password)
+      if (
+        this.questionEndpoint.protocol !== "http:" ||
+        this.questionEndpoint.username ||
+        this.questionEndpoint.password
+      )
         throw new TypeError("Expected HTTP question reader URL without credentials");
     }
     // [DX-SCALE2] Why: every client opened its own keep-alive agent, so a process holding one store per account (the
@@ -564,7 +603,11 @@ export class DatomicClient {
     // unchanged. Rejected: sharing whole clients (their caches and row observers belong to one runtime).
     this.sharedAgent = process.env["TRIPLEX_DATOMIC_SHARED_AGENT"] === "1";
     this.agent = this.sharedAgent
-      ? (processAgent ??= new http.Agent({ keepAlive: true, maxSockets: 512, maxTotalSockets: 512 }))
+      ? (processAgent ??= new http.Agent({
+          keepAlive: true,
+          maxSockets: 512,
+          maxTotalSockets: 512,
+        }))
       : new http.Agent({ keepAlive: true, maxSockets: 512, maxTotalSockets: 512 });
     // [DX-T1-12] Why: report real cache occupancy and budgets off the request path, including every writer/reader isolate.
     // Rejected: assume a configured budget is resident, or add a cache walk to every commit.
@@ -604,19 +647,23 @@ export class DatomicClient {
     const route = path
       .replace(/\/s2?-[^/]+/g, "/{db}")
       .replace(/\/operation\/[^/]+/, "/operation/{id}");
-    const once = (ms: number) => tracedRequest(
-      path.endsWith("/transact") ? "commit" : "read",
-      `http ${method} ${route}`,
-      {},
-      () => this.requestTraced<T>(method, path, body, ms, onSent),
-    );
+    const once = (ms: number) =>
+      tracedRequest(
+        path.endsWith("/transact") ? "commit" : "read",
+        `http ${method} ${route}`,
+        {},
+        () => this.requestTraced<T>(method, path, body, ms, onSent),
+      );
     if (!busyRetryRoute.test(path)) return once(timeoutMs);
     const deadline = performance.now() + timeoutMs;
     for (let attempt = 0; ; attempt++) {
       try {
         return await once(attempt === 0 ? timeoutMs : Math.max(1, deadline - performance.now()));
       } catch (error) {
-        if (!(error instanceof DatomicHttpError && error.status === 503 && error.code === "ReadBusy")) throw error;
+        if (
+          !(error instanceof DatomicHttpError && error.status === 503 && error.code === "ReadBusy")
+        )
+          throw error;
         const wait = Math.max(1, Math.min(1000, error.retryAfterMs ?? 25));
         if (deadline - performance.now() <= wait) throw error;
         this.readBusyRetries++;
@@ -669,7 +716,9 @@ export class DatomicClient {
             ? undefined
             : Buffer.from((fastPathEnabled("body") ? stringifyNativeExact : stringifyExact)(body)),
         );
-    const writeKey = path.endsWith("/transact") ? process.env["TRIPLEX_DATOMIC_WRITE_PUBLIC_KEY"] : undefined;
+    const writeKey = path.endsWith("/transact")
+      ? process.env["TRIPLEX_DATOMIC_WRITE_PUBLIC_KEY"]
+      : undefined;
     if (writeKey) {
       const attemptId = (body as { attemptId?: string } | undefined)?.attemptId;
       if (typeof attemptId !== "string" || operationId === undefined || bytes === undefined)
@@ -779,11 +828,21 @@ export class DatomicClient {
               const status = res.statusCode ?? 0;
               if (readProfile && profileId) {
                 const origin = performance.timeOrigin;
-                readProfile({ id: profileId, route: path.slice(path.lastIndexOf("/") + 1),
-                  status, issue: origin + started, encoded: origin + socketStarted, socket: origin + socket,
-                  sent: origin + written, headers: origin + headers, bodyEnd: origin + bodyEnd,
-                  parsed: origin + performance.now(), reusedSocket: req.reusedSocket, responseBytes: size,
-                  echo: res.headers["x-triplex-read-profile"] });
+                readProfile({
+                  id: profileId,
+                  route: path.slice(path.lastIndexOf("/") + 1),
+                  status,
+                  issue: origin + started,
+                  encoded: origin + socketStarted,
+                  socket: origin + socket,
+                  sent: origin + written,
+                  headers: origin + headers,
+                  bodyEnd: origin + bodyEnd,
+                  parsed: origin + performance.now(),
+                  reusedSocket: req.reusedSocket,
+                  responseBytes: size,
+                  echo: res.headers["x-triplex-read-profile"],
+                });
               }
               const atLeastHeader = res.headers["x-tx2-at-least"];
               if (typeof atLeastHeader === "string" && data && typeof data === "object")
@@ -799,7 +858,10 @@ export class DatomicClient {
               if (typeof removalHead === "string" && /^\d+$/.test(removalHead)) {
                 const stampDb = /^\/v\d+\/db\/([^/]+)\//.exec(path)?.[1];
                 if (stampDb !== undefined)
-                  this.removalStamps.set(stampDb, Math.max(this.removalStamps.get(stampDb) ?? 0, Number(removalHead)));
+                  this.removalStamps.set(
+                    stampDb,
+                    Math.max(this.removalStamps.get(stampDb) ?? 0, Number(removalHead)),
+                  );
               }
               if (
                 stampHead !== undefined &&
@@ -808,9 +870,7 @@ export class DatomicClient {
                 const sequence = Number(stampHead);
                 this.reachReplySequence.set(
                   data,
-                  Number.isSafeInteger(sequence) &&
-                    sequence >= 0 &&
-                    String(sequence) === stampHead
+                  Number.isSafeInteger(sequence) && sequence >= 0 && String(sequence) === stampHead
                     ? sequence
                     : null,
                 );
@@ -853,7 +913,9 @@ export class DatomicClient {
                     typeof data["maximum"] === "number" ? data["maximum"] : undefined,
                     typeof data["route"] === "string" ? data["route"] : undefined,
                     typeof data["retryAfterMs"] === "number" ? data["retryAfterMs"] : undefined,
-                    data["fallback"] === "sweep" || data["fallback"] === "none" ? data["fallback"] : undefined,
+                    data["fallback"] === "sweep" || data["fallback"] === "none"
+                      ? data["fallback"]
+                      : undefined,
                   ),
                 );
               else {
@@ -866,7 +928,10 @@ export class DatomicClient {
           });
         },
       );
-      if (profileId) req.once("socket", () => { socket = performance.now(); });
+      if (profileId)
+        req.once("socket", () => {
+          socket = performance.now();
+        });
       if (observation) observation.httpCalls++;
       const timer = setTimeout(
         () => req.destroy(new Error("Gateway deadline exceeded")),
@@ -1014,7 +1079,16 @@ export class DatomicClient {
     });
     this.reachInflight.add(ready);
     try {
-      return await this.fetchReachEntities(db, roots, basis, rowPage, gzipRows, older, ingested, atLeast);
+      return await this.fetchReachEntities(
+        db,
+        roots,
+        basis,
+        rowPage,
+        gzipRows,
+        older,
+        ingested,
+        atLeast,
+      );
     } finally {
       ingested();
       this.reachInflight.delete(ready);
@@ -1272,13 +1346,25 @@ export class DatomicClient {
   // [DX-XQ4] Why: the declaration, its offline backfill and the bounded find route of the commit-time index.
   // Rejected: an adapter-level scan fallback (a question too large for the bounds pages with a cursor instead).
   declareIndexes(db: string, declaration: CrossIndexDeclaration) {
-    return this.request<CrossIndexDeclarationState>("POST", `/v2/db/${db}/index-declaration`, declaration);
+    return this.request<CrossIndexDeclarationState>(
+      "POST",
+      `/v2/db/${db}/index-declaration`,
+      declaration,
+    );
   }
   indexDeclaration(db: string) {
     return this.request<CrossIndexDeclarationState>("GET", `/v2/db/${db}/index-declaration`);
   }
-  backfillIndex(db: string, options: { batchDatoms?: number; dryRun?: boolean; expectHead?: number } = {}) {
-    return this.request<CrossIndexBackfill>("POST", `/v2/db/${db}/index-backfill`, options, 600_000);
+  backfillIndex(
+    db: string,
+    options: { batchDatoms?: number; dryRun?: boolean; expectHead?: number } = {},
+  ) {
+    return this.request<CrossIndexBackfill>(
+      "POST",
+      `/v2/db/${db}/index-backfill`,
+      options,
+      600_000,
+    );
   }
   find(db: string, request: CrossIndexFindRequest) {
     return this.request<CrossIndexAnswer>("POST", `/v2/db/${db}/find`, request);
@@ -1287,7 +1373,9 @@ export class DatomicClient {
   // [DX-ERA6] The one branch's, request for request, with every option off: the sealed default of switch (iii) goes in
   // the commit that flips (iii) (the owner's decision 3 of 2026-11-25 turns on with its switch, not before).
   declareProtection(db: string, attributes: readonly string[], sealed = false) {
-    return this.resend(() => this.request("POST", `/v2/db/${db}/protection`, { attributes, sealed }));
+    return this.resend(() =>
+      this.request("POST", `/v2/db/${db}/protection`, { attributes, sealed }),
+    );
   }
   /**
    * [DX-ERA2 sixth pass, V3] The database's removal stamp, read once when this client holds none (one small request:
@@ -1327,7 +1415,9 @@ export class DatomicClient {
   // unknown outcome (transport failure or 5xx) is decided by resending within the client's deadline.
   // Rejected: surfacing a 503 for a removal that may have been stored.
   async erase(db: string, commandId: string, selectors: readonly ErasureSelector[]) {
-    return this.resend(() => this.request<ErasureReceipt>("POST", `/v2/db/${db}/erase`, { commandId, selectors }));
+    return this.resend(() =>
+      this.request<ErasureReceipt>("POST", `/v2/db/${db}/erase`, { commandId, selectors }),
+    );
   }
   private async resend<A>(send: () => Promise<A>): Promise<A> {
     const until = Date.now() + this.timeoutMs;
@@ -1336,7 +1426,8 @@ export class DatomicClient {
         return await send();
       } catch (error) {
         const unknown =
-          error instanceof DatomicTransportError || (error instanceof DatomicHttpError && error.status >= 500);
+          error instanceof DatomicTransportError ||
+          (error instanceof DatomicHttpError && error.status >= 500);
         if (!unknown || Date.now() >= until) throw error;
         await sleepMs(25);
       }
@@ -1392,14 +1483,14 @@ export class DatomicClient {
     // Rejected: sending it with a pinned basis (the gateway refuses that combination).
     if (atLeast && (basis?.recordedPosition !== undefined || basis?.recordedAt !== undefined))
       throw new TypeError("An at-least snapshot cannot also be pinned");
-    const response = await this.request<{ handle: string; position: TaggedValue; atLeast?: number }>(
-      "POST",
-      `/v1/db/${db}/snapshot`,
-      {
-        ...(basis === undefined ? {} : { basis }),
-        ...(atLeast === undefined ? {} : atLeastBody(atLeast)),
-      },
-    );
+    const response = await this.request<{
+      handle: string;
+      position: TaggedValue;
+      atLeast?: number;
+    }>("POST", `/v1/db/${db}/snapshot`, {
+      ...(basis === undefined ? {} : { basis }),
+      ...(atLeast === undefined ? {} : atLeastBody(atLeast)),
+    });
     const position = Number(validateTagged(response.position).v);
     if (!Number.isSafeInteger(position) || position < 0) throw new RangeError("Unsafe position");
     if (atLeast) checkAtLeastAnswer(atLeast, response.atLeast, position);
@@ -1472,10 +1563,16 @@ export class DatomicClient {
     db: string,
     input: Record<string, unknown>,
   ): Promise<readonly TripleRow[]> {
-    const response = await this.request<{ rows: WireRow[]; atLeast?: number }>("POST", `/v1/db/${db}/read`, input);
+    const response = await this.request<{ rows: WireRow[]; atLeast?: number }>(
+      "POST",
+      `/v1/db/${db}/read`,
+      input,
+    );
     // [DX-RD4] A row read that asked for at least a position must carry the gateway's confirmation.
     if (input["atLeastPosition"] !== undefined && response.atLeast !== input["atLeastPosition"])
-      throw new TypeError("The gateway did not confirm the at-least read (it predates the parameter)");
+      throw new TypeError(
+        "The gateway did not confirm the at-least read (it predates the parameter)",
+      );
     const rows = traceSync("client.rows-decode", () => response.rows.map(decodeRow));
     if (!input["staged"])
       for (const row of rows) for (const observe of this.rowObservers) observe(db, row);
@@ -1564,7 +1661,8 @@ export class DatomicClient {
     // Rejected: a third-argument-only callback (the NS publication observer drops it).
     const { onSent: inputSent, declareIdentityBounds, ...plainInput } = input;
     const claimAccount = this.cacheOptions.claimAccount;
-    const wireInput = claimAccount === undefined ? plainInput : { ...plainInput, account: claimAccount };
+    const wireInput =
+      claimAccount === undefined ? plainInput : { ...plainInput, account: claimAccount };
     const { rows: inputRows, newIds: ids, ...requestHeader } = wireInput;
     const ticket = erasureWriteTicket();
     onSent ??= inputSent;
@@ -1749,7 +1847,10 @@ export class DatomicClient {
    * [DX-S2] The UTF-8 length of the body `transact` would send for this input, measured by the same encoder; nothing is
    * sent. Used by the save-size rule to name a refused save's size.
    */
-  async transactRequestBytes(db: string, input: Parameters<DatomicClient["transact"]>[1]): Promise<number> {
+  async transactRequestBytes(
+    db: string,
+    input: Parameters<DatomicClient["transact"]>[1],
+  ): Promise<number> {
     const { onSent: _ignored, ...plain } = input;
     measuringInputs.add(plain);
     try {
@@ -1773,7 +1874,8 @@ export class DatomicClient {
     // Rejected: splitting one application's atomic write or pre-submitting the suffix before the current ACK.
     if (this.cacheOptions.writeClass && this.cacheOptions.writeClass !== kind)
       throw new TypeError("Bulk producer class differs from its configured role");
-    for await (const frame of frames) yield await this.transactResolved(db, { ...frame, writeClass: kind });
+    for await (const frame of frames)
+      yield await this.transactResolved(db, { ...frame, writeClass: kind });
   }
   /**
    * [DX-S6] One transact whose unknown outcome (a transport failure, any 5xx, or OperationDuplicate) is decided by
@@ -1787,14 +1889,19 @@ export class DatomicClient {
       if (
         !(
           error instanceof DatomicTransportError ||
-          (error instanceof DatomicHttpError && (error.status >= 500 || error.code === "OperationDuplicate"))
+          (error instanceof DatomicHttpError &&
+            (error.status >= 500 || error.code === "OperationDuplicate"))
         )
       )
         throw error;
       const state = await this.resolveOperation(db, input.operationId, Date.now() + this.timeoutMs);
       // [DX-S6] An operation ID another transaction holds: this frame can never commit under it.
       const newIds = new Set(input.newIds);
-      const own = new Set(input.rows.filter((r) => r.entity_type === "_Transaction" && newIds.has(r.id)).map((r) => r.entity_id));
+      const own = new Set(
+        input.rows
+          .filter((r) => r.entity_type === "_Transaction" && newIds.has(r.id))
+          .map((r) => r.entity_id),
+      );
       if (typeof state.txId === "string" && own.size > 0 && !own.has(state.txId))
         throw new DatomicOperationFenced(input.operationId, { cause: error });
       return { ...state, resolved: true as const };
@@ -1870,8 +1977,16 @@ export class DatomicClient {
               receipt: true,
               ...this.accountField(),
               ...(() => {
-                const entities = [...new Set(input.rows.filter((r) => r.entity_type !== "_Transaction").map((r) => r.entity_id))];
-                return this.cacheOptions.claimAccount === undefined && entities.length > 0 ? { entities } : {};
+                const entities = [
+                  ...new Set(
+                    input.rows
+                      .filter((r) => r.entity_type !== "_Transaction")
+                      .map((r) => r.entity_id),
+                  ),
+                ];
+                return this.cacheOptions.claimAccount === undefined && entities.length > 0
+                  ? { entities }
+                  : {};
               })(),
             },
             remaining,
@@ -1890,8 +2005,17 @@ export class DatomicClient {
               throw new DatomicOperationFenced(input.operationId, { cause: error });
           }
         } catch (readError) {
-          if (readError instanceof DatomicOperationFenced || readError instanceof DatomicCommandIdTaken) throw readError;
-          if (!(readError instanceof DatomicTransportError || (readError instanceof DatomicHttpError && readError.status >= 500)))
+          if (
+            readError instanceof DatomicOperationFenced ||
+            readError instanceof DatomicCommandIdTaken
+          )
+            throw readError;
+          if (
+            !(
+              readError instanceof DatomicTransportError ||
+              (readError instanceof DatomicHttpError && readError.status >= 500)
+            )
+          )
             throw readError;
           // [DX-HASYNC1] Why: an interrupted claim lookup keeps the decision unknown. Rejected: returning a definite conflict without reading the claim.
           if (cas) throw readError;
@@ -1905,12 +2029,17 @@ export class DatomicClient {
   }
   operation(db: string, operationId: string): Promise<DatomicOperationState> {
     const account = this.cacheOptions.claimAccount;
-    return this.request("GET", `/v1/db/${db}/operation/${encodeURIComponent(operationId)}` +
-      (account === undefined ? "" : `?account=${encodeURIComponent(account)}`));
+    return this.request(
+      "GET",
+      `/v1/db/${db}/operation/${encodeURIComponent(operationId)}` +
+        (account === undefined ? "" : `?account=${encodeURIComponent(account)}`),
+    );
   }
   /** [DX-S6] The account to name on a lookup body (absent when the client has none). */
   accountField(): { account?: string } {
-    return this.cacheOptions.claimAccount === undefined ? {} : { account: this.cacheOptions.claimAccount };
+    return this.cacheOptions.claimAccount === undefined
+      ? {}
+      : { account: this.cacheOptions.claimAccount };
   }
   /** [DX-S6] Stores the operation ID without a position so the original can never commit; answers its decided state. */
   fence(db: string, operationId: string): Promise<DatomicOperationState> {
@@ -1920,19 +2049,25 @@ export class DatomicClient {
    * [DX-S6] Decides an unknown outcome: the committed receipt, or `DatomicOperationFenced` when it never committed.
    * Still unknown only at `until` (epoch ms), when the last failure is thrown.
    */
-  async resolveOperation(db: string, operationId: string, until: number): Promise<DatomicOperationState> {
+  async resolveOperation(
+    db: string,
+    operationId: string,
+    until: number,
+  ): Promise<DatomicOperationState> {
     let last: unknown;
     for (;;) {
       try {
         let state = await this.operation(db, operationId);
-        if (state.status !== "committed" && state.fenced !== true) state = await this.fence(db, operationId);
+        if (state.status !== "committed" && state.fenced !== true)
+          state = await this.fence(db, operationId);
         if (state.status === "committed") return state;
         if (state.fenced === true) throw new DatomicOperationFenced(operationId, { cause: last });
       } catch (error) {
         if (error instanceof DatomicOperationFenced) throw error;
         last = error;
       }
-      if (Date.now() >= until) throw last ?? new DatomicTransportError("Datomic outcome resolution deadline exceeded");
+      if (Date.now() >= until)
+        throw last ?? new DatomicTransportError("Datomic outcome resolution deadline exceeded");
       await sleepMs(25);
     }
   }
@@ -1940,13 +2075,26 @@ export class DatomicClient {
    * [DX-S6] `entities`: the caller's own save's entities. With no `claimAccount`, the gateway takes their one account
    * as the caller's, so a plain claim of other accounts is answered taken, not returned (S5 R2-4).
    */
-  async claim(db: string, commandId: string, position: number, entities?: readonly string[]): Promise<string | null> {
-    const result = await this.request<{ txId: string | null; taken?: boolean }>("POST", `/v1/db/${db}/claim`, {
-      commandId,
-      position,
-      ...this.accountField(),
-      ...(this.cacheOptions.claimAccount === undefined && entities !== undefined && entities.length > 0 ? { entities } : {}),
-    });
+  async claim(
+    db: string,
+    commandId: string,
+    position: number,
+    entities?: readonly string[],
+  ): Promise<string | null> {
+    const result = await this.request<{ txId: string | null; taken?: boolean }>(
+      "POST",
+      `/v1/db/${db}/claim`,
+      {
+        commandId,
+        position,
+        ...this.accountField(),
+        ...(this.cacheOptions.claimAccount === undefined &&
+        entities !== undefined &&
+        entities.length > 0
+          ? { entities }
+          : {}),
+      },
+    );
     if (result.taken === true) throw new DatomicCommandIdTaken(commandId);
     return result.txId;
   }
@@ -2027,7 +2175,11 @@ export class DatomicClient {
       ? `?atLeast=${checkAtLeastRequest(atLeast).position}${atLeast.waitMs === undefined ? "" : `&waitMs=${atLeast.waitMs}`}`
       : "";
     const result = await this.request<DatomicBasis>("GET", `/v1/db/${db}/basis${query}`);
-    const basis = { ...result, t: validateTagged(result.t), position: validateTagged(result.position) };
+    const basis = {
+      ...result,
+      t: validateTagged(result.t),
+      position: validateTagged(result.position),
+    };
     if (atLeast) checkAtLeastAnswer(atLeast, result.atLeast, Number(basis.position.v));
     return basis;
   }

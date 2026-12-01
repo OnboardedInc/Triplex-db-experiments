@@ -137,13 +137,17 @@ type SaveOperation = Parameters<NonNullable<StorageAdapterService["saveIdentity"
  */
 export function orderedSaveShape(
   operations: readonly SaveOperation[],
-  meta: { readonly commandId?: string; readonly enforce?: unknown; readonly actor?: string } | undefined,
+  meta:
+    | { readonly commandId?: string; readonly enforce?: unknown; readonly actor?: string }
+    | undefined,
   maxOwners = 1,
   // [DX-S4] With `creationSaves`: reference values are plain values of the save (the creation writer takes them), and a
   // save over the owner or fact bound still gets a wide block when its assertions fit one, so the general writer can
   // probe history once for the whole save (declared identity bounds) instead of once per assertion.
   creation = false,
-): { readonly block: "one-byte" | "wide"; readonly reason: string; readonly owners?: number } | { readonly block?: undefined; readonly reason: string } {
+):
+  | { readonly block: "one-byte" | "wide"; readonly reason: string; readonly owners?: number }
+  | { readonly block?: undefined; readonly reason: string } {
   if (meta?.commandId === undefined) return { reason: "no-command-id" };
   if (meta.enforce !== undefined) return { reason: "constraints" };
   const entities = new Set<string>();
@@ -184,7 +188,9 @@ export function orderedSaveShape(
     (facts + retired);
   // [DX-S4] A save over a per-subject bound keeps a wide block only if every assertion fits one (4,096).
   if (bound !== undefined)
-    return facts + journal <= 4096 ? { block: "wide", reason: `general-block:${bound}` } : { reason: bound };
+    return facts + journal <= 4096
+      ? { block: "wide", reason: `general-block:${bound}` }
+      : { reason: bound };
   return {
     block: facts + journal <= 256 ? "one-byte" : "wide",
     reason: "ordered",
@@ -199,7 +205,10 @@ export const SUBJECT_SAVE_OWNERS = 4;
 const accountOf = (id: string) => /^acct\/([A-Za-z0-9_-]{1,64})\/./.exec(id)?.[1];
 function oneAccount(ids: readonly string[]) {
   const accounts = ids.map(accountOf);
-  return accounts.every((a) => a === undefined) || (accounts.every((a) => a !== undefined) && new Set(accounts).size === 1);
+  return (
+    accounts.every((a) => a === undefined) ||
+    (accounts.every((a) => a !== undefined) && new Set(accounts).size === 1)
+  );
 }
 
 export const makeDatomicStorageAdapter = (
@@ -271,15 +280,17 @@ export const makeDatomicStorageAdapter = (
   const boundedJournal =
     options.boundedJournalPages ?? process.env["TRIPLEX_DATOMIC_BOUNDED_JOURNAL"] === "1";
   const maxRetries = options.maxRetries ?? 12;
-  const orderedSaves =
-    options.orderedSaves ?? process.env["TRIPLEX_DATOMIC_ORDERED_SAVES"] === "1";
+  const orderedSaves = options.orderedSaves ?? process.env["TRIPLEX_DATOMIC_ORDERED_SAVES"] === "1";
   const saveSizeRule =
     options.saveSizeRule ?? process.env["TRIPLEX_DATOMIC_SAVE_SIZE_RULE"] === "1";
   const severalOwners =
-    orderedSaves && (options.severalOwners ?? process.env["TRIPLEX_DATOMIC_SEVERAL_OWNERS"] === "1");
+    orderedSaves &&
+    (options.severalOwners ?? process.env["TRIPLEX_DATOMIC_SEVERAL_OWNERS"] === "1");
   const creationSaves =
-    orderedSaves && (options.creationSaves ?? process.env["TRIPLEX_DATOMIC_CREATION_SAVES"] === "1");
-  const count = (reason: string) => client.saveRoutes.set(reason, (client.saveRoutes.get(reason) ?? 0) + 1);
+    orderedSaves &&
+    (options.creationSaves ?? process.env["TRIPLEX_DATOMIC_CREATION_SAVES"] === "1");
+  const count = (reason: string) =>
+    client.saveRoutes.set(reason, (client.saveRoutes.get(reason) ?? 0) + 1);
   const route = (state: TransactionState | undefined, reason: string) => {
     client.saveRoutes.set(reason, (client.saveRoutes.get(reason) ?? 0) + 1);
     if (state?.diagnostic) state.diagnostic.saveRoute = reason;
@@ -463,7 +474,9 @@ export const makeDatomicStorageAdapter = (
       })
     ).slice();
     for (const row of rows) remember(row);
-    rows.sort((left, right) => left.recorded_at - right.recorded_at || left.id.localeCompare(right.id));
+    rows.sort(
+      (left, right) => left.recorded_at - right.recorded_at || left.id.localeCompare(right.id),
+    );
     const grouped = new Map<string, TripleRow[]>(ids.map((id) => [id, []]));
     for (const row of rows) grouped.get(row.entity_id)?.push(row);
     return grouped;
@@ -479,12 +492,20 @@ export const makeDatomicStorageAdapter = (
   ): Effect.Effect<readonly TripleRow[], ReadError> =>
     Effect.gen(function* () {
       const lists = options.idLists;
-      if (lists === undefined || (yield* current) !== undefined) return yield* queryRows(pattern, basis);
+      if (lists === undefined || (yield* current) !== undefined)
+        return yield* queryRows(pattern, basis);
       if (listedType(pattern)) {
         const position = basis?.recordedPosition ?? (yield* committedPosition());
         return yield* read(() =>
-          boundedMatch(client, db, lists, readEntities, pattern.entityType!, basis!, position, (row) =>
-            matchesPattern(row, pattern),
+          boundedMatch(
+            client,
+            db,
+            lists,
+            readEntities,
+            pattern.entityType!,
+            basis!,
+            position,
+            (row) => matchesPattern(row, pattern),
           ),
         );
       }
@@ -593,9 +614,13 @@ export const makeDatomicStorageAdapter = (
             )
           : undefined;
         if (saveSizeRule) {
-          const business = [...state.rows.values()].filter((row) => row.entity_type !== "_Transaction");
+          const business = [...state.rows.values()].filter(
+            (row) => row.entity_type !== "_Transaction",
+          );
           const asserted = business.filter((row) => state.newIds.has(row.id)).length;
-          const retired = business.filter((row) => !state.newIds.has(row.id) && row.retracted_at !== null).length;
+          const retired = business.filter(
+            (row) => !state.newIds.has(row.id) && row.retracted_at !== null,
+          ).length;
           const facts = Math.max(asserted, retired);
           if (facts > SAVE_LIMIT_FACTS) {
             route(state, "refused:over-save-limit");
@@ -606,47 +631,47 @@ export const makeDatomicStorageAdapter = (
         }
         function wire(sendSequence?: number, sent?: (published?: boolean) => void) {
           return {
-              ...(sent ? { onSent: sent } : {}),
-              ...(sendSequence === undefined
-                ? {}
-                : { clientId: commitClientIdFor(client), sendSequence }),
-              assignRecordTime: state.serverRecordTime === true,
-              // [DX-B5-L0] Why: public journals take their timestamp from the replayed runtime clock.
-              // Rejected: clock-replaying raw SPI callbacks with fixed import timestamps (cannot advance).
-              replaySafe:
-                state.replaySafe === true &&
-                state.importInstant === undefined &&
-                [...state.rows.values()].some((row) => row.entity_type === "_Transaction"),
-              sourceK: state.optimistic && !state.orderedSave ? null : state.sourceK,
-              // [DX-S6b] A replay names its first attempt's frame: a removal after it declines the replay (R2-2). An
-              // optimistic attempt sends no source, so it states its frame here: the newest position this client had
-              // seen (S5 R3-6: a value saved after a removal the client had seen is never declined for that removal).
-              // [DX-ERA6, after the eighth review] exactly the one branch's when the client holds no removal stamp (a
-              // gateway with the replay rule off never sends one); holding one, the stamp dates the optimistic attempt.
-              ...(state.frameSourceK !== undefined
-                ? { frameSourceK: state.frameSourceK }
-                : state.optimistic && !state.orderedSave && state.removalSeen === undefined
-                  ? { frameSourceK: state.sourceK }
-                  : {}),
-              // [DX-ERA2 fifth pass, Z7; DX-ERA6] the removal stamp this client held when the save was framed (on a replay,
-              // the first attempt's): removals after it that name a subject it writes decline it, also without a source
-              ...(state.removalSeen === undefined ? {} : { removalSeen: state.removalSeen }),
-              // [DX-S4] A block save declares its identity bounds (one history probe on the general writer).
-              ...(creationSaves && state.orderedSave ? { declareIdentityBounds: true } : {}),
-              position: state.position,
-              span: state.position - state.sourceK,
-              entities: ownJournals
-                ? [...state.entities].filter((entity) => !ownJournals.has(entity))
-                : [...state.entities],
-              live: [...state.live],
-              scopeWide: state.scopeWide,
-              operationId,
-              attemptId,
-              rows: [...state.rows.values()],
-              newIds: [...state.newIds],
-              claims: [...state.claims.values()],
-              ...(state.optimistic ? {} : { handle: state.handle }),
-              release: true,
+            ...(sent ? { onSent: sent } : {}),
+            ...(sendSequence === undefined
+              ? {}
+              : { clientId: commitClientIdFor(client), sendSequence }),
+            assignRecordTime: state.serverRecordTime === true,
+            // [DX-B5-L0] Why: public journals take their timestamp from the replayed runtime clock.
+            // Rejected: clock-replaying raw SPI callbacks with fixed import timestamps (cannot advance).
+            replaySafe:
+              state.replaySafe === true &&
+              state.importInstant === undefined &&
+              [...state.rows.values()].some((row) => row.entity_type === "_Transaction"),
+            sourceK: state.optimistic && !state.orderedSave ? null : state.sourceK,
+            // [DX-S6b] A replay names its first attempt's frame: a removal after it declines the replay (R2-2). An
+            // optimistic attempt sends no source, so it states its frame here: the newest position this client had
+            // seen (S5 R3-6: a value saved after a removal the client had seen is never declined for that removal).
+            // [DX-ERA6, after the eighth review] exactly the one branch's when the client holds no removal stamp (a
+            // gateway with the replay rule off never sends one); holding one, the stamp dates the optimistic attempt.
+            ...(state.frameSourceK !== undefined
+              ? { frameSourceK: state.frameSourceK }
+              : state.optimistic && !state.orderedSave && state.removalSeen === undefined
+                ? { frameSourceK: state.sourceK }
+                : {}),
+            // [DX-ERA2 fifth pass, Z7; DX-ERA6] the removal stamp this client held when the save was framed (on a replay,
+            // the first attempt's): removals after it that name a subject it writes decline it, also without a source
+            ...(state.removalSeen === undefined ? {} : { removalSeen: state.removalSeen }),
+            // [DX-S4] A block save declares its identity bounds (one history probe on the general writer).
+            ...(creationSaves && state.orderedSave ? { declareIdentityBounds: true } : {}),
+            position: state.position,
+            span: state.position - state.sourceK,
+            entities: ownJournals
+              ? [...state.entities].filter((entity) => !ownJournals.has(entity))
+              : [...state.entities],
+            live: [...state.live],
+            scopeWide: state.scopeWide,
+            operationId,
+            attemptId,
+            rows: [...state.rows.values()],
+            newIds: [...state.newIds],
+            claims: [...state.claims.values()],
+            ...(state.optimistic ? {} : { handle: state.handle }),
+            release: true,
           };
         }
         let submitError: unknown;
@@ -730,11 +755,14 @@ export const makeDatomicStorageAdapter = (
           if (error instanceof SaveTooLarge) throw error;
           if (saveSizeRule && error instanceof DatomicRequestTooLarge) {
             route(state, "refused:over-request-limit");
-            const business = [...state.rows.values()].filter((row) => row.entity_type !== "_Transaction");
+            const business = [...state.rows.values()].filter(
+              (row) => row.entity_type !== "_Transaction",
+            );
             throw new SaveRequestTooLarge(
               Math.max(
                 business.filter((row) => state.newIds.has(row.id)).length,
-                business.filter((row) => !state.newIds.has(row.id) && row.retracted_at !== null).length,
+                business.filter((row) => !state.newIds.has(row.id) && row.retracted_at !== null)
+                  .length,
               ),
               error.bytes ?? DATOMIC_REQUEST_LIMIT_BYTES + 1,
             );
@@ -773,14 +801,19 @@ export const makeDatomicStorageAdapter = (
             if (error.code === "ErasureReplayDeclined") {
               try {
                 const seen = Number((await client.basis(db)).position.v);
-                if (Number.isSafeInteger(seen) && seen >= 0) lastSeenPosition = Math.max(lastSeenPosition, seen);
+                if (Number.isSafeInteger(seen) && seen >= 0)
+                  lastSeenPosition = Math.max(lastSeenPosition, seen);
               } catch {
                 // The caller's next save then begins from a fresh read instead.
               }
             }
             // [DX-ACT8, second review R6] The gateway's refusal code and status stay in the message, so a refused try
             // names what refused it (the cause keeps the whole error, as before).
-            throw new WriteError({ message: "Datomic transaction was rejected (" + error.code + ", " + error.status + ")", cause: error });
+            throw new WriteError({
+              message:
+                "Datomic transaction was rejected (" + error.code + ", " + error.status + ")",
+              cause: error,
+            });
           }
           submitError = error;
         }
@@ -798,15 +831,26 @@ export const makeDatomicStorageAdapter = (
               );
             if (receipt.status !== "committed" && receipt.fenced === true)
               throw new DatomicOperationNotApplied({
-                message: "Datomic outcome was unknown; the operation was fenced and never committed",
+                message:
+                  "Datomic outcome was unknown; the operation was fenced and never committed",
                 cause: submitError,
               });
             // [DX-S6] The operation ID belongs to another save (a caller reused it): this save can never commit under
             // it, so it is decided not applied. Rejected: settling on another transaction's position.
-            const own = new Set([...state.rows.values()].filter((row) => row.entity_type === "_Transaction" && state.newIds.has(row.id)).map((row) => row.entity_id));
-            if (receipt.status === "committed" && typeof receipt.txId === "string" && own.size > 0 && !own.has(receipt.txId))
+            const own = new Set(
+              [...state.rows.values()]
+                .filter((row) => row.entity_type === "_Transaction" && state.newIds.has(row.id))
+                .map((row) => row.entity_id),
+            );
+            if (
+              receipt.status === "committed" &&
+              typeof receipt.txId === "string" &&
+              own.size > 0 &&
+              !own.has(receipt.txId)
+            )
               throw new DatomicOperationNotApplied({
-                message: "Datomic operation ID belongs to another transaction; this save was not applied",
+                message:
+                  "Datomic operation ID belongs to another transaction; this save was not applied",
                 cause: submitError,
               });
             if (receipt.status === "committed") {
@@ -1079,7 +1123,9 @@ export const makeDatomicStorageAdapter = (
                         // [DX-ERA6, after the eighth review] the one branch's (its first source) unless the first
                         // attempt was optimistic and dated by a stamp, which every replay then carries
                         frameSource ??=
-                          state.optimistic && !state.orderedSave && state.removalSeen !== undefined ? null : state.sourceK;
+                          state.optimistic && !state.orderedSave && state.removalSeen !== undefined
+                            ? null
+                            : state.sourceK;
                         frameRemovalSeen ??= state.removalSeen;
                         if (error instanceof DatomicOperationNotApplied) operationId = randomUUID();
                         for (const id of hint?.tripleIds ?? []) {
@@ -1209,7 +1255,10 @@ export const makeDatomicStorageAdapter = (
     withTransaction,
     ...(orderedSaves
       ? {
-          saveIdentity: (operations: readonly SaveOperation[], meta: Parameters<NonNullable<StorageAdapterService["saveIdentity"]>>[1]) =>
+          saveIdentity: (
+            operations: readonly SaveOperation[],
+            meta: Parameters<NonNullable<StorageAdapterService["saveIdentity"]>>[1],
+          ) =>
             Effect.map(current, (state) => {
               // [DX-S2] Why: only the first logical save of a physical commit, on a lean scope whose record clocks the
               // server assigns, can be one per-subject commit. Rejected: a block for a nested second save (two journals).
@@ -1221,15 +1270,27 @@ export const makeDatomicStorageAdapter = (
                     ? { reason: "not-lean" }
                     : !state.serverRecordTime
                       ? { reason: "client-record-time" }
-                      : orderedSaveShape(operations, meta, severalOwners || creationSaves ? SUBJECT_SAVE_OWNERS : 1, creationSaves);
-              route(state, shape.block === undefined ? `runtime:${shape.reason}` : `ordered:${shape.block}`);
+                      : orderedSaveShape(
+                          operations,
+                          meta,
+                          severalOwners || creationSaves ? SUBJECT_SAVE_OWNERS : 1,
+                          creationSaves,
+                        );
+              route(
+                state,
+                shape.block === undefined ? `runtime:${shape.reason}` : `ordered:${shape.block}`,
+              );
               if (shape.block !== undefined && shape.reason !== "ordered") count(shape.reason);
               if ("owners" in shape && shape.owners !== undefined) count(`owners:${shape.owners}`);
               if (shape.block === undefined) return undefined;
-              const identity = shape.block === "one-byte" ? orderedSaveIdentity() : wideOrderedSaveIdentity();
+              const identity =
+                shape.block === "one-byte" ? orderedSaveIdentity() : wideOrderedSaveIdentity();
               state.orderedSave = identity.token;
               let ordinal = 0;
-              return { txId: identity.transactionId, tripleId: () => identity.assertionId(ordinal++) };
+              return {
+                txId: identity.transactionId,
+                tripleId: () => identity.assertionId(ordinal++),
+              };
             }),
         }
       : {}),
@@ -1249,7 +1310,8 @@ export const makeDatomicStorageAdapter = (
           let result: Page;
           // [DX-ACT8, sixth review B1] A page the gateway refuses as too large is read in several requests up to the
           // caller's limit (`journalPage.ts`); without a refusal the requests are exactly the ones before.
-          if (!boundedJournal) result = await journalPage<Page>(client, db, { after, limit, waitMs });
+          if (!boundedJournal)
+            result = await journalPage<Page>(client, db, { after, limit, waitMs });
           else {
             // [DX-JRN1] Why: each bounded page holds the journal permit for at most its examine bound; the cursor
             // resumes exactly after the last position the gateway considered. Only the first page may wait.
@@ -1257,9 +1319,12 @@ export const makeDatomicStorageAdapter = (
             const transactions: Page["transactions"] = [];
             let cursor = after;
             for (let first = true; ; first = false) {
-              const { reply: page } = await journalRequest<Page>(client, db,
-                { after: cursor, limit: limit - transactions.length, waitMs: first ? waitMs : 0, bounded: true },
-              );
+              const { reply: page } = await journalRequest<Page>(client, db, {
+                after: cursor,
+                limit: limit - transactions.length,
+                waitMs: first ? waitMs : 0,
+                bounded: true,
+              });
               if (page.declined) return undefined;
               if (page.stopped === undefined || page.next === undefined)
                 throw new TypeError("Bounded journal page without a cursor");
@@ -1350,11 +1415,19 @@ export const makeDatomicStorageAdapter = (
                 break;
               }
               positions.push(...page.positions);
-              if (page.stopped === "limit" || page.stopped === "end" || page.stopped === undefined || positions.length >= limit) {
+              if (
+                page.stopped === "limit" ||
+                page.stopped === "end" ||
+                page.stopped === undefined ||
+                positions.length >= limit
+              ) {
                 result = { positions };
                 break;
               }
-              if (page.nextBefore === undefined || (before !== undefined && page.nextBefore > before))
+              if (
+                page.nextBefore === undefined ||
+                (before !== undefined && page.nextBefore > before)
+              )
                 throw new TypeError("Bounded entity journal cursor moved forwards");
               before = page.nextBefore;
             }
@@ -1396,7 +1469,9 @@ export const makeDatomicStorageAdapter = (
     getReachRows: (root, basis) =>
       Effect.gen(function* () {
         if (yield* current) return undefined;
-        const response = yield* read(() => client.reachEntities(db, [root], basis, false, false, atLeastFor(basis)));
+        const response = yield* read(() =>
+          client.reachEntities(db, [root], basis, false, false, atLeastFor(basis)),
+        );
         if (!response) return undefined;
         return yield* Effect.try({
           try: () => reachRowsResponse(root, response.entities, basis),
@@ -1409,7 +1484,9 @@ export const makeDatomicStorageAdapter = (
     getReachRowsMany: (roots, basis) =>
       Effect.gen(function* () {
         if (yield* current) return undefined;
-        const response = yield* read(() => client.reachEntities(db, roots, basis, true, false, atLeastFor(basis)));
+        const response = yield* read(() =>
+          client.reachEntities(db, roots, basis, true, false, atLeastFor(basis)),
+        );
         if (!response) return undefined;
         // [DX-B5-L4] Why: row getters share the triple getter's conservative malformed-coverage fallback.
         // Rejected: turning a missing entity in a transport response into an untyped Effect defect.
@@ -1427,7 +1504,9 @@ export const makeDatomicStorageAdapter = (
     getReachTriples: (root, basis) =>
       Effect.gen(function* () {
         if (yield* current) return undefined;
-        const response = yield* read(() => client.reachEntities(db, [root], basis, false, false, atLeastFor(basis)));
+        const response = yield* read(() =>
+          client.reachEntities(db, [root], basis, false, false, atLeastFor(basis)),
+        );
         if (!response) return undefined;
         return yield* Effect.try({
           try: () => reachResponse(root, response.entities, basis),
@@ -1440,7 +1519,9 @@ export const makeDatomicStorageAdapter = (
     getReachTriplesMany: (roots, basis) =>
       Effect.gen(function* () {
         if (yield* current) return undefined;
-        const response = yield* read(() => client.reachEntities(db, roots, basis, false, false, atLeastFor(basis)));
+        const response = yield* read(() =>
+          client.reachEntities(db, roots, basis, false, false, atLeastFor(basis)),
+        );
         if (!response) return undefined;
         return yield* Effect.try({
           try: () => roots.map((root) => reachResponse(root, response.entities, basis)),
@@ -1599,7 +1680,9 @@ export const makeDatomicStorageAdapter = (
     ...(options.idLists === undefined
       ? {}
       : {
-          getEntityPage: (request: Parameters<NonNullable<StorageAdapterService["getEntityPage"]>>[0]) =>
+          getEntityPage: (
+            request: Parameters<NonNullable<StorageAdapterService["getEntityPage"]>>[0],
+          ) =>
             Effect.gen(function* () {
               const lists = options.idLists!;
               if (lists.types[request.entityType] === undefined || (yield* current) !== undefined)

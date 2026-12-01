@@ -9,7 +9,15 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { EntityId, TripleId, Triples, type TransactOp, type TransactionMeta, type TransactionRecord, type Triple } from "@triplex-build/triplex";
+import {
+  EntityId,
+  TripleId,
+  Triples,
+  type TransactOp,
+  type TransactionMeta,
+  type TransactionRecord,
+  type Triple,
+} from "@triplex-build/triplex";
 import {
   Capabilities,
   DatabaseScope,
@@ -94,14 +102,26 @@ const round = (n: number) => Math.round(n * 100) / 100;
 const SEED_VALID_FROM = 1_700_000_000_000;
 
 type Store = ManagedRuntime.ManagedRuntime<Triples, never>;
-function store(client: DatomicClient, scope: DatabaseScope, layout: "lean" | "legacy", readAtLeast?: ReadAtLeast): Store {
+function store(
+  client: DatomicClient,
+  scope: DatabaseScope,
+  layout: "lean" | "legacy",
+  readAtLeast?: ReadAtLeast,
+): Store {
   const definition = Runtime.define({
     name: "datomic",
     storage: Layer.succeed(
       StorageAdapter,
-      makeDatomicStorageAdapter(client, scope, { layout, serverRecordTime: true, ...(readAtLeast ? { readAtLeast } : {}) }),
+      makeDatomicStorageAdapter(client, scope, {
+        layout,
+        serverRecordTime: true,
+        ...(readAtLeast ? { readAtLeast } : {}),
+      }),
     ),
-    queries: Layer.succeed(QueryExecutor, makeDatomicQueryExecutor(client, scope, readAtLeast ? { readAtLeast } : {})),
+    queries: Layer.succeed(
+      QueryExecutor,
+      makeDatomicQueryExecutor(client, scope, readAtLeast ? { readAtLeast } : {}),
+    ),
   });
   return ManagedRuntime.make(definition.layer({ scope, capabilities: Capabilities.none })) as Store;
 }
@@ -121,8 +141,10 @@ const iso = (ms: number | null | undefined) =>
   ms === null || ms === undefined || !Number.isFinite(ms) ? null : new Date(ms).toISOString();
 
 export function parseInstant(input: string | number, name: string): number {
-  const ms = typeof input === "number" ? input : /^\d+$/.test(input) ? Number(input) : Date.parse(input);
-  if (!Number.isFinite(ms) || ms < 0) throw new DemoError("InvalidInput", `${name} must be an ISO date or epoch milliseconds`);
+  const ms =
+    typeof input === "number" ? input : /^\d+$/.test(input) ? Number(input) : Date.parse(input);
+  if (!Number.isFinite(ms) || ms < 0)
+    throw new DemoError("InvalidInput", `${name} must be an ISO date or epoch milliseconds`);
   return ms;
 }
 
@@ -148,7 +170,13 @@ export class Demo {
     this.db = connection.database;
     // An explicit, named reader option, on only for a database built by the AGE1 bulk loader (see loaderPositionRows.ts).
     acceptLoaderPositionRows(connection.loaderPositionRows === true);
-    const [tag, env, tenant, database, generation] = JSON.parse(connection.scope) as [string, string, string, string, number];
+    const [tag, env, tenant, database, generation] = JSON.parse(connection.scope) as [
+      string,
+      string,
+      string,
+      string,
+      number,
+    ];
     if (tag !== "triplex-scope-v1") throw new Error("Unknown scope format");
     this.scope = DatabaseScope.make({ env, tenant, database, generation });
     // [DX-CON1] Both clients go through the guard: no read without an entity ID is ever sent.
@@ -162,8 +190,12 @@ export class Demo {
     this.readStore = store(this.reader, this.scope, this.layout, this.readFloor);
   }
 
-  get layout() { return this.connection.playground ? "legacy" as const : "lean" as const; }
-  validNow() { return this.connection.playground?.validAt ?? Date.now(); }
+  get layout() {
+    return this.connection.playground ? ("legacy" as const) : ("lean" as const);
+  }
+  validNow() {
+    return this.connection.playground?.validAt ?? Date.now();
+  }
 
   close() {
     void this.writeStore.dispose();
@@ -178,7 +210,10 @@ export class Demo {
 
   /** A plain transaction through the write gateway (used by the toy loader only). */
   transact(ops: TransactOp[], meta: TransactionMeta) {
-    return this.run(this.writeStore, Effect.flatMap(Triples, (s) => s.transact(ops, meta)));
+    return this.run(
+      this.writeStore,
+      Effect.flatMap(Triples, (s) => s.transact(ops, meta)),
+    );
   }
 
   /** [DX-CON1] Any Triples operation through the read gateway (journal pages, entity transactions). */
@@ -187,12 +222,16 @@ export class Demo {
   }
 
   /** Run one tool's work and attach its timing. */
-  async measure<T extends object>(work: () => Promise<T & { position: number }>): Promise<Answer<T>> {
+  async measure<T extends object>(
+    work: () => Promise<T & { position: number }>,
+  ): Promise<Answer<T>> {
     const list: DatomicRequestSample[] = [];
     const start = performance.now();
     const value = await samples.run(list, work);
     const roundTripMs = performance.now() - start;
-    const server = list.map((s) => (Number.isFinite(s.gatewayMicros) ? s.gatewayMicros / 1000 : null));
+    const server = list.map((s) =>
+      Number.isFinite(s.gatewayMicros) ? s.gatewayMicros / 1000 : null,
+    );
     const known = server.filter((x): x is number => x !== null);
     return {
       ...value,
@@ -218,21 +257,37 @@ export class Demo {
       typeof input === "number" || /^\d+$/.test(input)
         ? roster[Number(input) - 1]
         : roster.find((r) => r.account === input);
-    if (!found) throw new DemoError("UnknownAccount", `Choose one of ${roster.map((r) => r.account).join(", ")} (or 1 to ${roster.length})`);
+    if (!found)
+      throw new DemoError(
+        "UnknownAccount",
+        `Choose one of ${roster.map((r) => r.account).join(", ")} (or 1 to ${roster.length})`,
+      );
     return found;
   }
 
   subjectIds(accountInput: string | number, subjectNumber: number) {
     const account = this.account(accountInput);
-    if (!Number.isSafeInteger(subjectNumber) || subjectNumber < account.firstPerson || subjectNumber >= account.firstPerson + account.people)
-      throw new DemoError("UnknownSubject", `${account.account} has subjects ${account.firstPerson} to ${account.firstPerson + account.people - 1}`);
+    if (
+      !Number.isSafeInteger(subjectNumber) ||
+      subjectNumber < account.firstPerson ||
+      subjectNumber >= account.firstPerson + account.people
+    )
+      throw new DemoError(
+        "UnknownSubject",
+        `${account.account} has subjects ${account.firstPerson} to ${account.firstPerson + account.people - 1}`,
+      );
     const ns = account.namespace;
     // [DX-BLD1] Why: match the generated fixture's keys at the same gateways.
     // Rejected: copying fixtures into the separate lab toy or rewriting their IDs.
     if (this.connection.playground) {
       const root = ns + String(subjectNumber).padStart(7, "0");
-      return { account: account.account, subjectNumber, root, profile: root,
-        task: account.account.startsWith("wide-") ? root : root + "/placement:1/task:1" };
+      return {
+        account: account.account,
+        subjectNumber,
+        root,
+        profile: root,
+        task: account.account.startsWith("wide-") ? root : root + "/placement:1/task:1",
+      };
     }
     return {
       account: account.account,
@@ -245,7 +300,11 @@ export class Demo {
 
   entity(accountInput: string | number, subjectNumber: number, kind: EntityKind = "task") {
     const p = this.subjectIds(accountInput, subjectNumber);
-    return { ...p, kind, entity: kind === "root" ? p.root : kind === "profile" ? p.profile : p.task };
+    return {
+      ...p,
+      kind,
+      entity: kind === "root" ? p.root : kind === "profile" ? p.profile : p.task,
+    };
   }
 
   /** The read gateway's head, at or after every commit this process has had acknowledged (readFloor). */
@@ -256,12 +315,19 @@ export class Demo {
 
   requireWorkingCopy() {
     if (!this.connection.workingCopy)
-      throw new DemoError("NotAWorkingCopy", "This connection is not marked as a demo working copy; changes are refused");
+      throw new DemoError(
+        "NotAWorkingCopy",
+        "This connection is not marked as a demo working copy; changes are refused",
+      );
   }
 
-  private async world(root: string, basis: { validAt: number; recordedPosition?: number; recordedAt?: number }) {
+  private async world(
+    root: string,
+    basis: { validAt: number; recordedPosition?: number; recordedAt?: number },
+  ) {
     const world = await this.reader.readDemandWorld(this.scope, root, basis);
-    if (!world) throw new DemoError("ReadDeclined", "The read gateway declined this subject read; try again");
+    if (!world)
+      throw new DemoError("ReadDeclined", "The read gateway declined this subject read; try again");
     return world;
   }
 
@@ -288,11 +354,16 @@ export class Demo {
       const c = this.connection;
       const subjects = c.roster.reduce((n, r) => n + r.people, 0);
       return {
-        kind: c.playground ? "the playground database (working copy)" : c.kind === "1b" ? "the sealed 1 billion record database (working copy)" : "the toy database (working copy)",
+        kind: c.playground
+          ? "the playground database (working copy)"
+          : c.kind === "1b"
+            ? "the sealed 1 billion record database (working copy)"
+            : "the toy database (working copy)",
         database: c.database,
         accounts: c.roster.length,
         subjects,
-        subjectsAre: "worker records: in this test data each subject is one worker with a profile, placements, tasks, subtasks and files",
+        subjectsAre:
+          "worker records: in this test data each subject is one worker with a profile, placements, tasks, subtasks and files",
         recordsAtBringUp: c.recordsAtBringUp,
         recordsAtSeal: c.sealed.records,
         sealedHead: c.sealed.head,
@@ -302,7 +373,9 @@ export class Demo {
         transactionsSinceSeal: position - c.sealed.head,
         recordTimeRange: {
           first: iso(Number(c.clocks?.["seedRecordedAt"] ?? NaN)),
-          lastAtBringUp: iso(c.lastRecordedAtBringUp ?? Number(c.clocks?.["lastRecordedAt"] ?? NaN)),
+          lastAtBringUp: iso(
+            c.lastRecordedAtBringUp ?? Number(c.clocks?.["lastRecordedAt"] ?? NaN),
+          ),
           note: "Record time is the store's own clock. The aging loader ran it about a year ahead of wall time; dates for the 'believed then' view must fall inside this range. New saves are recorded after the last one.",
         },
         compatibility: c.loaderPositionRows ? compatibilityNote : null,
@@ -310,7 +383,9 @@ export class Demo {
         workingCopyMadeAt: c.workingCopyMadeAt ?? null,
         serverReadyAt: c.readyAt ?? null,
         memory: c.memory ?? null,
-        note: c.playground ? "The playground count covers initial facts seeded during this run." : "Records are Datomic datoms counted by a fresh peer at bring-up (db-stats). Each save after that adds a few dozen.",
+        note: c.playground
+          ? "The playground count covers initial facts seeded during this run."
+          : "Records are Datomic datoms counted by a fresh peer at bring-up (db-stats). Each save after that adds a few dozen.",
         position,
       };
     });
@@ -323,11 +398,15 @@ export class Demo {
    */
   listAccounts(checkDirectories = false) {
     return this.measure(async () => {
-      const directory = (r: Connection["roster"][number]) => this.connection.playground ? r.account : r.namespace + "directory";
+      const directory = (r: Connection["roster"][number]) =>
+        this.connection.playground ? r.account : r.namespace + "directory";
       const directories = this.connection.roster.map(directory);
       const { position } = await this.head();
       const rows = checkDirectories
-        ? await this.reader.rows(this.db, { entityIds: directories, basis: { recordedPosition: position, validAt: this.validNow() } })
+        ? await this.reader.rows(this.db, {
+            entityIds: directories,
+            basis: { recordedPosition: position, validAt: this.validNow() },
+          })
         : undefined;
       return {
         source: checkDirectories
@@ -338,8 +417,17 @@ export class Demo {
           namespace: r.namespace,
           subjects: r.people,
           subjectNumbers: `${r.firstPerson} to ${r.firstPerson + r.people - 1}`,
-          ...(rows ? { directoryFound: rows.some((x) => x.entity_id === directory(r) &&
-            (this.connection.playground ? x.attribute === ":account/name" : x.value_string === r.account)) } : {}),
+          ...(rows
+            ? {
+                directoryFound: rows.some(
+                  (x) =>
+                    x.entity_id === directory(r) &&
+                    (this.connection.playground
+                      ? x.attribute === ":account/name"
+                      : x.value_string === r.account),
+                ),
+              }
+            : {}),
         })),
         position,
       };
@@ -352,7 +440,8 @@ export class Demo {
       const account = this.account(accountInput);
       const last = Math.min(account.firstPerson + account.people, from + count);
       const chosen = [];
-      for (let m = Math.max(from, account.firstPerson); m < last; m++) chosen.push(this.subjectIds(account.account, m));
+      for (let m = Math.max(from, account.firstPerson); m < last; m++)
+        chosen.push(this.subjectIds(account.account, m));
       const { position } = await this.head();
       const rows = await this.reader.rows(this.db, {
         entityIds: chosen.map((p) => p.root),
@@ -366,45 +455,88 @@ export class Demo {
           return {
             subject: p.subjectNumber,
             subjectId: p.root,
-            status: one(this.connection.playground ? ":person/status" : ":placement/status")?.value_string ?? null,
+            status:
+              one(this.connection.playground ? ":person/status" : ":placement/status")
+                ?.value_string ?? null,
             placements: own.filter((r) => r.attribute === ":person/placement").length,
             lastRecordedAt: iso(Math.max(...own.map((r) => r.recorded_at))),
           };
         }),
-        lookup: "by account and subject number (the store's subject key); protected values are never looked up by value",
+        lookup:
+          "by account and subject number (the store's subject key); protected values are never looked up by value",
         position,
       };
     });
   }
 
   /** [DX-CON1] A subject by account and number, or by its root entity ID (any entity can be read as a subject). */
-  subjectOf(input: { account?: string | number | undefined; subject?: number | undefined; root?: string | undefined }) {
+  subjectOf(input: {
+    account?: string | number | undefined;
+    subject?: number | undefined;
+    root?: string | undefined;
+  }) {
     if (input.root !== undefined) {
-      if (input.subject !== undefined) throw new DemoError("InvalidInput", "Give root, or account and subject, not both");
+      if (input.subject !== undefined)
+        throw new DemoError("InvalidInput", "Give root, or account and subject, not both");
       const root = input.root.trim();
       if (!root || root.length > 300) throw new DemoError("InvalidInput", "Give a root entity ID");
       if (this.connection.playground) {
         const r = this.connection.roster.find((r) => root.startsWith(r.namespace));
         const n = r && /^(\d{7})$/.exec(root.slice(r.namespace.length));
-        return { root, account: r?.account ?? null, subjectNumber: n ? Number(n[1]) : null, ns: r?.namespace ?? "" };
+        return {
+          root,
+          account: r?.account ?? null,
+          subjectNumber: n ? Number(n[1]) : null,
+          ns: r?.namespace ?? "",
+        };
       }
       const m = /^acct\/(account-\d{3})\//.exec(root);
       const r = m ? this.connection.roster.find((x) => x.account === m[1]) : undefined;
       const n = /\/pl:(\d{8})$/.exec(root);
-      return { root, account: r?.account ?? null, subjectNumber: n && r ? Number(n[1]) : null, ns: r?.namespace ?? "" };
+      return {
+        root,
+        account: r?.account ?? null,
+        subjectNumber: n && r ? Number(n[1]) : null,
+        ns: r?.namespace ?? "",
+      };
     }
-    if (input.account === undefined || input.subject === undefined) throw new DemoError("InvalidInput", "Give account and subject, or root");
+    if (input.account === undefined || input.subject === undefined)
+      throw new DemoError("InvalidInput", "Give account and subject, or root");
     const p = this.subjectIds(input.account, input.subject);
-    return { root: p.root, account: p.account, subjectNumber: p.subjectNumber, ns: this.account(input.account).namespace };
+    return {
+      root: p.root,
+      account: p.account,
+      subjectNumber: p.subjectNumber,
+      ns: this.account(input.account).namespace,
+    };
   }
 
-  readSubject(input: { account?: string | number | undefined; subject?: number | undefined; root?: string | undefined }, attribute?: string, basis?: { wire: { recordedPosition?: number; recordedAt?: number; validAt: number }; words: string; position?: number | undefined }) {
+  readSubject(
+    input: {
+      account?: string | number | undefined;
+      subject?: number | undefined;
+      root?: string | undefined;
+    },
+    attribute?: string,
+    basis?: {
+      wire: { recordedPosition?: number; recordedAt?: number; validAt: number };
+      words: string;
+      position?: number | undefined;
+    },
+  ) {
     return this.measure(async () => {
       const p = this.subjectOf(input);
-      const position = basis?.position ?? (basis?.wire.recordedAt !== undefined ? undefined : (await this.head()).position);
-      const world = await this.world(p.root, basis?.wire ?? { recordedPosition: position!, validAt: this.validNow() });
+      const position =
+        basis?.position ??
+        (basis?.wire.recordedAt !== undefined ? undefined : (await this.head()).position);
+      const world = await this.world(
+        p.root,
+        basis?.wire ?? { recordedPosition: position!, validAt: this.validNow() },
+      );
       const ns = p.ns;
-      const facts = Demo.facts(world.triples, ns).filter((f) => !attribute || f.attribute === attribute);
+      const facts = Demo.facts(world.triples, ns).filter(
+        (f) => !attribute || f.attribute === attribute,
+      );
       return {
         account: p.account,
         subject: p.subjectNumber,
@@ -419,7 +551,17 @@ export class Demo {
   }
 
   /** Both time axes at one instant: what is now believed true then, and what was believed then. */
-  readSubjectAt(input: { account?: string | number | undefined; subject?: number | undefined; root?: string | undefined }, at: string | number, attribute?: string, recordedAt?: string | number, believedPosition?: number) {
+  readSubjectAt(
+    input: {
+      account?: string | number | undefined;
+      subject?: number | undefined;
+      root?: string | undefined;
+    },
+    at: string | number,
+    attribute?: string,
+    recordedAt?: string | number,
+    believedPosition?: number,
+  ) {
     return this.measure(async () => {
       const when = parseInstant(at, "at");
       const known = recordedAt === undefined ? when : parseInstant(recordedAt, "recordedAt");
@@ -430,7 +572,12 @@ export class Demo {
       const [current, trueThen, believedThen] = await Promise.all([
         this.world(p.root, { recordedPosition: position, validAt: now }),
         this.world(p.root, { recordedPosition: position, validAt: when }),
-        this.world(p.root, believedPosition === undefined ? { recordedAt: known, validAt: when } : { recordedPosition: believedPosition, validAt: when }),
+        this.world(
+          p.root,
+          believedPosition === undefined
+            ? { recordedAt: known, validAt: when }
+            : { recordedPosition: believedPosition, validAt: when },
+        ),
       ]);
       const keep = (f: { attribute: string }) => !attribute || f.attribute === attribute;
       const views = {
@@ -452,14 +599,22 @@ export class Demo {
           trueThenAsKnownNow: maps.trueThenAsKnownNow.get(k) ?? null,
           believedThen: maps.believedThen.get(k) ?? null,
         }))
-        .filter((d) => JSON.stringify(d.current) !== JSON.stringify(d.trueThenAsKnownNow) ||
-          JSON.stringify(d.trueThenAsKnownNow) !== JSON.stringify(d.believedThen));
+        .filter(
+          (d) =>
+            JSON.stringify(d.current) !== JSON.stringify(d.trueThenAsKnownNow) ||
+            JSON.stringify(d.trueThenAsKnownNow) !== JSON.stringify(d.believedThen),
+        );
       return {
         account: p.account,
         subject: p.subjectNumber,
         at: iso(when),
-        believedAsRecordedAt: believedPosition === undefined ? iso(known) : `position ${believedPosition}`,
-        counts: { current: views.current.length, trueThenAsKnownNow: views.trueThenAsKnownNow.length, believedThen: views.believedThen.length },
+        believedAsRecordedAt:
+          believedPosition === undefined ? iso(known) : `position ${believedPosition}`,
+        counts: {
+          current: views.current.length,
+          trueThenAsKnownNow: views.trueThenAsKnownNow.length,
+          believedThen: views.believedThen.length,
+        },
         differences,
         ...(attribute ? views : {}),
         position,
@@ -485,7 +640,8 @@ export class Demo {
       const entries = rows
         .filter((r) => r.attribute === attribute)
         .map((r) => ({
-          value: r.value_string ?? r.value_number ?? r.value_boolean ?? r.value_datetime ?? r.value_json,
+          value:
+            r.value_string ?? r.value_number ?? r.value_boolean ?? r.value_datetime ?? r.value_json,
           validFrom: iso(r.valid_from),
           validTo: iso(r.valid_to),
           recordedAt: iso(r.recorded_at),
@@ -495,16 +651,27 @@ export class Demo {
           live: r.retracted_at === null,
           id: r.id,
         }))
-        .sort((a, b) => a.recordedPosition - b.recordedPosition || (a.validFrom ?? "").localeCompare(b.validFrom ?? ""));
+        .sort(
+          (a, b) =>
+            a.recordedPosition - b.recordedPosition ||
+            (a.validFrom ?? "").localeCompare(b.validFrom ?? ""),
+        );
       const shown = Math.max(1, Math.min(limit, 2000));
       return {
-        account: e.account, subject: e.subjectNumber, entity: e.entity, attribute,
+        account: e.account,
+        subject: e.subjectNumber,
+        entity: e.entity,
+        attribute,
         totalRows: entries.length,
         rowsAfterFirst: Math.max(0, entries.length - 1),
         savesOfThisField: Math.max(0, new Set(entries.map((r) => r.recordedPosition)).size - 1),
-        rowsAfterFirstNote: "one per loader save of this field; a demo save adds two (the old value closed at the save, and the new value)",
+        rowsAfterFirstNote:
+          "one per loader save of this field; a demo save adds two (the old value closed at the save, and the new value)",
         entityHistoryRows: rows.length,
-        rowsShown: entries.length > shown ? `the newest ${shown} of ${entries.length}` : `all ${entries.length}`,
+        rowsShown:
+          entries.length > shown
+            ? `the newest ${shown} of ${entries.length}`
+            : `all ${entries.length}`,
         rows: entries.slice(-shown),
         ...(entries.length > shown ? { first: entries[0] } : {}),
         position,
@@ -518,7 +685,16 @@ export class Demo {
    * Journal's Live switch (waitMs), and "who changed since" (summary): the subjects changed after a position with their
    * counts, reading at most 10 pages of 1,000 transactions and saying so when it stops.
    */
-  changeFeed(o: { after?: number | undefined; account?: string | number | undefined; limit?: number | undefined; entity?: string | undefined; actor?: string | undefined; summary?: boolean | undefined; waitMs?: number | undefined; before?: number | undefined }) {
+  changeFeed(o: {
+    after?: number | undefined;
+    account?: string | number | undefined;
+    limit?: number | undefined;
+    entity?: string | undefined;
+    actor?: string | undefined;
+    summary?: boolean | undefined;
+    waitMs?: number | undefined;
+    before?: number | undefined;
+  }) {
     return this.measure(async () => {
       const limit = Math.min(o.limit ?? 20, o.summary ? 1000 : 200);
       const { position } = await this.head();
@@ -542,7 +718,8 @@ export class Demo {
           })),
         totalChanges: tx.changes.length,
       });
-      const keep = (tx: ReturnType<typeof fmt>) => (!ns || tx.changes.length > 0) && (!o.actor || tx.actor === o.actor);
+      const keep = (tx: ReturnType<typeof fmt>) =>
+        (!ns || tx.changes.length > 0) && (!o.actor || tx.actor === o.actor);
       const compat = this.connection.loaderPositionRows ? { compatibility: compatibilityNote } : {};
       // [DX-CON1] The gateway's /transactions page walks the position index from after+1 and keeps only journals inside
       // (after, head]. The bulk loader's saves carry position rows in its own form (G11): they sit in that range but never
@@ -554,36 +731,79 @@ export class Demo {
       const pageAfter = (after: number, want: number, waitMs?: number) => {
         const from = Math.max(after, floor);
         const n = waitMs ? 1 : Math.min(want, position - from);
-        if (n <= 0) return Promise.resolve({ transactions: [] as TransactionRecord[], next: undefined as number | undefined, from });
-        return this.run(this.readStore, Effect.flatMap(Triples, (s) => s.transactions({ after: from, limit: n, ...(waitMs ? { waitMs } : {}) })))
-          .then((page) => ({ transactions: page.transactions, next: page.next, from }));
+        if (n <= 0)
+          return Promise.resolve({
+            transactions: [] as TransactionRecord[],
+            next: undefined as number | undefined,
+            from,
+          });
+        return this.run(
+          this.readStore,
+          Effect.flatMap(Triples, (s) =>
+            s.transactions({ after: from, limit: n, ...(waitMs ? { waitMs } : {}) }),
+          ),
+        ).then((page) => ({ transactions: page.transactions, next: page.next, from }));
       };
       const floorNote = floor
-        ? { searched: `positions after ${floor}, the sealed head: the loader's saves before it are not read by the console (their journal rows are in the loader's own form, gap G11)` }
+        ? {
+            searched: `positions after ${floor}, the sealed head: the loader's saves before it are not read by the console (their journal rows are in the loader's own form, gap G11)`,
+          }
         : {};
       if (o.entity !== undefined) {
         // An entity's journal: the transactions since the sealed head that changed it, newest first, in pages of 1,000.
         const before = Math.min(o.before ?? position + 1, position + 1);
         const found: TransactionRecord[] = [];
-        let cursor = floor, pages = 0;
+        let cursor = floor,
+          pages = 0;
         while (cursor < before - 1 && pages < 10) {
           const page = await pageAfter(cursor, Math.min(1000, before - 1 - cursor));
           pages++;
-          for (const tx of page.transactions) if (tx.position < before && tx.changes.some((c) => c.entityId === o.entity)) found.push(tx);
+          for (const tx of page.transactions)
+            if (tx.position < before && tx.changes.some((c) => c.entityId === o.entity))
+              found.push(tx);
           if (!page.transactions.length) break;
           cursor = page.transactions[page.transactions.length - 1]!.position;
         }
         const newest = found.sort((a, b) => b.position - a.position);
         const shown = newest.slice(0, limit);
-        return { entity: o.entity, order: "newest first", transactions: shown.map(fmt).filter(keep), transactionsRead: cursor - floor, pages,
-          nextBefore: newest.length > limit ? shown[shown.length - 1]!.position : null, ...floorNote, ...compat, position };
+        return {
+          entity: o.entity,
+          order: "newest first",
+          transactions: shown.map(fmt).filter(keep),
+          transactionsRead: cursor - floor,
+          pages,
+          nextBefore: newest.length > limit ? shown[shown.length - 1]!.position : null,
+          ...floorNote,
+          ...compat,
+          position,
+        };
       }
       if (o.summary) {
-        if (o.after === undefined) throw new DemoError("InvalidInput", "Changed since needs after, the position to look back to");
-        let cursor = Math.max(o.after, floor), read = 0, pages = 0, complete = false;
-        const subjects = new Map<string, { subject: string; account: string | null; root: string | null; transactions: Set<number>; facts: number; lastPosition: number }>();
+        if (o.after === undefined)
+          throw new DemoError(
+            "InvalidInput",
+            "Changed since needs after, the position to look back to",
+          );
+        let cursor = Math.max(o.after, floor),
+          read = 0,
+          pages = 0,
+          complete = false;
+        const subjects = new Map<
+          string,
+          {
+            subject: string;
+            account: string | null;
+            root: string | null;
+            transactions: Set<number>;
+            facts: number;
+            lastPosition: number;
+          }
+        >();
         while (pages < 10) {
-          if (cursor >= position) { complete = true; break; }
+          if (cursor >= position) {
+            complete = true;
+            break;
+          }
           const page = await pageAfter(cursor, 1000);
           pages++;
           read += page.transactions.length;
@@ -591,44 +811,94 @@ export class Demo {
             if (o.actor && tx.actor !== o.actor) continue;
             for (const c of tx.changes) {
               const k = subjectKey(c.entity, this.connection.roster);
-              const e = subjects.get(k.subject) ?? { ...k, transactions: new Set<number>(), facts: 0, lastPosition: 0 };
+              const e = subjects.get(k.subject) ?? {
+                ...k,
+                transactions: new Set<number>(),
+                facts: 0,
+                lastPosition: 0,
+              };
               e.transactions.add(tx.position);
               e.facts++;
               e.lastPosition = Math.max(e.lastPosition, tx.position);
               subjects.set(k.subject, e);
             }
           }
-          if (!page.transactions.length) { complete = true; break; }
+          if (!page.transactions.length) {
+            complete = true;
+            break;
+          }
           cursor = page.transactions[page.transactions.length - 1]!.position;
         }
-        const list = [...subjects.values()].map((e) => ({ subject: e.subject, account: e.account, root: e.root, transactions: e.transactions.size, factsChanged: e.facts, lastPosition: e.lastPosition }))
+        const list = [...subjects.values()]
+          .map((e) => ({
+            subject: e.subject,
+            account: e.account,
+            root: e.root,
+            transactions: e.transactions.size,
+            factsChanged: e.facts,
+            lastPosition: e.lastPosition,
+          }))
           .sort((x, y) => y.lastPosition - x.lastPosition);
         return {
-          after: o.after, transactionsRead: read, pages, complete,
-          ...(complete ? {} : { note: `Stopped after ${pages} pages of 1,000 transactions, at position ${cursor}; ask again with after = ${cursor}.`, resumeAfter: cursor }),
-          subjectsChanged: list.length, subjects: list, ...floorNote, ...compat, position,
+          after: o.after,
+          transactionsRead: read,
+          pages,
+          complete,
+          ...(complete
+            ? {}
+            : {
+                note: `Stopped after ${pages} pages of 1,000 transactions, at position ${cursor}; ask again with after = ${cursor}.`,
+                resumeAfter: cursor,
+              }),
+          subjectsChanged: list.length,
+          subjects: list,
+          ...floorNote,
+          ...compat,
+          position,
         };
       }
-      const page = await pageAfter(o.after ?? Math.max(0, position - limit), limit, o.waitMs ? Math.min(30_000, o.waitMs) : undefined);
+      const page = await pageAfter(
+        o.after ?? Math.max(0, position - limit),
+        limit,
+        o.waitMs ? Math.min(30_000, o.waitMs) : undefined,
+      );
       const transactions = page.transactions.map(fmt).filter(keep);
       const last = page.transactions[page.transactions.length - 1]?.position;
-      return { after: page.from, account: ns ? this.account(o.account!).account : null, actor: o.actor ?? null, transactions, read: page.transactions.length,
-        next: last ?? null, ...floorNote, ...compat, position };
+      return {
+        after: page.from,
+        account: ns ? this.account(o.account!).account : null,
+        actor: o.actor ?? null,
+        transactions,
+        read: page.transactions.length,
+        next: last ?? null,
+        ...floorNote,
+        ...compat,
+        position,
+      };
     });
   }
 
   /** Many subjects at one exact cut in one request (the read gateway's multi-root pull, at most 16). */
   readManySubjects(accountInput: string | number, subjectNumbers: readonly number[]) {
     return this.measure(async () => {
-      if (!subjectNumbers.length || subjectNumbers.length > 16 || new Set(subjectNumbers).size !== subjectNumbers.length)
+      if (
+        !subjectNumbers.length ||
+        subjectNumbers.length > 16 ||
+        new Set(subjectNumbers).size !== subjectNumbers.length
+      )
         throw new DemoError("InvalidInput", "Give 1 to 16 different subject numbers");
       const chosen = subjectNumbers.map((m) => this.subjectIds(accountInput, m));
       const { position } = await this.head();
-      const found = await this.reader.readHistoricalWorlds(this.scope, chosen.map((p) => p.root), {
-        recordedPosition: position,
-        validAt: this.validNow(),
-      });
-      if (!found) throw new DemoError("ReadDeclined", "The read gateway declined this batch; try again");
+      const found = await this.reader.readHistoricalWorlds(
+        this.scope,
+        chosen.map((p) => p.root),
+        {
+          recordedPosition: position,
+          validAt: this.validNow(),
+        },
+      );
+      if (!found)
+        throw new DemoError("ReadDeclined", "The read gateway declined this batch; try again");
       return {
         account: chosen[0]!.account,
         cut: { position: found.position, nativeT: found.t },
@@ -637,7 +907,13 @@ export class Demo {
           subjectId: w.root,
           entities: w.entities,
           facts: w.triples.length,
-          status: w.triples.find((t) => t.entityId === w.root && t.attribute === (this.connection.playground ? ":person/status" : ":placement/status"))?.value.value ?? null,
+          status:
+            w.triples.find(
+              (t) =>
+                t.entityId === w.root &&
+                t.attribute ===
+                  (this.connection.playground ? ":person/status" : ":placement/status"),
+            )?.value.value ?? null,
         })),
         totalFacts: found.worlds.reduce((n, w) => n + w.triples.length, 0),
         position: found.position,
@@ -652,26 +928,42 @@ export class Demo {
   // value type and entity type. Typed writes pin the release live points to (configSnapshot).
 
   /** The entity a change or a read is about. */
-  target(input: { entity?: string | undefined; account?: string | number | undefined; subject?: number | undefined; kind?: EntityKind | undefined }): Target {
+  target(input: {
+    entity?: string | undefined;
+    account?: string | number | undefined;
+    subject?: number | undefined;
+    kind?: EntityKind | undefined;
+  }): Target {
     if (input.entity !== undefined) {
       const entity = input.entity.trim();
       if (!entity || entity.length > 300) throw new DemoError("InvalidInput", "Give an entity ID");
-      if (input.account !== undefined || input.subject !== undefined) throw new DemoError("InvalidInput", "Give entity, or account and subject, not both");
+      if (input.account !== undefined || input.subject !== undefined)
+        throw new DemoError("InvalidInput", "Give entity, or account and subject, not both");
       const m = /^acct\/(account-\d{3})\//.exec(entity);
       return { entity, account: m?.[1] ?? null, subjectNumber: null, kind: null };
     }
-    if (input.account === undefined || input.subject === undefined) throw new DemoError("InvalidInput", "Give entity, or account and subject");
+    if (input.account === undefined || input.subject === undefined)
+      throw new DemoError("InvalidInput", "Give entity, or account and subject");
     const e = this.entity(input.account, input.subject, input.kind ?? "task");
     return { entity: e.entity, account: e.account, subjectNumber: e.subjectNumber, kind: e.kind };
   }
 
   private async liveRows(entity: string) {
     const { position } = await this.head();
-    const live = await this.writer.rows(this.db, { entityIds: [entity], basis: { recordedPosition: position } });
+    const live = await this.writer.rows(this.db, {
+      entityIds: [entity],
+      basis: { recordedPosition: position },
+    });
     return { position, live };
   }
 
-  private async commit(entity: string, ops: TransactOp[], liveIds: string[], label: string, configSnapshot?: string) {
+  private async commit(
+    entity: string,
+    ops: TransactOp[],
+    liveIds: string[],
+    label: string,
+    configSnapshot?: string,
+  ) {
     const commandId = `demo:${label}:${randomUUID()}`;
     const result = await this.run(
       this.writeStore,
@@ -680,89 +972,216 @@ export class Demo {
           commandId,
           actor: currentActor(),
           ...(configSnapshot ? { configSnapshot } : {}),
-          preconditions: [{ _tag: "EntityState", entityId: EntityId.make(entity), tripleIds: liveIds.map((id) => TripleId.make(id)) }],
+          preconditions: [
+            {
+              _tag: "EntityState",
+              entityId: EntityId.make(entity),
+              tripleIds: liveIds.map((id) => TripleId.make(id)),
+            },
+          ],
         }),
       ),
     );
-    return { commandId, txId: result.txId, position: result.position, recordedAt: iso(result.instant), actor: currentActor(), ...(configSnapshot ? { configSnapshot } : {}) };
+    return {
+      commandId,
+      txId: result.txId,
+      position: result.position,
+      recordedAt: iso(result.instant),
+      actor: currentActor(),
+      ...(configSnapshot ? { configSnapshot } : {}),
+    };
   }
 
   private validateTarget(t: Target, attribute: string) {
-    if (!attributePattern.test(attribute) || protectedAttribute.test(attribute) || attribute.startsWith(":console/"))
-      throw new DemoError("InvalidAttribute", "Use a plain attribute such as :task/field-0 or :review/outcome");
-    if (t.entity.startsWith("_triplex/") || t.entity.startsWith("_tx/") || /\/console\//.test(t.entity))
+    if (
+      !attributePattern.test(attribute) ||
+      protectedAttribute.test(attribute) ||
+      attribute.startsWith(":console/")
+    )
+      throw new DemoError(
+        "InvalidAttribute",
+        "Use a plain attribute such as :task/field-0 or :review/outcome",
+      );
+    if (
+      t.entity.startsWith("_triplex/") ||
+      t.entity.startsWith("_tx/") ||
+      /\/console\//.test(t.entity)
+    )
       throw new DemoError("Reserved", `${t.entity} is a reserved entity`);
   }
   private static text(value: unknown): TripleValueLike[] {
-    if (typeof value !== "string" || !value.length || value.length > 500) throw new DemoError("InvalidValue", "Values are text of 1 to 500 characters");
+    if (typeof value !== "string" || !value.length || value.length > 500)
+      throw new DemoError("InvalidValue", "Values are text of 1 to 500 characters");
     return [{ type: "string", value }];
   }
   private where(t: Target) {
-    return t.subjectNumber === null ? { entity: t.entity } : { account: t.account, subject: t.subjectNumber, entity: t.entity, kind: t.kind };
+    return t.subjectNumber === null
+      ? { entity: t.entity }
+      : { account: t.account, subject: t.subjectNumber, entity: t.entity, kind: t.kind };
   }
 
   /**
    * Save new values from now on; the earlier values stay true for the time before now. `typed` gives the values
    * already decoded for the entity's type; otherwise each value is text.
    */
-  saveFacts(t: Target, changes: Record<string, unknown>, typed?: { values: ReadonlyMap<string, readonly TripleValueLike[]>; configSnapshot: string; entityType: string }) {
+  saveFacts(
+    t: Target,
+    changes: Record<string, unknown>,
+    typed?: {
+      values: ReadonlyMap<string, readonly TripleValueLike[]>;
+      configSnapshot: string;
+      entityType: string;
+    },
+  ) {
     this.requireWorkingCopy();
     return this.measure(async () => {
-      const entries = Object.keys(changes).sort().map((a) => [a, typed ? typed.values.get(a) ?? [] : Demo.text(changes[a])] as const);
-      if (!entries.length || entries.length > 20) throw new DemoError("InvalidInput", "Give 1 to 20 changes");
+      const entries = Object.keys(changes)
+        .sort()
+        .map((a) => [a, typed ? (typed.values.get(a) ?? []) : Demo.text(changes[a])] as const);
+      if (!entries.length || entries.length > 20)
+        throw new DemoError("InvalidInput", "Give 1 to 20 changes");
       for (const [a] of entries) this.validateTarget(t, a);
       const at = this.validNow();
       const { live } = await this.liveRows(t.entity);
       const ops: TransactOp[] = [];
       for (const [attribute, values] of entries) {
-        const prior = live.filter((r) => r.attribute === attribute && r.valid_from <= at && (r.valid_to === null || r.valid_to > at));
+        const prior = live.filter(
+          (r) =>
+            r.attribute === attribute &&
+            r.valid_from <= at &&
+            (r.valid_to === null || r.valid_to > at),
+        );
         for (const r of prior) {
-          if (!typed && r.value_type !== "string") throw new DemoError("InvalidAttribute", `${attribute} holds ${r.value_type} values; an untyped entity's save takes text only`);
+          if (!typed && r.value_type !== "string")
+            throw new DemoError(
+              "InvalidAttribute",
+              `${attribute} holds ${r.value_type} values; an untyped entity's save takes text only`,
+            );
           ops.push({ op: "retract", id: TripleId.make(r.id) });
           if (r.valid_from < at) ops.push(assertSame(t.entity, attribute, r, r.valid_from, at));
         }
-        for (const v of values) ops.push(assertValue(t.entity, attribute, v, at, prior[0]?.valid_to ?? undefined, typed?.entityType ?? live.find((r) => r.entity_type)?.entity_type ?? undefined));
+        for (const v of values)
+          ops.push(
+            assertValue(
+              t.entity,
+              attribute,
+              v,
+              at,
+              prior[0]?.valid_to ?? undefined,
+              typed?.entityType ?? live.find((r) => r.entity_type)?.entity_type ?? undefined,
+            ),
+          );
       }
-      const receipt = await this.commit(t.entity, ops, live.map((r) => r.id), "save", typed?.configSnapshot);
-      const readback = await this.readBack(t.entity, entries.map(([a]) => a), receipt.position, at);
-      const exact = entries.every(([a, vs]) => JSON.stringify(readback[a]) === JSON.stringify(vs.map(plainWritten)));
-      return { ...this.where(t), validFrom: iso(at), receipt, readback, readbackMatches: exact, position: receipt.position };
+      const receipt = await this.commit(
+        t.entity,
+        ops,
+        live.map((r) => r.id),
+        "save",
+        typed?.configSnapshot,
+      );
+      const readback = await this.readBack(
+        t.entity,
+        entries.map(([a]) => a),
+        receipt.position,
+        at,
+      );
+      const exact = entries.every(
+        ([a, vs]) => JSON.stringify(readback[a]) === JSON.stringify(vs.map(plainWritten)),
+      );
+      return {
+        ...this.where(t),
+        validFrom: iso(at),
+        receipt,
+        readback,
+        readbackMatches: exact,
+        position: receipt.position,
+      };
     });
   }
 
   /** A valid-time correction: from a past date on, the value was different. Both beliefs stay readable. */
-  correctPastValue(t: Target, attribute: string, value: unknown, validFrom: string | number, typed?: { value: TripleValueLike; configSnapshot: string; entityType: string }) {
+  correctPastValue(
+    t: Target,
+    attribute: string,
+    value: unknown,
+    validFrom: string | number,
+    typed?: { value: TripleValueLike; configSnapshot: string; entityType: string },
+  ) {
     this.requireWorkingCopy();
     return this.measure(async () => {
       this.validateTarget(t, attribute);
       const next = typed?.value ?? Demo.text(value)[0]!;
       const from = parseInstant(validFrom, "validFrom");
-      if (from >= this.validNow()) throw new DemoError("InvalidInput", "A correction starts in the past; use save_facts for now");
+      if (from >= this.validNow())
+        throw new DemoError(
+          "InvalidInput",
+          "A correction starts in the past; use save_facts for now",
+        );
       const { position: before, live } = await this.liveRows(t.entity);
-      const prior = live.filter((r) => r.attribute === attribute && r.valid_from <= from && (r.valid_to === null || r.valid_to > from));
-      if (!prior.length) throw new DemoError("NothingToCorrect", `${attribute} had no value on ${iso(from)} for ${t.entity}`);
+      const prior = live.filter(
+        (r) =>
+          r.attribute === attribute &&
+          r.valid_from <= from &&
+          (r.valid_to === null || r.valid_to > from),
+      );
+      if (!prior.length)
+        throw new DemoError(
+          "NothingToCorrect",
+          `${attribute} had no value on ${iso(from)} for ${t.entity}`,
+        );
       const ops: TransactOp[] = [];
       for (const r of prior) {
-        if (!typed && r.value_type !== "string") throw new DemoError("InvalidAttribute", `${attribute} holds ${r.value_type} values; an untyped entity's correction takes text only`);
+        if (!typed && r.value_type !== "string")
+          throw new DemoError(
+            "InvalidAttribute",
+            `${attribute} holds ${r.value_type} values; an untyped entity's correction takes text only`,
+          );
         ops.push({ op: "retract", id: TripleId.make(r.id) });
         if (r.valid_from < from) ops.push(assertSame(t.entity, attribute, r, r.valid_from, from));
       }
       const end = prior[0]!.valid_to ?? undefined;
-      ops.push(assertValue(t.entity, attribute, next, from, end, typed?.entityType ?? prior[0]!.entity_type ?? undefined));
-      const receipt = await this.commit(t.entity, ops, live.map((r) => r.id), "correct", typed?.configSnapshot);
+      ops.push(
+        assertValue(
+          t.entity,
+          attribute,
+          next,
+          from,
+          end,
+          typed?.entityType ?? prior[0]!.entity_type ?? undefined,
+        ),
+      );
+      const receipt = await this.commit(
+        t.entity,
+        ops,
+        live.map((r) => r.id),
+        "correct",
+        typed?.configSnapshot,
+      );
       const probe = from + 1;
       const [oldBelief, newBelief] = await Promise.all([
-        this.reader.rows(this.db, { entityIds: [t.entity], basis: { recordedPosition: before, validAt: probe } }),
-        this.reader.rows(this.db, { entityIds: [t.entity], basis: { recordedPosition: receipt.position, validAt: probe }, basisWaitMs: 2000 }),
+        this.reader.rows(this.db, {
+          entityIds: [t.entity],
+          basis: { recordedPosition: before, validAt: probe },
+        }),
+        this.reader.rows(this.db, {
+          entityIds: [t.entity],
+          basis: { recordedPosition: receipt.position, validAt: probe },
+          basisWaitMs: 2000,
+        }),
       ]);
-      const pick = (rows: typeof oldBelief) => rows.filter((r) => r.attribute === attribute).map(readValue);
+      const pick = (rows: typeof oldBelief) =>
+        rows.filter((r) => r.attribute === attribute).map(readValue);
       return {
-        ...this.where(t), attribute,
-        correctedFrom: iso(from), correctedUntil: iso(end ?? null),
+        ...this.where(t),
+        attribute,
+        correctedFrom: iso(from),
+        correctedUntil: iso(end ?? null),
         receipt,
         beliefs: {
-          [`as recorded before the correction (position ${before}), value on ${iso(probe)}`]: pick(oldBelief),
-          [`as recorded after the correction (position ${receipt.position}), value on ${iso(probe)}`]: pick(newBelief),
+          [`as recorded before the correction (position ${before}), value on ${iso(probe)}`]:
+            pick(oldBelief),
+          [`as recorded after the correction (position ${receipt.position}), value on ${iso(probe)}`]:
+            pick(newBelief),
         },
         readbackMatches: JSON.stringify(pick(newBelief)) === JSON.stringify([plainWritten(next)]),
         position: receipt.position,
@@ -777,20 +1196,39 @@ export class Demo {
       this.validateTarget(t, attribute);
       const at = this.validNow();
       const { live } = await this.liveRows(t.entity);
-      const current = live.filter((r) => r.attribute === attribute && r.valid_from <= at && (r.valid_to === null || r.valid_to > at));
-      if (!current.length) throw new DemoError("NothingToRetire", `${attribute} has no current value on ${t.entity}`);
+      const current = live.filter(
+        (r) =>
+          r.attribute === attribute &&
+          r.valid_from <= at &&
+          (r.valid_to === null || r.valid_to > at),
+      );
+      if (!current.length)
+        throw new DemoError("NothingToRetire", `${attribute} has no current value on ${t.entity}`);
       const ops: TransactOp[] = [];
       for (const r of current) {
-        if (r.value_type === "ref" && !r.entity_type) throw new DemoError("InvalidAttribute", "The console does not retire a reference of a loader-built subject (it would cut the subject apart)");
+        if (r.value_type === "ref" && !r.entity_type)
+          throw new DemoError(
+            "InvalidAttribute",
+            "The console does not retire a reference of a loader-built subject (it would cut the subject apart)",
+          );
         ops.push({ op: "retract", id: TripleId.make(r.id) });
         if (r.valid_from < at) ops.push(assertSame(t.entity, attribute, r, r.valid_from, at));
       }
-      const receipt = await this.commit(t.entity, ops, live.map((r) => r.id), "retire", configSnapshot);
+      const receipt = await this.commit(
+        t.entity,
+        ops,
+        live.map((r) => r.id),
+        "retire",
+        configSnapshot,
+      );
       const readback = await this.readBack(t.entity, [attribute], receipt.position, at);
       return {
-        ...this.where(t), attribute, retiredFrom: iso(at), receipt,
+        ...this.where(t),
+        attribute,
+        retiredFrom: iso(at),
+        receipt,
         currentAfter: readback[attribute] ?? [],
-        retiredFromCurrent: !(readback[attribute]?.length),
+        retiredFromCurrent: !readback[attribute]?.length,
         position: receipt.position,
       };
     });
@@ -805,7 +1243,9 @@ export class Demo {
       const { position } = await this.head();
       if (!frontier.protected)
         return {
-          account: p.account, subject: p.subjectNumber, done: false,
+          account: p.account,
+          subject: p.subjectNumber,
+          done: false,
           reason:
             "This database has no protected fields. The integrated build accepts a protection declaration only before the first save into a scope " +
             "(the gateway answers 409 ProtectedScopeNeedsMigration on a populated scope), and removal on request applies only to protected values. " +
@@ -813,7 +1253,10 @@ export class Demo {
           erasureFrontier: frontier,
           position,
         };
-      throw new DemoError("NotShown", "This demo build shows removal only as unavailable; a protected scope needs the removal runner");
+      throw new DemoError(
+        "NotShown",
+        "This demo build shows removal only as unavailable; a protected scope needs the removal runner",
+      );
     });
   }
 
@@ -823,67 +1266,127 @@ export class Demo {
       basis: { recordedPosition: position, validAt: validAt + 1 },
       basisWaitMs: 2000,
     });
-    return Object.fromEntries(attributes.map((a) => [a, rows.filter((r) => r.attribute === a).map(readValue)])) as Record<string, unknown[]>;
+    return Object.fromEntries(
+      attributes.map((a) => [a, rows.filter((r) => r.attribute === a).map(readValue)]),
+    ) as Record<string, unknown[]>;
   }
 }
 
 /** Which subject a change belongs to: a loader-built entity's subject, a console entity, configuration or counters. */
-export function subjectKey(entity: string, roster: readonly { account: string; namespace: string }[]) {
-  if (entity.startsWith("_triplex/")) return { subject: "configuration", account: null, root: null };
+export function subjectKey(
+  entity: string,
+  roster: readonly { account: string; namespace: string }[],
+) {
+  if (entity.startsWith("_triplex/"))
+    return { subject: "configuration", account: null, root: null };
   const m = /^acct\/(account-\d{3})\/(?:(console)\/|([a-z0-9-]+):(\d{8}))/.exec(entity);
   if (!m) return { subject: entity, account: null, root: null };
   const account = m[1]!;
   if (m[2]) return { subject: `${account} / console counters`, account, root: null };
-  const prefix = m[3]!, n = Number(m[4]);
+  const prefix = m[3]!,
+    n = Number(m[4]);
   if (["pl", "wk", "i9", "sec", "doc", "page"].includes(prefix)) {
     const ns = roster.find((r) => r.account === account)?.namespace ?? `acct/${account}/`;
     return { subject: `${account} / ${n}`, account, root: `${ns}pl:${String(n).padStart(8, "0")}` };
   }
-  return { subject: `${account} / ${prefix}:${m[4]}`, account, root: entity.slice(0, entity.indexOf(m[4]!) + 8) };
+  return {
+    subject: `${account} / ${prefix}:${m[4]}`,
+    account,
+    root: entity.slice(0, entity.indexOf(m[4]!) + 8),
+  };
 }
 
-export type Target = { entity: string; account: string | null; subjectNumber: number | null; kind: EntityKind | null };
+export type Target = {
+  entity: string;
+  account: string | null;
+  subjectNumber: number | null;
+  kind: EntityKind | null;
+};
 export type TripleValueLike = { type: string; value: unknown };
-type Row = { value_type: string; value_string: string | null; value_number: number | null; value_boolean: number | null; value_datetime: number | null; value_json: string | null; entity_type?: string | null };
+type Row = {
+  value_type: string;
+  value_string: string | null;
+  value_number: number | null;
+  value_boolean: number | null;
+  value_datetime: number | null;
+  value_json: string | null;
+  entity_type?: string | null;
+};
 
 /** A stored row's value as the tools print it (exact integers as decimal text, instants as epoch milliseconds). */
 function readValue(r: Row): unknown {
   switch (r.value_type) {
-    case "integer": return r.value_string ?? (r.value_number === null ? null : String(r.value_number));
-    case "boolean": return r.value_boolean === null ? null : r.value_boolean === 1;
-    case "datetime": return r.value_datetime;
-    case "json": return r.value_json === null ? null : JSON.parse(r.value_json);
-    case "number": return r.value_number;
-    default: return r.value_string;
+    case "integer":
+      return r.value_string ?? (r.value_number === null ? null : String(r.value_number));
+    case "boolean":
+      return r.value_boolean === null ? null : r.value_boolean === 1;
+    case "datetime":
+      return r.value_datetime;
+    case "json":
+      return r.value_json === null ? null : JSON.parse(r.value_json);
+    case "number":
+      return r.value_number;
+    default:
+      return r.value_string;
   }
 }
 /** A written value in the same form as readValue. */
 function plainWritten(v: TripleValueLike): unknown {
-  return typeof v.value === "bigint" ? String(v.value) : v.value instanceof Date ? v.value.getTime() : v.value;
+  return typeof v.value === "bigint"
+    ? String(v.value)
+    : v.value instanceof Date
+      ? v.value.getTime()
+      : v.value;
 }
 
-function assertValue(entity: string, attribute: string, value: TripleValueLike, validFrom: number, validTo?: number, entityType?: string): TransactOp {
+function assertValue(
+  entity: string,
+  attribute: string,
+  value: TripleValueLike,
+  validFrom: number,
+  validTo?: number,
+  entityType?: string,
+): TransactOp {
   return {
     op: "assert",
     entityId: EntityId.make(entity),
     attribute,
-    value: (value.type === "ref" ? { type: "ref", value: EntityId.make(String(value.value)) } : value) as never,
+    value: (value.type === "ref"
+      ? { type: "ref", value: EntityId.make(String(value.value)) }
+      : value) as never,
     validFrom,
     ...(validTo === undefined ? {} : { validTo }),
     ...(entityType ? { entityType } : {}),
   };
 }
-function assertSame(entity: string, attribute: string, r: Row, validFrom: number, validTo: number): TransactOp {
+function assertSame(
+  entity: string,
+  attribute: string,
+  r: Row,
+  validFrom: number,
+  validTo: number,
+): TransactOp {
   const value =
-    r.value_type === "string" ? { type: "string" as const, value: r.value_string! }
-    : r.value_type === "ref" ? { type: "ref" as const, value: r.value_string! }
-    : r.value_type === "integer" ? { type: "integer" as const, value: String(readValue(r)) }
-    : r.value_type === "number" ? { type: "number" as const, value: r.value_number! }
-    : r.value_type === "boolean" ? { type: "boolean" as const, value: r.value_boolean === 1 }
-    : r.value_type === "datetime" ? { type: "datetime" as const, value: r.value_datetime! }
-    : r.value_type === "json" ? { type: "json" as const, value: JSON.parse(r.value_json!) }
-    : null;
-  if (!value) throw new DemoError("InvalidAttribute", `The console does not re-assert ${r.value_type} values`);
+    r.value_type === "string"
+      ? { type: "string" as const, value: r.value_string! }
+      : r.value_type === "ref"
+        ? { type: "ref" as const, value: r.value_string! }
+        : r.value_type === "integer"
+          ? { type: "integer" as const, value: String(readValue(r)) }
+          : r.value_type === "number"
+            ? { type: "number" as const, value: r.value_number! }
+            : r.value_type === "boolean"
+              ? { type: "boolean" as const, value: r.value_boolean === 1 }
+              : r.value_type === "datetime"
+                ? { type: "datetime" as const, value: r.value_datetime! }
+                : r.value_type === "json"
+                  ? { type: "json" as const, value: JSON.parse(r.value_json!) }
+                  : null;
+  if (!value)
+    throw new DemoError(
+      "InvalidAttribute",
+      `The console does not re-assert ${r.value_type} values`,
+    );
   return assertValue(entity, attribute, value, validFrom, validTo, r.entity_type ?? undefined);
 }
 

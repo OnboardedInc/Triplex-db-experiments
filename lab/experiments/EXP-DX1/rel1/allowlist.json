@@ -202,6 +202,7 @@
     "SOURCE",
     "CHANGELOG.md",
     ".gitignore",
+    ".prettierignore",
     ".github/workflows/ci.yml",
     ".github/workflows/playground-clean-clone.yml",
     "package.json",
@@ -229,6 +230,10 @@
     ".gitignore": {
       "file": "gitignore",
       "sha256": "7a3dd8d50a89a85e8fe14e7435f661f4d2028da66c116cc29de2ce6518f3afd5"
+    },
+    ".prettierignore": {
+      "file": "prettierignore",
+      "sha256": "fd4fd07001a580a1aa629d4657f2ad1c456d6e4703e3917e16e0187bb7af1630"
     },
     ".github/workflows/ci.yml": {
       "file": "ci.yml",

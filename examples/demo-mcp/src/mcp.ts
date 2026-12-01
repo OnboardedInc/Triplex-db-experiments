@@ -13,12 +13,24 @@ const server = new McpServer({ name: "triplex-demo", version: "0.2.0" });
 for (const t of tools)
   server.registerTool(
     t.name,
-    { title: t.title, description: t.description, inputSchema: t.input, annotations: annotations(t) },
+    {
+      title: t.title,
+      description: t.description,
+      inputSchema: t.input,
+      annotations: annotations(t),
+    },
     async (input: unknown) => {
       try {
-        return { content: [{ type: "text" as const, text: toJson(await runTool(t.name, input, "assistant")) }] };
+        return {
+          content: [
+            { type: "text" as const, text: toJson(await runTool(t.name, input, "assistant")) },
+          ],
+        };
       } catch (error) {
-        return { content: [{ type: "text" as const, text: toJson(errorOf(error)) }], isError: true };
+        return {
+          content: [{ type: "text" as const, text: toJson(errorOf(error)) }],
+          isError: true,
+        };
       }
     },
   );

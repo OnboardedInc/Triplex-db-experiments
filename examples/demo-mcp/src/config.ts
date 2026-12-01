@@ -9,10 +9,26 @@
 // The IDs are rebuilt from the database whenever a ref moves, so a restart or another process loses nothing.
 // Rejected: the playground's IDs in process memory (lost on restart; wrong after another process commits).
 import { Triples } from "@triplex-build/triplex";
-import { Attribute, ConfigNode, ConfigStore, EntityType, InMemoryConfigStore } from "@triplex-build/triplex/config";
+import {
+  Attribute,
+  ConfigNode,
+  ConfigStore,
+  EntityType,
+  InMemoryConfigStore,
+} from "@triplex-build/triplex/config";
 import { Descriptors } from "@triplex-build/triplex/entity";
-import { Capabilities, QueryExecutor, Runtime, StorageAdapter, type TripleRow } from "@triplex-build/triplex/runtime";
-import { makeDatomicQueryExecutor, makeDatomicStorageAdapter, traceScheduler } from "@triplex-build/triplex-datomic";
+import {
+  Capabilities,
+  QueryExecutor,
+  Runtime,
+  StorageAdapter,
+  type TripleRow,
+} from "@triplex-build/triplex/runtime";
+import {
+  makeDatomicQueryExecutor,
+  makeDatomicStorageAdapter,
+  traceScheduler,
+} from "@triplex-build/triplex-datomic";
 import { Effect, Layer, ManagedRuntime, Scheduler } from "effect";
 import { DemoError } from "./errors.ts";
 import { configEntityTypes, type ConfigIds, type GuardedClient } from "./guard.ts";
@@ -34,9 +50,12 @@ export const SubjectType = EntityType.make("Subject", {
   },
 });
 
-const json = <A>(row: TripleRow | undefined) => (row?.value_json ? (JSON.parse(row.value_json) as A) : undefined);
+const json = <A>(row: TripleRow | undefined) =>
+  row?.value_json ? (JSON.parse(row.value_json) as A) : undefined;
 const one = (rows: readonly TripleRow[], entity: string, attribute: string) =>
-  rows.filter((r) => r.entity_id === entity && r.attribute === attribute).sort((a, b) => b.recorded_at - a.recorded_at || b.id.localeCompare(a.id))[0];
+  rows
+    .filter((r) => r.entity_id === entity && r.attribute === attribute)
+    .sort((a, b) => b.recorded_at - a.recorded_at || b.id.localeCompare(a.id))[0];
 
 export type Discovery = {
   refs: Partial<Record<(typeof REFS)[number], string>>;
@@ -54,18 +73,36 @@ export class Config {
   readonly db: string;
   private readonly rt: Rt;
   private seen: Discovery | undefined;
-  private known = { snapshots: new Map<string, { parentId: string | null; revisionIds: string[]; rootCid: string }>(), objects: new Set<string>(), types: new Set<string>(), revisions: new Set<string>() };
+  private known = {
+    snapshots: new Map<
+      string,
+      { parentId: string | null; revisionIds: string[]; rootCid: string }
+    >(),
+    objects: new Set<string>(),
+    types: new Set<string>(),
+    revisions: new Set<string>(),
+  };
 
-  constructor(client: GuardedClient, scope: string, db: string, layout: "legacy" | "lean" = "lean") {
+  constructor(
+    client: GuardedClient,
+    scope: string,
+    db: string,
+    layout: "legacy" | "lean" = "lean",
+  ) {
     this.client = client;
     this.db = db;
     const definition = Runtime.define({
       name: "datomic",
-      storage: Layer.succeed(StorageAdapter, makeDatomicStorageAdapter(client, scope, { layout, serverRecordTime: true })),
+      storage: Layer.succeed(
+        StorageAdapter,
+        makeDatomicStorageAdapter(client, scope, { layout, serverRecordTime: true }),
+      ),
       queries: Layer.succeed(QueryExecutor, makeDatomicQueryExecutor(client, scope)),
     });
     const triplex = definition.layer({ scope: scope as never, capabilities: Capabilities.none });
-    this.rt = ManagedRuntime.make(Layer.merge(triplex, ConfigStore.layer.pipe(Layer.provide(triplex)))) as Rt;
+    this.rt = ManagedRuntime.make(
+      Layer.merge(triplex, ConfigStore.layer.pipe(Layer.provide(triplex))),
+    ) as Rt;
   }
 
   close() {
@@ -85,7 +122,9 @@ export class Config {
   }
 
   run<A, E>(effect: Effect.Effect<A, E, Triples | ConfigStore.ConfigStore>) {
-    return this.rt.runPromise(effect, { scheduler: traceScheduler(new Scheduler.MixedScheduler()) });
+    return this.rt.runPromise(effect, {
+      scheduler: traceScheduler(new Scheduler.MixedScheduler()),
+    });
   }
 
   private async read(entityIds: readonly string[]) {
@@ -115,28 +154,50 @@ export class Config {
       reads++;
       const next: string[] = [];
       for (const e of level) {
-        const record = json<{ id: string; parentId: string | null; revisionIds: string[]; rootCid: string }>(one(rows, e, S.attribute.data));
-        if (!record) throw new DemoError("CorruptConfiguration", `The configuration record ${e} has no snapshot data`);
-        k.snapshots.set(e, { parentId: record.parentId, revisionIds: record.revisionIds, rootCid: record.rootCid });
-        if (record.parentId && !k.snapshots.has(id.snapshot(record.parentId))) next.push(id.snapshot(record.parentId));
+        const record = json<{
+          id: string;
+          parentId: string | null;
+          revisionIds: string[];
+          rootCid: string;
+        }>(one(rows, e, S.attribute.data));
+        if (!record)
+          throw new DemoError(
+            "CorruptConfiguration",
+            `The configuration record ${e} has no snapshot data`,
+          );
+        k.snapshots.set(e, {
+          parentId: record.parentId,
+          revisionIds: record.revisionIds,
+          rootCid: record.rootCid,
+        });
+        if (record.parentId && !k.snapshots.has(id.snapshot(record.parentId)))
+          next.push(id.snapshot(record.parentId));
       }
       level = [...new Set(next)];
     }
     // Revisions, with their own parent chains (every revision belongs to some release, so this adds nothing new
     // when the rules above hold; it is cheap insurance).
     const objectsToRead = new Set<string>();
-    let revisions: string[] = [...k.snapshots.values()].flatMap((s) => s.revisionIds.map((r) => id.revision(r))).filter((e) => !k.revisions.has(e));
-    for (const s of k.snapshots.values()) if (!k.objects.has(id.object(s.rootCid))) objectsToRead.add(id.object(s.rootCid));
+    let revisions: string[] = [...k.snapshots.values()]
+      .flatMap((s) => s.revisionIds.map((r) => id.revision(r)))
+      .filter((e) => !k.revisions.has(e));
+    for (const s of k.snapshots.values())
+      if (!k.objects.has(id.object(s.rootCid))) objectsToRead.add(id.object(s.rootCid));
     while (revisions.length) {
       const rows = await this.read(revisions);
       reads++;
       const next: string[] = [];
       for (const e of revisions) {
         const rev = json<{ cid: string; parentId: string | null }>(one(rows, e, S.attribute.data));
-        if (!rev) throw new DemoError("CorruptConfiguration", `The configuration record ${e} has no revision data`);
+        if (!rev)
+          throw new DemoError(
+            "CorruptConfiguration",
+            `The configuration record ${e} has no revision data`,
+          );
         k.revisions.add(e);
         if (!k.objects.has(id.object(rev.cid))) objectsToRead.add(id.object(rev.cid));
-        if (rev.parentId && !k.revisions.has(id.revision(rev.parentId))) next.push(id.revision(rev.parentId));
+        if (rev.parentId && !k.revisions.has(id.revision(rev.parentId)))
+          next.push(id.revision(rev.parentId));
       }
       revisions = [...new Set(next)];
     }
@@ -150,10 +211,22 @@ export class Config {
       const next: string[] = [];
       for (const e of objects) {
         const body = json<{ children?: { cid: string }[] }>(one(rows, e, S.attribute.data));
-        if (!body) throw new DemoError("CorruptConfiguration", `The configuration record ${e} has no object data`);
+        if (!body)
+          throw new DemoError(
+            "CorruptConfiguration",
+            `The configuration record ${e} has no object data`,
+          );
         k.objects.add(e);
-        for (const c of body.children ?? []) if (!k.objects.has(id.object(c.cid))) next.push(id.object(c.cid));
-        for (const r of rows) if (r.entity_id === e && r.attribute === S.attribute.validUnder && r.value_string && !k.types.has(id.type(r.value_string))) typesToRead.add(id.type(r.value_string));
+        for (const c of body.children ?? [])
+          if (!k.objects.has(id.object(c.cid))) next.push(id.object(c.cid));
+        for (const r of rows)
+          if (
+            r.entity_id === e &&
+            r.attribute === S.attribute.validUnder &&
+            r.value_string &&
+            !k.types.has(id.type(r.value_string))
+          )
+            typesToRead.add(id.type(r.value_string));
       }
       objects = [...new Set(next)].filter((e) => !objects.includes(e) && !k.objects.has(e));
     }
@@ -161,7 +234,11 @@ export class Config {
       const rows = await this.read([...typesToRead]);
       reads++;
       for (const e of typesToRead) {
-        if (!one(rows, e, S.attribute.data)) throw new DemoError("CorruptConfiguration", `The configuration record ${e} has no type data`);
+        if (!one(rows, e, S.attribute.data))
+          throw new DemoError(
+            "CorruptConfiguration",
+            `The configuration record ${e} has no type data`,
+          );
         k.types.add(e);
       }
     }
@@ -190,20 +267,36 @@ export class Config {
   commit(label: string, objects: readonly ConfigNode.ConfigNode[], basedOn?: string | null) {
     return this.exclusive(() => this.commitNow(label, objects, basedOn));
   }
-  private async commitNow(label: string, objects: readonly ConfigNode.ConfigNode[], basedOn?: string | null) {
+  private async commitNow(
+    label: string,
+    objects: readonly ConfigNode.ConfigNode[],
+    basedOn?: string | null,
+  ) {
     for (let attempt = 0; ; attempt++) {
       const d = await this.discoverNow(attempt > 0);
       // The object set was built from the release test pointed to; if another process committed since, that set would
       // drop its objects, so the caller rebuilds instead.
-      if (basedOn !== undefined && (d.refs.test ?? null) !== (basedOn === null ? null : id.snapshot(basedOn)))
-        throw new DemoError("ConfigurationMoved", "Another release was committed while this one was prepared. Read the types again and retry.");
+      if (
+        basedOn !== undefined &&
+        (d.refs.test ?? null) !== (basedOn === null ? null : id.snapshot(basedOn))
+      )
+        throw new DemoError(
+          "ConfigurationMoved",
+          "Another release was committed while this one was prepared. Read the types again and retry.",
+        );
       try {
-        const result = await this.run(Effect.flatMap(ConfigStore.ConfigStore, (s) => s.commit({ label, objects, ref: "test" })));
+        const result = await this.run(
+          Effect.flatMap(ConfigStore.ConfigStore, (s) => s.commit({ label, objects, ref: "test" })),
+        );
         await this.discoverNow();
         return result;
       } catch (error) {
         const tag = tagOf(error);
-        if (attempt === 0 && (tag === "CorruptConfigStoreError" || tag === "TransactionConflictError")) continue;
+        if (
+          attempt === 0 &&
+          (tag === "CorruptConfigStoreError" || tag === "TransactionConflictError")
+        )
+          continue;
         throw error;
       }
     }
@@ -217,11 +310,21 @@ export class Config {
     for (let attempt = 0; ; attempt++) {
       await this.discoverNow(attempt > 0);
       try {
-        const snapshot = await this.run(Effect.flatMap(ConfigStore.ConfigStore, (s) => s.setRef("live", snapshotId as never)));
+        const snapshot = await this.run(
+          Effect.flatMap(ConfigStore.ConfigStore, (s) => s.setRef("live", snapshotId as never)),
+        );
         await this.discoverNow();
         // setRef returns the snapshot only; the receipt is read back from the ref's own target fact.
         const row = one(await this.read([id.ref("live")]), id.ref("live"), S.attribute.target)!;
-        return { snapshot, receipt: { txId: row.tx_id, position: row.recorded_position, recordedAt: new Date(row.recorded_at).toISOString(), actor: "triplex/config-store" } };
+        return {
+          snapshot,
+          receipt: {
+            txId: row.tx_id,
+            position: row.recorded_position,
+            recordedAt: new Date(row.recorded_at).toISOString(),
+            actor: "triplex/config-store",
+          },
+        };
       } catch (error) {
         if (attempt === 0 && tagOf(error) === "TransactionConflictError") continue;
         throw error;
@@ -236,7 +339,13 @@ export function snapshotFor(store: Store, ref: "live" | "test"): Snapshot | unde
   return InMemoryConfigStore.resolveRef(store, ref);
 }
 
-export function valueTypeOf(t: { _tag: string; prim?: string; values?: string[]; kind?: string; item?: unknown }): { valueType: string; enumValues?: string[]; refTarget?: string; many?: boolean } {
+export function valueTypeOf(t: {
+  _tag: string;
+  prim?: string;
+  values?: string[];
+  kind?: string;
+  item?: unknown;
+}): { valueType: string; enumValues?: string[]; refTarget?: string; many?: boolean } {
   if (t._tag === "List") return { ...valueTypeOf(t.item as never), many: true };
   if (t._tag === "Prim") return { valueType: t.prim! };
   if (t._tag === "Enum") return { valueType: "enumOf", enumValues: t.values! };
@@ -248,8 +357,12 @@ export async function compile(snapshot: Snapshot) {
   return Effect.runPromise(Descriptors.compile(snapshot));
 }
 
-export function constraintStatus(rule: { _tag: string; targetEntityType?: string }, consoleTypes: ReadonlySet<string>) {
-  if (rule._tag === "Unique") return "Not enforced on this engine (needs an index by type, attribute and value, gap G4)";
+export function constraintStatus(
+  rule: { _tag: string; targetEntityType?: string },
+  consoleTypes: ReadonlySet<string>,
+) {
+  if (rule._tag === "Unique")
+    return "Not enforced on this engine (needs an index by type, attribute and value, gap G4)";
   if (rule._tag === "ReferenceTarget")
     return rule.targetEntityType === "Subject" || !consoleTypes.has(rule.targetEntityType ?? "")
       ? "Not checked: loader-built subjects carry no entity type"

@@ -142,29 +142,31 @@ describe("transaction graph constraints", () => {
             },
             // [DX-REL2] Why: the export lists the exact reserved fixture addresses.
             // Rejected: an interpolated address (the scan would see the template fragment).
-            ...Object.entries({ one: "one@example.com", two: "two@example.com" }).flatMap(([suffix, email]) => [
-              {
-                op: "assert" as const,
-                entityId: `person:${suffix}`,
-                entityType: "Person",
-                attribute: ":person/name",
-                value: { type: "string" as const, value: suffix },
-              },
-              {
-                op: "assert" as const,
-                entityId: `person:${suffix}`,
-                entityType: "Person",
-                attribute: ":person/email",
-                value: { type: "string" as const, value: email },
-              },
-              {
-                op: "assert" as const,
-                entityId: `person:${suffix}`,
-                entityType: "Person",
-                attribute: ":person/employer",
-                value: { type: "ref" as const, value: "employer:acme" },
-              },
-            ]),
+            ...Object.entries({ one: "one@example.com", two: "two@example.com" }).flatMap(
+              ([suffix, email]) => [
+                {
+                  op: "assert" as const,
+                  entityId: `person:${suffix}`,
+                  entityType: "Person",
+                  attribute: ":person/name",
+                  value: { type: "string" as const, value: suffix },
+                },
+                {
+                  op: "assert" as const,
+                  entityId: `person:${suffix}`,
+                  entityType: "Person",
+                  attribute: ":person/email",
+                  value: { type: "string" as const, value: email },
+                },
+                {
+                  op: "assert" as const,
+                  entityId: `person:${suffix}`,
+                  entityType: "Person",
+                  attribute: ":person/employer",
+                  value: { type: "ref" as const, value: "employer:acme" },
+                },
+              ],
+            ),
           ],
           enforced,
         );

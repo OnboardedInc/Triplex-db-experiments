@@ -40,14 +40,20 @@ const row = (id = "old"): TripleRow => ({
 type Sent = { method: string; path: string; body: any };
 type Answer = { status?: number; body: unknown; headers?: Record<string, string> };
 
-async function gateway(answer: (sent: Sent) => Answer): Promise<{ server: Server; url: string; sent: Sent[] }> {
+async function gateway(
+  answer: (sent: Sent) => Answer,
+): Promise<{ server: Server; url: string; sent: Sent[] }> {
   const sent: Sent[] = [];
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
     req.on("end", () => {
       const text = Buffer.concat(chunks).toString("utf8");
-      const s = { method: req.method ?? "", path: req.url ?? "", body: text ? JSON.parse(text) : undefined };
+      const s = {
+        method: req.method ?? "",
+        path: req.url ?? "",
+        body: text ? JSON.parse(text) : undefined,
+      };
       sent.push(s);
       const a = answer(s);
       res.writeHead(a.status ?? 200, { "content-type": "application/json", ...a.headers });
@@ -56,19 +62,35 @@ async function gateway(answer: (sent: Sent) => Answer): Promise<{ server: Server
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", () => done()));
   const address = server.address();
-  return { server, url: `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`, sent };
+  return {
+    server,
+    url: `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`,
+    sent,
+  };
 }
 
 const stored = (body: any): Answer => ({
-  body: { operationId: body.operationId, position: { t: "long", v: String(body.position) }, t: { t: "long", v: "42" }, delta: 0, datoms: 1 },
+  body: {
+    operationId: body.operationId,
+    position: { t: "long", v: String(body.position) },
+    t: { t: "long", v: "42" },
+    delta: 0,
+    datoms: 1,
+  },
 });
 const basis: Answer = { body: { t: { t: "long", v: "50" }, position: { t: "long", v: "9" } } };
 const declined = (stamp: string): Answer => ({
   status: 409,
-  body: { code: "ErasureReplayDeclined", error: "A removal of a subject this save writes committed after the save was framed" },
+  body: {
+    code: "ErasureReplayDeclined",
+    error: "A removal of a subject this save writes committed after the save was framed",
+  },
   headers: { "x-triplex-erasure-seq": stamp, "x-triplex-removal-stamp": stamp },
 });
-const unexpected = (s: Sent): Answer => ({ status: 500, body: { code: "Unexpected", error: `${s.method} ${s.path}` } });
+const unexpected = (s: Sent): Answer => ({
+  status: 500,
+  body: { code: "Unexpected", error: `${s.method} ${s.path}` },
+});
 
 function app(url: string, maxRetries = 0) {
   const client = new DatomicClient(url, 5000, 64 * 1024 ** 2, { rowCacheBytes: 1024 });
@@ -91,7 +113,13 @@ function app(url: string, maxRetries = 0) {
       expect(yield* adapter.getById("old")).toEqual(row());
       const p = yield* adapter.nextCommitPosition();
       expect(yield* adapter.retract("old", 20, "retire", p)).toBe(true);
-      yield* adapter.insert({ entityId: "subject", attribute: ":stamp", value: { type: "number", value: 1 } }, "retire", 20, "next-old", p);
+      yield* adapter.insert(
+        { entityId: "subject", attribute: ":stamp", value: { type: "number", value: 1 } },
+        "retire",
+        20,
+        "next-old",
+        p,
+      );
     }),
     { replaySafe: true, hint: { tripleIds: ["old"] } },
   );
@@ -100,7 +128,13 @@ function app(url: string, maxRetries = 0) {
     adapter.withTransaction(
       Effect.gen(function* () {
         const p = yield* adapter.nextCommitPosition();
-        yield* adapter.insert({ entityId: "subject", attribute: ":stamp", value: { type: "number", value: 2 } }, "assert", 30, id, p);
+        yield* adapter.insert(
+          { entityId: "subject", attribute: ":stamp", value: { type: "number", value: 2 } },
+          "assert",
+          30,
+          id,
+          p,
+        );
       }),
       { replaySafe: true, hint: { tripleIds: [] } },
     );
@@ -112,7 +146,12 @@ const wire = (sent: Sent[]) =>
   sent.map((s) => ({
     method: s.method,
     path: s.path,
-    body: s.body && { ...s.body, clientId: "<client>", operationId: "<op>", attemptId: "<attempt>" },
+    body: s.body && {
+      ...s.body,
+      clientId: "<client>",
+      operationId: "<op>",
+      attemptId: "<attempt>",
+    },
   }));
 const record = (label: string, sent: Sent[]) => {
   const out = process.env["ERA6_STAMP_WIRE_OUT"];
@@ -121,14 +160,21 @@ const record = (label: string, sent: Sent[]) => {
 
 it("every removal option off: an optimistic commit sends the one branch's requests, one transact and no stamp read", async () => {
   // a protected database with the rule off answers its erasure sequence and no removal stamp
-  const g = await gateway((s) => (s.path.endsWith("/transact") ? { ...stored(s.body), headers: { "x-triplex-erasure-seq": "3" } } : unexpected(s)));
+  const g = await gateway((s) =>
+    s.path.endsWith("/transact")
+      ? { ...stored(s.body), headers: { "x-triplex-erasure-seq": "3" } }
+      : unexpected(s),
+  );
   const a = app(g.url);
   try {
     a.remember();
     await Effect.runPromise(a.replace);
     await Effect.runPromise(a.assert("new-one"));
     record("off-optimistic", g.sent);
-    expect(g.sent.map((s) => `${s.method} ${s.path}`)).toEqual([`POST /v1/db/${a.db}/transact`, `POST /v1/db/${a.db}/transact`]);
+    expect(g.sent.map((s) => `${s.method} ${s.path}`)).toEqual([
+      `POST /v1/db/${a.db}/transact`,
+      `POST /v1/db/${a.db}/transact`,
+    ]);
     // the one branch (65a851d1b DatomicStorageAdapter.ts 619-627): no source, the frame as frameSourceK (the newest
     // position this client saw: none yet, 0)
     expect(g.sent[0]!.body).toMatchObject({ sourceK: null, frameSourceK: 0, live: ["old"] });
@@ -146,7 +192,11 @@ it("every removal option off: a replay after a refusal carries the first attempt
     !s.path.endsWith("/transact")
       ? unexpected(s)
       : ++n === 1
-        ? { status: 409, body: { code: "CasConflict", error: "concurrent change" }, headers: { "x-triplex-erasure-seq": "3" } }
+        ? {
+            status: 409,
+            body: { code: "CasConflict", error: "concurrent change" },
+            headers: { "x-triplex-erasure-seq": "3" },
+          }
         : stored(s.body),
   );
   const a = app(g.url, 1);
@@ -154,7 +204,10 @@ it("every removal option off: a replay after a refusal carries the first attempt
     a.remember();
     await Effect.runPromise(a.replace);
     record("off-replay", g.sent);
-    expect(g.sent.map((s) => `${s.method} ${s.path}`)).toEqual([`POST /v1/db/${a.db}/transact`, `POST /v1/db/${a.db}/transact`]);
+    expect(g.sent.map((s) => `${s.method} ${s.path}`)).toEqual([
+      `POST /v1/db/${a.db}/transact`,
+      `POST /v1/db/${a.db}/transact`,
+    ]);
     expect(a.begin).toHaveBeenCalledTimes(1);
     expect(g.sent[0]!.body).toMatchObject({ sourceK: null, frameSourceK: 0 });
     expect(g.sent[1]!.body).toMatchObject({ sourceK: 1, frameSourceK: 0, handle: "snapshot" });
@@ -167,7 +220,11 @@ it("every removal option off: a replay after a refusal carries the first attempt
 
 it("every removal option off: declareProtection sends the one branch's requests, sealed left out, true and false", async () => {
   // [DX-ERA6, the merge with every option off] the sealed default belongs to the commit that flips switch (iii)
-  const g = await gateway((s) => (s.path.endsWith("/protection") ? { body: { database: "s2-x", sealed: s.body.sealed } } : unexpected(s)));
+  const g = await gateway((s) =>
+    s.path.endsWith("/protection")
+      ? { body: { database: "s2-x", sealed: s.body.sealed } }
+      : unexpected(s),
+  );
   const client = new DatomicClient(g.url);
   try {
     await client.declareProtection("s2-x", [":p/secret"]);
@@ -223,9 +280,19 @@ it("the rule on: a fresh client that never read is declined on its first optimis
   const g = await gateway((s) => {
     if (s.path.endsWith("/basis")) return basis;
     if (!s.path.endsWith("/transact")) return unexpected(s);
-    const later = (Number.isInteger(s.body.frameSourceK) && s.body.frameSourceK < 2) || (Number.isInteger(s.body.removalSeen) && s.body.removalSeen < 1);
-    const framed = Number.isInteger(s.body.sourceK) || Number.isInteger(s.body.removalSeen) || "frameSourceK" in s.body;
-    return later || !framed ? declined("1") : { ...stored(s.body), headers: { "x-triplex-erasure-seq": "1", "x-triplex-removal-stamp": "1" } };
+    const later =
+      (Number.isInteger(s.body.frameSourceK) && s.body.frameSourceK < 2) ||
+      (Number.isInteger(s.body.removalSeen) && s.body.removalSeen < 1);
+    const framed =
+      Number.isInteger(s.body.sourceK) ||
+      Number.isInteger(s.body.removalSeen) ||
+      "frameSourceK" in s.body;
+    return later || !framed
+      ? declined("1")
+      : {
+          ...stored(s.body),
+          headers: { "x-triplex-erasure-seq": "1", "x-triplex-removal-stamp": "1" },
+        };
   });
   const a = app(g.url);
   try {
@@ -248,29 +315,42 @@ it("the rule on: a fresh client that never read is declined on its first optimis
 });
 
 it("learns a stamp only from x-triplex-removal-stamp, never from the erasure sequence", async () => {
-  const off = await gateway(() => ({ body: { database: "s2-x", protected: true, seq: 3 }, headers: { "x-triplex-erasure-seq": "3" } }));
+  const off = await gateway(() => ({
+    body: { database: "s2-x", protected: true, seq: 3 },
+    headers: { "x-triplex-erasure-seq": "3" },
+  }));
   const on = await gateway(() => ({
     body: { database: "s2-x", protected: true, seq: 3, removalStamp: 7 },
     headers: { "x-triplex-erasure-seq": "3", "x-triplex-removal-stamp": "7" },
   }));
-  const a = new DatomicClient(off.url), b = new DatomicClient(on.url);
+  const a = new DatomicClient(off.url),
+    b = new DatomicClient(on.url);
   try {
     await a.request("GET", "/v2/db/s2-x/erasure-frontier");
     await b.request("GET", "/v2/db/s2-x/erasure-frontier");
     expect(a.removalStamps.has("s2-x")).toBe(false);
     expect(b.removalStamps.get("s2-x")).toBe(7);
   } finally {
-    a.close(); b.close(); off.server.close(); on.server.close();
+    a.close();
+    b.close();
+    off.server.close();
+    on.server.close();
   }
 });
 
 it("an older gateway without the route: a save sends the one branch's request, and the stamp read neither throws nor sets", async () => {
   // a gateway from before the stamp: no stampOnly read (404), no stamp header, the frontier without removalStamp
   const old = await gateway((s) =>
-    s.path.endsWith("/transact") ? stored(s.body) : { status: 404, body: { code: "NotFound", error: "Unknown route" } },
+    s.path.endsWith("/transact")
+      ? stored(s.body)
+      : { status: 404, body: { code: "NotFound", error: "Unknown route" } },
   );
-  const whole = await gateway(() => ({ body: { database: "s2-x", protected: true, seq: 3, erased: {} }, headers: { "x-triplex-erasure-seq": "3" } }));
-  const a = app(old.url), b = new DatomicClient(whole.url);
+  const whole = await gateway(() => ({
+    body: { database: "s2-x", protected: true, seq: 3, erased: {} },
+    headers: { "x-triplex-erasure-seq": "3" },
+  }));
+  const a = app(old.url),
+    b = new DatomicClient(whole.url);
   try {
     a.remember();
     await Effect.runPromise(a.replace);
@@ -280,6 +360,9 @@ it("an older gateway without the route: a save sends the one branch's request, a
     await b.ensureRemovalStamp("s2-x");
     expect(b.removalStamps.has("s2-x")).toBe(false);
   } finally {
-    a.client.close(); b.close(); old.server.close(); whole.server.close();
+    a.client.close();
+    b.close();
+    old.server.close();
+    whole.server.close();
   }
 });

@@ -4,10 +4,6 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": [
-    "src/*.ts"
-  ],
-  "exclude": [
-    "src/toy-load.ts"
-  ]
+  "include": ["src/*.ts"],
+  "exclude": ["src/toy-load.ts"]
 }

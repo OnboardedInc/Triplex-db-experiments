@@ -3,7 +3,10 @@
     "name": "Everything recorded about this subject",
     "note": "The whole pull as bindings: every entity, attribute and value of the subject at one position.",
     "from": { "subject": { "account": "account-003", "subject": 50000 } },
-    "query": { "find": ["?entity", "?attribute", "?value"], "where": [["?entity", "?attribute", "?value"]] }
+    "query": {
+      "find": ["?entity", "?attribute", "?value"],
+      "where": [["?entity", "?attribute", "?value"]]
+    }
   },
   {
     "name": "This subject's tasks and their progress",
@@ -24,7 +27,10 @@
     "from": { "subject": { "account": "account-003", "subject": 50000 } },
     "query": {
       "find": ["?task"],
-      "where": [["?placement", ":placement/task", "?task"], ["not", ["?task", ":task/status", "complete"]]]
+      "where": [
+        ["?placement", ":placement/task", "?task"],
+        ["not", ["?task", ":task/status", "complete"]]
+      ]
     }
   },
   {
@@ -48,8 +54,20 @@
       "rules": [
         { "name": "step", "body": [["?x", ":task/subtask", "?y"]] },
         { "name": "step", "body": [["?x", ":subtask/next", "?y"]] },
-        { "name": "step", "body": [["?x", ":task/subtask", "?z"], ["step", "?z", "?y"]] },
-        { "name": "step", "body": [["?x", ":subtask/next", "?z"], ["step", "?z", "?y"]] }
+        {
+          "name": "step",
+          "body": [
+            ["?x", ":task/subtask", "?z"],
+            ["step", "?z", "?y"]
+          ]
+        },
+        {
+          "name": "step",
+          "body": [
+            ["?x", ":subtask/next", "?z"],
+            ["step", "?z", "?y"]
+          ]
+        }
       ]
     }
   },
@@ -57,7 +75,13 @@
     "name": "Tasks with progress of 10 or more",
     "note": "A numeric comparison on an exact integer, evaluated as a number (the column is labelled).",
     "from": { "subject": { "account": "account-003", "subject": 50000 } },
-    "query": { "find": ["?task", "?progress"], "where": [["?task", ":task/progress", "?progress"], [">=", "?progress", 10]] }
+    "query": {
+      "find": ["?task", "?progress"],
+      "where": [
+        ["?task", ":task/progress", "?progress"],
+        [">=", "?progress", 10]
+      ]
+    }
   },
   {
     "name": "The same question at the sealed head",
@@ -66,13 +90,24 @@
     "basis": { "position": 28309866 },
     "query": {
       "find": ["?task"],
-      "where": [["?placement", ":placement/task", "?task"], ["not", ["?task", ":task/status", "complete"]]]
+      "where": [
+        ["?placement", ":placement/task", "?task"],
+        ["not", ["?task", ":task/status", "complete"]]
+      ]
     }
   },
   {
     "name": "Tasks not complete, per subject, for subjects 50000 to 50015",
     "note": "Sixteen subjects pulled at one identical position in one request, then one count per subject.",
-    "from": { "subjects": { "account": "account-003", "subjects": [50000, 50001, 50002, 50003, 50004, 50005, 50006, 50007, 50008, 50009, 50010, 50011, 50012, 50013, 50014, 50015] } },
+    "from": {
+      "subjects": {
+        "account": "account-003",
+        "subjects": [
+          50000, 50001, 50002, 50003, 50004, 50005, 50006, 50007, 50008, 50009, 50010, 50011, 50012,
+          50013, 50014, 50015
+        ]
+      }
+    },
     "query": {
       "find": ["?subject", "?open"],
       "where": [
@@ -88,7 +123,10 @@
     "note": "Every pattern names its entity, so the store answers it; the Plan tab shows the Datomic query Triplex compiled.",
     "from": "store",
     "explain": true,
-    "query": { "find": ["?status"], "where": [["acct/account-003/i9:00050000", ":task/status", "?status"]] }
+    "query": {
+      "find": ["?status"],
+      "where": [["acct/account-003/i9:00050000", ":task/status", "?status"]]
+    }
   },
   {
     "name": "Every complete task in the database",
