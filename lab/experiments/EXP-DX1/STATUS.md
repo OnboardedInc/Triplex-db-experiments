@@ -7829,3 +7829,21 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   names-only masking plus the `timeoutMs` field's number; statuses equal; any other difference fails.
 - **Merge progress (agent's report):** held gate exit 0; live files 53 of 53 in both modes; live gate 17 files passed and
   1 skipped, 65 tests and 1 skipped, both modes; 200 forms running; then the card. One branch still `96ff4eaf9`.
+
+## 2026-12-01 08:50 EST: the test repairs merged: one branch `exp/DX-INT1` = `756bea034`
+
+- **Remote read in this step:** `756bea034`, a fast-forward from `96ff4eaf9`, containing the test repairs `14def2828`
+  (merge commit `3eb11bb23`). Product-tree change: test files only (`commit-fast`, `history-grouping`,
+  `layout-differential`, `writer-heap`, `feed_test.clj`), plus lab files.
+- **Gates, read from the merge's kept files (`evidence/DX-INT14/gates`):** 13 live files plain and save-wire, each
+  `Test Files  13 passed (13)`, `Tests  53 passed (53)`, exit 0; held gate `e-g4off-t1 exit 0`; `e-r3c-t1 exit 0`;
+  scorecard `e-card-t1 exit 0`. Merge agent's report for the rest: full live gate both modes
+  `Tests  65 passed | 1 skipped (66)`; `read-busy` exactly the one named failure, the file alone 3 of 3; 200 forms pass.
+- **Two named differences, both ruled earlier today:** the stored-function inventory judged base against head (80 keys
+  both, `cmp` exit 0); `da01` with names exchanged and the `timeoutMs` number masked:
+  `DA01_TIMEOUT ... exchanged: equal`, exit 0; its negative case (one other digit changed) prints DIFFER, exit 1. The
+  field is timing: `DatomicQueryExecutor.ts:116` computes it from the remaining deadline, and the base recording alone
+  has 307 of 307 values other than 30000. Correction by the merge agent: two `/q` requests differ per side, not one.
+- **Told:** save line fixes builder, derived builder, Publish builder (base moved; `history-grouping` and
+  `layout-differential` are no longer known failures on the one branch).
+- **Next merge:** read options, default-off form `9892d9205` (Sam has not answered on on-by-default).
