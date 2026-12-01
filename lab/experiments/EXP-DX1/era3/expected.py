@@ -27,6 +27,33 @@ here = os.path.dirname(os.path.abspath(__file__))
 entries = json.load(open(os.path.join(here, "expected-failures.json")))
 text = open(log, errors="replace").read().splitlines()
 
+# [DX-ERA3 ninth review] The save line's clojure.test runs (MAIN s5a3, s5era) print no ERA3_SUMMARY line: their verdict
+# is clojure.test's own. The run passes when the failing assertions (test name and file:line, with how many times each
+# fails) are exactly those listed for its setting in expected-failures.json (entries with "main" s5a3 and "assertions"),
+# and the run reached its result line. WRITER (argument 7): "general" when the run's TX2_SUBJECT_SAVE=0, else "server".
+if main in ("s5a3", "s5era"):
+    writer = sys.argv[7] if len(sys.argv) > 7 else "server"
+    result = [l for l in text if l.startswith("DX-S5R3_RESULT ")]
+    ran = [l for l in text if l.startswith("Ran ")]
+    got = Counter()
+    for l in text:
+        m = re.match(r"(?:FAIL|ERROR) in \((\S+)\) \(([^)]+)\)", l)
+        if m: got[(m.group(1), m.group(2))] += 1
+    want = Counter()
+    listed = []
+    for e in entries:
+        if e.get("main") == main and "assertions" in e and (e.get("writer", "*") in ("*", writer)) \
+           and (e.get("rule_state") in (None, "*") or e["rule_state"] == ("on" if rule == "1" else "off")):
+            listed.append(e["id"])
+            for loc, n in e["assertions"].items(): want[(e["test"], loc)] += n
+    ok = bool(result) and bool(ran) and got == want
+    if not result or not ran: print("EXPECTED_FAILURES MISMATCH: no clojure.test result line (DX-S5R3_RESULT, Ran ...)")
+    for k in sorted(set(got) | set(want)):
+        if got[k] != want[k]: print(f"EXPECTED_FAILURES {'UNEXPECTED' if got[k] > want[k] else 'PASSED-UNEXPECTEDLY'} {k[0]} {k[1]}: failed {got[k]}, listed {want[k]}")
+    print(f"EXPECTED_FAILURES {'OK' if ok else 'MISMATCH'} {main}/{writer}/rule-{'on' if rule == '1' else 'off'}: "
+          f"{sum(got.values())} failing assertions, the listed {sorted(listed)}; {ran[-1] if ran else 'no Ran line'}")
+    sys.exit(0 if ok else 1)
+
 summary = [l for l in text if l.startswith("ERA3_SUMMARY ")]
 if not summary:
     print("EXPECTED_FAILURES MISMATCH: no ERA3_SUMMARY line"); sys.exit(1)
