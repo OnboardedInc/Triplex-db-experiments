@@ -1284,20 +1284,10 @@ export class DatomicClient {
     return this.request<CrossIndexAnswer>("POST", `/v2/db/${db}/find`, request);
   }
   // [DX-S6] A declaration is idempotent (declaring the same attributes again answers the same state): resend on unknown.
-  // [DX-ERA6 ninth pass, the owner's decision (iii)] Sealed unless `sealed` is false. Whether a database is sealed never
-  // changes, so a declaration that leaves `sealed` out, on a database already protected unsealed, is answered as that
-  // database: sent once more unsealed after 409 ProtectionPolicyMismatch (the database keeps working; a gateway with
-  // the sealed-only switch then warns, UnsealedProtection). Pass false to create an unsealed database on purpose (a
-  // test: once the gateway's switch is on, only with its test override).
-  async declareProtection(db: string, attributes: readonly string[], sealed?: boolean) {
-    const send = (s: boolean) => this.resend(() => this.request("POST", `/v2/db/${db}/protection`, { attributes, sealed: s }));
-    if (sealed !== undefined) return send(sealed);
-    try {
-      return await send(true);
-    } catch (e) {
-      if (e instanceof DatomicHttpError && e.code === "ProtectionPolicyMismatch") return send(false);
-      throw e;
-    }
+  // [DX-ERA6] The one branch's, request for request, with every option off: the sealed default of switch (iii) goes in
+  // the commit that flips (iii) (the owner's decision 3 of 2026-11-25 turns on with its switch, not before).
+  declareProtection(db: string, attributes: readonly string[], sealed = false) {
+    return this.resend(() => this.request("POST", `/v2/db/${db}/protection`, { attributes, sealed }));
   }
   /**
    * [DX-ERA2 sixth pass, V3] The database's removal stamp, read once when this client holds none (one small request:

@@ -165,6 +165,26 @@ it("every removal option off: a replay after a refusal carries the first attempt
   }
 });
 
+it("every removal option off: declareProtection sends the one branch's requests, sealed left out, true and false", async () => {
+  // [DX-ERA6, the merge with every option off] the sealed default belongs to the commit that flips switch (iii)
+  const g = await gateway((s) => (s.path.endsWith("/protection") ? { body: { database: "s2-x", sealed: s.body.sealed } } : unexpected(s)));
+  const client = new DatomicClient(g.url);
+  try {
+    await client.declareProtection("s2-x", [":p/secret"]);
+    await client.declareProtection("s2-x", [":p/secret"], true);
+    await client.declareProtection("s2-x", [":p/secret"], false);
+    record("off-declare-protection", g.sent);
+    expect(g.sent.map((s) => [s.method, s.path, s.body])).toEqual([
+      ["POST", "/v2/db/s2-x/protection", { attributes: [":p/secret"], sealed: false }],
+      ["POST", "/v2/db/s2-x/protection", { attributes: [":p/secret"], sealed: true }],
+      ["POST", "/v2/db/s2-x/protection", { attributes: [":p/secret"], sealed: false }],
+    ]);
+  } finally {
+    client.close();
+    g.server.close();
+  }
+});
+
 it("the rule on: a client holding a stamp states it, is declined across a later removal, and reads nothing first", async () => {
   // the stamp (4) came with the answer that gave it its rows; the removal (5) committed after
   const g = await gateway((s) =>
