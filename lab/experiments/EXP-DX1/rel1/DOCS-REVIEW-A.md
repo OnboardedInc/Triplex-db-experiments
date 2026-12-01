@@ -12,3 +12,13 @@ Findings quote the draft at `0e7758599`. Each finding is counted under its prima
 | C4 | W7 | 31, “A receipt gives you that position.” | Define receipt and show the assertion interval next to the save. |
 
 **Fixed:** C1–C4. The fixture generator and service's `opsFor` and subject selection establish the example and its account scope. **Open:** None.
+
+## pinned-reads.md
+
+| ID | Rule | Draft line and quote | Fix |
+| --- | --- | --- | --- |
+| PR1 | A1 | 3, “or uses the fixture's `earlyPosition` when you omit it.” | State both defaults and name the action that reports them. |
+| PR2 | W2 | 17, “when comparing only the recording axis.” | Say “compare what the store knew about one date” and give a procedure. |
+| PR3 | W7 | 21, “Keep the first page's snapshot for the entire history scan.” | Define the snapshot as a commit position and connect the playground and SDK fields at first use. |
+
+**Fixed:** PR1–PR3. See `examples/playground/service.ts` for the read and history actions, and `Triples.transactionsForEntity` for SDK pagination. **Open:** None.

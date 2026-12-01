@@ -1,26 +1,27 @@
 # Read a subject at an exact commit
 
-Use the save receipt's `position` to read what the store knew just after that save. The playground's `current` action captures a position before reading and returns it with the facts. The `earlier` action accepts that number as `position`, or uses the fixture's `earlyPosition` when you omit it. [Local tools](/tools)
+Use the save receipt's [commit position](/concepts) to read what the store knew just after that save. The playground's `current` action captures a position before reading and returns it with the facts. The `earlier` action accepts a `position` and `validAt`. If you omit them, it uses the small fixture's `earlyPosition` and `earlyAt`. [Local tools](/tools)
 
-## Keep the commit position and valid time together
+## Set the commit position and valid time
 
-A pinned read uses a commit position to fix which saves it can see. Pass `validAt` as well to fix when each fact must apply. The Datomic SDK's `DatomicClient.rows` accepts these as `basis.recordedPosition` and `basis.validAt`; the playground uses both when reading a subject and its related facts.
+A pinned read fixes the commit position, which controls which saves it can see. Set [valid time](/concepts) to choose the date when the facts must apply. With the Datomic SDK's `DatomicClient.rows`, pass these values as `basis.recordedPosition` and `basis.validAt`. The playground reads the chosen subject and the subjects it owns, such as its forms, at that same pair of values.
 
 ```text
-Earlier position  ---- status edit saved ----  receipt position
-     |                                              |
-     +-------------- same validAt ------------------+
-     old recorded answer                        new recorded answer
+Earlier position    ---- save an invented status change ----    Receipt position
+      |                                                                 |
+      +----------------------- same validAt ----------------------------+
+   Old status                                                       New status
 ```
 
-Change only `validAt` to ask about a different business date at the same commit. Change only the commit position to see what a later save taught the store about that same date. The playground's `earlier` action also returns `currentPosition` and a `diff` against the fixture's current valid time, so set `validAt` to the fixture's `currentAt` when comparing only the recording axis. [Subjects, facts and accounts](/concepts)
+- **Compare business dates at one commit.** Keep `position` fixed and change `validAt`.
+- **Compare what the store knew about one date.** Send two `earlier` requests with the same `validAt` and different positions. To compare with `current`, use the fixture's `currentAt` as `validAt` because `earlier` always computes its `diff` against `currentPosition` at `currentAt`. The `accounts` action returns the fixture's time values.
 
-## Page a subject's history while saves continue
+## Page a subject's history at one position
 
-Keep the first page's snapshot for the entire history scan. A history page lists the subject's transactions newest first; a later save appears when you start a new scan.
+Keep the first page's `snapshotPosition`, the fixed commit position for the scan. History pages list the subject's saves newest first. Start another scan to see saves made after the first scan's position.
 
-1. Call `Triples.transactionsForEntity` with the subject ID and an optional `limit`. Keep the returned `snapshotPosition`.
-2. If the page has a `nextBeforePosition`, pass it back as `beforePosition` with the same `snapshotPosition`. The next page starts strictly before that boundary.
-3. Stop when the SDK omits `nextBeforePosition`. When using the playground `history` action, save the first response's `position` as `snapshotPosition` and stop when `nextBeforePosition` is `null`.
+1. Call `Triples.transactionsForEntity` with the subject ID and an optional `limit`. Keep the returned `snapshotPosition`. The playground's `history` action returns this position as `position`.
+2. Send the page's `nextBeforePosition` as `beforePosition` with the same `snapshotPosition`. The next page starts strictly before that boundary.
+3. Stop when the SDK omits `nextBeforePosition` or the playground returns `null`.
 
-A history position counts Triplex commits. A feed cursor names where to resume in the Datomic log. Store each with the operation that supplied it. [Change feed](/change-feed)
+A feed cursor resumes scanning the Datomic log. Save it separately from your history position. [Change feed](/change-feed)
