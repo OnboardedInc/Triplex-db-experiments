@@ -24,3 +24,11 @@ Reviewed source `04fdd7779` under the reserved lab playground. Locations refer t
 - **Medium | Accuracy 5 | `docs/troubleshooting.md:31`.** “A command reports `Docker … failed`.” Docker stopped, disk full, and bad downloads were not exercised. Label them unverified together with the early stop fallback.
 - **Low | Rule 5 | `docs/troubleshooting.md:11`.** “Tell setup from seeding.” Name the reader's task, checking readiness.
 - **Low | Rule 7 | `docs/troubleshooting.md:16`.** “Datomic download or checksum error.” Explain what the checksum verifies at first use.
+
+## Local API
+
+- **Medium | Accuracy 2 | `docs/local-api.md:75`.** “Live results and save recovery are to confirm at the release candidate.” Live reads returned the fixture notes at 89 and 46. The original save and repeat returned the same receipt at 90. Supply those sample outputs and show which fields to compare.
+- **Low | Accuracy 2 | `docs/local-api.md:22`.** “The document reports `openapi: 3.1.0` and lists the action paths under `paths`.” The live response lists 13 action paths. Add the count and make the curl commands part of the steps.
+- **Low | Rule 4 | `docs/local-api.md:35`.** “`{ "accountId": "deep-1", "personId": "person:deep-1:0000001" }`.” Explain the fixture's historical field name before the first use.
+- **Low | Rule 6 | `docs/local-api.md:38`.** “Keep the returned `position` to identify the commits the read saw.” Show the two read positions and values in a small diagram and add the history request to the steps.
+- **Low | Rule 7 | `docs/local-api.md:51`.** “`totalMs` and any collected client, gateway, transactor and peer-wait times.” The live response also has `storageMs`. Include it and explain the transactor and peer wait.
