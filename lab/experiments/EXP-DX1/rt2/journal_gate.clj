@@ -506,7 +506,8 @@
                          :feedE ((r3 'feed-naming) name E)})]
             (is (= 200 (first (:first r))) [tag "RT2R3-3: the earlier save is stored"])
             (is (= 400 (first (:save r))) [tag "RT2R3-3: refused"])
-            (is (str/includes? (str (nth (:save r) 2)) "journal this save creates") [tag "RT2R3-3: the typed message"])
+            ;; (the outcome keeps the message's first 100 characters)
+            (is (str/includes? (str (nth (:save r) 2)) "a journal row belongs to a journal this save") [tag "RT2R3-3: the typed message"])
             (is (false? (:irregular r)) [tag "RT2R3-3: the feed is not marked irregular"])
             (is (= 200 (first (:after r))) [tag "RT2R3-3: the next save is stored"])
             (is (= 1 (:rowsM r)) [tag "RT2R3-3: nothing of the refused save stored (M holds the next save's row only)"])
