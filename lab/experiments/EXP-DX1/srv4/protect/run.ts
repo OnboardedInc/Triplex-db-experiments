@@ -269,6 +269,11 @@ for (let i = 0; i < entities.length; i += 64) {
 log("read-back", { head, subjects: entities.length, fields: checked, protectedFields: checkedProtected, differences: 0 });
 
 let k4: object | undefined;
+let noticesFailed = false;
+const noticeError = (phase: string, error: unknown) => {
+  noticesFailed = true;
+  log("notices-failed", { phase, error: String(error) });
+};
 if (values.removal === "on") {
   const outcomes: Outcome[] = [];
   const rate = rates[Math.min(1, rates.length - 1)]!;
@@ -285,7 +290,7 @@ if (values.removal === "on") {
     process.env.DATOMIC_URL = write;
     return startNoticeProbe({ scope: JSON.parse(scope)[3], account: accountKey, before: (await basis()).head, out,
       source: process.env.COMMIT!, agedSha256: process.env.AGE_HANDOFF_SHA256!, readHead: async () => (await basis()).head });
-  })() : undefined;
+  })().catch(error => { noticeError("before-removal", error); return undefined; }) : undefined;
   const pin = (await basis()).head;
   const before: any[] = await available("victim", () => readerClient.rows(db, { entityIds: [victim], basis: { recordedPosition: pin, validAt: SEED_VALID_FROM } })) as any[];
   const removedRows = before.filter((r) => fields.includes(r.attribute));
@@ -359,6 +364,8 @@ if (values.removal === "on") {
   if (notice) {
     try {
       await notice.finish({ command: removalCommand, position: Number(removal.position), sequence: removal.seq }, removedValues);
+    } catch (error) {
+      noticeError("after-removal", error);
     } finally {
       await notice.close();
     }
@@ -367,4 +374,5 @@ if (values.removal === "on") {
 fs.writeFileSync(path.join(out, "k-result.json"), JSON.stringify({ writer, fields, rates, seconds, seats, off, k0, on, readBack: { checked, checkedProtected }, k4 }, null, 2) + "\n");
 for (const s of savers.values()) await s.close();
 writerClient.close(); readerClient.close();
+if (noticesFailed) process.exit(1);
 log("PASS", { writer, fields: checked, protectedFields: checkedProtected, sealed: on.sealedWritten });

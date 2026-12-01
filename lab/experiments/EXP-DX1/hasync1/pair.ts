@@ -752,7 +752,7 @@ export class SyncPair {
     for (const [role, profile] of [
       ["active", sundayProfile.tx],
       ["standby", sundayProfile.tx],
-      ["write", sundayProfile["gw-w"]],
+      ["write", launch["gw-w"]],
       ["read", launch["gw-r"]],
     ] as const) {
       await this.checkJvm(role, profile);
@@ -979,7 +979,7 @@ export class SyncPair {
     }
     if (this.sunday) {
       this.nextWriter ||= await this.gateway("write-b", this.s.b, "target");
-      await this.checkJvm("write-b", sundayProfile["gw-w"]);
+      await this.checkJvm("write-b", (this.sunday?.agedHead ? agedSundayProfile : sundayProfile)["gw-w"]);
     }
   }
   async probeOldDiskBoot() {

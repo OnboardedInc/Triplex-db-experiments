@@ -58,6 +58,8 @@ Use three off/off repeats and then three paired cells with order on/off, off/on,
 
 **Teardown.** Copy records, detached logs, exact outcomes and SHA-256 manifests off each host. Use the same timer and immediate operator delete path on both, and prefer deletion at the deadline if an archive is incomplete. Confirm B gone (including the provider's 404 or equivalent definitive absence) and A alone, then confirm A gone and **0** from the server list. Delete the session key and firewall and read both back as absent. Keep the archive bucket. The private ledger records every request/readback, actual elapsed bills, loss classification and measurements disposition. The public report uses only cost and outcome totals and digests.
 
+For the paired budget, timestamps within M are measured from B's billable order. The live pair check subtracts elapsed paired setup from its 240-minute ceiling, then adds both teardown clocks and A's final cleanup. The controller refuses duplicate local paid work and preserves existing step evidence if a tag is retried.
+
 F1 frame pricing moves to version 0.2.
 
 C1 declaration timing moves to version 0.2.
