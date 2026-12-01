@@ -1,6 +1,6 @@
-(ns s5-attack
-  "[DX-S5] Targeted attacks on the per-subject writers (reviewer's tests; they do not change the code under review).
-  Each test prints one DX-S5_ATTACK line with what it measured. Run by s5/clj-run.sh after s5/fuzz.clj is loaded."
+(ns s5-cases
+  "[DX-S5] Targeted cases on the per-subject writers (reviewer's tests; they do not change the code under review).
+  Each test prints one DX-S5_CASES line with what it measured. Run by s5/clj-run.sh after s5/fuzz.clj is loaded."
   (:require [clojure.data.json :as json] [clojure.string :as str] [clojure.test :refer [deftest is testing]]
             [datomic.api :as d] [triplex.gateway.lean :as lean] [triplex.gateway.storage :as storage]
             [triplex.gateway.write-policy :as policy]
@@ -13,7 +13,7 @@
 (defn- writer [reply] (get-in reply [:body "subjectSave"]))
 (defn- facts [owner tag n & [field]] (vec (for [i (range n)] {:owner owner :field (str (or field ":a/f") i) :type :string :value (str tag "|" i) :pred nil})))
 (defn- save [conn spec] (second (fz/input-of {:seed 0 :counter counter} (merge {:block (block) :source (head conn) :retires []} spec))))
-(defn- attack [m] (println "DX-S5_ATTACK" (json/write-str m)))
+(defn- cases [m] (println "DX-S5_CASES" (json/write-str m)))
 
 (defn- at-submit
   "Run `competing` once, after the save was planned and before its submit; return the save's reply."
@@ -40,7 +40,7 @@
                       {:declared (:status @declared) :outcome (reference/outcome reply) :writer (writer reply)
                        :head (head conn)}))))
           fast (run true) general (run false)]
-      (attack {:case "first save of a scope racing its protection declaration" :fast fast :general general})
+      (cases {:case "first save of a scope racing its protection declaration" :fast fast :general general})
       (is (= 200 (:declared fast)) (pr-str fast))
       (is (= (:outcome general) (:outcome fast)) "the same refusal on both writers"))))
 
@@ -73,7 +73,7 @@
                        :operation (get (reference/operation name (get input "operationId")) "status")}))))
           results (into {} (for [kind (keys kinds)] [kind {:fast (run kind true) :general (run kind false)}]))]
       (doseq [[kind {:keys [fast general]}] results]
-        (attack {:case "a save racing a removal of another subject's protected value" :kind kind :fast fast :general general})
+        (cases {:case "a save racing a removal of another subject's protected value" :kind kind :fast fast :general general})
         (is (= 200 (:removal fast)) kind)
         (is (= "absent" (:operation fast)) [kind "refused whole on the per-subject writer"])
         (is (= "absent" (:operation general)) [kind "refused whole on the general writer"])
@@ -117,7 +117,7 @@
                ["one owner, general writer" false (fn [m] [{:owner S :field ":a/f0" :type :string :value "x" :pred (get m ":a/f0")}])]]]
     (doseq [[label fast? f] cases]
       (let [r (run label fast? f)]
-        (attack (assoc r :case "the transactor becomes unavailable after applying the save" :kind label))
+        (cases (assoc r :case "the transactor becomes unavailable after applying the save" :kind label))
         (is (= "committed" (:operation r)) label)
         ;; The contract: a save whose outcome the gateway does not know is answered OutcomeUnknown (503), never a refusal.
         (is (= [503 "OutcomeUnknown"] (:answer r)) [label "a committed save must not be answered with a refusal"])))))
@@ -150,7 +150,7 @@
                         :creationWithNewValueAfterRemoval (reference/outcome create-x)
                         :creationWithout (some-> create-x-plain reference/outcome)
                         :thenTheNewValue (some-> then-secret reference/outcome)}]
-            (attack (assoc result :case "a removal named an entity before it existed; saves framed after the removal"))
+            (cases (assoc result :case "a removal named an entity before it existed; saves framed after the removal"))
             (is (= [200 nil] (:newValueOnExistingAfterRemoval result)))))))))))
 
 ;; ---------------------------------------------------------------- 3. the import bound's estimate against the writer's apply
@@ -186,7 +186,7 @@
                                 wall (/ (- (System/nanoTime) start) 1e6)
                                 outcome (reference/outcome reply) apply-ms (get-in reply [:body "nativeApplyMs"])
                                 transact (get-in reply [:body "transactMicros"])]
-                            (attack (merge {:case "import bound" :frame label :outcome outcome :nativeApplyMs apply-ms
+                            (cases (merge {:case "import bound" :frame label :outcome outcome :nativeApplyMs apply-ms
                                             :transactMicros transact
                                             :transactPerEstimate (when (and transact (pos? (:estimateUs e))) (/ (double transact) (:estimateUs e)))
                                             :requestWallMs wall :writer (writer reply) :boundUs policy/import-commit-us} e))
@@ -226,7 +226,7 @@
                                              (is (= [200 nil] (reference/outcome reply)) (pr-str (:body reply)))
                                              [(get-in reply [:body "subjectSave"]) (get-in reply [:body "transactMicros"])])))
                               micros (vec (sort (keep second times)))]
-                          (attack {:case "removal scan" :removals label :writers (frequencies (map first times))
+                          (cases {:case "removal scan" :removals label :writers (frequencies (map first times))
                                    :transactMicros micros :medianMicros (nth micros (quot (count micros) 2) nil)})))]
           (is (= [200 nil] (reference/outcome seed)))
           (samples 0)
@@ -235,11 +235,11 @@
                   r (reference/send name (save conn {:command (str "seed-r" i) :facts [{:owner o :field ":p/secret" :type :string :value (str "secret " i) :pred nil}]}))]
               (is (= [200 nil] (reference/outcome r)))
               (is (= 200 (:status (reference/route name "v1" "erase" {"commandId" (str "rm-" i) "selectors" [{"entityId" o "attribute" ":p/secret"}]}))))))
-          (attack {:case "removal scan" :excisions (count (seq (d/datoms (d/db conn) :aevt :db/excise)))})
+          (cases {:case "removal scan" :excisions (count (seq (d/datoms (d/db conn) :aevt :db/excise)))})
           (samples n))))))
 
 (defn main []
-  (let [r (clojure.test/run-tests 's5-attack)]
+  (let [r (clojure.test/run-tests 's5-cases)]
     (println "DX-S5_RESULT" (json/write-str (assoc (select-keys r [:test :pass :fail :error])
                                                    :settings (into (sorted-map) (filter (fn [[k]] (str/starts-with? k "TX2_")) (System/getenv))))))
     (shutdown-agents)

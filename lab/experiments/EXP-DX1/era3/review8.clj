@@ -1,7 +1,7 @@
 (ns era3-review8
-  "[DX-ERA3, eighth review] Attacks on DX-ERA6 at 99359fa93 (gateway source = 1be3efbab, the reconciled removal branch
-  merged onto the one branch's 65a851d1b). Loaded after wfix1/regression.clj, era2/gate.clj, era3/attack.clj to
-  attack6.clj; era3/run.sh runs it with ERA3_MAIN=r8. Review: era3/REVIEW-8.md.
+  "[DX-ERA3, eighth review] Cases on DX-ERA6 at 99359fa93 (gateway source = 1be3efbab, the reconciled removal branch
+  merged onto the one branch's 65a851d1b). Loaded after wfix1/regression.clj, era2/gate.clj, era3/cases.clj to
+  cases6.clj; era3/run.sh runs it with ERA3_MAIN=r8. Review: era3/REVIEW-8.md.
     C   the parsed-entity cache and a removal accepted on the key pass's repair path (removal_repair
         shred-after-failure!): a gateway that cached a subject's worlds before the removal and learns of the removal
         only through that path, and the gateway that took the removal; every read route that uses the cache (rows,
@@ -15,7 +15,7 @@
             [triplex.gateway.entity-cache :as ec] [triplex.gateway.removal-drops :as drops]
             [triplex.gateway.pinned :as pinned] [triplex.gateway.group-cut :as group-cut]
             [triplex.gateway.recent :as recent] [triplex.gateway.batch :as batch]
-            [wfix1-regression :as offers] [era2-gate :as g] [era3-attack :as a] [era3-attack5 :as f])
+            [wfix1-regression :as offers] [era2-gate :as g] [era3-cases :as a] [era3-cases5 :as f])
   (:import [java.util.function Predicate]))
 
 (def mode a/mode)
@@ -194,7 +194,7 @@
 
 ;; ---- P: the pinned-read rules (DX-RD6 REVIEW-1): the writers' invariant, and removed values masked at every pin ----
 (defn audit
-  "DX-RD6's log audit (rd6/attacks.clj `audit` at 968d60bf4, the same rule): every transaction in the log; an entity that
+  "DX-RD6's log audit (rd6/cases.clj `audit` at 968d60bf4, the same rule): every transaction in the log; an entity that
   is a subject (it has ever had a public ID) with a retraction other than an index entry and no assertion other than an
   index entry in the same transaction is a violation; every grouped-save position retracted or asserted twice."
   [conn]
@@ -278,8 +278,8 @@
 
 (defn- guarded [label f] (try (f) (catch Throwable e (reset! a/plan nil) (oracle! label false (str "case stopped: " (.getMessage e)) (pr-str e)))))
 (defn main []
-  ;; the removal's stop points and hooks (era3/attack.clj); the first P runs lacked them, so their stop did not stop
-  ((requiring-resolve 'era3-attack3/install-hooks3!))
+  ;; the removal's stop points and hooks (era3/cases.clj); the first P runs lacked them, so their stop did not stop
+  ((requiring-resolve 'era3-cases3/install-hooks3!))
   (let [phases (set (str/split (or (System/getenv "ERA3_PHASES") "c") #" "))]
     (when (phases "c")
       (doseq [bd boundaries sealed? [false true] trigger (if per-account? [:pending :copy] [:pending]) fix? [:in-place :drop-out]

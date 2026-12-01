@@ -2,7 +2,7 @@
 
 Reviewer DX-S5, branch `exp/DX-S5-save-line-review` from `exp/DX-S4-real-mix` at `2d78680f7` (base of the line
 `exp/DX-INT1` at `23b7df344`). The code under review was not changed. This branch adds a differential fuzzer, targeted
-attack tests, a PostgreSQL stack check and this page (`s5/`). Mac only, toy sizes, the lab VM shared with other
+cases tests, a PostgreSQL stack check and this page (`s5/`). Mac only, toy sizes, the lab VM shared with other
 builders; every time on this page is diagnostic. The code was read before the builders' pages, and each suspicion below
 was written down before its test ran.
 
@@ -31,7 +31,7 @@ high for what was tried, which is not proof.** The differential fuzzer applied 8
      taken by the creation writer, the second by the general writer. In every stack run another 695 to 725 saves were
      answered with the same final code while the peer reconnected (720 of 1,456 on the general writer alone,
      `stack2-general`); those were not stored, and a caller cannot tell them from saves the store refused for cause.
-   - In process, `s5-attack/transactor-unavailable-after-apply` reproduces it on demand. Output, one line per writer:
+   - In process, `s5-cases/transactor-unavailable-after-apply` reproduces it on demand. Output, one line per writer:
      `one owner, per-subject writer: answer [400 TransactionRejected] "Transactor not available", operation committed,
      resend [409 OperationDuplicate]`, the same for `creation, creation writer` and for `one owner, general writer`.
    - Cause: `storage.clj` 627-645 (`commit!`'s catch) turns every exception it does not recognise into
@@ -44,8 +44,8 @@ high for what was tried, which is not proof.** The differential fuzzer applied 8
    - The estimate (`import_bound.clj` 9-11, `write_policy.clj` 14-17) prices operations at 45 µs and request bytes at
      70 µs per KiB. The general writer also makes one index lookup per entity in the read set and per predecessor in
      `live` (`commit.clj` 230-256); the estimate prices those only by their bytes, about 0.5 to 2 µs each.
-   - Test `s5-attack/import-bound-estimate-against-apply`, three runs (`smoke2-attack`, `run3-attack`,
-     `run4-attack`), every frame admitted (`200`):
+   - Test `s5-cases/import-bound-estimate-against-apply`, three runs (`smoke2-cases`, `run3-cases`,
+     `run4-cases`), every frame admitted (`200`):
 
      | Import frame | Operations | Request bytes | Estimate | Time in the writer (3 runs) |
      | --- | ---: | ---: | ---: | --- |
@@ -59,7 +59,7 @@ high for what was tried, which is not proof.** The differential fuzzer applied 8
 3. **F3 (the same request, a different refusal): a save racing a removal on request is refused `409 CasConflict` by
    every per-subject writer and `409 ErasureFrontierChanged` by the general writer.** The SDK replays the first
    (re-read, re-validate, re-stage) and fails the second to the caller (`DatomicStorageAdapter.ts` 664-684).
-   - Test `s5-attack/save-racing-a-removal` (a removal of another subject's protected value lands between the plan and
+   - Test `s5-cases/save-racing-a-removal` (a removal of another subject's protected value lands between the plan and
      the commit), each kind on its own scope with each writer: `one owner: per-subject [409 CasConflict], general
      [409 ErasureFrontierChanged]`; `two owners: several-owners [409 CasConflict], general [409
      ErasureFrontierChanged]`; `creation: creation writer [409 CasConflict], general [409 ErasureFrontierChanged]`.
@@ -101,7 +101,7 @@ general writer stores, so the line can merge. The fixes:
 | F10 | Information (the IMP2 page) | With `TX2_SUBJECT_CREATE=1`, an import frame of one to four new subjects with one claim and a source takes the creation function; the IMP2 page (section 2) says import frames "never reach the per-subject writer". Records are equal; the page is out of date | `import-bound-estimate-against-apply`: the honest frames were taken by `:triplex.subject/create-f9690a21…` | Correct the IMP2 page |
 | F11 | Information (rollout) | A removal handled by a gateway without the creation option records no families; a creation of that entity through a gateway with the option then brings the removed value back. Mixed fleets during rollout only | Read from code (`subject_create.clj` 67, `erase.clj` 127-136) | Turn the option on everywhere before relying on the rule, as the S4 page already says for "option off" |
 
-## 2. What was attacked and did not break
+## 2. What was tested and did not break
 
 Counts are from the evidence runs named in section 4. The fuzzer applies every save to two scopes from identical prior
 states: the candidate with the per-subject writers as configured, and a control on which every per-subject plan is
@@ -113,10 +113,10 @@ the same answer on every read route. Under append retirement (the `serial` setti
 because its retirement markers differ from the general writer's retractions by design.
 
 1. **The differential fuzzer: 82,400 saves, 0 differences.** 59,000 saves one at a time and 23,400 in 52 concurrent rounds (15,600 with 4 writers, 7,800 with 2), by setting: the server's settings 19,400 (3 runs); narrow revision, reused predecessors and append retirement 18,900 (3 runs); per-subject hints 18,900 (3 runs); without the numeric owner 12,600 (2 runs); with prefetch 12,600 (2 runs). Serial saves by the writer they were submitted to: one-owner 10,765, several owners 4,529, creation 19,456, general 24,250; concurrent: one-owner 5,193, several owners 1,806, creation 6,422, general 9,979. Serial outcomes: 47,437 committed, 7,765 `CasConflict`, 922 `IdentityConflict`, 1,138 `CommandConflict`, 906 `OperationDuplicate`, 832 `TransactionRejected` (retractions framed on another owner's entity, refused the same way on both writers); concurrent: 17,100 committed, 6,300 `CasConflict`, every refusal justified by a commit after its source on an entity it named. Declined plans by reason: reference-or-system-field 3,412, over-owner-bound 3,196, several-accounts 2,869, system-entity 1,761, read-only-entity 1,235, frame 894, over-subject-bound 90. Faults applied by the generator to serial saves: a stale source (8%), an extra read-only entity (5%), a scope-wide read (4%), a stale predecessor (3%), a retraction framed on another owner (2%); the counts by mode are exact: plain 44,823, race 5,883, lost-reply 1,815, kill-after 1,488, kill-before 1,461, same-command 1,138, same-operation 906, reuse-block 896, reuse-refused-block 590.
-2. **Every check the general writer makes, against the per-subject functions.** Each row is attacked by the fuzzer's
+2. **Every check the general writer makes, against the per-subject functions.** Each row is tested by the fuzzer's
    faults or by a targeted test; none broke except where a finding names it.
 
-   | General writer check (`commit.clj`) | One-owner function | Several owners | Creation | How it was attacked |
+   | General writer check (`commit.clj`) | One-owner function | Several owners | Creation | How it was tested |
    | --- | --- | --- | --- | --- |
    | Operation ID already used (181-182) | Same check | Same | Same | Resent operations 906, lost replies 1,815, kills after submit 1,488: every resend of a committed save `409 OperationDuplicate` on both writers, and the operation found committed with the original position (the killed request's own answer is F1's 400) |
    | Command ID already used (183-184) | Same check, exactly one claim | Same | Same | A new operation under a committed command 1,138: `409 CommandConflict` on both |
@@ -130,11 +130,11 @@ because its retirement markers differ from the general writer's retractions by d
    | The journal already exists (202, 328-329) | Replan to the general writer | Same | Same | Reused blocks (the journal exists): replan, then the general writer's refusal |
    | Clock and position (191-227) | The same code | Same | Same | Every commit's position and record clock compared |
 
-3. **Constraints (line of attack 2).** The gateway decides the writer from the request, and the SDK records its reads in
+3. **Constraints (line of cases 2).** The gateway decides the writer from the request, and the SDK records its reads in
    the request: a read by type marks it scope-wide (`DatomicStorageAdapter.ts` 361-362), a read by entity adds the
    entity to `entities` (363-366, 377, 422). Every per-subject plan declines a scope-wide request and any request whose
    read set is not exactly the entities it writes (`read-only-entity`), so a constraint that read another entity takes
-   the general writer, which checks that entity's revision. Attacked at the gateway with the scope-wide fault and extra
+   the general writer, which checks that entity's revision. Tested at the gateway with the scope-wide fault and extra
    read-only entities (1,235 saves declined `read-only-entity`, then taken by the general writer with equal outcomes). A constraint the SDK never read (stale definitions,
    a release between read and commit) is invisible to both writers alike.
 4. **Identity blocks (line 3).** Collisions with a committed block, reuse after a refused attempt, blocks of one and of
@@ -199,10 +199,10 @@ a change outside `s5/`, so every run tested the gateway exactly as it is at `2d7
 | What | Command (one ordinary heavy token each, `DOCKER_HOST` set to the lab VM socket) | Runs |
 | --- | --- | --- |
 | Differential fuzzer | `S5_SEEDS=21 S5_STEPS=5000 S5_ROUNDS=4 S5_THREADS=4 S5_PER_THREAD=150 node lab/bin/heavy.mjs --label DX-S5-fuzz -- bash lab/experiments/EXP-DX1/s5/clj-run.sh OUT fuzz server` (settings `server`, `serial`, `hints`, `plainowner`, `prefetch`) | 13 complete runs (`batch2-server-21-22` seed 21, `batch3-*`, `batch4-*`); two more runs stopped on a harness assertion (a reused one-byte block on a save over 256 identities, fixed in `5d05a3391`) after more than 2,400 and more than 1,600 saves compared equal, and are not counted |
-| Targeted attacks | `S5_REMOVALS=2000 node lab/bin/heavy.mjs --label DX-S5-attack -- bash lab/experiments/EXP-DX1/s5/clj-run.sh OUT attack 'readback import'` | `run4-attack` (also `run3-attack`, `smoke2-attack`) |
+| Targeted cases | `S5_REMOVALS=2000 node lab/bin/heavy.mjs --label DX-S5-cases -- bash lab/experiments/EXP-DX1/s5/clj-run.sh OUT cases 'readback import'` | `run4-cases` (also `run3-cases`, `smoke2-cases`) |
 | PostgreSQL stack | `S5_STACK_PER_THREAD=300 node lab/bin/heavy.mjs --label DX-S5-stack -- bash lab/experiments/EXP-DX1/s5/stack.sh OUT server` (or `serial-hints`, `general`) | `stack1-server`, `stack2-server`, `stack2-general`, `stack3-serial-hints-1`, `stack3-server-2`, `stack3-server-3` |
 | Stored-function identities | `bash lab/experiments/EXP-DX1/s4/idents.sh SRC OUT.jsonl` on the base tree, on this head (`DX_S4_CREATE_SETTINGS=1`) and on the base with only the S2 `subject_save.clj`, then `python3 -I lab/experiments/EXP-DX1/s3/compare-idents.py` | `idents/` |
 | Totals | `python3 -I lab/experiments/EXP-DX1/s5/summarize.py RUN...` | |
 
-Files: `s5/fuzz.clj` (generator, frames, comparison, stack writer, resend and verifier), `s5/attack_gate.clj` (the
+Files: `s5/fuzz.clj` (generator, frames, comparison, stack writer, resend and verifier), `s5/cases_gate.clj` (the
 targeted tests named in section 1), `s5/clj-run.sh`, `s5/stack.sh`, `s5/stack-run.sh`, `s5/summarize.py`.

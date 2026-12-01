@@ -1,14 +1,14 @@
-(ns s5-attack6
-  "[DX-S5 sixth review] Attacks on the save line's answer to the fifth review (head d4b1c19cc, gateway ebe28aff2): a
+(ns s5-cases6
+  "[DX-S5 sixth review] Cases on the save line's answer to the fifth review (head d4b1c19cc, gateway ebe28aff2): a
   third order of committing one command twice (a request naming the account and one naming none, at once), R5-2's
   check against rows mode (the row checked, its text stored), which requests close an older build's window (R5-4),
   answers to bodies that are not a JSON map (R5-5), the bar's return (R5-7) and /health (R5-6). Reviewer's tests; they
-  change no gateway code. Each case prints one DX-S5R6_ATTACK line. Run by s5/clj-run3.sh (mode attack6) after
-  s5/fuzz.clj and s5/attack3_gate.clj to s5/attack5_gate.clj (whose helpers it uses)."
+  change no gateway code. Each case prints one DX-S5R6_CASES line. Run by s5/clj-run3.sh (mode cases6) after
+  s5/fuzz.clj and s5/cases3_gate.clj to s5/cases5_gate.clj (whose helpers it uses)."
   (:require [clojure.data.json :as json] [clojure.string :as str] [clojure.test :refer [deftest is]]
             [datomic.api :as d] [triplex.gateway.storage :as storage] [triplex.gateway.commit :as commit]
             [triplex.gateway.account-claims :as ac] [triplex.gateway.main :as main]
-            [s5-fuzz :as fz] [s5-attack3 :as a3] [s5-attack4 :as a4] [s5-attack5 :as a5] [wfix1-regression :as reference])
+            [s5-fuzz :as fz] [s5-cases3 :as a3] [s5-cases4 :as a4] [s5-cases5 :as a5] [wfix1-regression :as reference])
   (:import [java.io ByteArrayInputStream] [java.nio.charset StandardCharsets] [java.util.concurrent CountDownLatch]))
 
 (def only (some-> (System/getenv "S5_ONLY") (str/split #",") set))
@@ -23,7 +23,7 @@
 (def working? @#'a4/working?)
 (def old-new-ident! @#'a5/old-new-ident!)
 (defn- turn-on! [conn] (with-redefs [ac/permitted? true] (ac/turn-on! conn)))
-(defn- line [m] (println "DX-S5R6_ATTACK" (json/write-str m)))
+(defn- line [m] (println "DX-S5R6_CASES" (json/write-str m)))
 (defn- with-account [input account] (cond-> input account (assoc "account" account)))
 (defn- op [] (str "op6-" (swap! counter inc)))
 (defn- scope-key [conn] (:v (first (d/datoms (d/db conn) :aevt :triplex.scope/key))))
@@ -47,7 +47,7 @@
   ;; The account's client (naming the account) and a request naming none (the system, a tool, or a planner of an
   ;; older build) send one command C for the account's entities. Each request's check reads the database it planned
   ;; on: stored-ids looks for the plain claim, unnamed-check! for the scoped one. Deterministic order: the second
-  ;; request runs to its end after the first was planned and before the first is submitted (s5-attack3 at-submit).
+  ;; request runs to its end after the first was planned and before the first is submitted (s5-cases3 at-submit).
   (when (and (run? "race") pred-on?)
     (doseq [order ["named planned first" "unnamed planned first"]]
       (reference/in-scope
@@ -117,7 +117,7 @@
 ;; ---------------------------------------------------------------- 3. R5-4: which requests close an older build's window
 
 (deftest r5-4-what-closes-the-window
-  ;; As s5-attack5 what-passes-guard, with the sixth pass's close-window! on every POST: one request of each kind after
+  ;; As s5-cases5 what-passes-guard, with the sixth pass's close-window! on every POST: one request of each kind after
   ;; an older build's working writer appears under a new ident. GET requests are listed too.
   (when (run? "posts")
     (reference/in-scope
@@ -199,7 +199,7 @@
       (is (= (= "1" (:override r)) (:reported r)) "the override is reported exactly when it is set"))))
 
 (defn main []
-  (let [res (clojure.test/run-tests 's5-attack6)]
+  (let [res (clojure.test/run-tests 's5-cases6)]
     (println "DX-S5R6_RESULT" (json/write-str {:test (:test res) :pass (:pass res) :fail (:fail res) :error (:error res)
                                               :settings (into (sorted-map) (filter (fn [[k]] (str/starts-with? k "TX2_")) (System/getenv)))}))
     (shutdown-agents)

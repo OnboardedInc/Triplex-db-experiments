@@ -2,8 +2,8 @@
 # [DX-S5 second review] In-memory runs on the reviewer's image (s5/image2.sh): gateway sources and test files are baked
 # in, the container is started by image ID and mounts nothing but an output directory. One writer setting per JVM.
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label DX-S5-clj -- bash lab/experiments/EXP-DX1/s5/clj-run2.sh OUT MODE SETTINGS
-# MODE: fuzz (s5/fuzz.clj; S5_FAULTS=1 adds the fault dimension, S5_ACCOUNTS=1 the second account), attack2
-# (s5/attack2_gate.clj). Development only, never counted: S5_DEV_TESTS=1 mounts the working tree's test files.
+# MODE: fuzz (s5/fuzz.clj; S5_FAULTS=1 adds the fault dimension, S5_ACCOUNTS=1 the second account), cases2
+# (s5/cases2_gate.clj). Development only, never counted: S5_DEV_TESTS=1 mounts the working tree's test files.
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
 out=${1:?new output directory}
@@ -38,7 +38,7 @@ settings=(
 s5="-i /exp/s5/fuzz.clj"
 case $mode in
   fuzz) files="$s5"; expr="(s5-fuzz/main)" ;;
-  attack2) files="$s5 -i /exp/s5/attack_gate.clj -i /exp/s5/attack2_gate.clj"; expr="(s5-attack2/main)" ;;
+  cases2) files="$s5 -i /exp/s5/cases_gate.clj -i /exp/s5/cases2_gate.clj"; expr="(s5-cases2/main)" ;;
   *) echo "mode $mode?" >&2; exit 2 ;;
 esac
 status=0

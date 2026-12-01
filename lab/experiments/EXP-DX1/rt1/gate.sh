@@ -10,7 +10,7 @@
 #      frame or a column is not its row's, each form's control stored; after every case the read-only audit
 #      (rt1/audit.clj) on that toy database finds 0 disagreeing rows; one planted row of each kind is reported, and
 #      only it, with nothing written;
-#   3. [review R1-2, R1-6] the first review's rt1r/attack.clj, unchanged, narrowed to its row-text cases (tails,
+#   3. [review R1-2, R1-6] the first review's rt1r/cases.clj, unchanged, narrowed to its row-text cases (tails,
 #      tails2, spellings, other), every option off, the card and group commit: a text carrying more than its row (bytes
 #      or a row after the array, an 18th column, another marker; business and journal rows, sealed tails) refused with
 #      nothing stored and no plain copy; a long integer beside its double refused in rows mode.
@@ -30,7 +30,7 @@ status=0
 echo "DX-RT1_GATE tree $tree tree-head $(git -C "$tree" rev-parse HEAD 2>/dev/null) tests-head $(git -C "$here" rev-parse HEAD) started $(date -u +%FT%TZ)"
 bash "$here/../rt1r/run.sh" "$out/rawtext6" "$tree" rawtext6 "alloff server group" || { echo "DX-RT1_GATE part 1 (rawtext6) FAILED"; status=1; }
 bash "$here/run.sh" "$out/neighbours" "$tree" neighbours "alloff server group" || { echo "DX-RT1_GATE part 2 (neighbours and audit) FAILED"; status=1; }
-RT1R_ONLY=tails,tails2,spellings,other bash "$here/../rt1r/run.sh" "$out/review" "$tree" attack "alloff server group" \
+RT1R_ONLY=tails,tails2,spellings,other bash "$here/../rt1r/run.sh" "$out/review" "$tree" cases "alloff server group" \
   || { echo "DX-RT1_GATE part 3 (the first review's R1-2 and R1-6 cases) FAILED"; status=1; }
 echo "DX-RT1_GATE_EXIT $status $(date -u +%FT%TZ)"
 exit "$status"

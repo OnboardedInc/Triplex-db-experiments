@@ -824,7 +824,7 @@ at most 8 ms and p99 at most 30 ms, no transactor pause over 25 ms, zero clock r
 | q4 | 18.5 / 41.5 / 124.2 (n 1,758) | 8.7 / 17.7 / 49.0 / 132.2 (n 6,546) | 6 |
 
 Reading: a quieter host did not move commit latency. The burst tail and the sparse-commit cost belong to the stack (transactor
-pauses without Datomic's GC flags, clock replays, the VM's wake penalty), which is what DX-M2 and the `nohlt` test attack.
+pauses without Datomic's GC flags, clock replays, the VM's wake penalty), which is what DX-M2 and the `nohlt` test cases.
 
 **Ladder arm lost a third time.** VM kernel log, 04:14:41 UTC: `Memory cgroup out of memory: Killed process (node) anon-rss
 8117208kB` in the driver container (limit 8 GiB, JavaScript heap limit 6 GiB) at the start of `presweep`, after every ladder

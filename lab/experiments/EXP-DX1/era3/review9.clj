@@ -1,6 +1,6 @@
 (ns era3-review9
   "[DX-ERA3, ninth review] Part B on the merged head (a690a86db), in process. Loaded after wfix1/regression.clj,
-  era2/gate.clj, era3/attack.clj to attack6.clj and rd7/audit.clj; era3/run.sh runs it with ERA3_MAIN=r9 (mode off:
+  era2/gate.clj, era3/cases.clj to cases6.clj and rd7/audit.clj; era3/run.sh runs it with ERA3_MAIN=r9 (mode off:
   every removal option off; mode on: the database guarded per account). Each case prints ERA3_R9 lines.
     W2     two workers racing on one pending removal: the removal left pending at each step (its gateway stopped after
            its intent, after its declaration, after its native commit), then two completions and the client's resend at
@@ -18,7 +18,7 @@
             [triplex.gateway.removal-commit :as rc] [triplex.gateway.removal-scope :as rs]
             [triplex.gateway.envelope :as envelope] [triplex.gateway.write-wire :as write-wire]
             [triplex.gateway.subject-save :as subject] [triplex.gateway.main :as main]
-            [wfix1-regression :as offers] [era2-gate :as g] [era3-attack :as a] [era3-attack5 :as f]))
+            [wfix1-regression :as offers] [era2-gate :as g] [era3-cases :as a] [era3-cases5 :as f]))
 
 (def mode a/mode)
 (def violations (atom 0))
@@ -140,7 +140,7 @@
     (oracle! (str "AUDIT/" mode) (empty? failing) "the writers' audit passes on every database" (vec (take 3 failing)))))
 
 (defn main []
-  ((requiring-resolve 'era3-attack3/install-hooks3!))
+  ((requiring-resolve 'era3-cases3/install-hooks3!))
   (let [phases (set (str/split (or (System/getenv "ERA3_PHASES") "w2 lk1 srv4 audit") #"\s+"))]
     (when (phases "w2") (w2))
     (when (phases "lk1") (lk1-cost) (lk1-transport))

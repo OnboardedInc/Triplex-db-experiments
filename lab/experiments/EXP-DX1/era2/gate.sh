@@ -24,7 +24,7 @@ cp "$repo/packages/datomic/src/codec-spec.json" "$out/this/codec-spec.json"
 git -C "$repo" archive "$base" packages/datomic/gateway/src packages/datomic/src/codec-spec.json | tar -x -C "$out/base"
 mv "$out/base/packages/datomic/gateway/src" "$out/base/src"; cp "$out/base/packages/datomic/src/codec-spec.json" "$out/base/codec-spec.json"
 rm -rf "$out/base/packages"; echo "$base" > "$out/base/commit"
-cp "$x/wfix1/regression.clj" "$x/era2/gate.clj" "$x/era2/paired.clj" "$x/era3/attack.clj" "$x/era3/attack2.clj" "$x/era3/attack3.clj" "$x/era3/attack4.clj" "$x/era3/attack5.clj" "$x/era3/attack6.clj" "$x/era2/lines.clj" "$x/era2/replies.clj" "$out/lab/"
+cp "$x/wfix1/regression.clj" "$x/era2/gate.clj" "$x/era2/paired.clj" "$x/era3/cases.clj" "$x/era3/cases2.clj" "$x/era3/cases3.clj" "$x/era3/cases4.clj" "$x/era3/cases5.clj" "$x/era3/cases6.clj" "$x/era2/lines.clj" "$x/era2/replies.clj" "$out/lab/"
 # [DX-ERA2 seventh pass] the merged line's head too (ONE_COMMIT), for the paired run of a save that says nothing about
 # its frame (the sixth review's fact 1): with every option off this gateway must answer it as the merged line does
 one=${ONE_COMMIT:-8a362ac38}
@@ -62,14 +62,14 @@ run() { # NAME SOURCE OPTION CLOJURE-FORM
   [[ -n ${ERA2_ONLY:-} ]] && env+=(-e "ERA2_ONLY=$ERA2_ONLY")
   [[ $name == era3-* ]] && env+=(-e "ERA3_PHASES=${ERA3_PHASES:-d1 d1t d2 d3 d5 d6 fuzz}" -e "ERA3_N=${ERA3_N:-400}"
                                  -e "ERA3_BLOCK=${ERA3_BLOCK:-100}" -e "ERA3_SEED=${ERA3_SEED:-7}" -e "ERA3_RUN=gate")
-  # [DX-ERA2 third pass] the second review's cases and fuzzer (era3/attack2.clj, era3/REVIEW-2.md)
+  # [DX-ERA2 third pass] the second review's cases and fuzzer (era3/cases2.clj, era3/REVIEW-2.md)
   [[ $name == era3b-* ]] && env+=(-e "ERA3_PHASES=${ERA3B_PHASES:-e1 e2 e3 e4 e5 e6 e7 e7b e8 fuzz2}" -e "ERA3_N=${ERA3B_N:-400}"
                                   -e "ERA3_BLOCK=${ERA3_BLOCK:-100}" -e "ERA3_SEED=${ERA3B_SEED:-9}" -e "ERA3_RUN=gate2")
   [[ $name == era3e9-* ]] && env+=(-e "ERA3_PHASES=e9")
-  # [DX-ERA2 fourth pass] the third review's cases and fuzzer with a second active gateway (era3/attack3.clj)
+  # [DX-ERA2 fourth pass] the third review's cases and fuzzer with a second active gateway (era3/cases3.clj)
   [[ $name == era3c-* ]] && env+=(-e "ERA3_PHASES=${ERA3C_PHASES:-k2 k3 k4 k5 k6 k7 k8 k9 k10 fuzz3}" -e "ERA3_N=${ERA3C_N:-400}"
                                   -e "ERA3_BLOCK=${ERA3_BLOCK:-100}" -e "ERA3_SEED=${ERA3C_SEED:-11}" -e "ERA3_RUN=gate3")
-  # [DX-ERA2 fifth pass] the fourth review's cases and fuzzer (era3/attack4.clj, era3/REVIEW-4.md); each case runs on
+  # [DX-ERA2 fifth pass] the fourth review's cases and fuzzer (era3/cases4.clj, era3/REVIEW-4.md); each case runs on
   # both boundaries inside one process (its own switch), so the arms are the modes; Q9 and Q10 need the sweep options
   [[ $name == era3d-* ]] && env+=(-e "ERA3_PHASES=${ERA3D_PHASES:-q1 q2 q3 q4 q5 q7 q8 q11 r22 fuzz4}" -e "ERA3_N=${ERA3D_N:-400}"
                                   -e "ERA3_BLOCK=${ERA3_BLOCK:-100}" -e "ERA3_SEED=${ERA3D_SEED:-13}" -e "ERA3_RUN=gate4")
@@ -77,7 +77,7 @@ run() { # NAME SOURCE OPTION CLOJURE-FORM
   # database-wide: the Q cases are per-account only and fuzz4 drives per-account completion (the reviewer ran it on the
   # per-account modes only), so this arm is R2-2
   [[ $name == era3d-off ]] && env+=(-e "ERA3_PHASES=r22")
-  # [DX-ERA2 sixth pass] the fifth review's cases and fuzzer (era3/attack5.clj, era3/REVIEW-5.md); the boundary is the
+  # [DX-ERA2 sixth pass] the fifth review's cases and fuzzer (era3/cases5.clj, era3/REVIEW-5.md); the boundary is the
   # database's own (moved through its route); database-wide runs Z7 only (the rest needs a database guarded per account)
   # [DX-ERA2 seventh pass] the sixth review's cases; database-wide only those that apply there
   [[ $name == era3f-on || $name == era3f-subject ]] && env+=(-e "ERA3_PHASES=${ERA3F_PHASES:-a1 a2 a2b a3 b1 b2 c d g1 g2 f h}" -e "ERA3_D_NS=${ERA3_D_NS:-0 300 1200}")
@@ -97,7 +97,7 @@ run() { # NAME SOURCE OPTION CLOJURE-FORM
     > "$out/$name.log" 2>&1 || status=1
   echo "$name $image" >> "$out/images-ran"
   grep -E "ERA2_|ERA3_SUMMARY|ERA3_VIOLATION|SUITES|FAIL|ERROR in|Exception" "$out/$name.log" | cut -c1-2000 | head -40
-  # the review's attacks report violations in their summary line and exit 0
+  # the review's cases report violations in their summary line and exit 0
   # E9 (copies recorded before a removal) is a known unmet requirement owned by another builder
   # [DX-ERA6 eighth pass] no longer only reported: its arm passes only when exactly its two listed checks fail as
   # REVIEW-2 describes and every other check passes (era3/expected-failures.json, E9-unsealed and E9-sealed: an OPEN
@@ -218,27 +218,27 @@ if [[ $phases == *arm3off* ]] && flip flip-iii removal_commit.clj "(def protecti
   RUN_ENV="TX2_PROTECTION_UNSEALED_FOR_TESTS=1 ERA2_EXPECT_SEALED_ONLY=true" run switch-iii-override-gate-off flip-iii plain "$gate"
   grep -h "ERA2_SWITCH\|ERA2_GATE" "$out"/switch-iii-override-gate-off.log | sort | uniq -c
 fi
-# [DX-ERA2 fix pass] the independent review's attacks and fuzzer (era3/attack.clj, era3/REVIEW.md) on both settings
-attack='(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (era3-attack/main)'
-if [[ $phases == *era3* ]]; then run era3-on this on "$attack"; run era3-subject this subject "$attack"; fi
-attack2='(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (era3-attack2/main)'
+# [DX-ERA2 fix pass] the independent review's cases and fuzzer (era3/cases.clj, era3/REVIEW.md) on both settings
+cases='(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (era3-cases/main)'
+if [[ $phases == *era3* ]]; then run era3-on this on "$cases"; run era3-subject this subject "$cases"; fi
+cases2='(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (era3-cases2/main)'
 if [[ $phases == *era3* ]]; then
-  run era3b-on this on "$attack2"; run era3b-subject this subject "$attack2"; run era3e9-on this on "$attack2"
-  run era3-commit this commit "$attack"; run era3b-commit this commit "$attack2"
-  attack3='(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (era3-attack3/main)'
-  run era3c-on this on "$attack3"; run era3c-subject this subject "$attack3"; run era3c-commit this commit "$attack3"
-  attack4='(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (era3-attack4/main)'
-  run era3d-off this offrule "$attack4"; run era3d-on this on "$attack4"; run era3d-subject this subject "$attack4"
-  run era3d-q910-on this on "$attack4"
-  # [DX-ERA2 sixth pass] the fifth review (attack5.clj): every case on both boundaries in each per-account mode, fuzz5
+  run era3b-on this on "$cases2"; run era3b-subject this subject "$cases2"; run era3e9-on this on "$cases2"
+  run era3-commit this commit "$cases"; run era3b-commit this commit "$cases2"
+  cases3='(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (load-file "/lab/cases3.clj") (era3-cases3/main)'
+  run era3c-on this on "$cases3"; run era3c-subject this subject "$cases3"; run era3c-commit this commit "$cases3"
+  cases4='(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (load-file "/lab/cases3.clj") (load-file "/lab/cases4.clj") (era3-cases4/main)'
+  run era3d-off this offrule "$cases4"; run era3d-on this on "$cases4"; run era3d-subject this subject "$cases4"
+  run era3d-q910-on this on "$cases4"
+  # [DX-ERA2 sixth pass] the fifth review (cases5.clj): every case on both boundaries in each per-account mode, fuzz5
   # on the log's boundary (on), the commit boundary (subject) and across the move (on); Z7 on database-wide
-  attack5='(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (era3-attack5/main)'
-  run era3e-off this offrule "$attack5"; run era3e-on this on "$attack5"; run era3e-subject this subject "$attack5"
-  run era3e-move this on "$attack5"
-  # [DX-ERA2 seventh pass] the sixth review's cases (era3/attack6.clj, era3/REVIEW-6.md; two oracles adapted, marked
+  cases5='(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (load-file "/lab/cases3.clj") (load-file "/lab/cases4.clj") (load-file "/lab/cases5.clj") (era3-cases5/main)'
+  run era3e-off this offrule "$cases5"; run era3e-on this on "$cases5"; run era3e-subject this subject "$cases5"
+  run era3e-move this on "$cases5"
+  # [DX-ERA2 seventh pass] the sixth review's cases (era3/cases6.clj, era3/REVIEW-6.md; two oracles adapted, marked
   # in the file): per account and subject check, and database-wide (G1, D1, D2) with every option off
-  attack6='(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (load-file "/lab/attack6.clj") (era3-attack6/main)'
-  run era3f-on this on "$attack6"; run era3f-subject this subject "$attack6"; run era3f-off this off "$attack6"
+  cases6='(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (load-file "/lab/cases3.clj") (load-file "/lab/cases4.clj") (load-file "/lab/cases5.clj") (load-file "/lab/cases6.clj") (era3-cases6/main)'
+  run era3f-on this on "$cases6"; run era3f-subject this subject "$cases6"; run era3f-off this off "$cases6"
 fi
 # [DX-ERA2 sixth pass] the failure lines (the standalone branch's lines.clj: F5 and F9 on failures.clj itself)
 if [[ $phases == *lines* ]]; then

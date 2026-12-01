@@ -8,12 +8,12 @@ dir=${1:?clj-run output directory}
 expected() { # mode setting -> expected test names, one per line
   local mode=$1 setting=$2
   case $mode in
-    attack4)
+    cases4)
       # REVIEW-4 R4-1: "A build that does not know the setting writes a working body on its open ... its general writer
       # under :triplex/commit when the scope's recorded hash is not its own." From the fifth pass the database refuses
       # that transaction (the hash bar), so the test's old-open! throws at its first step.
       echo the-admitted-window-after-an-old-build-opens ;;
-    attack3)
+    cases3)
       # REVIEW-4 section 1: "In the two settings that send every save through the general writer, all 5 of its arms
       # fail (10 assertions each), on this head and on every other build; it is a harness limit, not a finding."
       case $setting in *general*) echo r2-2-race-on-each-writer ;; esac ;;

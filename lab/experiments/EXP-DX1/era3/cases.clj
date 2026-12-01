@@ -1,4 +1,4 @@
-(ns era3-attack
+(ns era3-cases
   "[DX-ERA3] Adversarial review of removal on request guarded per account (DX-ERA2 at 6bc2484f0). In-process: the
   gateway's own route handler, an in-memory Datomic, a file removal authority held to the PostgreSQL authority's rule
   (only an entry equal to the stored intent is published). Loaded after wfix1/regression.clj and era2/gate.clj (whose
@@ -303,7 +303,7 @@
         (observe! lbl :diagnostic detail)
         (oracle! lbl (every? #(= 200 (:status %)) waits) "another account's removal finishes during a burst" detail)))))
 
-;; ---- D5: smaller attacks --------------------------------------------------------------------------------------
+;; ---- D5: smaller cases --------------------------------------------------------------------------------------
 (defn d6
   "Move back and forward per account with saves of several shapes in flight (held after their cut was read), then
   check that each was refused at most once and that a fresh save of every subject commits afterwards."

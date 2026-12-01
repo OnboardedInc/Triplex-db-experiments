@@ -1,5 +1,5 @@
-(ns rt1r-attack
-  "[DX-RT1 review] Attacks on the row-text check (rt1, 09e7724ac): what a stored text may still carry beyond the checked
+(ns rt1r-cases
+  "[DX-RT1 review] Cases on the row-text check (rt1, 09e7724ac): what a stored text may still carry beyond the checked
   row (bytes after its JSON array, columns past 17, the marker character, number and string spellings), with and
   without the commit function's own rewrite of the body (assignRecordTime); a text valid for another row of the same
   request; journal change records and changed-entity rows against the facts they describe (the builder's 8b, and the
@@ -384,7 +384,7 @@
             (is (every? #(str/starts-with? % "[200 ") (keys @tally)) "every first save stored")))))))
 
 (defn main []
-  (let [res (clojure.test/run-tests 'rt1r-attack)]
+  (let [res (clojure.test/run-tests 'rt1r-cases)]
     (println "RT1R_RESULT" (json/write-str {:test (:test res) :pass (:pass res) :fail (:fail res) :error (:error res)
                                            :settings (into (sorted-map) (filter (fn [[k]] (str/starts-with? k "TX2_")) (System/getenv)))}))
     (shutdown-agents)

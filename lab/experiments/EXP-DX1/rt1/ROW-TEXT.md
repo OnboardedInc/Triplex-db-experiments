@@ -51,13 +51,13 @@ standing gates that reach it.
 | `prep1/subject_gate.clj` 191 `disjoint-people` offers | the same, 96 owners | loaded by the card's step (this test not run there); `s1/suites-run.sh`; w3, w4; `w1/serial` | **fixed** |
 | `wfix1/regression.clj` `save` with another owner (callers `wfix1/regression.clj` 79 and 103, `wfix1/policy_test.clj` 36, `prep1/recovery.clj` 157) | `postwalk-replace` on `group_test/input`, whose texts are already computed | `wfix1-regression` and `wfix1-policy` suites (`s1/suites-run.sh`, w3, w4); PREP1's recovery campaign | **fixed** at the source |
 | `erase1/parallel.clj` `frame` | `postwalk-replace` on an `edit-frame` | ERASE1's measurement server route `parallel-writer` only; the key gate mounts `erase1.clj` as an entry point and never calls that route | **fixed**; no standing gate reaches it |
-| `s5/attack2_gate.clj` 448, "two record clocks in one strict commit" | `update` of one row's `recorded_at` after its text | the save line's gate (`era6/save-line-gates.sh` `attack2`, `s5/clj-run3.sh`, `s6/clj-run.sh`) | **fixed**: texts computed again, so the two clocks reach the commit as the case intends (left alone, the row-text check would refuse it first and the case would test nothing) |
+| `s5/cases2_gate.clj` 448, "two record clocks in one strict commit" | `update` of one row's `recorded_at` after its text | the save line's gate (`era6/save-line-gates.sh` `cases2`, `s5/clj-run3.sh`, `s6/clj-run.sh`) | **fixed**: texts computed again, so the two clocks reach the commit as the case intends (left alone, the row-text check would refuse it first and the case would test nothing) |
 | `prep1/gate.clj` 34, `w1/small/prepared_test.clj` 13, `w1/field/predecessor_test.clj` 15, `w1/field/policy_test.clj` 7 | `postwalk-replace`, then `row-input` | — | not needed: texts computed after |
 | `prep1/owner_layout_gate.clj` `field-edit`, `prep1/subject_recovery.clj` `native-journal` | `update` of rows, then `row-input` | — | not needed |
-| `s5/attack2_gate.clj` `drop-rows` | removes rows and their texts together | — | not needed |
-| `s5/attack5_gate.clj` 194, `s6/fuzz6.clj` 19-20 | string replacement in a request body: `\u003a` and `\/` escapes | the save line's gate | not needed: the same JSON value, the same rows |
+| `s5/cases2_gate.clj` `drop-rows` | removes rows and their texts together | — | not needed |
+| `s5/cases5_gate.clj` 194, `s6/fuzz6.clj` 19-20 | string replacement in a request body: `\u003a` and `\/` escapes | the save line's gate | not needed: the same JSON value, the same rows |
 | `xq4/gate.clj` 738 | string replacement in a question body | — | not a save |
-| `s5/rawtext6.clj`, `rt1/neighbours.clj`, `rt1r/attack.clj` | texts that disagree with their rows, by design | this branch's gate, the review's tests | not needed: each expects the refusal |
+| `s5/rawtext6.clj`, `rt1/neighbours.clj`, `rt1r/cases.clj` | texts that disagree with their rows, by design | this branch's gate, the review's tests | not needed: each expects the refusal |
 | `rt1/audit.clj`, `spike-s1/spike/main.clj` | a row-text encoder beside `selftest/row-text` | the audit reads only; the spike is no gate | not needed |
 | `age1/.../erased_successor.clj` | rows changed through `envelope/protect`, which encodes their texts | AGE1's loader, no gate | not needed |
 | TypeScript: `bench/lib/w0-http.ts`, `w1/small/wire5.ts`, `rd1/saves-gate/gate.ts` 98, and every `rows.map` in the lab | read a request's `rowTexts`, compare two encodings, plant a read result; or change rows before the SDK encodes them | the card's other steps go through the SDK | not needed: the SDK encodes the texts from the rows it sends |
@@ -74,7 +74,7 @@ the same head):
 | The card's PREP1 mixed-ID step (`v01/prep1-mixed-test.clj`, run as `thin1/managed.ts` runs it: the card's options and JVM settings; in-memory storage in place of the card's stack) | **exit 0**: 1 test, **41 passed**, 0 failed, 0 errors (`DX_V01_PREP1_MIXED`) |
 | The touched suites: `subject-conflicts`, `subject-gate`, `wfix1-regression`, `wfix1-policy`, with the card's options and every option off | 13 tests; card options 758 passed, 108 failed; every option off 648 passed, 106 failed. **The same on the one branch `53f131393` with its own lab files, failure for failure** (the same tests, the same counts): the operation receipt now carries `txId`, which those tests' receipt comparisons do not expect. Not from this change, not in the card |
 | `erase1/parallel.clj` `run!` in process | "The removal did not publish" on this head and identically on `53f131393`: its route needs the ERASE1 server's removal setup; the frame's change is checked by reading |
-| The save line's `attack2` phase (`era6/save-line-gates.sh`, `ERA6_PHASES=attack2`, this image by ID): server, accounts-on, accounts-on-general | **0 failures** (24, 68, 59 passed); `SAVE_LINE_EXPECTED OK`, exit 0. The two-clock case answers `200 committed`, as on the removal line before the row-text check (`DX-ERA6/sl-5bdfcb3a6-on`); left unrepaired, the check would have refused it `400` first |
+| The save line's `cases2` phase (`era6/save-line-gates.sh`, `ERA6_PHASES=cases2`, this image by ID): server, accounts-on, accounts-on-general | **0 failures** (24, 68, 59 passed); `SAVE_LINE_EXPECTED OK`, exit 0. The two-clock case answers `200 committed`, as on the removal line before the row-text check (`DX-ERA6/sl-5bdfcb3a6-on`); left unrepaired, the check would have refused it `400` first |
 | This page's gate (`rt1/gate.sh`) | **exit 0**: rawtext6 21 of 21, neighbours 138 of 138 (43 cases), the review's R1-2 and R1-6 cases 109 of 109, each in every option off, the card and group commit |
 | Identities (`rt1/idents14.sh`, the head against `53f131393`) | **72 of 72 equal in each of the 14 settings** (`DX-S3_IDENTS_COMPARE equal`). No product file changed after `38d09fe31` (`git diff --stat 38d09fe31 -- packages` is empty) |
 
@@ -156,7 +156,7 @@ equal in each.
 the hook keeps a lazy lookup on the path of every successful save and needs two places kept in step (the namespace
 list and the lazy-symbol list). The eager require removes the lookup.
 
-**The review's race tests fail on this branch, and they would fail on the hook as well** (`rt1r/attack.clj` `race`
+**The review's race tests fail on this branch, and they would fail on the hook as well** (`rt1r/cases.clj` `race`
 and `race-route`, unchanged, run at `d890c30d6`, before LR2).
 - **What they do:** before each round they remove the check's namespace (`remove-ns`, and drop it from the loaded
   libraries), then 8 threads call the check at once.
@@ -243,7 +243,7 @@ rows.
   saves, so nothing already stored is refused. The audit's new `marker` and `body` rules report those rows.
 - **Not read here:** I did not read the aged database itself; it is not on the Mac.
 
-**Before and after.** These are the review's own cases, unchanged: `rt1r/attack.clj` `tails`, `tails2`, `spellings`
+**Before and after.** These are the review's own cases, unchanged: `rt1r/cases.clj` `tails`, `tails2`, `spellings`
 and `other`, every option off, on this branch's code at `45047356c`.
 
 | Case (4 wire forms × server and client clock unless stated) | Before (the review, on the pin and the trial merge) | After |
@@ -612,7 +612,7 @@ The SDK fuzz (`rt1/run.sh OUT TREE fuzz alloff`) and the PostgreSQL stack with t
 
 ## 8. Not tested
 
-- **The save line's setting on** (`s5/attack6_gate.clj`, R6-1's account case in the five setting-on settings): it needs the
+- **The save line's setting on** (`s5/cases6_gate.clj`, R6-1's account case in the five setting-on settings): it needs the
   save line's code, which is not on the one branch yet. With the setting on, R6-1 is closed by the same function, since
   `check-row-accounts!` reads the rows `input-rows` returns, which now equal the stored texts.
 - **The REAL2 production gate's own database:** not audited (section 6).

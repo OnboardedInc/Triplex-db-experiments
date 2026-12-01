@@ -9,7 +9,7 @@ reviewer's tests; nothing under `packages/` differs from `a6d02225c`. Started 20
 pinned lab runtime with the head's gateway sources, codec spec, test files and bundled SDK driver copied in, started
 by image ID, with nothing mounted but an output directory.
 
-- `tx2-dxs5:bfcdaad75e7e`, `sha256:02fb87a2ba35…` (source `bfcdaad75`): the attack gate in 6 settings, the stack,
+- `tx2-dxs5:bfcdaad75e7e`, `sha256:02fb87a2ba35…` (source `bfcdaad75`): the cases gate in 6 settings, the stack,
   and 8 fuzz runs with the account option off.
 - `tx2-dxs5:258d4413dca0`, `sha256:5d2138497468…` (source `258d4413d`: the harness fixes of section 3, fault steps
   under the import and settlement write classes, and R2-11's test): 5 fuzz runs with the option on and a second
@@ -66,7 +66,7 @@ With `TX2_ACCOUNT_CLAIMS=1`, yes: a save stored twice.**
   `CommandAlreadyCommitted` naming its own transaction instead of the receipt. **Without one** (`TriplesLive.transact`
   without `meta.commandId`) the save is stored twice.
 
-**The most serious remaining findings, each with its test** (`s5/attack2_gate.clj` unless named):
+**The most serious remaining findings, each with its test** (`s5/cases2_gate.clj` unless named):
 
 1. **R2-1 (high, option on): the fence under another key; the save stored twice.**
    `a-fence-under-another-key-does-not-stop-the-original`, `a-replanned-save-loses-its-account-scope`; the stack:
@@ -118,9 +118,9 @@ mixed-fleet stack check (`s5/stack2.sh`) as a gate for any change to how IDs are
 | R2-10 | Info | F2: the S6 bound gate measured the general writer only. Import frames of new subjects take the creation function (F10); its first frame in a JVM ran at 0.99 of its estimate in the counted run and 1.08 in a development run (a cold function); later frames 0.05 to 0.58 | `import_bound.clj` 16-19 | `import-and-live-shapes-against-the-estimate` | every other admitted import frame 0.05 to 0.58; the live save at both caps 27 to 30 ms, 0.23 to 0.25 of its estimate |
 | R2-11 | Low (option on) | A command first committed by a save that named no account and wrote entities of two accounts has a plain claim no account owns (`owned?` needs every business entity of the transaction to be the account's). The same command, named by one of those accounts, commits again; so does the same operation ID | `account_claims.clj` 51-63, 101-105 | `a-plain-claim-of-no-one-account-is-not-found-by-the-account` | first save `200`; the same command naming account `z1`: `200`, a second transaction, and `z1`'s claim lookup names the second; the same operation ID naming `z1`: `200` |
 
-## 2. Attacked without a break
+## 2. Tested without a break
 
-| Attack | What was sent | Count | Result |
+| Cases | What was sent | Count | Result |
 | --- | --- | ---: | --- |
 | The fence while the original is still queued at a paused transactor | stack, uniform fleet (G_on alone, G_off alone), SIGSTOP 5.2 to 9 s, with and without a command ID | 14 | 14 exact: the fence queued behind the original, met it at the unique check, and answered its receipt; 0 fences stored |
 | The original lost: the paused transactor killed with SIGKILL and restarted | stack, uniform fleet | 12 | 12 exact: one fence each, the replay stored once, the receipt the stored one |
@@ -139,7 +139,7 @@ mixed-fleet stack check (`s5/stack2.sh`) as a gate for any change to how IDs are
 
 ## 3. How the tests work
 
-**In process** (`s5/attack2_gate.clj`, run by `s5/clj-run2.sh`): the gateway's own route handler in one JVM on
+**In process** (`s5/cases2_gate.clj`, run by `s5/clj-run2.sh`): the gateway's own route handler in one JVM on
 Datomic's memory database, one writer setting per JVM.
 
 - **A gateway without the option** is emulated with the option on and a request that names no account. Such a

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# [DX-S6] The standing in-memory gate phase: the reviewer's differential fuzzer (s5/fuzz.clj) and attacks
-# (s5/attack_gate.clj) plus this branch's gates (s6/*.clj), run by image ID on the image s6/image.sh built from the
+# [DX-S6] The standing in-memory gate phase: the reviewer's differential fuzzer (s5/fuzz.clj) and cases
+# (s5/cases_gate.clj) plus this branch's gates (s6/*.clj), run by image ID on the image s6/image.sh built from the
 # committed head (gateway sources baked in; only the test files are mounted). One writer setting per JVM.
 # One ordinary heavy token per call:
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label DX-S6-clj -- bash lab/experiments/EXP-DX1/s6/clj-run.sh OUT MODE SETTINGS
-# MODE: fuzz, attack (S5 attacks), outcome, bound, race, owners (s3), create (s4). Times are diagnostic.
+# MODE: fuzz, cases (S5 cases), outcome, bound, race, owners (s3), create (s4). Times are diagnostic.
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
 out=${1:?new output directory}
@@ -54,20 +54,20 @@ settings=(
 s5="-i /exp/s5/fuzz.clj"
 case $mode in
   fuzz) files="$s5"; expr="(s5-fuzz/main)" ;;
-  attack) files="$s5 -i /exp/s5/attack_gate.clj"; expr="(s5-attack/main)" ;;
+  cases) files="$s5 -i /exp/s5/cases_gate.clj"; expr="(s5-cases/main)" ;;
   outcome) files="$s5 -i /exp/s6/outcome_gate.clj"; expr="(s6-outcome/main)" ;;
   bound) files="$s5 -i /exp/s6/bound_gate.clj"; expr="(s6-bound/main)" ;;
   race) files="$s5 -i /exp/s6/race_gate.clj"; expr="(s6-race/main)" ;;
   accounts) files="$s5 -i /exp/s6/accounts_gate.clj"; expr="(s6-accounts/main)" ;;
-  attack2) files="$s5 -i /exp/s5/attack_gate.clj -i /exp/s5/attack2_gate.clj"; expr="(s5-attack2/main)" ;;
-  attack3) files="$s5 -i /exp/s5/attack3_gate.clj"; expr="(s5-attack3/main)" ;;
+  cases2) files="$s5 -i /exp/s5/cases_gate.clj -i /exp/s5/cases2_gate.clj"; expr="(s5-cases2/main)" ;;
+  cases3) files="$s5 -i /exp/s5/cases3_gate.clj"; expr="(s5-cases3/main)" ;;
   installs) files="$s5 -i /exp/s6/installs_gate.clj"; expr="(s6-installs/main)" ;;
-  # [DX-S6c fifth pass] the fourth review's findings, and the reviewer's attack4 itself
-  window) files="$s5 -i /exp/s5/attack3_gate.clj -i /exp/s5/attack4_gate.clj -i /exp/s6/window_gate.clj"; expr="(s6-window/main)" ;;
-  attack4) files="$s5 -i /exp/s5/attack3_gate.clj -i /exp/s5/attack4_gate.clj"; expr="(s5-attack4/main)" ;;
-  # [DX-S6d sixth pass] the fifth review's attack5 as it stands, this pass's gate, and the fuzzer with this pass's additions
-  attack5) files="$s5 -i /exp/s5/attack3_gate.clj -i /exp/s5/attack4_gate.clj -i /exp/s5/attack5_gate.clj"; expr="(s5-attack5/main)" ;;
-  sixth) files="$s5 -i /exp/s5/attack3_gate.clj -i /exp/s5/attack4_gate.clj -i /exp/s5/attack5_gate.clj -i /exp/s6/sixth_gate.clj"; expr="(s6-sixth/main)" ;;
+  # [DX-S6c fifth pass] the fourth review's findings, and the reviewer's cases4 itself
+  window) files="$s5 -i /exp/s5/cases3_gate.clj -i /exp/s5/cases4_gate.clj -i /exp/s6/window_gate.clj"; expr="(s6-window/main)" ;;
+  cases4) files="$s5 -i /exp/s5/cases3_gate.clj -i /exp/s5/cases4_gate.clj"; expr="(s5-cases4/main)" ;;
+  # [DX-S6d sixth pass] the fifth review's cases5 as it stands, this pass's gate, and the fuzzer with this pass's additions
+  cases5) files="$s5 -i /exp/s5/cases3_gate.clj -i /exp/s5/cases4_gate.clj -i /exp/s5/cases5_gate.clj"; expr="(s5-cases5/main)" ;;
+  sixth) files="$s5 -i /exp/s5/cases3_gate.clj -i /exp/s5/cases4_gate.clj -i /exp/s5/cases5_gate.clj -i /exp/s6/sixth_gate.clj"; expr="(s6-sixth/main)" ;;
   fuzz6) files="$s5 -i /exp/s6/fuzz6.clj"; expr="(s6-fuzz6/main)" ;;
   ids) files="$s5 -i /exp/s6/stored_ids_gate.clj"; expr="(s6-ids/main)" ;;
   owners) files="-i /exp/s3/owners_gate.clj -i /exp/s6/gates_main.clj"; expr="(s6-gates/run (quote owners-gate))" ;;

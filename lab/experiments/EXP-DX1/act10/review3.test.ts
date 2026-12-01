@@ -1,4 +1,4 @@
-// [DX-ACT10, third review] Attacks on the stored settings and the fixes at 2084d3ba7, real code over memstore.ts (in
+// [DX-ACT10, third review] Cases on the stored settings and the fixes at 2084d3ba7, real code over memstore.ts (in
 // process, diagnostic only). Run: node --experimental-strip-types --test lab/experiments/EXP-DX1/act10/review3.test.ts
 // [DX-ACT8, third review fixes] Each test's scenario is the reviewer's, unchanged; its assertions now state the fixed
 // behaviour (U2 T1, U6 T3, U5 T4 and T5, U4 T6, U7 T7, U3 T9 and T10). T8 (U8) still states the finding: a Publish's ID

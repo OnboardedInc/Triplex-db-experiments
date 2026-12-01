@@ -1,19 +1,19 @@
-(ns era3-attack5
-  "[DX-ERA3, fifth review] Attacks on DX-ERA2 at 61692eec8 (gateway code 3998744c7): the completion worker, the
+(ns era3-cases5
+  "[DX-ERA3, fifth review] Cases on DX-ERA2 at 61692eec8 (gateway code 3998744c7): the completion worker, the
   protection policy stored in Datomic, the rebuild and reconcile routes open to any caller, Z7's rule for a save with
   no frame source, the removal stamp, the one-way move to the commit boundary, and a fifth fuzzer with the worker,
   the move, rebuild and reconcile as steps. The boundary is now the database's own setting (-2 in
   :triplex.scope/erasure-seq): every case runs on a database left on the log's boundary or moved to the commit
   boundary through its route; the fourth review's per-process test seam stays nil. Loaded after wfix1/regression.clj,
-  era2/gate.clj, era3/attack.clj to attack4.clj; era3/run.sh runs it with ERA3_MAIN=5. Review: era3/REVIEW-5.md."
+  era2/gate.clj, era3/cases.clj to cases4.clj; era3/run.sh runs it with ERA3_MAIN=5. Review: era3/REVIEW-5.md."
   (:require [clojure.data.json :as json] [clojure.string :as str] [datomic.api :as d]
             [triplex.gateway.erase :as erase] [triplex.gateway.privacy :as privacy]
             [triplex.gateway.removal-scope :as rs] [triplex.gateway.scope :as scope]
             [triplex.gateway.removal-commit :as rc] [triplex.gateway.group :as group]
             [triplex.gateway.write-policy :as policy] [triplex.gateway.envelope :as envelope]
             [triplex.gateway.main :as main] [triplex.gateway.storage :as storage]
-            [wfix1-regression :as offers] [era2-gate :as g] [era3-attack :as a] [era3-attack2 :as b]
-            [era3-attack3 :as c] [era3-attack4 :as q])
+            [wfix1-regression :as offers] [era2-gate :as g] [era3-cases :as a] [era3-cases2 :as b]
+            [era3-cases3 :as c] [era3-cases4 :as q])
   (:import [java.io ByteArrayInputStream] [java.nio.charset StandardCharsets] [java.util Random UUID]))
 
 (def mode a/mode)

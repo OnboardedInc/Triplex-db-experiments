@@ -3,7 +3,7 @@
 Reviewer DX-ERA3, branch `exp/DX-ERA3-removal-review`, which merges `origin/exp/DX-ERA2-removal-per-account` at
 `3edb9f5d9` (gateway code at `e921f3ef1`). The removal code was not changed. This pass adds:
 
-- `era3/attack3.clj`: cases K2 to K12, and a third fuzzer whose schedules add a second, active gateway;
+- `era3/cases3.clj`: cases K2 to K12, and a third fuzzer whose schedules add a second, active gateway;
 - `era3/stack3.sh` and `era3/stack3-ack.mjs`: two stack scenarios;
 - a rerun of the second review's cases E1 to E9 on the new code.
 
@@ -48,7 +48,7 @@ Two of these fixes are incomplete beyond the cases I first reported:
    - **Why it matters:** reads are served from the published head while a removal is pending. That is allowed before
      its publication (TARGETS 7.1: the boundary is the publication), but this copy undoes a publication that already
      happened.
-   - **Tests:** `attack3.clj` `k6` (`ERA3_PHASES=k6`).
+   - **Tests:** `cases3.clj` `k6` (`ERA3_PHASES=k6`).
    - **One behind, per-account settings:** a read of a1 200 and the value answered, unsealed and sealed; a save of
      another account 200; the first frame naming no account 503, after which a1 is masked again.
    - **One behind, today's rule:** every request 503 and the value not answered.

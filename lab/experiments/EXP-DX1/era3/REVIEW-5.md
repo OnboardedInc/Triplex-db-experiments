@@ -4,7 +4,7 @@ Reviewer DX-ERA3, branch `exp/DX-ERA3-removal-review`, which merges `origin/exp/
 `61692eec8` (gateway code unchanged since `3998744c7`; the merge is `9d526e7dd`). **This review is pinned to
 `61692eec8`.** Later commits on the builder's branch were not run. The removal code was not changed. This pass adds:
 
-- `era3/attack5.clj`: cases W1 to W5 (the completion worker), P1 and P2 (the policy stored in Datomic), C1 (the
+- `era3/cases5.clj`: cases W1 to W5 (the completion worker), P1 and P2 (the policy stored in Datomic), C1 (the
   rebuild and reconcile routes called by anyone), Z7a to Z7f (the rule for a save framed before a removal), S1 (the
   removal stamp on every read route), T1 to T3 (the move to the commit boundary), and a fifth fuzzer with the worker,
   the move, rebuild and reconcile as steps;
@@ -51,7 +51,7 @@ answered to a read after its acknowledgement anywhere.**
    - **With the same list:** recoverable; the rebuild route then answers 200 and removals work (the control).
    - **Who can trigger it:** any caller of the v2 routes, or a service whose start-up declares its policy, as the first
      request after the log is lost. A service release that adds a protected attribute does exactly this.
-   - **Test:** `attack5.clj` `p2` (`ERA3_PHASES=p2`): 14 variants with a different list (narrower or wider, both
+   - **Test:** `cases5.clj` `p2` (`ERA3_PHASES=p2`): 14 variants with a different list (narrower or wider, both
      boundaries, unsealed and sealed, both per-account modes), 28 of 28 oracles fail; the 2 same-list controls pass.
 2. **V2 (high, databases moved per account by an earlier build): a foreign `head.json` becomes the stored policy.**
    - **What happens:** for a database whose policy is still only in the log (moved per account before `9bd7c783c`),
@@ -340,9 +340,9 @@ changed, `envelope.clj` `shred-published!`: `(privacy/cut name nil)` to `(privac
   | commit | 4,084 | 0 | 1,377 | 0 |
   | log | 4,266 | 0 | 1,437 | 0 |
 
-### What was attacked without a break, with counts
+### What was tested without a break, with counts
 
-| Attack | Count | Result |
+| Cases | Count | Result |
 | --- | --- | --- |
 | Two workers and a resend racing on one removal (W1) | 60 races | applied exactly once each, all 200 |
 | Rebuild and reconcile called in a loop during removals (C1) | 2,582 rebuild and 1,855 reconcile calls, 20 removals, 40 reads | every removal 200, 0 values answered |

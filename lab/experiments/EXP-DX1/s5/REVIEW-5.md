@@ -12,7 +12,7 @@ lab runtime with the head's gateway sources (`1d9fdee6c`'s), the gateways of `a6
 merge of `1d9fdee6c` onto it (`7114512b8`), the test files and the bundled SDK drivers, started by image ID with
 nothing mounted but an output directory. `s5/review5-runs.sh` and `s5/review5-extra.sh` list the runs.
 
-- `tx2-dxs5r3:726458e2c7e1` (`sha256:87d4b52b0903…`, source `726458e2c`): attack5 (five tests), attack4 and attack3,
+- `tx2-dxs5r3:726458e2c7e1` (`sha256:87d4b52b0903…`, source `726458e2c`): cases5 (five tests), cases4 and cases3,
   the native logs and identities of the four trees, both window stacks, the first restart-read stack, the fuzzer.
 - `tx2-dxs5r3:2fb818b86ed2` (`sha256:f0c8342c7c61…`, source `2fb818b86`, adding two tests and the restart-read
   driver's idle-restart cases; the gateway under test is the same): those two tests in 4 settings, the second
@@ -77,7 +77,7 @@ And, standing as before:
    another hash opens it, or its recorded hash is checked after this build's first open (R5-1, R5-7).
 8. **If the removal branch has merged:** the corrected resolution (R4-3).
 
-**The three most serious findings, each with its test** (`s5/attack5_gate.clj`, mode `attack5`):
+**The three most serious findings, each with its test** (`s5/cases5_gate.clj`, mode `cases5`):
 
 1. **R5-2:** `r4-2-through-the-compact-row-modes` (5 settings); also `r4-2-in-import-and-settlement-frames` (the same
    in import and settlement frames, 16 of 16).
@@ -225,7 +225,7 @@ Diffs are against the fourth review's versions (`84d470328`); the edits are in t
 | `s5/window.ts` P2 | `tryOpen`: an open that fails is logged `OPEN_REFUSED` and that build's steps are skipped | **Right in intent, weaker than it reads.** Any failure of the open counts, whatever its cause, and the builder's own run says the gateway logged none. This review's `window5.ts` also read both logs for the predicate's message (none there either) and leans on the in-process tests for the cause |
 | `s5/window.ts` P3 (expected result) | P3's code is unchanged; its result went from `CommandAlreadyCommittedError` to "stored" | **The "stored" is R5-3**: the same command committed twice |
 | `s5/mixed-fleet.ts` | A case that is not exact is read again after 10 s, through `G_on` and through the save's own gateway (diagnostic; the verdict line is unchanged) | **Right**: it adds evidence and changes no check. Its reads still carry no position (see (6)) |
-| `s5/attack2_gate.clj` claim test | The rule for a system claim from before the setting kept (with a new system save before the setting: the account's save refused `409`, the lookup `taken`); for one after the setting, the account's save now stored and its lookup its own | **Right for what it tests**: a plain claim of no account's entities after the setting is a different ID space from the account's scoped one. The same rule also covers an owned plain claim from an older build's window, where it lets a command commit twice (R5-3); the edit encodes R4-5's fix faithfully, and the fix is what is wrong for the owned case |
+| `s5/cases2_gate.clj` claim test | The rule for a system claim from before the setting kept (with a new system save before the setting: the account's save refused `409`, the lookup `taken`); for one after the setting, the account's save now stored and its lookup its own | **Right for what it tests**: a plain claim of no account's entities after the setting is a different ID space from the account's scoped one. The same rule also covers an owned plain claim from an older build's window, where it lets a command commit twice (R5-3); the edit encodes R4-5's fix faithfully, and the fix is what is wrong for the owned case |
 
 **My own seeds.** The fuzzer ran the fourth review's seeds 731 to 741, 3,000 steps each, unchanged, in both settings
 (`accounts-on`, `accounts-on-general-nopred`), with the builder's `old-open!` (mine cannot run on this head: the bar
@@ -240,16 +240,16 @@ are gone: `guard!` closes that window at such a save.
 | --- | --- | --- | --- |
 | The setting absent: native log | `s5/logdigest.clj` on the head, the base `23b7df344`, the one branch `65a851d1b` and the trial merge `7114512b8`, 2 settings | 240 saves each, 7,598 and 7,600 datoms | head = base, trial merge = one branch, head = one branch, trial merge = base: identical datom for datom apart from the scope's random key |
 | The setting absent: identities | `s3/idents.clj` on the four trees, 6 settings | 58 (base, head), 70 (one branch, trial merge) | head = base (the head adds the same 8 as before); trial merge = one branch, none new, none different |
-| R4-1, the general writer | the hash bar: an older build's open with another hash | in process 5 of 5 (attack4's window test errors at that transaction); stack 2 of 2 profile-build opens failed; `23b7df344` then refused 5 of 5 | refused |
+| R4-1, the general writer | the hash bar: an older build's open with another hash | in process 5 of 5 (cases4's window test errors at that transaction); stack 2 of 2 profile-build opens failed; `23b7df344` then refused 5 of 5 | refused |
 | R4-7 | an install that read the database before the transition and writes its hash after | 5 settings | refused by the bar; old saves after it refused (3 of 3) |
 | R4-8 | a database turned on without the bar (predicate retracted), then this build's open | 5 settings | the bar back (but see R5-1 and R5-7) |
-| R4-2 in rows mode and unescaped texts | the fourth review's planted case; attack5's rows-mode and unescaped-text cases | attack4 10 of 10; attack5 70 of 70 | refused `400` (Z1 bodies refused by the stored function) |
+| R4-2 in rows mode and unescaped texts | the fourth review's planted case; cases5's rows-mode and unescaped-text cases | cases4 10 of 10; cases5 70 of 70 | refused `400` (Z1 bodies refused by the stored function) |
 | R4-4's rule | a gateway with predecessor lookup off under the setting | not run here (the builder's gate); every run with lookup off needed the override to save at all | consistent |
-| The third review's tests | `s5/attack3_gate.clj`, 7 settings | 12 tests | 116 of 116 in 4 settings, 118 of 118 with imports; in the 2 general-writer settings 106 of 116 (the known harness arm) |
-| The fourth review's tests | `s5/attack4_gate.clj`, 5 settings | 5 tests | 21 of 21 assertions in each; 1 error in each, the window test's first transaction, refused by the bar (expected) |
-| The transition killed at each step | attack4 | 3 points x 5 settings | never a mix; running it again completed it |
-| The general writer racing a removal on its own thread | attack4 | 3 writers x 5 settings | 15 of 15 |
-| Another account's `acct/` entities | attack4 | 3 writers x 2 states x 5 settings | refused 400, 30 of 30 |
+| The third review's tests | `s5/cases3_gate.clj`, 7 settings | 12 tests | 116 of 116 in 4 settings, 118 of 118 with imports; in the 2 general-writer settings 106 of 116 (the known harness arm) |
+| The fourth review's tests | `s5/cases4_gate.clj`, 5 settings | 5 tests | 21 of 21 assertions in each; 1 error in each, the window test's first transaction, refused by the bar (expected) |
+| The transition killed at each step | cases4 | 3 points x 5 settings | never a mix; running it again completed it |
+| The general writer racing a removal on its own thread | cases4 | 3 writers x 5 settings | 15 of 15 |
+| Another account's `acct/` entities | cases4 | 3 writers x 2 states x 5 settings | refused 400, 30 of 30 |
 | The older build's window, its close | `window5.ts`, real `a6d02225c` (serial options), lookup on and off | 2 stacks | closed at this build's first save, refused or stored (0 of 10 after each, both stacks) |
 | Reads after a transactor restart | `restart-read.ts`, 2 stacks, the save in flight across a kill and restart (7) or right after an idle restart (7) | 14 cases x 10 reads, 0 to 20 s | the at-least read had the save 140 of 140 (at most 146 ms); no read answered without it |
 | The fuzzer | `s5/fuzz.clj`: faults, a second account, the transition at one third of the steps, stale planners, older-build reopens, removals alone and racing a save, protected values unsealed | the fourth review's seeds 731 to 741 x 3,000 steps in `accounts-on` and `accounts-on-general-nopred`: 105,815 saves (86,015 serial, 19,800 concurrent in 44 rounds of 2 and 4 writers; 52,860 and 52,955); 14,096 with a fault injected (unknown outcome, kill before or after, lost reply); 845 older-build reopen steps, all 1,690 opens (two scopes) refused by the bar; 22 transitions; 1,333 stale-planner saves; 1,279 removals and 607 removal races | 0 differences, 220 deep compares equal, 0 unjustified refusals, 0 replay differences |

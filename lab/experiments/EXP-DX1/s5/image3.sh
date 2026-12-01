@@ -4,7 +4,7 @@
 #   /opt/gateway/src          the head's gateway (the build under review) and its codec spec
 #   /opt/builds/<name>/src    other builds' gateways, from their commits: s6a = a6d02225c (the save line before S6b),
 #                             base = 23b7df344 (the base), era2 = 03bb49cd3 (the removal branch); each with its codec spec
-#   /exp                      the in-memory gates and attacks (wfix1, w2, s3, s4, s5, s6)
+#   /exp                      the in-memory gates and cases (wfix1, w2, s3, s4, s5, s6)
 #   /opt/s5                   the bundled SDK drivers (s5/*.ts listed below)
 # Tag tx2-dxs5r3:<head12>, label tx2.dx-s5r3.source. Refuses a dirty tree for everything it copies.
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label DX-S5R3-image -- bash lab/experiments/EXP-DX1/s5/image3.sh

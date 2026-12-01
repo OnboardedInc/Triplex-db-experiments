@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # [DX-S6] The standing gate phase on the image built from the committed head (s6/image.sh), one call per step:
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label DX-S6-clj -- bash lab/experiments/EXP-DX1/s6/final.sh OUT STEP
-# STEP: review (the second review's tests, the stored-form gate), gates (outcome, race, bound, attack), older (s3 owners,
+# STEP: review (the second review's tests, the stored-form gate), gates (outcome, race, bound, cases), older (s3 owners,
 # s4 create), accounts (two accounts, shared IDs), fuzz (three writer settings, value types, protected and sealed values),
 # fuzz-faults-1 to fuzz-faults-5 and fuzz-protected (faults and the second account).
 set -uo pipefail
@@ -13,24 +13,24 @@ status=0
 case $step in
   review)
     # [DX-S6b] The second review's tests in every setting they distinguish, and the one-stored-form gate.
-    bash "$r" "$out/attack2" attack2 "accounts-off accounts-on accounts-on-serial accounts-on-general bound general" || status=1
+    bash "$r" "$out/cases2" cases2 "accounts-off accounts-on accounts-on-serial accounts-on-general bound general" || status=1
     bash "$r" "$out/ids" ids "accounts-on accounts-on-serial accounts-on-general group-accounts" || status=1 ;;
   review3)
     # [DX-S6b fourth pass] The third review's tests in every setting it ran, and the install gate.
-    # [DX-INT5] The third review's attacks pass when exactly the listed checks fail (s6/expected.sh), not on the runner's exit.
-    bash "$r" "$out/attack3" attack3 "accounts-off accounts-on accounts-on-serial accounts-on-general accounts-on-nopred accounts-on-general-nopred accounts-on-import group-accounts general"
-    bash "$here/expected.sh" "$out/attack3" || status=1
+    # [DX-INT5] The third review's cases pass when exactly the listed checks fail (s6/expected.sh), not on the runner's exit.
+    bash "$r" "$out/cases3" cases3 "accounts-off accounts-on accounts-on-serial accounts-on-general accounts-on-nopred accounts-on-general-nopred accounts-on-import group-accounts general"
+    bash "$here/expected.sh" "$out/cases3" || status=1
     bash "$r" "$out/installs" installs "accounts-on accounts-on-nopred accounts-on-general-nopred group-accounts" || status=1
     bash "$r" "$out/ids-nopred" ids "accounts-on-nopred accounts-on-general-nopred" || status=1 ;;
   review4)
-    # [DX-INT5] The fourth review's attacks in the settings it ran (s5/review4-runs.sh lane a's first step).
-    bash "$r" "$out/attack4" attack4 "accounts-on-general-nopred accounts-on-nopred accounts-on accounts-on-general group-accounts"
-    bash "$here/expected.sh" "$out/attack4" || status=1 ;;
+    # [DX-INT5] The fourth review's cases in the settings it ran (s5/review4-runs.sh lane a's first step).
+    bash "$r" "$out/cases4" cases4 "accounts-on-general-nopred accounts-on-nopred accounts-on accounts-on-general group-accounts"
+    bash "$here/expected.sh" "$out/cases4" || status=1 ;;
   gates)
     bash "$r" "$out/outcome" outcome "server general accounts-on group group-accounts" || status=1
     bash "$r" "$out/race" race server || status=1
     bash "$r" "$out/bound" bound bound || status=1
-    bash "$r" "$out/attack" attack "server import" || status=1 ;;
+    bash "$r" "$out/cases" cases "server import" || status=1 ;;
   older)
     bash "$r" "$out/owners" owners "s3 s3-serial" || status=1
     bash "$r" "$out/create" create "server serial hints" || status=1 ;;

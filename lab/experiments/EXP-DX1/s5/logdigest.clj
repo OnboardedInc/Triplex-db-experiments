@@ -1,12 +1,12 @@
 (ns s5-logdigest
   "[DX-S5 third review] Is the native log of a build byte-identical to another's with every option off? One fixed
-  sequence of saves (the same requests, IDs and values on every build: s5/attack3_era.clj's frame with fixed counters)
+  sequence of saves (the same requests, IDs and values on every build: s5/cases3_era.clj's frame with fixed counters)
   into a fresh scope, then one SHA-256 over every datom of the log in order (entity, attribute ident, value as printed,
   added), with :db/txInstant left out and the scope's random name replaced by a constant. Prints DX-S5R3_LOG with the
   digest and counts. Run by s5/clj-run3.sh (mode logdigest) on each build's tree."
   (:require [clojure.data.json :as json] [clojure.string :as str] [datomic.api :as d]
             [triplex.gateway.storage :as storage] [triplex.gateway.subject-save :as subject]
-            [s5-attack3-era :as era] [wfix1-regression :as reference])
+            [s5-cases3-era :as era] [wfix1-regression :as reference])
   (:import [java.security MessageDigest]))
 
 (defn- cur [name owner field]
@@ -15,7 +15,7 @@
           (get-in r [:body "rows"]))))
 
 (defn main []
-  (reset! @(requiring-resolve 's5-attack3-era/counter) 41000000)
+  (reset! @(requiring-resolve 's5-cases3-era/counter) 41000000)
   (reference/in-scope
     (fn [name conn]
       (let [outcomes (frequencies

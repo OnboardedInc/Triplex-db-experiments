@@ -268,7 +268,7 @@ Read, not rerun (its cases are deterministic and their outcome follows from the 
   intern a function that throws the same `IllegalStateException` text an unbound call throws. That is a fair model of
   the state, and the answers it produces (500 `GatewayError`; Jetty's page) are the answers the race produces (my
   `fleet.clj` run below saw both through real HTTP).
-- **On the fix the same two cases attack nothing:** the hook loads `reply` first, so `planted` is false and the request
+- **On the fix the same two cases cases nothing:** the hook loads `reply` first, so `planted` is false and the request
   runs on a loaded namespace. They show only that `reply` is loaded after the hook, which `inventory` already shows.
 - **`loop` with `LR1_HOOK=1`** runs the hook in the main thread before the threads start each round, so no thread can
   meet a load; 0 of 1,600 is certain by construction.

@@ -1,15 +1,15 @@
-(ns s5-attack5
-  "[DX-S5 fifth review] Attacks on the save line's answer to the fourth review (head 1d9fdee6c): the hash bar in
+(ns s5-cases5
+  "[DX-S5 fifth review] Cases on the save line's answer to the fourth review (head 1d9fdee6c): the hash bar in
   Datomic's own terms and a later build with another general writer, the requests that change stored state without
   passing guard!, R4-2's account check through the compact row modes, and a command saved in an older build's window
   and again through this build. Reviewer's tests; they do not change the code under review. Each case prints one
-  DX-S5R5_ATTACK line. Run by s5/clj-run3.sh (mode attack5) after s5/fuzz.clj, s5/attack3_gate.clj and
-  s5/attack4_gate.clj (whose helpers it uses)."
+  DX-S5R5_CASES line. Run by s5/clj-run3.sh (mode cases5) after s5/fuzz.clj, s5/cases3_gate.clj and
+  s5/cases4_gate.clj (whose helpers it uses)."
   (:require [clojure.data.json :as json] [clojure.string :as str] [clojure.test :refer [deftest is]]
             [datomic.api :as d] [triplex.gateway.storage :as storage] [triplex.gateway.commit :as commit]
             [triplex.gateway.schema :as schema] [triplex.gateway.account-claims :as ac]
             [triplex.gateway.main :as main]
-            [s5-fuzz :as fz] [s5-attack3 :as a3] [s5-attack4 :as a4] [wfix1-regression :as reference])
+            [s5-fuzz :as fz] [s5-cases3 :as a3] [s5-cases4 :as a4] [wfix1-regression :as reference])
   (:import [java.io ByteArrayInputStream] [java.nio.charset StandardCharsets]))
 
 (def only (some-> (System/getenv "S5_ONLY") (str/split #",") set))
@@ -24,7 +24,7 @@
 (def fn-of @#'a4/fn-of)
 (def working? @#'a4/working?)
 (defn- turn-on! [conn] (with-redefs [ac/permitted? true] (ac/turn-on! conn)))
-(defn- line [m] (println "DX-S5R5_ATTACK" (json/write-str m)))
+(defn- line [m] (println "DX-S5R5_CASES" (json/write-str m)))
 (defn- with-account [input account] (cond-> input account (assoc "account" account)))
 (defn- op [] (str "op5-" (swap! counter inc)))
 (defn- scope-of [conn] (:e (first (d/datoms (d/db conn) :aevt :triplex.scope/key))))
@@ -276,7 +276,7 @@
           (is (not (:committedTwice r)) "a command must not be committed twice"))))))
 
 (defn main []
-  (let [res (clojure.test/run-tests 's5-attack5)]
+  (let [res (clojure.test/run-tests 's5-cases5)]
     (println "DX-S5R5_RESULT" (json/write-str {:test (:test res) :pass (:pass res) :fail (:fail res) :error (:error res)
                                               :settings (into (sorted-map) (filter (fn [[k]] (str/starts-with? k "TX2_")) (System/getenv)))}))
     (shutdown-agents)

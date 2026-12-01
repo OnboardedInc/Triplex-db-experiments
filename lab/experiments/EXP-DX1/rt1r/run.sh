@@ -3,15 +3,15 @@
 # this branch's lab tests mounted read-only; nothing written outside OUT):
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label X -- \
 #     bash lab/experiments/EXP-DX1/rt1r/run.sh OUT TREE WHAT ["alloff server group"]
-# WHAT: attack (rt1r/attack.clj; RT1R_ONLY=tails,spellings,other,journal,tails2,race,race-route narrows it), rawtext6
-# (s5/rawtext6.clj), attack6 (s5/attack6_gate.clj after attack3 to attack5, whose helpers it uses; needs the save line's
+# WHAT: cases (rt1r/cases.clj; RT1R_ONLY=tails,spellings,other,journal,tails2,race,race-route narrows it), rawtext6
+# (s5/rawtext6.clj), cases6 (s5/cases6_gate.clj after cases3 to cases5, whose helpers it uses; needs the save line's
 # code in TREE and its lab files: set RT1R_LAB to that tree's lab/experiments/EXP-DX1).
 # Settings: alloff (no TX2_ variable), server (the card), group (TX2_GROUP_COMMIT=1), and the sixth review's account
 # settings (s5/clj-run3.sh at 28bfa1dea: its defaults, then the setting's values): accounts-on, accounts-on-nopred,
 # accounts-on-general, accounts-on-serial, group-accounts.
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
-out=${1:?new absolute output directory under /Users}; tree=${2:?gateway tree}; what=${3:?attack or rawtext6}; wanted=${4:-alloff server group}
+out=${1:?new absolute output directory under /Users}; tree=${2:?gateway tree}; what=${3:?cases or rawtext6}; wanted=${4:-alloff server group}
 [[ $out == /Users/* && ! -e $out ]] || { echo "run.sh: give a new absolute output directory under /Users" >&2; exit 2; }
 [[ -d $tree/packages/datomic/gateway/src ]] || { echo "run.sh: $tree has no gateway sources" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
@@ -25,9 +25,9 @@ card="TX2_SUBJECT_SAVE=1 TX2_SUBJECT_NUMERIC_OWNER=1 TX2_SUBJECT_ORDERED_IDS=1 T
 java="java -Xmx2g -XX:+UseSerialGC -Dtriplex.codec.spec=/opt/tree/codec-spec.json -cp \"/opt/tree/src:\$(bin/classpath)\""
 loads="-i /exp/wfix1/regression.clj -i /exp/w2/wide_gate.clj -i /exp/s5/fuzz.clj"
 case $what in
-  attack) cmd="$java clojure.main $loads -i /exp/rt1r/attack.clj -e '(rt1r-attack/main)'" ;;
+  cases) cmd="$java clojure.main $loads -i /exp/rt1r/cases.clj -e '(rt1r-cases/main)'" ;;
   rawtext6) cmd="$java clojure.main $loads -i /exp/s5/rawtext6.clj -e '(s5-rawtext6/main)'" ;;
-  attack6) cmd="$java clojure.main $loads -i /exp/s5/attack3_gate.clj -i /exp/s5/attack4_gate.clj -i /exp/s5/attack5_gate.clj -i /exp/s5/attack6_gate.clj -e '(s5-attack6/main)'" ;;
+  cases6) cmd="$java clojure.main $loads -i /exp/s5/cases3_gate.clj -i /exp/s5/cases4_gate.clj -i /exp/s5/cases5_gate.clj -i /exp/s5/cases6_gate.clj -e '(s5-cases6/main)'" ;;
   *) echo "run.sh: $what?" >&2; exit 2 ;;
 esac
 status=0

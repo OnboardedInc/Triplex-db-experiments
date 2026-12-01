@@ -18,9 +18,9 @@ exposed today, but key material should not reach a log. The fix is a few lines i
 code and the server's error text, not the statement). Advisable in the same change: F5, one line per failure place
 per minute instead of one every 500 ms. F1 and F3 were there before the fix and can follow separately.
 
-**What was attacked, in numbers** (all diagnostic, Mac only):
+**What was tested, in numbers** (all diagnostic, Mac only):
 
-| Attack | Result |
+| Cases | Result |
 | --- | --- |
 | The builder's gate, rerun on the branch and on `1ed2650bd`, both authorities | Claims confirmed: the published key outlived its grace by 17-40 ms on the branch against 30,018-30,212 ms on the base with the other removal held 30 s; native log digests, replies and key stores identical with and without removals; suites 78 tests, 71,220 passes, 1 error on both |
 | A schedule fuzzer (two or three removals, every stop point, passes on two gateways, restarts, lost locks, log and data restores), checked after every pass | 20,000 schedules on each authority, 104,493 + 105,102 passes, 134,335 deleted keys and 328,342 due keys checked: **0 violations**. The same fuzzer on the base: 1,259 violations in 2,000 schedules, all B2 |
@@ -84,7 +84,7 @@ were there before the fix (the base behaves the same); F5 to F8 are notes.
 | F7 | Note | **The builder's `b2.clj` does not show the pending removal completing after the deletion on the branch:** it resends r2 only when r1's key was not deleted (`r2-resent nil` on the branch). Scenario S1 and the stack show it (resend 200, intent gone, both keys gone, reads clean). | `b2-keys/b2.clj` 104 | Resend r2 in every run. |
 | F8 | Note | **`erasedAt` is the first attempt's time.** A removal left pending longer than its grace loses its key at the first pass after its publication. The same on the base; the builder says so in `stack.sh`. Within the design: the grace bounds in-flight requests, and every request is refused while the removal is pending. | `erase.clj` 123, 217 | None needed. |
 
-## 4. What was attacked without a break
+## 4. What was tested without a break
 
 **1. The builder's gate, rerun here** (`gate.sh`, base `1ed2650bd`, runtime image
 `sha256:21a67288007d…` by ID, PostgreSQL `sha256:526f86d93c6e…`; times diagnostic):

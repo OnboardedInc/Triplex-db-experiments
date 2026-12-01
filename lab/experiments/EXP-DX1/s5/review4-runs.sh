@@ -2,7 +2,7 @@
 # [DX-S5 fourth review] Every counted run of the fourth review, on the reviewer's image of the commit checked out
 # (s5/image3.sh), by image ID, each through lab/bin/heavy.mjs; at most two at a time (two lanes). Output under OUT.
 #   DOCKER_HOST=<lab VM socket> DX_S5_IMAGE=<tag> bash lab/experiments/EXP-DX1/s5/review4-runs.sh OUT LANE [SETTING]
-# LANE a: attack4, attack3 on the head, attack3 r22 on the removal branch and the trial merge, logs and identities,
+# LANE a: cases4, cases3 on the head, cases3 r22 on the removal branch and the trial merge, logs and identities,
 #         the stacks. LANE b: the fuzzer.
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
@@ -16,10 +16,10 @@ clj() { heavy "$1" bash lab/experiments/EXP-DX1/s5/clj-run3.sh "$out/$1" "$2" "$
 step() { echo "DX-S5R4_STEP $1 $(date -u +%T)"; }
 case $lane in
   a)
-    step attack4; clj attack4 attack4 "accounts-on-general-nopred accounts-on-nopred accounts-on accounts-on-general group-accounts"
-    step attack3; clj attack3 attack3 "accounts-on accounts-on-nopred accounts-on-serial accounts-on-general accounts-on-general-nopred group-accounts accounts-on-import"
-    step era6; S5_ONLY=r22 S5_BUILD=era6 clj era6-r22 attack3 "era6-rule-off era6-rule-on era6-rule-off-general era6-rule-on-general"
-    step merged; S5_ONLY=r22 S5_BUILD=merged clj merged-r22 attack3 "era6-rule-off era6-rule-on era6-rule-off-general era6-rule-on-general"
+    step cases4; clj cases4 cases4 "accounts-on-general-nopred accounts-on-nopred accounts-on accounts-on-general group-accounts"
+    step cases3; clj cases3 cases3 "accounts-on accounts-on-nopred accounts-on-serial accounts-on-general accounts-on-general-nopred group-accounts accounts-on-import"
+    step era6; S5_ONLY=r22 S5_BUILD=era6 clj era6-r22 cases3 "era6-rule-off era6-rule-on era6-rule-off-general era6-rule-on-general"
+    step merged; S5_ONLY=r22 S5_BUILD=merged clj merged-r22 cases3 "era6-rule-off era6-rule-on era6-rule-off-general era6-rule-on-general"
     step log
     clj log-head logdigest "idents-base idents-server"
     S5_BUILD=base clj log-base logdigest "idents-base idents-server"
@@ -32,7 +32,7 @@ case $lane in
     S5_STACK_EXTRA="TX2_PREDECESSOR_LOOKUP=0" heavy stack-transition-nopred bash lab/experiments/EXP-DX1/s5/stack3.sh "$out/stack-transition-nopred" stack3-run.sh ;;
   m)
     # The second trial merge (9fe2e5f02, the second image): this head's decline checks kept on the replay rule's off path.
-    step merged2; S5_ONLY=r22 S5_BUILD=merged2 clj merged2-r22 attack3 "era6-rule-off era6-rule-on era6-rule-off-general era6-rule-on-general" ;;
+    step merged2; S5_ONLY=r22 S5_BUILD=merged2 clj merged2-r22 cases3 "era6-rule-off era6-rule-on era6-rule-off-general era6-rule-on-general" ;;
   w)
     # The window stacks (the second image: its first runner started the profile build with options it refuses).
     heavy stack-window bash lab/experiments/EXP-DX1/s5/stack3.sh "$out/stack-window" stack5-run.sh

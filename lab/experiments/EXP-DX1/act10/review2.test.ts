@@ -1,4 +1,4 @@
-// [DX-ACT10, second review] Attacks on the fixes at bf377c57f, real code over memstore.ts (in process, diagnostic only).
+// [DX-ACT10, second review] Cases on the fixes at bf377c57f, real code over memstore.ts (in process, diagnostic only).
 // [DX-ACT8] After the second review the options are one-way settings stored in the account's origin (a process with
 // the variable may turn the setting on; every process follows what is stored), and every recovered record must be the
 // account's own. Each test now asserts the fixed behaviour; the faults as the review found them are in its log

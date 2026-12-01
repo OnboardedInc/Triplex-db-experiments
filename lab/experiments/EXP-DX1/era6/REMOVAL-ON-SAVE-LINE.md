@@ -237,13 +237,13 @@ that commit.
 
 | Gate | Replay rule off (every option off but the save line's) | Replay rule on |
 | --- | --- | --- |
-| `attack2_gate` (the second review), 3 settings | 24, 64, 55 passed, 0 failed | the same |
+| `cases2_gate` (the second review), 3 settings | 24, 64, 55 passed, 0 failed | the same |
 | `outcome_gate`, 3 settings | 426 of 426 each | the same |
 | Stored-form gate (`stored_ids_gate`), 4 settings | 109 of 109 each | (run with the rule off) |
-| `attack3_gate` (the third review), 7 settings | the save line's own failures only (below) | the save line's own failures, minus R3-3 |
-| `attack3_era` (the removal branch's rule), database-wide and per account | 5 passed, 3 failed each: the same 3 on the removal branch's own `03bb49cd3` (replays of the old protocol, with no first source) | (the rule is on in this gate) |
+| `cases3_gate` (the third review), 7 settings | the save line's own failures only (below) | the save line's own failures, minus R3-3 |
+| `cases3_era` (the removal branch's rule), database-wide and per account | 5 passed, 3 failed each: the same 3 on the removal branch's own `03bb49cd3` (replays of the old protocol, with no first source) | (the rule is on in this gate) |
 
-**What `attack3_gate` still fails, test by test**, against the save line's head `cdfc70e02` with the same tests:
+**What `cases3_gate` still fails, test by test**, against the save line's head `cdfc70e02` with the same tests:
 - the same on both: R3-1 (`a-reopen-with-another-commit-hash-restores-the-old-ident`, 7 settings;
   `a-reopen-by-a-real-other-general-writer`, 2), R3-2 route 1 (`one-account-against-anothers-command-ids-with-the-setting-on`,
   7), R3-4 (`an-import-chain-across-the-transition`, 1), R3-6 (`r2-2-an-optimistic-replay-against-an-old-removal`, 7:
@@ -259,7 +259,7 @@ that commit.
 | Paired native log (reference: the one branch's `8a362ac38`, twice; this gateway off, per account, commit) | every option off: every datom identical to the one branch. Per account and commit: identical once the recorded decline is left out; the workload's import replay with no frame source is declined and its command recorded (section 1, item 4): 11 datoms per run, where the removal branch alone writes none. Replies identical on every arm (md5 `2caaf1e83af2`) |
 | (a) the paired run with a save that says nothing about its frame, of a removed subject's protected value | every option off against the one branch: every datom identical, replies identical, the case answered 200 on both |
 | Interleavings (`gate.clj`) | database-wide 572 checks, per account 2,472, subject 10,746, commit 10,720, the rule-off case 19: 0 failed |
-| The six reviews' attacks and fuzzers (`era3`, `era3b` to `era3f`, every arm) | 0 violations; E9 2 of 2 (the derived-copies branch's, reported, not counted) |
+| The six reviews' cases and fuzzers (`era3`, `era3b` to `era3f`, every arm) | 0 violations; E9 2 of 2 (the derived-copies branch's, reported, not counted) |
 | Reply texts, failure lines, the B2 review's scenarios, B2 | file 9 of 9 (off, on), PostgreSQL 15 of 15; 10 of 10; file 43 of 43, PostgreSQL 43 of 43; every mode 0 failed |
 | Gateway suites (base off; this off, subject, commit) | 76 tests, 71,170 passed, 0 failed, 1 error on every arm, the base included |
 
@@ -267,7 +267,7 @@ The run's exit status was 1: the gate's paired condition was the removal branch'
 condition is now this branch's (`era2/gate.sh`, `[DX-ERA6]`: 0 datoms with every option off, exactly 11 per run per
 account, every other datom identical); applied to that run's own `paired.txt` it passes. The source is unchanged.
 
-**The mixed fuzzer `fuzz8`** (`era3/attack8.clj`: saves of the save line's kinds, with and without a first source and
+**The mixed fuzzer `fuzz8`** (`era3/cases8.clj`: saves of the save line's kinds, with and without a first source and
 a stamp, sent and sent again, against removals at random points; the merged rule on), 40,000 schedules per boundary,
 four chunks of 10,000 each (seeds differ; sealed and unsealed alternate), on the frozen worktree:
 
@@ -295,7 +295,7 @@ The seventh review (`era3/REVIEW-7.md`, on `exp/DX-ERA3-removal-review` `7da3ca3
 | --- | --- | --- | --- |
 | **R5** (high): 4 of the 10 ways a removal is answered 200 printed no `triplex.removal-acknowledged.v1` line, so step 5 of the restore procedure could miss a lost removal | `removal-ack/acknowledged!` is called by every way a removal is answered 200 or published: its own request, its client's resend, the catch-up from the data (another removal, a read, the rebuild route), the rebuild route writing a missing log whole, and both database-wide sites. One line per removal per process. With `TX2_REMOVAL_ACK_JOURNAL=<file>` the removal is appended to that file and forced to disk (SYNC) before its client is answered 200, once per removal. The file lives on a volume outside the Datomic storage's and the authority's backup sets, so a restore of both cannot roll it back. A failed append answers 503 `RemovalAcknowledgementUnavailable`. The start check compares the file with each protected database's log and prints `RemovalAcknowledgedLost` naming the lost commands; a lost record is resolved once a removal of the same selectors acknowledged at or after it is in the log (step 5's resend under a new command) | `827edd4e4`, the resolution in the next commit | `review7.clj` `r5` (all 10 ways), `gate.clj` `ack-journal` (journal arms off, per account, commit: one record per removal whichever step published it, the start check names exactly the lost commands, each resend resolves its own) |
 | **R2** (high): any caller could add a protected attribute holding numbers; every account's saves of it were then 400 `ProtectedTypeUnsupported` for good | `protect!` scans the live rows for each attribute it would add and refuses one holding a value other than a string (409 `ProtectedTypeUnsupported`, naming it), nothing written. Who may call the route is written down (removal page 19.1): the owning service and an operator only, enforced in front of the gateway | `827edd4e4` | `review7.clj` `r2` |
-| **R3**: a name only the log's copy lists stopped every account's writes (503 `RemovalPolicyBehind`); the only way out, the restore route, protected the name for good | Only a save that writes such an attribute, and a removal, wait (503 `RemovalPolicyBehind` naming the attributes); every other save and every read is served. New operator route `POST /v2/db/{db}/removal-policy-copy-drop {"attributes": [...]}` drops a name from the copy when the stored policy lacks it and no removal in the data or the log removed its values; it prints `triplex.protection-policy-copy-dropped.v1`. The start-check line names the attributes (`copyOnly`, `storedOnly`) | `827edd4e4` | `review7.clj` `r3` (the drop before the restore route), `attack7.clj` P3 (adapted: the missing attribute's save 503, another attribute's save served) |
+| **R3**: a name only the log's copy lists stopped every account's writes (503 `RemovalPolicyBehind`); the only way out, the restore route, protected the name for good | Only a save that writes such an attribute, and a removal, wait (503 `RemovalPolicyBehind` naming the attributes); every other save and every read is served. New operator route `POST /v2/db/{db}/removal-policy-copy-drop {"attributes": [...]}` drops a name from the copy when the stored policy lacks it and no removal in the data or the log removed its values; it prints `triplex.protection-policy-copy-dropped.v1`. The start-check line names the attributes (`copyOnly`, `storedOnly`) | `827edd4e4` | `review7.clj` `r3` (the drop before the restore route), `cases7.clj` P3 (adapted: the missing attribute's save 503, another attribute's save served) |
 | **R6 = M4 = the save line's F1** (medium): a stored save sent again after a removal was 409 `ErasureReplayDeclined` while its operation read `committed` | `removal-commit/already-stored?` looks up the operation (`:triplex.tx/operation-id`) and each claim's command (account-scoped too) before `decline-check!` and `after-refusal` decline; a save already stored answers as with every option off (409 `OperationDuplicate`, which the SDK resolves by reading the receipt) | `c01f2f0c4` | `review7.clj` `r6`, `review7b.clj` `m4` |
 | **M1-c, the creation rule**: creations and import frames with no `sourceK` were declined even when `frameSourceK` or `removalSeen` was fresh (3 of 27 combinations) | Section 1: with the replay rule on, `removed-creation?` asks `creation-removal` (the merged rule's `frame-tests`) | `c01f2f0c4` | `review7b.clj` `m1` (27 combinations on every writer, creation and import included) |
 | **M3, the V4 reversal** (low, by design) | Written down: removal page 19.3's correction (what a declined save writes, the bound, the pre-emption and account-scoped IDs) | page | `review7b.clj` `m3`: reported, by design (2 per mode) |
@@ -359,7 +359,7 @@ missing, the same 2 new keys. The switches moved no identity.
 
 ### 6.1 Every check that fails, by name, and why
 
-**A finding no review covers (reported first).** `s5/attack3_era.clj`'s `r2-2-replays-across-a-removal` fails on
+**A finding no review covers (reported first).** `s5/cases3_era.clj`'s `r2-2-replays-across-a-removal` fails on
 this branch with the replay rule on (`era-server`, `era-per-account`).
 - **The case:** a save refused for another reason (CasConflict), then a removal of its subject, then the replay. The
   replay carries the same command, a fresh source and no `frameSourceK`, which is the protocol of an SDK older than
@@ -368,7 +368,7 @@ this branch with the replay rule on (`era-server`, `era-per-account`).
   `storedAfter "value chosen before"`).
 - **Why the rule cannot catch it:** the merged rule judges a replay by its first attempt's source only when the
   request carries it. A replay without it cannot be told from a new save after the removal.
-- **Who is exposed:** the SDK on this branch always sends `frameSourceK` on a replay (`attack3_gate`'s
+- **Who is exposed:** the SDK on this branch always sends `frameSourceK` on a replay (`cases3_gate`'s
   `r2-2-replays-across-a-removal`, with it, passes with the rule on). With every option off, the one branch stores
   the same replay.
 - **What would close it:** the gateway would have to refuse a replay that states no frame from a client that should
@@ -386,14 +386,14 @@ describes, and every other check passes. A different failure, or a listed check 
 | R4 "the next read is served", case `R4 ... log-put-back meanwhile, log, file` | `r7` per account and subject check, file authority | withdrawn by the seventh review | REVIEW-7, notes on the table: "R4's third oracle is withdrawn, not counted as a break. On the log's boundary a log really put back during the held read is refused (503 `RemovalLogBehind`) for that read and for the next one, until the rebuild route." The detail shows both reads 503 `RemovalLogBehind` |
 | M3 "a caller's save of its own subject is not declined because another caller used its command first", fast and general writers | `r7b`, every mode | by design (low) | REVIEW-7 Part B, 3: "M3, the V4 reversal (low, by design) ... A caller that sends a declined save under a command ID another caller will use makes that caller's save declined (409). With every option off the same pre-emption exists in another form ... 409 `OperationDuplicate`." Checked in the form for the rule's state: 409 `ErasureReplayDeclined` with the 13, 60 and 3 datoms when on, 409 `OperationDuplicate` when off |
 | E9 "derived copy recorded before the removal", unsealed and sealed | `era3e9-on` | **open finding** (High against TARGETS 7.3), owned by the derived-copies work | REVIEW-2, E9 |
-| `a-reopen-with-another-commit-hash-restores-the-old-ident` (7 settings), `a-reopen-by-a-real-other-general-writer` (2) | `attack3`, the account setting on | **open finding** R3-1 (High) | REVIEW-3, R3-1; "keep the setting off everywhere until R3-1, R3-2's removal route and R3-4 are fixed" |
-| `one-account-against-anothers-command-ids-with-the-setting-on` (7) | `attack3`, the account setting on | **open finding** R3-2 route 1 (High); route 2 is fixed here | REVIEW-3, R3-2 |
-| `an-import-chain-across-the-transition` (1) | `attack3-accounts-on-import` | **open finding** R3-4 (Medium) | REVIEW-3, R3-4 |
-| `r2-2-replays-across-a-removal` (7) | `attack3` with the replay rule off only (passes with it on) | **open finding** R3-3 (Medium) with the rule off, as on the one branch; decision (i) closes it | REVIEW-3, R3-3 |
-| `r2-2-an-optimistic-replay-against-an-old-removal` (7) | `attack3`, both rule settings | by design (low, admitted cost) | REVIEW-3, R3-6; REVIEW-7: "the one failure is R3-6, the merged rule's item 3 by design" |
-| `r2-2-race-on-each-writer` (2, the general writer) | `attack3-accounts-on-general`, `-nopred` | test artefact the review explains | REVIEW-7: "the gate's `at-submit` hook calls the removal on the save's own thread ... A removal from any other thread waits on the monitor and then removes the value" |
-| `attack3_era`'s `r2-2-an-optimistic-save-against-an-old-removal` (2) | `era` | behaviour the review rates right (the test asks for 200) | REVIEW-3, comparison row 3, the removal branch's column, rated right: "... then refused `CasConflict` by the writer, which the SDK replays (not chased)". The detail must show `withTheStamp [409 "CasConflict"]` |
-| `attack3_era`'s `r2-2-replays-across-a-removal` (2) | `era` | **finding no review covers** (above) | none |
+| `a-reopen-with-another-commit-hash-restores-the-old-ident` (7 settings), `a-reopen-by-a-real-other-general-writer` (2) | `cases3`, the account setting on | **open finding** R3-1 (High) | REVIEW-3, R3-1; "keep the setting off everywhere until R3-1, R3-2's removal route and R3-4 are fixed" |
+| `one-account-against-anothers-command-ids-with-the-setting-on` (7) | `cases3`, the account setting on | **open finding** R3-2 route 1 (High); route 2 is fixed here | REVIEW-3, R3-2 |
+| `an-import-chain-across-the-transition` (1) | `cases3-accounts-on-import` | **open finding** R3-4 (Medium) | REVIEW-3, R3-4 |
+| `r2-2-replays-across-a-removal` (7) | `cases3` with the replay rule off only (passes with it on) | **open finding** R3-3 (Medium) with the rule off, as on the one branch; decision (i) closes it | REVIEW-3, R3-3 |
+| `r2-2-an-optimistic-replay-against-an-old-removal` (7) | `cases3`, both rule settings | by design (low, admitted cost) | REVIEW-3, R3-6; REVIEW-7: "the one failure is R3-6, the merged rule's item 3 by design" |
+| `r2-2-race-on-each-writer` (2, the general writer) | `cases3-accounts-on-general`, `-nopred` | test artefact the review explains | REVIEW-7: "the gate's `at-submit` hook calls the removal on the save's own thread ... A removal from any other thread waits on the monitor and then removes the value" |
+| `cases3_era`'s `r2-2-an-optimistic-save-against-an-old-removal` (2) | `era` | behaviour the review rates right (the test asks for 200) | REVIEW-3, comparison row 3, the removal branch's column, rated right: "... then refused `CasConflict` by the writer, which the SDK replays (not chased)". The detail must show `withTheStamp [409 "CasConflict"]` |
+| `cases3_era`'s `r2-2-replays-across-a-removal` (2) | `era` | **finding no review covers** (above) | none |
 
 **One oracle corrected in this pass (the builder's own): fuzz7's P3, `fa71ac485`.** The eighth review is asked to
 rule on it.
@@ -480,7 +480,7 @@ the last two change lab files only). At most two heavy jobs ran at a time. Evide
 | --- | --- |
 | Identities (`idents7.sh`, 11 settings) against `efee27905` | 70 of 70 equal in every setting, 2 new keys (the removal fence's) |
 | Paired native log (`paired7.sh`) against `efee27905` | every option off identical datom for datom, replies identical; per account and commit boundary identical but the 11 recorded-decline datoms per run; the source-less case 200 as on the one branch then |
-| `era2/gate.sh` (paired, interleavings, the six reviews' attacks, suites, lines, replies, B2, B2R, the journal arms, the switches) | exit 0. Interleavings 583, 2,484, 10,758 and 10,732 checks, 0 failed. Attack arms 46,165 oracles: the 2 E9 checks failed as listed (open), every other one passed. Suites 76 tests, 71,174 passed, 1 error on every arm and on the one branch (`http-route`). B2 and B2R 378 checks, 0 failed |
+| `era2/gate.sh` (paired, interleavings, the six reviews' cases, suites, lines, replies, B2, B2R, the journal arms, the switches) | exit 0. Interleavings 583, 2,484, 10,758 and 10,732 checks, 0 failed. Cases arms 46,165 oracles: the 2 E9 checks failed as listed (open), every other one passed. Suites 76 tests, 71,174 passed, 1 error on every arm and on the one branch (`http-route`). B2 and B2R 378 checks, 0 failed |
 | The seventh review's cases (`r7`, `r7b`, file and PostgreSQL) | exactly the listed checks failed (R4's third oracle, M3), every other one passed |
 | The save line's gates (rule off, rule on) | exactly the listed tests failed (the list of that commit) |
 | Restore stacks: `stack6` × 4, `restore-live` × 2 | exit 0 each; no removed value answered on any live-restore read |
@@ -529,8 +529,8 @@ files and the page only.
 | --- | --- |
 | Identities (`idents7.sh`, 11 settings) against `65a851d1b` | 70 of 70 equal in every setting, 0 differ, 0 missing, 2 new keys |
 | Paired native log against `65a851d1b` | every option off identical datom for datom, replies identical; per account and commit boundary identical but the 11 recorded-decline datoms; the source-less case now 409 `ErasureReplayDeclined` on this branch and on the one branch alike |
-| The save line's gates, rule off (21 logs, the review's `r22` included) | exactly the 7 listed failures: the general writer's race (2), R4-9 in `r22-era6-rule-on` (1), `attack3_era` (4). `r22` in `era6-rule-off`: 23 of 23, as REVIEW-4 found on `9fe2e5f02` |
-| The save line's gates, rule on (13 logs) | exactly the 9 listed failures: R4-9 in the 7 `attack3` settings, the general writer's race (2) |
+| The save line's gates, rule off (21 logs, the review's `r22` included) | exactly the 7 listed failures: the general writer's race (2), R4-9 in `r22-era6-rule-on` (1), `cases3_era` (4). `r22` in `era6-rule-off`: 23 of 23, as REVIEW-4 found on `9fe2e5f02` |
+| The save line's gates, rule on (13 logs) | exactly the 9 listed failures: R4-9 in the 7 `cases3` settings, the general writer's race (2) |
 | The seventh review's cases (9 runs) | exactly the listed checks failed. `b-off`'s step failed first because M3 now passes with every option off (the fourth pass records no declined save that states nothing). M3 is now listed with the rule on only (`8fb5f87c2`) |
 | `era2/gate.sh`, full | exit 1, on 5 checks only (`gate-plain`, `switch-i-default`, `switch-i-optout`); every other arm as on `e50615a10`. The 5 checks held the save line's third-pass answers for every option off. Rewritten to the fourth pass (`9d08319cd`) and run again with every switch arm (`gate-ruleoff-9d08319cd`): every arm 0 failed |
 | Restore stacks: `stack6` × 4, `restore-live` × 2 | exit 0 each |
@@ -640,7 +640,7 @@ Under the database-wide rule:
   this branch's replay rule off (the default), a save replayed across a removal was then stored.
 - **This merge keeps all three on the rule's off path,** as the review's tested correction `9fe2e5f02` does (each
   behind `(when (not replay-rule) …)`). With the rule on, the merged rule judges instead, as before.
-- **Tested:** the review's own R2-2 group, `s5/attack3_gate.clj` with `S5_ONLY=r22`, in its two settings for this
+- **Tested:** the review's own R2-2 group, `s5/cases3_gate.clj` with `S5_ONLY=r22`, in its two settings for this
   branch (`era6-rule-off`, `era6-rule-on`). It is now the save-line gate's phase `r22`.
 
 **R4-9 (Low), documented here.**
@@ -1189,7 +1189,7 @@ The ten more SDK tests are this branch's: `removal-stamp.test.ts` (6) and `decla
 | switch (ii): on, opt-out, default, by variable; B2 on the flipped copy (the worker completes) and with `=0` (it does not run) | 1 each; 20 and 16 | 0 |
 | switch (iii): on, on per account, opt-out, override, default, the per-account gate, the database-wide gate with the rule on | 15, 16, 12, 13, 12, 2,937, 865 | 0 |
 | switch (iii): `switch-iii-override-gate-off` as first written | 872 | **6, the rule's own cases with the rule off (9.8.3)** |
-| the reviews' attacks and fuzzers, 21 runs | 46,165 oracles | 2 violations, both the listed E9 oracles (`EXPECTED_FAILURES OK`) |
+| the reviews' cases and fuzzers, 21 runs | 46,165 oracles | 2 violations, both the listed E9 oracles (`EXPECTED_FAILURES OK`) |
 | B2 and B2R (file and PostgreSQL), the key-pool replies, the lines | 16 to 43 each | 0 |
 
 - **The paired native log, every option off:** every datom identical to the one branch on every arm (`base`, `base2`,
@@ -1236,7 +1236,7 @@ listed. The 4 not listed were one check, the save line's static inventory of sto
 - **The `ids` phase alone on `acb830f3e`:** `SAVE_LINE_EXPECTED OK`, 4 logs, 0 failing; the inventory found every
   listed site and no other (`added []`, `gone []`).
 
-**The save line's gates with the rule on** (`RULE=1`, phases `attack3 attack2 outcome`): `SAVE_LINE_EXPECTED OK`, 13
+**The save line's gates with the rule on** (`RULE=1`, phases `cases3 cases2 outcome`): `SAVE_LINE_EXPECTED OK`, 13
 logs, 9 failing test-settings, the 9 listed (the eighth pass's, by assertion since G1).
 
 **The review's cases** (`era3/run.sh`; each passes only on exactly its listed failures, `EXPECTED_FAILURES OK` on every

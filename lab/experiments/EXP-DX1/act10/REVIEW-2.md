@@ -79,9 +79,9 @@ fuzz counts are from `act10/fuzz.ts` with the switches in section 4.
 | R9 | Information | The frame guards refuse frames that could have committed: a pace change between a frame's read and its commit refuses the frames in flight, and so does a pause set and cleared there. Each refused frame plans again and the release is stored. Another account's Publish refuses none | G1: pace change 2 refused, pause and resume 2, other account's Publish 0, none 0; all four end `stored` with 6 frames | None needed; the cost is in section 2 |
 | R10 | Medium (a product limit the page does not state) | F3's cap counts every distinct notice policy of every release the account ever published, since a ledger keeps retired items (`ledger-parts.ts` 190-195). So it is a lifetime limit per account: once the account has used about 1,580 distinct notice policies (ledgers in parts; a few hundred with whole ledgers), every release that adds a new notice policy is refused, for good, because nothing ever removes retired items. The refusal says "Publish a release with fewer notice policies", which does not help: any new policy is too many. Releases that reuse earlier policy IDs, or carry none, still publish | C5: 10 releases of 150 new policies publish, the 11th is refused (1,672 items); then 8 releases of 10 new policies, the 9th refused; the first release again publishes (its policies are already counted); a release with no notice policies publishes | Say in the page and the message that the limit is for the account's lifetime; the real fix is the deferred removal of retired ledger items (RELEASE-LIMITS), which F3's cap does not replace |
 
-## 2. What was attacked and did not break, with counts
+## 2. What was tested and did not break, with counts
 
-Which of the coordinator's attacks ran: (a) to (i) all ran, except the parts of (h) in section 3 (a gateway restart,
+Which of the coordinator's cases ran: (a) to (i) all ran, except the parts of (h) in section 3 (a gateway restart,
 enrolment beside a removal) and the removal half of (c), which was read only.
 
 1. **(a) Old records, namespaced accounts.** An un-prefixed record of B, then A with the option, same ID and document:

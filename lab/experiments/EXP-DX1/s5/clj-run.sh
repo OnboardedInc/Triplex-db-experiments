@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# [DX-S5] The reviewer's in-memory differential fuzzer (s5/fuzz.clj) and targeted attacks (s5/attack_gate.clj), inside the
+# [DX-S5] The reviewer's in-memory differential fuzzer (s5/fuzz.clj) and targeted cases (s5/cases_gate.clj), inside the
 # pinned lab Datomic runtime image (this branch's gateway sources mounted read-only), one writer setting per JVM.
 # One ordinary heavy token per call:
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label DX-S5-clj -- bash lab/experiments/EXP-DX1/s5/clj-run.sh OUT MODE SETTINGS
-# MODE: fuzz (S5_SEEDS, S5_STEPS, S5_ROUNDS, S5_THREADS, S5_PER_THREAD) or attack.
+# MODE: fuzz (S5_SEEDS, S5_STEPS, S5_ROUNDS, S5_THREADS, S5_PER_THREAD) or cases.
 # SETTINGS: space-separated names from the table below. Times printed are diagnostic.
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
 out=${1:?new output directory}
-mode=${2:?fuzz or attack}
+mode=${2:?fuzz or cases}
 wanted=${3:-server}
 [[ ! -e $out ]] || { echo "clj-run.sh: $out exists" >&2; exit 2; }
 mkdir -p "$out"
@@ -30,7 +30,7 @@ settings=(
 )
 case $mode in
   fuzz) files="-i /exp/s5/fuzz.clj"; expr="(s5-fuzz/main)" ;;
-  attack) files="-i /exp/s5/fuzz.clj -i /exp/s5/attack_gate.clj"; expr="(s5-attack/main)" ;;
+  cases) files="-i /exp/s5/fuzz.clj -i /exp/s5/cases_gate.clj"; expr="(s5-cases/main)" ;;
   *) echo "mode $mode?" >&2; exit 2 ;;
 esac
 status=0

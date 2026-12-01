@@ -1,4 +1,4 @@
-(ns era3-attack7
+(ns era3-cases7
   "[DX-ERA2 seventh pass, owed by the sixth review] fuzz7: the fifth review's fuzzer (fuzz5: removals stopped at every
   step, completers, late commits, log copies put back, the rebuild and reconcile routes, the worker, the move) with a
   policy event after each schedule:
@@ -17,13 +17,13 @@
     P3  while the stored policy is behind the copy, the window's save and removal are refused, typed (never 400);
     P4  the window's removal, sent again after the restore route, is acknowledged and its value is not answered;
     P5  (sealed) every key of a value no acknowledged removal selected is still present after a worker pass.
-  The fifth review's own oracles run as in fuzz5, and each block ends with its block checks. Loaded after attack.clj
-  to attack6.clj; era3/run.sh runs it with ERA3_MAIN=7 and ERA3_PHASES=fuzz7 (ERA3_BOUNDARY log, commit or move)."
+  The fifth review's own oracles run as in fuzz5, and each block ends with its block checks. Loaded after cases.clj
+  to cases6.clj; era3/run.sh runs it with ERA3_MAIN=7 and ERA3_PHASES=fuzz7 (ERA3_BOUNDARY log, commit or move)."
   (:require [clojure.data.json :as json] [clojure.string :as str] [datomic.api :as d]
             [triplex.gateway.privacy :as privacy] [triplex.gateway.scope :as scope]
             [triplex.gateway.removal-commit :as rc] [triplex.gateway.envelope :as envelope]
-            [wfix1-regression :as offers] [era2-gate :as g] [era3-attack :as a] [era3-attack2 :as b]
-            [era3-attack3 :as c] [era3-attack4 :as q] [era3-attack5 :as f])
+            [wfix1-regression :as offers] [era2-gate :as g] [era3-cases :as a] [era3-cases2 :as b]
+            [era3-cases3 :as c] [era3-cases4 :as q] [era3-cases5 :as f])
   (:import [java.util Random]))
 
 (def mode a/mode)

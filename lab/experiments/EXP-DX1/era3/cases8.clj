@@ -1,4 +1,4 @@
-(ns era3-attack8
+(ns era3-cases8
   "[DX-ERA6] fuzz8: saves, replays, resends and removals against the merged rule of the save line's third review
   (section 2). Each schedule takes a fresh subject, saves a first value, and then, in a random order, removes it and
   sends one save of a new value that states a random subset of the points a client can state:
@@ -23,7 +23,7 @@
   era3/run.sh runs it with ERA3_MAIN=8 and ERA3_PHASES=fuzz8 (ERA3_BOUNDARY log or commit)."
   (:require [clojure.string :as str] [datomic.api :as d]
             [triplex.gateway.removal-commit :as rc]
-            [wfix1-regression :as offers] [era2-gate :as g] [era3-attack :as a] [era3-attack5 :as f])
+            [wfix1-regression :as offers] [era2-gate :as g] [era3-cases :as a] [era3-cases5 :as f])
   (:import [java.util Random]))
 
 (def mode a/mode)

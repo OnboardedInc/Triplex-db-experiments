@@ -3,7 +3,7 @@
 #   DOCKER_HOST=unix://<lab VM socket> node lab/bin/heavy.mjs --label DX-ERA3-stack -- \
 #     bash lab/experiments/EXP-DX1/era3/stack.sh NEW_ABSOLUTE_DIR BODIES_DIR OPTION
 # OPTION 0 (database-wide, today's rule), 1 (per account), 2 (per account with the subject check). BODIES_DIR holds the
-# request bodies written by era3/run.sh's "bodies" phase (the in-process attack's own frames).
+# request bodies written by era3/run.sh's "bodies" phase (the in-process cases's own frames).
 # Stack: transactor, PostgreSQL storage, the PostgreSQL removal authority shared by a write and a read gateway, the
 # production write switches (era2/fault.sh's set). Every container must run the image the stack pinned by ID.
 #
