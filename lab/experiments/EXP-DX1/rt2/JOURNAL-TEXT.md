@@ -1,13 +1,39 @@
 # A save's journal must describe its own facts (DX-RT2)
 
-Branch `exp/DX-RT2-journal-text-protected`, from the one branch `origin/exp/DX-INT1` at BASEHEAD. Fixes R1-3 of the
+Branch `exp/DX-RT2-journal-text-protected`, from the one branch `origin/exp/DX-INT1` at `060ad0fdd`, merged with `b75d15488` (the load fix; read from the
+remote at 19:52 EST, merged at 19:53). Fixes R1-3 of the
 RT1 review ([REVIEW-1](../rt1/REVIEW-1.md); the reviewer's tests are on this branch unchanged from `74f8948ca`), which
-widened the builder's 8b. Started 2026-11-30 18:00 EST, written WRITTEN. Mac figures are toy-size and diagnostic. At
+widened the builder's 8b. Started 2026-11-30 18:00 EST, written 21:18 EST. Mac figures are toy-size and diagnostic. At
 most two heavy slots of this work (with RT1's) ran at a time.
 
 ## Verdict
 
-VERDICT
+**Fixed: R1-3 (High) and the builder's 8b. Ready for its own independent review and then a merge.**
+
+- **The fault.** A client writing its own journal could do four things:
+  - keep a plain copy of a sealed value past a removal on request (the record names the protected row under another
+    attribute, copies the value into another key, or adds a second record with the attribute misspelled);
+  - make the change feed name another account's entity;
+  - show a value no read ever had;
+  - store `erase` records.
+- **The fix.** One rule in the peer, before anything is checked or sealed. Every new journal record must describe
+  this save's own facts, in the SDK's keys. Sealing by attribute then covers every journal copy.
+- **Before:** every shape stored. Sealed 8b, the copied key and the misspelled record each **left 1 plain copy after
+  the removal**.
+- **After:** **every shape refused `400`, 0 plain copies**, every option off, the card and group commit.
+  - The review's own 9 journal cases: refused clean in each setting.
+- **SDK-built saves are not refused:**
+  - the review's generator on the final rule: **0 of 7,432 saves (241,922 rows)**, every wire form;
+  - the restart form: 2,400 of 2,400;
+  - PostgreSQL stacks under faults: 24,000 saves, 0 violations, 0 disagreeing journal records, plain and `save-wire`.
+- **The failure this work must never ship, named.** The rule's first form refused 41 of 677 SDK rows-mode saves per
+  setting: a `number` of 2^69, which the SDK spells as the integer `590295810358705700000` beside a row the gateway
+  reads as a double. Fixed (numbers compare as the gateway reads a double), named in the gate, and the generator reran
+  at the review's volume.
+- **Loaded with storage, not lazily.** LR2's inventory: 44 symbols, no new one. Identities: 70 of 70 in 14 settings,
+  and 75 of 75 in 12 after a served start.
+- **One finding of my own on the merged head.** A gateway unit test wrote a change record no SDK writes, and the rule
+  refused it. The test is corrected; the suites now equal the base (section 3).
 
 ## 1. The findings, before and after
 
@@ -111,10 +137,10 @@ Every mode exit 0, 0 read-back differences. These are the review's own volumes.
 | Identities, the 70-key check, 14 settings, against `b75d15488` | **70 of 70 equal in each** (and against `060ad0fdd` before the merge, eager form: 70 of 70 in each) |
 | Identities after a served start (LR2's check), 12 settings | **75 of 75 equal in each**; installed stored functions equal; `LR1R_COMPARE OK` |
 | LR2's key gate, `paired suites lines lr1`, against `b75d15488` | paired: native log, replies and key store **identical**, with and without removals. Lines 0 failed. lr1: static OK; served 0 not bound at accept (2 trials); all 7 entry points 0 unbound at first accept; hook2 and throws hold; 75 of 75 in 12 settings. The command exits `1` on two things: the base-side race cases (the base already has the load fix, so the race cannot be planted there; the race step against `060ad0fdd`: **exit 0**), and **one suite error the base lacks**, which is a finding (below) |
-| Suites, rerun after the finding's fix, against `b75d15488` | SUITES2 |
+| Suites, rerun after the finding's fix (`65d30d394`), against `b75d15488` | **equal to the base: 92 tests, 236,380 assertions, 0 failures, 1 error** (feed-test `http-route`, the known one); `sweep-shapes-test` 1, 89, 0, 0; exit 0 |
 | The restart form (RT1's `rt1/restart.sh`: 300 fresh gateways, 8 simultaneous first saves each, 20:13 to 20:22 EST) | **300 of 300 rounds, 2,400 of 2,400 saves stored, 0 refused, 0 setup failures**, 0 failure lines in the gateways' logs |
 | This page's gate | **exit 0**: 91 passed, 0 failed, 21 cases, × 3 settings; the review's 9 journal cases refused clean × 3 |
-| The SDK on PostgreSQL under faults, plain and `save-wire`, with the journal audit | STACKS |
+| The SDK on PostgreSQL under faults, plain and `save-wire`, with the journal audit (`rt2/stack.sh`, image `tx2-dxrt2:65d30d3949e1`, `sha256:f474009a964a…`, the card's options) | **plain:** 12,000 saves, 12 faults, **12,000 ok, 0 unknown, 0 violations**, positions contiguous, 1,890 subjects read back with 0 differences, constraints and replay ok; journal audit 2 databases, 12,070 journals, 89,361 records, **0 disagreeing**. **`save-wire`:** 12,000 saves, 17 faults, 12,000 ok, 0 unknown, 0 violations, 1,887 subjects, 0 differences; audit 89,424 records, **0 disagreeing**. (The stack's protection is declared unsealed, so the audit's `sealed` rule had nothing to judge there; the gate covers sealed.) |
 | The SDK suite | the SDK's code is byte-identical to `b75d15488` and to RT1's merged head; run there: **489 passed, 53 skipped, 0 failed** |
 
 **A finding on the merged head: the rule refused a gateway unit test's own save.** `selftest.clj`
@@ -174,8 +200,24 @@ One command, one exit code (`0` only when every part passes), about 1 minute on 
 
 ## 6. Not tested
 
-NOTTESTED
+- **Journals already stored.** The rule judges new saves only. A database written before it may hold records of these
+  shapes; the journal audit reports them (by rule, count and row ID), and nothing repairs them. Not run over any
+  existing database here (the aged databases are not on the Mac).
+- **A self-consistent forgery:** a record and its row that say the same false thing. Neither the rule nor the audit
+  can tell it from a true save.
+- **A client that writes `erase` records itself:** none was looked for; such a save is now refused `400`.
+- **A real server, a real transactor under load, more than one gateway process.** Every figure is from the Mac,
+  toy-size and diagnostic.
+- **The PostgreSQL stack with group commit on, and with the account setting on:** the stacks ran on the card.
+- **The review's race tests** (`race`, `race-route`) on this branch: they concern RT1's row-text check (see RT1's
+  page); this rule is loaded with storage the same way, and the restart form covers it.
 
 ## 7. Cleanup
 
-CLEANUP
+- **Containers:** every container of this work was started with `--rm`; none of mine remain (checked by name prefix
+  `tx2-dxrt2`).
+- **Images:** `tx2-dxrt2:65d30d3949e1` is kept for the review's stacks.
+- **Packages:** installed in this worktree from the shared store (`pnpm install --frozen-lockfile --offline`), and
+  the SDK packages built there for the stack's bundle; both are ignored by git.
+- **Evidence:** in the project's evidence folder (`DX-RT2`), outside the repository. The exported base tree of
+  `060ad0fdd` used for the "before" column was removed after use.
