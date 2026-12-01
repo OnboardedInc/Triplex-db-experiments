@@ -131,7 +131,19 @@ GATES2
 
 ### Not tested (second pass)
 
-NOTTESTED2
+- **R2-1** (the first branch's compact form keeps `9007199254740993`): not this branch's code; left listed.
+- **Journals already stored.** The rule judges new saves only; the extended audit reports old records of each kind
+  and nothing repairs them. Not run over an existing database here (the aged databases are not on the Mac).
+- **Legacy-scope journals in the audit:** it reads lean rows only, as before.
+- **A self-consistent forgery:** a record and its row that agree on a false value. Neither the rule nor the audit can
+  tell it from a true save.
+- **A journal attribute the SDK does not write** (N1): outside the rule by design; recorded in the gate.
+- **A save whose meta suppresses the journal:** it has no journal rows, so the rule has nothing to judge (no record
+  exists to carry a copy); the feed shows nothing for it, as the SDK intends.
+- **Clients other than the SDK and the lab's frames;** the Cloudflare adapter's journal.
+- **A real server, a real transactor under load, more than one gateway process.** Every figure is from the Mac,
+  toy-size and diagnostic. The PostgreSQL stack ran on the card's options, not with group commit or the account
+  setting on.
 
 ### Cleanup (second pass)
 

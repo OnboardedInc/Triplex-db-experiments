@@ -563,11 +563,15 @@
                               ;; [DX-RT2] a change record as the SDK writes it (journal_rule.clj): the escapes ride
                               ;; in the fact's own value, which the record carries.
                               :value_json (json/write-str {"op" "assert" "tripleId" "fact-a" "entityId" "root"
-                                                           "attribute" ":v" "recordedAt" 1.0
+                                                           "attribute" ":v" "recordedAt" 100.0 "validFrom" -500.0
+                                                           "validTo" 5000.0 "assertionTxId" "journal"
                                                            "value" {"type" "string" "value" (:value_string fact)}}))
+            ;; [DX-RT2 second pass] and its changed-entity row, as the SDK writes one per entity its records name
+            changed (assoc fact :id "changed-a" :entity_id "journal" :entity_type "_Transaction"
+                                :attribute ":_tx/changed-entity" :value_type "ref" :value_string "root")
             input (row-input {"sourceK" 0 "scopeWide" false "position" 1 "operationId" "replay-op"
-                              "newIds" ["fact-a" "change-a"] "claims" []
-                              "rows" (mapv storage/wire-row [fact change])})
+                              "newIds" ["fact-a" "change-a" "changed-a"] "claims" []
+                              "rows" (mapv storage/wire-row [fact change changed])})
             payload (assoc (get-in (storage/tx-data raw input) [0 1]) :replay/head nil)
             a (replay/apply-one db "A" payload) expected (replay/logical-delta (:report a))]
         (doseq [shape replay/shapes]

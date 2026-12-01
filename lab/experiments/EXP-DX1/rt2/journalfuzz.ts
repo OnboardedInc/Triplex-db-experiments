@@ -3,8 +3,10 @@
 // real HTTP and commits), with what that generator does not reach and the rule now compares:
 // - the client's record clock (RT2_CLOCK=client: serverRecordTime false), as well as the server's;
 // - rows with no entity type and with other entity types, and bounded validity (validTo) more often, at edge offsets;
-// - born-retired rows: an assertion and, in the same save, a retract-pattern over its (subject, attribute), so the
-//   journal carries an assert and a retract record for the same new row;
+// - retract-pattern saves (plain protection only: the SDK refuses a pattern read on a scope with sealed protection
+//   outside a guarded save, before anything is sent). A pattern does not see rows staged earlier in the same save, so
+//   it retires the rows that were live before it: the journal carries their retract records beside the new rows'
+//   assert records. (A born-retired row is not reachable through TriplesLive this way.)
 // - journal metadata (actor, correlation ID) on some saves.
 // Every refusal of an SDK-built save is a failure; every subject is read back and compared at the end.
 //   node journalfuzz.mjs <gateway url> <work dir> <target new rows> <seed> <mode> [sealed|plain]   (RT2_CLOCK)
@@ -171,7 +173,7 @@ while (newRows < target) {
         // a born-retired row: the same save retires what it just asserted on (s, a), and every live row there
         // (not on the sealed attribute: the SDK refuses a pattern read of protected rows outside a guarded save, before
         // anything is sent)
-        if (a !== ":p/secret" && rand() < 0.1) { ops.push({ op: "retract-pattern", pattern: { entityId: s, attribute: a } }); patterned.add(`${s}|${a}`); }
+        if (protection === "plain" && rand() < 0.15) { ops.push({ op: "retract-pattern", pattern: { entityId: s, attribute: a } }); patterned.add(`${s}|${a}`); }
       }
     }
   }
@@ -185,13 +187,13 @@ while (newRows < target) {
     saves++;
     retired += retiredIds.size;
     for (const m of model.values()) for (const id of retiredIds) m.delete(id);
+    // the rows live before this save on a patterned (subject, attribute) are retired; this save's new rows stay
     for (const key of patterned) {
       const [s, a] = key.split("|") as [string, string];
       const m = model.get(s);
       if (m) for (const [id, l] of [...m]) if (l.attribute === a) { m.delete(id); retired++; }
     }
     for (const t of exit.value.triples) {
-      if (patterned.has(`${t.entityId}|${t.attribute}`)) continue; // born retired
       if (t.validTo?._tag === "Some") continue; // a bounded row is not live at the read's valid time
       if (t.validFrom > Date.now()) continue; // nor a row valid only from a future time (1e15, 8.64e15)
       const m = model.get(t.entityId) ?? new Map<string, Live>(); model.set(t.entityId, m);
