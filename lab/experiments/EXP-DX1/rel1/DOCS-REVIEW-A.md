@@ -72,3 +72,13 @@ Findings quote the draft at `0e7758599`. Each finding is counted under its prima
 | RM5 | W8 | 21, “The per-account rule guards saves and derived writes” | Describe it as a release target until the candidate's effective settings are checked. |
 
 **Fixed:** RM1–RM5. The historical SDK unit check used a sealed write tied to its scope and attempt. The small per-account fixture at `d5650bdeb` covered save retries, read races and receipt and journal recovery. The draft's 2,000 subjects and 20 later additions describe declaration-scan coverage, separate from the playground. The earlier `b808f2ea2` storage diagnostic used 700 subjects and 94,848 facts and distinguished latest, fresh historical, held and log reads. **Open:** The toy result is on the playground branch. Its integration and removal under one-billion-record candidate traffic still need verification.
+
+## architecture.md
+
+| ID | Rule | Draft line and quote | Fix |
+| --- | --- | --- | --- |
+| AR1 | W6 | 17, “The playground service checks the account and subject, reads the expected fact IDs, and sends the save through the TypeScript SDK.” | Put the account check, commit and receipt in order, and align the diagram with that request path. |
+| AR2 | W7 | 19, “PostgreSQL synchronous commit is on for the 0.1 profile.” | State what PostgreSQL waits for. |
+| AR3 | W4 | 29, “Its request handler checks `accountId` and `personId` before returning or editing the chosen subject.” | Explain the historical fixture name. |
+
+**Fixed:** AR1–AR3. Checked the playground read and save handlers, gateway routing and laptop PostgreSQL settings. **Open:** The profile's settings still need readback on the release candidate.
