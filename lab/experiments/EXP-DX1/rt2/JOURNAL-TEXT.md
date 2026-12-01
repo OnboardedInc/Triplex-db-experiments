@@ -10,13 +10,43 @@ most two heavy slots of this work (with RT1's) ran at a time.
 
 The independent review ([REVIEW-1](REVIEW-1.md), `exp/DX-RT1R-row-text-review` at `9d1aac6da`; its tests are on this
 branch unchanged) ruled the first pass (`f6f9c49dc`) fit to merge as a partial fix: R1-3 not closed. Started 22:05 EST,
-written WRITTEN2 EST, merged with the one branch `f3d229a76` (the Publish line; read from the remote at 22:20 EST).
+written 23:21 EST, merged with the one branch `f3d229a76` (the Publish line; read from the remote at 22:20 EST).
 This section is the second pass; the sections after "First pass" are the first pass's page, unchanged except where
 marked "Corrected".
 
 ### Verdict (second pass)
 
-VERDICT2
+**Fixed: RT2-1 (High), RT2-2 (Medium), RT2-3 (Low), RT2-4 (Low); with the first pass, R1-3 is closed. Ready for its
+next review and a merge.** R2-1 is the first branch's (`row_text.clj`), left listed there.
+
+- **RT2-1, a copy under another key the SDK writes.** Every key of an assert record must now equal its row's, each
+  present exactly when the row has it, and a retract record's own keys must equal the save's retirement.
+  - Before: 28 of 28 such saves stored; sealed, a plain copy after the removal in 12 of 14.
+  - After: 28 of 28 refused `400`, 0 copies, both clocks, sealed and unsealed, in three settings.
+- **RT2-2, a retract record's value under the client's clock.** The record's row-derived keys are now replaced in the
+  peer by the retired row's own, under both clocks, as the commit function already does under the server's clock.
+  - Before: a plain copy after the removal under the client's clock.
+  - After: 0 copies under both clocks.
+  - No stored function changed: identities 70 of 70 in 14 settings, and 75 of 75 in 12 after a served start.
+- **RT2-3, a missing or repeated record.** Exactly one record per new and retired row, and one changed-entity row per
+  entity.
+  - Before: 20 of 20 such saves stored.
+  - After: all refused. Reversed order is still stored.
+- **RT2-4, a number spelling.** Numbers compare as the SDK prints a double.
+  - Before: `9007199254740993` beside `...992` was stored.
+  - After: it is refused, and the SDK's 2^69 spelling is still stored.
+- **The 41-refusal class is not back:**
+  - the review's generator: 0 of 12,318 SDK-built saves refused (393,054 rows, 0 read-back differences);
+  - my fuzz: 0 of 5,490 refused, under both clocks (168,426 rows, 0 read-back differences);
+  - SDK suite 494 / 53 / 0;
+  - stacks: 24,000 saves, 0 violations, journal audit 0 disagreeing.
+- **Two findings of my own on the way, both fixed:**
+  - Three gateway unit tests built journals no writer produces; they are corrected, not exempted.
+  - The group test showed the first version of this pass refusing `400` a valid retirement of a row the peer cannot
+    see yet (an earlier save of the same group batch). The rule now leaves that to the commit, or answers `409`.
+- **Corrected on this page:** the first pass's sentence "sealing by attribute then covers every journal copy" did not
+  hold.
+- **Outside the rule by design:** a journal attribute the SDK does not write (`:_tx/memo`).
 
 ### What the SDK writes (from its source, not from the review)
 
@@ -94,7 +124,7 @@ keeps the fact's own plain text by design).
 | **Totals, every option off** | 8 tests, 209 passed, 223 failed (without the last case) | **9 tests, 438 passed, 0 failed, 96 cases**; the same on the card and with group commit |
 
 **The review's own cases** (`rt1r/attack.clj`, unchanged), `journal`, `journal2`, `journal3`, every option off, the
-card and group commit (9 tests, 25 passed, 4 failed in each):
+card and group commit, on the final rule (9 tests, 25 passed, 4 failed in each):
 - `journal` (the first review's nine): **9 of 9 refused, 0 copies**.
 - `journal2`, RT2-1 (`entityType`, `assertionTxId`, `validTo`, both clocks): **6 of 6 refused**; the envelope token
   instead of the value: refused; RT2-3's three and RT2-4: **refused**.
@@ -140,11 +170,39 @@ side 3 failures and 6 errors where the base has the 1 known error). Each is corr
 
 ### SDK-built saves
 
-AFTERSDK
+**No SDK-built save is refused**, the class that refused 41 under the first pass's first form. On the final rule
+(`c82d62789`) merged with `f3d229a76`:
+
+| Run | Saves | New rows | Refused | Read back |
+| --- | --- | --- | --- | --- |
+| The review's generator (`rt1r/gen-run.sh`, unchanged: 8 wire forms, its edge values: 2^53 and neighbours, 2^63, 2^64, 1e20, 1e22, 1e300, the datetime bounds, Unicode normal forms, 100,000-character strings), every option off, the card, group commit | **12,318** | **393,054** | **0** | 63,414 rows, **0 differences**; 0 other failures |
+| My fuzz (`rt2/fuzz-run.sh`, `rt2/journalfuzz.ts`: the same product path under the server's and the client's record clock, rows with no or other entity types, bounded validity at edge offsets, journal metadata; compact, rows, ordered and fresh forms), three settings | **5,490** (2,595 under the client's clock, 2,895 under the server's; 4,995 retirements) | **168,426** | **0** | 27,549 rows, **0 differences**; 0 other failures (603 more were refused by the SDK itself before sending: `InvalidTripleError`, its value domain) |
+| The SDK suite (`rt2/sdk-suite.sh`) | 494 passed, 53 skipped, **0 failed** | | | |
+
+**What the fuzz found that is not the rule.** Its first form also used `retract-pattern`: the SDK refuses a pattern
+read on a scope with sealed protection outside a guarded save (before sending), and with plain protection the same
+saves met `409 CasConflict` and read-back differences. **The one branch's own sources, with no journal rule, gave the
+identical counts** (10 and 12 conflicts, 102 and 114 differences), so none comes from the rule; I took the shape out
+(a pattern retires what a retract by ID retires, and cannot reach a born-retired row through `TriplesLive`). Part of
+those differences was my model's own (it treated a row whose validity ends in the future as not live; corrected); the
+conflicts were not investigated further.
 
 ### The gates on the merged head
 
-GATES2
+All on the final rule, `c82d62789` (gate and identities) and its successors that change only tests and this page,
+merged with the one branch `f3d229a76`. Mac, toy-size, diagnostic; after 23:15 EST one heavy slot at a time.
+
+| Gate | Result |
+| --- | --- |
+| This page's gate (`rt2/gate.sh`), three settings | **exit 0**: 9 tests, 438 passed, 0 failed, 96 cases, × 3; the review's 9 journal cases refused clean × 3 |
+| The review's `journal`, `journal2`, `journal3` cases, three settings | 9 tests, 25 passed, 4 failed in each; the 4 are the review's N1 (stored by design) and its client-clock pair no SDK writes (refused, 0 copies), both below |
+| LR2's static inventory | **OK**: 44 symbols, the review's list 44, new `[]` |
+| LR2's key gate, `paired suites lines lr1` (lr1 without its race step), against `f3d229a76` | paired: native log, replies and key store **identical**, with and without removals; lines 0 failed; replies 9, 15, 17, 17 checks, 0 failed; lr1: inventory, served (0 not bound at accept, 2 trials), all 7 entry points, hook2, throws hold; **75 of 75 in each of 12 settings**. Suites (rerun after the unit-test corrections): **equal to the base**, 93 tests, 236,387 passed, the 1 known error (feed-test `http-route`); sweep shapes 89 of 89; exit 0 |
+| LR2's race step against `060ad0fdd` (the race control) | **exit 0**: every case holds on this side; on the base, as designed, lost-once and lost-always break |
+| Identities, the 70-key check, 14 settings, against `f3d229a76` | **70 of 70 in each of the 14** |
+| The restart form (300 fresh gateways × 8 simultaneous first saves) | **2,400 of 2,400 stored, 0 refused, 0 setup failures** |
+| The SDK on PostgreSQL under faults with the journal audit (`rt2/stack.sh`, image `tx2-dxrt2:c82d62789eda`) | **plain:** 12,000 saves, 12 faults, 12,000 ok, 0 unknown, 0 violations, 1,884 subjects read back, 0 differences; journal audit (every rule, `fields` and `count` included) **89,439 records, 0 disagreeing**. **`save-wire`:** 12,000 saves, 28 faults, 12,000 ok, 0 unknown, 0 violations, 1,889 subjects, 0 differences; audit **89,412 records, 0 disagreeing** |
+| The SDK suite | 494 passed, 53 skipped, 0 failed (the Publish line's SDK) |
 
 ### Not tested (second pass)
 
@@ -164,7 +222,14 @@ GATES2
 
 ### Cleanup (second pass)
 
-CLEANUP2
+- **Containers:** every container of this pass was started with `--rm`; none of mine remain (checked by name prefix
+  `tx2-dxrt2`).
+- **Images:** `tx2-dxrt2:c82d62789eda` (the final rule) is kept for the review's stacks; the first pass's and an
+  intermediate image of this pass are removed.
+- **Evidence:** in the project's evidence folder (`DX-RT2b`), outside the repository; the exported source trees used
+  for the before column and the identity base were removed after use.
+- **Heavy slots:** at most two at a time, and one at a time from 23:15 EST (the coordinator's hold for the removal
+  merge).
 
 # First pass
 
