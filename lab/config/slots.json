@@ -70,7 +70,7 @@
       "dev": {
         "port": 8470,
         "mode": "resident",
-        "memBytes": 4294967296,
+        "memBytes": 5368709120,
         "cpus": 2,
         "transactorOpts": "-Xms640m -Xmx640m -XX:MaxMetaspaceSize=512m -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC -XX:MaxGCPauseMillis=50",
         "gatewayOpts": "-Xms1g -Xmx1g -Ddatomic.objectCacheMax=320m -XX:MaxMetaspaceSize=768m -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError -XX:+UseSerialGC",
