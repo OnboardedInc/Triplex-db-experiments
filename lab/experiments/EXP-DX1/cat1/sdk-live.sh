@@ -11,11 +11,27 @@ wire=${4:?plain, wire or both}
 : "${TX2_SLOTS_FILE:?slot caps}"
 [[ ! -e $out ]]
 mkdir -p "$out"
+git grep -l 'DATOMIC_INTEGRATION' -- packages/datomic/test | sort > "$out/inventory"
+[[ -s $out/inventory ]]
+if [[ -n ${DX_CAT2_SDK_FILES:-} ]]; then
+  # [DX-CAT2] Why: isolate resource-heavy files while preserving the stock suite inventory.
+  # Rejected: letting a resumed run silently include duplicates or untracked test paths.
+  [[ -s $DX_CAT2_SDK_FILES ]]
+  awk 'NR == FNR { known[$0] = 1; next } !($0 in known) || seen[$0]++ { exit 1 }' "$out/inventory" "$DX_CAT2_SDK_FILES"
+  cp "$DX_CAT2_SDK_FILES" "$out/files"
+else
+  cp "$out/inventory" "$out/files"
+fi
 export TX2_EXCLUSIVE_VOLUME_ID=$trial
 container=tx2-dxcat2-$slot-$trial
 gate=(--lane datomic --slot "$slot" --holder DX-CAT2 --catalogue-gate on)
 node lab/bin/engine.mjs up "${gate[@]}" > "$out/up.log" 2>&1
-trap 'node lab/bin/engine.mjs down "${gate[@]}" --remove-volume > "$out/down.log" 2>&1' EXIT
+function cleanup() {
+  docker inspect --format '{{json .State}}' "$container" > "$out/terminal-state.json" 2>&1 || true
+  node lab/bin/engine.mjs logs "${gate[@]}" --tail 170 > "$out/terminal-engine.log" 2>&1 || true
+  node lab/bin/engine.mjs down "${gate[@]}" --remove-volume > "$out/down.log" 2>&1
+}
+trap cleanup EXIT
 git rev-parse HEAD > "$out/source"
 stack=$(docker inspect --format '{{.Id}} {{.Image}}' "$container")
 printf '%s\n' "$stack" > "$out/container.txt"
@@ -23,8 +39,6 @@ port=$(jq -er --arg slot "$slot" '.slots.datomic[$slot].port' "$TX2_SLOTS_FILE")
 reader=$(jq -r --arg slot "$slot" '.slots.datomic[$slot].readerPort // empty' "$TX2_SLOTS_FILE")
 export DATOMIC_INTEGRATION=1 DATOMIC_GATEWAY_URL=http://127.0.0.1:$port DATOMIC_URL=http://127.0.0.1:$port
 if [[ -n $reader ]]; then export DATOMIC_READ_URLS=http://127.0.0.1:$reader; else unset DATOMIC_READ_URLS; fi
-git grep -l 'DATOMIC_INTEGRATION' -- packages/datomic/test | sort > "$out/files"
-[[ -s $out/files ]]
 status=0
 if [[ ${5:-} == workflows ]]; then
   source lab/experiments/EXP-DX1/cat1/sdk-write-cuts.sh

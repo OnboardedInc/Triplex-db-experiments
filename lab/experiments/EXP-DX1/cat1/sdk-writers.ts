@@ -3,10 +3,10 @@ import { writeFileSync } from "node:fs";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { EntityId, Triples } from "../../../../packages/core/dist/index.js";
 import { Capabilities, DatabaseScope, QueryExecutor, Runtime, StorageAdapter } from "../../../../packages/core/dist/runtime/index.js";
-import { withDatomicErasureSequence } from "../../../../packages/datomic/dist/index.js";
 import { DatomicClient } from "../../../../packages/datomic/src/DatomicClient.ts";
 import { makeDatomicQueryExecutor } from "../../../../packages/datomic/src/DatomicQueryExecutor.ts";
 import { makeDatomicStorageAdapter } from "../../../../packages/datomic/src/DatomicStorageAdapter.ts";
+import { withDatomicErasureSequence } from "../../../../packages/datomic/src/erasure.ts";
 import { withDatomicImportClock } from "../../../../packages/datomic/src/TransactionContext.ts";
 import { W0 } from "../../../bench/lib/w0-world.ts";
 import { seed, valid } from "../actv-lazy/fixture.ts";
@@ -33,12 +33,16 @@ async function capture(label: string, db: string, expected?: string[]) {
 
 const scope = DatabaseScope.test(`import-history-catalogue-${runId}`);
 const { db } = await writer.create(scope, "lean", false);
-const storage = makeDatomicStorageAdapter(writer, scope, { layout: "lean" });
-const runtime = ManagedRuntime.make(Runtime.define({
-  name: "catalogue-oracle-sdk",
-  storage: Layer.succeed(StorageAdapter, storage),
-  queries: Layer.succeed(QueryExecutor, makeDatomicQueryExecutor(writer, scope)),
-}).layer({ scope, capabilities: Capabilities.none }));
+function sdkScope(scope: DatabaseScope) {
+  const storage = makeDatomicStorageAdapter(writer, scope, { layout: "lean" });
+  const runtime = ManagedRuntime.make(Runtime.define({
+    name: "catalogue-oracle-sdk",
+    storage: Layer.succeed(StorageAdapter, storage),
+    queries: Layer.succeed(QueryExecutor, makeDatomicQueryExecutor(writer, scope)),
+  }).layer({ scope, capabilities: Capabilities.none }));
+  return { storage, runtime };
+}
+const { storage, runtime } = sdkScope(scope);
 const expected: string[] = [];
 
 try {
@@ -102,10 +106,29 @@ try {
   await runtime.dispose();
 }
 
+// [DX-CAT2] Why: the SDK's derived write carries a real ticket from a sealed scope.
+// Rejected: sealing the Publish fixture (its existing seed and settlement code uses staged reads).
+const derivedScope = DatabaseScope.test(`derived-catalogue-${runId}`);
+const { db: derivedDb } = await writer.create(derivedScope, "lean", false);
+await writer.declareProtection(derivedDb, [":fixture/protected"], true);
+const { runtime: derivedRuntime } = sdkScope(derivedScope);
+try {
+  const frontier = await writer.erasureFrontier(derivedDb);
+  assert(frontier.protected);
+  const triples = await derivedRuntime.runPromise(Triples);
+  const receipt = await withDatomicErasureSequence(frontier.seq, () =>
+    derivedRuntime.runPromise(triples.transact([{
+      op: "assert", entityId: EntityId.make("acct/test/derived"), attribute: ":fixture/derived",
+      value: { type: "string", value: "fixture" }, validFrom: 0,
+    }])), false, frontier.database);
+  assert.equal(await capture("ticketed derived write", derivedDb, [":fixture/derived"]), receipt.position);
+} finally {
+  await derivedRuntime.dispose();
+}
+
 const publishLabel = `lazy-catalogue-${runId}`;
 const publishScope = DatabaseScope.test(publishLabel);
 const { db: publishDb } = await writer.create(publishScope, "lean", true);
-await writer.declareProtection(publishDb, [":fixture/protected"], true);
 const store = await openStore(publishLabel);
 try {
   const { roster } = await seed(store, 16);
@@ -114,18 +137,8 @@ try {
   const beforePublish = await capture("installed account", publishDb);
   const published = await account.publish("catalogue-publish", W0.R1.doc, valid, "owed");
   assert(published.position > beforePublish);
-  assert.equal(await capture("Publish", publishDb), published.position);
-  const frontier = await writer.erasureFrontier(publishDb);
-  assert(frontier.protected);
-  await withDatomicErasureSequence(frontier.seq, async () => {
-    const head = await store.head();
-    const receipt = await store.commit("derived-catalogue", "catalogue", [{
-      op: "assert", entityId: "acct/test/derived", attribute: ":fixture/derived",
-      value: { type: "string", value: "fixture" }, validFrom: 0,
-    }], head);
-    assert(receipt.position > head);
-  }, false, frontier.database);
-  const beforeSettlement = await capture("ticketed derived write", publishDb);
+  const beforeSettlement = await capture("Publish", publishDb);
+  assert.equal(beforeSettlement, published.position);
   // [DX-CAT2] Why: the worker writes real archive frames through the SDK.
   // Rejected: using a settlement-control update as a stand-in for a worker frame.
   const release = (await store.controls(published.position)).releases.find((entry) => entry.tx === published.position);

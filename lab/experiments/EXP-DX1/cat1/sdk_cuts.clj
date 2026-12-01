@@ -10,7 +10,7 @@
 (defn compare-cuts! [path]
   (let [cuts (json/read-str (slurp path))
         labels ["SDK import clock" "plain SDK" "previous assertion retired" "nested SDK" "SPI beside journaled command"
-                "claim only" "SDK aborted stage" "installed account" "Publish" "ticketed derived write" "settlement frame"]]
+                "claim only" "SDK aborted stage" "ticketed derived write" "installed account" "Publish" "settlement frame"]]
     (oracle/same! "SDK phases" labels (mapv (fn [cut] (get cut "label")) cuts))
     (doseq [[prior {:strs [label db t position expected]}] (partition 2 1 (cons nil cuts))]
       (let [conn (main/connection (main/db-uri db))
