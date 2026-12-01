@@ -7864,3 +7864,29 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   load order, so every merge that adds a namespace moves it. Fix candidate: no reader-generated names inside the
   quoted form (one deliberate identity change, own review, own standing check).
 - Earlier in this merge: product diff is `group_cut_guard.clj` (new), `main.clj` (+5/-1), `pinned_test.clj`.
+
+## 2026-12-01 09:22 EST: save line fixes pushed (`exp/DX-S7-save-line-fixes` = `749785476`, unreviewed); review of the SDK read fix started
+
+- **Remote read in this step:** `749785476`, contains the one branch `756bea034`. Product change against it: R6-2
+  (`account_claims.clj`, `storage.clj`) and R6-5 (`main.clj` `connection-view`), 73 lines added, 11 removed. R6-4 was
+  superseded by the row-text merge.
+- **Builder's final gates (its report; page `s7/SAVE-LINE-FIXES.md`):** save line standing gate every step exit 0;
+  `PAIRED7_VERDICT OK`; identities 72 of 72 in 13 settings; `idents9` 81 of 81 in 12 settings with 2 new keys (the
+  claim guard's); load fix both commands exit 0; `r9one` equal; the pass's own gate 23 of 23 and 60 of 60 on the head
+  (22 of 23 and 53 of 60 on `96ff4eaf9`); `attack6` 39 of 39 in 6 settings, R6-2 committed twice 0 of 72; SDK suite
+  509 passed, 55 skipped; 13 live files 53 of 53 plain and save-wire; request comparison 26,699 requests each side,
+  statuses equal, `da01` equal under the amended rule without a flip.
+- **Note on the request comparison:** rule (c) is about `da01` only. Other tests keep the mask level each needs between
+  two runs of the same gateway (the builder's control: `route-equivalence` differs in clock values in 181 requests
+  between two runs of its own head); a test passes when it is equal under the mask its base-against-base control needs.
+- **R6-5 on a stack:** no thread waits on the gateway's `connections` lock any more; one Mac sample of a first call
+  taking 10,127 ms against 117 ms, attributed by the builder to the Datomic peer waiting on a stopped transactor in
+  its own connect (same answer `503 OutcomeUnknown`, same retry). To be ruled by the review.
+- **Open in its page:** a client without `claimAccount` is told `taken` for its own plain-stored command (new finding,
+  not fixed); R6-2's trade-off (a save naming account A refused 409 when a request naming no account takes A's command
+  ID inside A's plan-to-commit gap); not tested against an older build, on PostgreSQL with two gateways, or at scale.
+- **Needs:** an independent review before the queue (it changes what a save is refused for and adds 2 stored-function
+  keys). Waiting for a place; the save line's reviewer is on the journal rule until about 12:00.
+- **Started:** review of the SDK read fix `690cdda1b` by the test repairs reviewer, label DX-ACT12R, task file
+  `OPUS-ACT12R-review-sdk-removal-tx-id.md`. Six agents: merge, derived builder, Publish builder, removal reviewer,
+  journal rule reviewer, this review.
