@@ -171,7 +171,120 @@ it is the change to make if one release must owe one subject more than the cap b
 
 ### 2.2 What was built
 
-F1_BUILT
+Commit `520fcc8ca` (code, unit test, gate, this design), and `df3914442` (the gate's second release made a different
+release: its first run published the same release twice, which makes no new event, so the removal was never
+recorded; the check now also asserts the sequences move).
+- `ledger-parts.ts`: `sealedClosingPiece`, `sealedPartsMax(kept)`, `keptRoom` = 8; `ledgerChangeUnits` refuses
+  (`FrameTooLarge`, "ledger needs", which the recorder names `LedgerFull`) a sealed ledger of more parts than
+  `sealedPartsMax(max(8, the kept set written with it))`; `ledgerPartValueMax` priced with the Y1 cursor;
+  `worstLedgerStates` (the clear cap's sample, shared; `worstLedgerChars` computes the same as before).
+- `recorded.ts`: the archive at an event boundary under the option; the kept set's size passed to the cap;
+  `sealedLedgerParts`.
+- `account.ts` `ledgerCap`: the sealed capacity under the option, for every account.
+
+**The numbers** (`era9/f1.test.ts`, the writer's own estimate, no database):
+
+| | Value |
+| --- | --- |
+| `sealedPartsMax()` (room for a kept set of 8) | **4 parts**: the closing piece at 4 is 7,985 us, at 5 would be 8,223 (bound 8,000) |
+| the same with a kept set of 0, 1, 4, 16, 32, 64 | 4, 4, 4, 3, 2, 0 |
+| `ledgerPartsMax()` (clear ledgers, unchanged) | 9 |
+| `ledgerPartValueMax()` with the Y1 cursor | 12,765 characters (12,918 with the old sizing cursor); a full sealed chunk is about 11,400 |
+| a release of 200 synthetic forms | 2 sealed parts |
+| the largest synthetic release that fits the cap | 660 forms (4 parts); 670 needs 5 and is refused at the Publish |
+
+So the cap is lower than before (4 parts, about 660 synthetic forms of one release, against the old 9 to 10 parts that
+the account's history could fill and then not change), and it is a hard bound with no stuck state: a ledger at the cap
+changes again with its generation, its kept set (up to 8 IDs, or its own if larger) and a stop's retraction all in the
+same frame. The owner's requirement (200 forms and more) is served with 2 parts, half the cap.
+
+**The unit test** (`node --test era9/f1.test.ts`; pass mark: exit status, 4 of 4): the cap's piece fits at 4 parts and
+not at 5; the recorder's own closing piece at the cap (built by `ledgerChangeUnits` with incompressible units, plus the
+generation, kept-set and stop changes and the Y1 cursor) fits and is within the priced one, for kept sets of 0, 1 and 8;
+the writer refuses a fifth part (`FrameTooLarge`, "ledger needs") and fewer parts with a kept set of 32; a full part
+fits with the Y1 cursor; 200 forms take 2 parts and the largest release that fits is 660 forms. Printed:
+`{"sealedPartsMax":4,"keptRoom":8,"ledgerPartsMax":9,"us":7985,"next":8223}`,
+`{"forms200Parts":2,"largestFormsThatFit":660,"partsAtIt":4,"partsAfter":5}`.
+
+**The gate, option on** (`era9/f1.ts` through `era5/run.sh`, `TX2_NOTICE_LEDGER=parts`, no account setting: the
+archive is on by the option; W0 format, X, Y and Z, Y's document expired so Y holds a kept notice; head `df3914442`,
+2026-12-01 02:58:00 to 02:59:34 EST). **Pass mark: printed lines** (`F1_CHECK ... ok` each, then `F1_VERDICT OK`; exit 0
+exactly then). The case `keep:660` is the fourth review's stuck case: ledgers at the cap (4 parts) when X and Y take
+their first generation (Y with its kept notice), which before this fix was refused for good from 8 or 9 parts:
+
+```
+F1_CHECK keep:200 recorded ok {"first":{"settlement":"stored","recorder":"recorded"},"second":{"settlement":"stored","recorder":"recorded"}}
+F1_CHECK keep:200 no-stop ok {"pl:s00000000":[null,null],"pl:s00000001":[null,null],"pl:s00000002":[null,null]}
+F1_CHECK keep:200 at-most-cap ok {"cap":4,"parts":{"pl:s00000000":[2,2],"pl:s00000001":[2,2],"pl:s00000002":[2,2]}}
+F1_CHECK keep:200 removed-before ok {"removal":1,"keysGone":true,"X":{"units":2,"removed":2}}
+F1_CHECK keep:200 new-generation ok {"removal":1,"sequences":[1,2],"generations":{"pl:s00000000":1,"pl:s00000001":1,"pl:s00000002":0},"keptY":[1,1]}
+F1_CHECK keep:200 archive-on ok {}
+F1_CHECK keep:660 recorded ok {"first":{"settlement":"stored","recorder":"recorded"},"second":{"settlement":"stored","recorder":"recorded"}}
+F1_CHECK keep:660 no-stop ok {"pl:s00000000":[null,null],"pl:s00000001":[null,null],"pl:s00000002":[null,null]}
+F1_CHECK keep:660 at-most-cap ok {"cap":4,"parts":{"pl:s00000000":[4,4],"pl:s00000001":[4,4],"pl:s00000002":[4,4]}}
+F1_CHECK keep:660 removed-before ok {"removal":1,"keysGone":true,"X":{"units":4,"removed":4}}
+F1_CHECK keep:660 new-generation ok {"removal":1,"sequences":[1,2],"generations":{"pl:s00000000":1,"pl:s00000001":1,"pl:s00000002":0},"keptY":[1,1]}
+F1_CHECK keep:660 archive-on ok {}
+F1_CHECK over:670 refused-typed ok {"refused":"ReleaseTooLarge: Release refused: one subject could owe 692 notice items from this release (670 notice policies, 670 not published before, and up to 22 from the base rules), a sealed ledger of about 5 parts, over the 4 the settlement can write for one subject and change again (TX2_DERIVED_SEAL). ...","sequence":[0,0]}
+F1_VERDICT OK
+```
+
+Its first run (on `520fcc8ca`) failed `new-generation` in both `keep` cases with every generation 0: the gate published
+the same release twice, which makes no new notice event, so the second "release" recorded nothing after the removal. A
+fault of the gate, not of the writer; fixed in `df3914442` (the check now also asserts the sequences move and that X's
+ledger opens as removed before the second release).
+
+Not reached by the gate: Y's kept set was already written at the first release, so at the second its kept set did not
+change; the closing piece with a first kept set, a first generation and a stop's retraction all at once at the cap is
+the unit test's (priced at their largest, retraction and put each).
+
+**The archive gate again on the F1 head** (`era9/archive.ts`, head `520fcc8ca`, 02:45:53 to 02:46:43 EST):
+`ARCHIVE_VERDICT OK`, 8 of 8 checks, the same counts as section 1.2.
+
+**Every option off, against `ed7df9601`** (head `520fcc8ca`, 02:46:43 to 02:57:49 EST; `slot-checks.log`: no `DX-INT`
+step waited, none with `-card-`): every step exit 0; `IDENTS7_VERDICT OK` (72 of 72 in 11 settings, 0 new);
+`IDENTS9_VERDICT OK` (83 of 83 in 12, nothing moved, missing or new; installed functions and replies equal);
+`PAIRED7_VERDICT OK`; `B2_PAIRED_COMPARE removals ... identical` and `none ... identical`; the load fix's race step and
+other steps exit 0 (`LR2C_INVENTORY lazy lookups: 199 sites, 113 symbols; review's list 113; new []`); the SDK suite
+`Tests  509 passed | 53 skipped (562)` plain and `save-wire`, `tsc exit 0`. Pass marks as in section 1.2. The F1 head
+after the gate's fix (`df3914442`) differs from `520fcc8ca` in `era9/f1.ts` only.
+
+**Mac:** the recorder's unit tests and `derived-seal.test.ts` pass as in 1.2; `era9/f1.test.ts` 4 of 4.
+
+**What this does not remove** (stated, not hidden):
+1. **A kept set that grows past the room between two changes of a subject at its cap.** The cap is computed with the
+   kept set written now (or 8); the next change writes the next kept set. Each ID beyond 8 costs about 15 us of the
+   closing piece (wire only), and the piece at 4 parts with 8 IDs is 15 us under the bound, so a subject at 4 parts
+   whose held expired-document notices grow from 8 or fewer to 10 or more in one event (that many of its documents
+   expired, with their dates removed) gets a piece over the bound: it is named `LedgerFull` at that event and at every
+   later one while the kept set stays that large. Not reached by any gate here; the fix is deferred
+   retraction (2.1).
+2. **A release accepted before the option was on, or one the clear cap's rule always admits** ("one whose notice
+   policies an earlier release held all at once"), can still bring a subject over the cap: the recorder names it
+   `LedgerFull` (a row, `recorded-stopped:<subject>`), and the publisher was answered 200 when it published.
+3. **F7 changes as a side effect, and stays open:** under the option the recorder now writes in parts whatever
+   `TX2_NOTICE_LEDGER` says (the archive needs parts); `ledgerMode` still accepts `whole` for the processes that read
+   it (the Publish's clear cap no longer applies under the option, which uses the sealed capacity).
+
+
+## 3. A2: the option's in-process gates without the account-ticket line
+
+**The finding** (fifth review, low, test): gate (e) (`era4/inproc.sh`, `era4/races.clj`), the reviews' attack suites
+(`era5/inproc.sh`: `attack5.clj` to `attack7.clj`, `era4/attack8.clj`), `era5/cost.sh` and `era4/server.sh` loaded
+DX-ACT9's `act9/tickets.clj` and set `TX2_ACCOUNT_TICKETS=1`; neither is on the one branch.
+
+**What was moved, and what was not.** `races.clj` uses three things of `act9/tickets.clj`: `after?` (whether a derived
+write names its account, `erasureAccounts`: the removal line's per-account ticket, DX-ERA2, which is on the one
+branch), `doc-of` (the document names of each kind of derived write) and `recipient-checks!` (the recipient's oracle:
+no removed value outside the deliveries that landed before the removal), with their callees (`bump!`, `tally`, and
+`era2/gate.clj`'s `foreign-copies` and `era3/attack.clj`'s `oracle!`, both on the one branch). They are copied,
+unchanged but for the namespace, into `era4/tickets.clj` (`era4-tickets`); `races.clj` requires it in place of
+`act9-tickets`; the four runners copy it in place of `act9/tickets.clj` and no longer set `TX2_ACCOUNT_TICKETS`
+(`era4/server.sh` neither its `DX_ACCOUNT_TICKETS` stack switch). Nothing of the account-ticket line's product code
+(`main.clj` `source-ticket!`, `touched-fields`, `account-tickets.ts`) is brought: the option's gates never needed it,
+they ran with it on because the line was built on top of it. The attack files load `races.clj` and need nothing else.
+
+A2_BUILT
 
 ## 9. Open, unchanged
 
