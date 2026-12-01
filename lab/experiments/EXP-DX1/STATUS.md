@@ -7757,3 +7757,17 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   (R2 answers `ReleaseSettlementStale`, R3 published, R2 answers superseded); a storm of removals starves a restarted
   stream (to be stated with numbers). Owed: held gate, 200-form gate, page, independent review.
 - One branch unchanged at `96ff4eaf9`; test repairs merge in its save-wire live gate.
+
+## 2026-12-01 08:22 EST: test repairs merge, ruling on the stored-function inventory; SDK read fix plain live files pass
+
+- **Ruling (coordinator).** The test repairs page's inventory check tests a literal 78 keys and printed `false` (exit 1)
+  on the merge. Head `3eb11bb23` and base `96ff4eaf9` each print 80 keys; I rechecked from the merge's kept files:
+  `cmp` of head and base inventories exits 0 in both writer settings, and the two extra keys are the removal merge's
+  `fence-code` and `fence-ident` (the reference `65a851d1b` predates that merge). Fault in the check, not the tree:
+  the merge judges this one check by base against head, quotes the lines, and does not edit the check inside the merge.
+  **Queued lab repair:** the inventory check compares base against head and fails on any unnamed key added or removed.
+- **SDK reads over a removed row (`exp/DX-ACT12-sdk-removal-tx-id`, local):** plain live run `Test Files 13 passed (13)`,
+  `Tests 53 passed (53)` (builder's quoted lines); save-wire running on `s3`.
+- **Declaration fixes review, save-wire on the head:** 16 of 18 files; 64 tests, 60 passed, 3 failed, 1 skipped; same
+  two files as plain plus a 5 s deadline on a cold first read in `layout-differential`. Base comparison still owed.
+- One branch unchanged at `96ff4eaf9`.
