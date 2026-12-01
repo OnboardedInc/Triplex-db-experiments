@@ -248,7 +248,9 @@
           input (trace/span "gateway.request-parse" "gateway"
                   (try (json/read-str (String. bytes "UTF-8"))
                        (catch Exception _ (codec/invalid "The request body is not JSON"))))]
-      (.set request-parse-micros (quot (- (System/nanoTime) start) 1000)) (if (map? input) (with-meta input {:wire-bytes (alength bytes)}) input))))
+      ;; [DX-RT1] S5 R6-4: every route takes a JSON object; any other JSON value is refused 400 (nothing was submitted).
+      (.set request-parse-micros (quot (- (System/nanoTime) start) 1000))
+      (if (map? input) (with-meta input {:wire-bytes (alength bytes)}) (codec/invalid "The request body must be a JSON object")))))
 (defn writer-definition [function]
   ;; [DX-W1] Why: the stored function exposes the normalized source fields as data.
   ;; Rejected: Object.toString on a compiled function (its display can depend on the instance).
