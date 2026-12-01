@@ -1,129 +1,48 @@
 ---
-description: Answers to common failures, including npm 404s, missing Effect services, empty queries, 100-row pages, which clock to set, duplicate command IDs, unenforced constraints, and stale projections.
+description: Read the startup terminal, check local readiness and stop a partial playground run.
 ---
 
-# Troubleshooting and FAQ
+# Diagnose a local startup failure
 
-## Why does npm return 404 for a Triplex package?
+Look at the terminal where you started the playground. The line `Starting the Datomic stack and
+loading synthetic data…` covers several steps. Wait for the `Triplex Console:` and `OpenAPI:` lines
+before starting a walkthrough.
 
-The seven public packages use the `@triplex-build` scope. Check the full package name and clear a
-stale local npm cache if a newly published version returns 404. Cloudflare and FoundationDB remain
-private workspace packages. Do not switch new examples back to the superseded `@bjacobso` scope.
+## Tell setup from seeding
 
-Keep every Triplex package on one coordinated release and use the exact Effect
-peer version declared by that release. The current source tree targets Node.js 22+ and
-`effect@4.0.3`; Effect 3 is incompatible. Multiple Effect copies or a version mismatch can make
-service tags and runtime types disagree even when imports look correct.
+| What you see                                          | What is happening                                                                                           |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| pnpm progress and workspace build output              | The launcher is preparing workspace dependencies and building the code.                                     |
+| Datomic download or checksum error                    | The launcher could not obtain or verify the Datomic distribution it needs to build the local image.         |
+| A startup summary containing `stack` and `image`      | The image is ready and the launcher is starting the database services.                                      |
+| `GET /health` returns HTTP 503 with `{"ready":false}` | The API is listening while setup continues. This response can cover downloads, database startup or seeding. |
+| `GET /health` returns HTTP 200 with `{"ready":true}`  | The data is loaded and the local API can run actions.                                                       |
 
-## Why is `Triples` (or another service) missing?
+Seeding writes the initial invented facts into the database after the database services start. The
+small data set comes from the checkout. There is no separate start-of-seeding line in the
+launcher. Use the printed addresses as the end of setup.
 
-An Effect program describes requirements until a layer provides them. Supply a backend layer at
-the application boundary:
+## Find port, disk and Docker errors
 
-```ts
-await Effect.runPromise(program.pipe(Effect.provide(KvTriples.layer)));
-```
+| Problem in the startup terminal                                | What to check                                                                                                                                              |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two listeners have the same port                               | Give the API, console, write gateway and read gateway different ports. A gateway is a process that sends a request to Datomic.                             |
+| A port is already in use                                       | Choose a free port for the named service. The API and console bind local listeners. Docker binds the gateway ports. [Settings](/settings)                  |
+| A download, extraction or Docker command reports a space error | Check available space on the host and available space inside Docker. Image building needs room for the unpacked distribution as well as the Docker images. |
+| A command reports `Docker … failed`                            | Check that Docker is running and the terminal is using the intended local daemon. The daemon is the process that owns the Docker containers.               |
 
-`ConfigStore.layer` itself requires `Triples`, so compose it over the same database:
+The duplicate-port check and the API readiness responses were exercised without Docker. Exact
+messages for occupied ports, low disk and Docker failures are to confirm at the release candidate.
 
-```ts
-const AppLayer = ConfigStore.layer.pipe(Layer.provideMerge(KvTriples.layer));
-```
+## Stop a partial start and try again
 
-Construct that layer once per intended database lifetime. Reconstructing an in-memory layer creates
-a new empty database; constructing per-request SQLite/PostgreSQL layers also defeats connection and
-runtime sharing.
+1. Run `pnpm playground stop` in a second terminal at the same checkout. If the API listener has
+   already started, it can accept the stop request while data is loading.
+2. If stop cannot reach the launcher and the first terminal is still active, press **Ctrl+C** there
+   and wait for cleanup. If stop reports that the run directory is being initialized, let the
+   launcher finish or close, then try stop again.
+3. Fix the cause shown in the startup terminal. Run `pnpm playground start` again once stop
+   confirms the run has ended.
 
-## Why is a query empty?
-
-Check these in order:
-
-1. **Identity and value type:** direct entity/reference APIs require branded `EntityId`/`TripleId`
-   values; raw Datalog terms are decoded by the query schema.
-2. **Temporal basis:** omitted `validAt` means now. A future-effective or expired fact will be
-   absent even if it exists in history.
-3. **Retraction:** `entity` and `match` show visible facts; `history(entityId)` also shows retracted
-   assertions.
-4. **Join variables:** a spelling difference such as `?site` versus `?siteId` prevents clauses from
-   joining.
-5. **Negation safety:** variables in `not` must already be bound outside it; invalid programs fail
-   preflight instead of producing a partial answer.
-
-Use `triples.explain(query)` or CLI `query explain`, then run with debug output to inspect the
-compiled plan without changing the query.
-
-## Why are only 100 query rows returned?
-
-`Triples.query` and `queryPage` are bounded and default to 100 rows. This is not evidence that only
-100 matches exist. Follow `nextCursor` using the same canonical query, page size, temporal basis,
-and database scope. Cursors are opaque, versioned, and snapshot-stable; do not decode or edit them.
-
-Use `queryAll` only for trusted internal/batch work that deliberately needs an unbounded complete
-result. Pagination bounds result transfer, not necessarily all database work, especially for joins,
-aggregation, or counts.
-
-Entity timelines use a different newest-first contract: preserve the first page's
-`snapshotPosition` and pass its `nextBeforePosition` as `beforePosition` on the next request.
-
-## Which historical clock should I set?
-
-`recordedAt` asks what the database knew; `validAt` asks what was true in the domain. Setting only
-`recordedAt` still uses the current valid time, and setting only `validAt` still uses the latest
-recorded knowledge. For “what did we believe then about what was true then?”, set both explicitly.
-
-Both are non-negative epoch milliseconds. Valid intervals are `[validFrom, validTo)`, so a fact is
-not visible exactly at its `validTo`. For exact transaction order, use journal positions; multiple
-commits can share one millisecond. Read [the dated example](/concepts#recorded-time-and-valid-time).
-
-## What should happen on a duplicate command ID?
-
-Command IDs are atomically unique within one Triplex database. Reusing a committed ID raises
-`CommandAlreadyCommittedError` with the original transaction ID; Triplex does not apply the write
-again. Treat the original transaction as the durable idempotency receipt and retrieve it with
-`transactionByCommand(commandId)` or CLI `journal receipt`.
-
-Do not generate a replacement ID until you know you are issuing a genuinely new domain command.
-Command IDs must contain 1–1024 characters.
-
-## Why did invalid data commit?
-
-Configuration metadata and enforcement are separate. `meta.configSnapshot` records which release
-governed a write, but constraints are enforced only when the command also passes
-`meta.enforce.constraints`. The built-in atomic rules cover requiredness, cardinality, uniqueness,
-and reference-target kinds.
-
-Always derive or collect rules from the exact immutable snapshot you pin. Existing violations can
-remain during unrelated writes or repairs; enforcement rejects a new or worsened violation. Direct
-adapter writes, commands without `enforce`, authorization, and general Datalog invariants are
-outside this guarantee. Use validation observations when auditing or migrating existing data.
-
-## Why is a projection stale or empty?
-
-Entity validation and derivation materialization are projections over already committed source
-facts. A projection failure cannot roll back the source transaction. Their read APIs expose
-freshness explicitly:
-
-- `current` means the stored run matches the relevant current source position and basis;
-- `stale` returns last-known results, which must not be presented as current truth; and
-- `unmaterialized`/`unvalidated` means no run exists, so an empty result is not proof that no work or
-  violation exists.
-
-Run the materializer/validator after relevant journal changes, persist consumer checkpoints only
-after downstream effects complete, and schedule the next derivation run at
-`nextTemporalBoundary`. In-process change signals are wake-up hints; journal catch-up is the durable
-source.
-
-## Does moving a config ref roll back data?
-
-No. `setRef` only points a name such as `live` at another existing immutable configuration
-snapshot. Operational facts, command receipts, configuration pins on old transactions, migrations,
-and external side effects remain unchanged. See the [worked rollback
-example](/configuration-versioning#understand-rollback).
-
-## Where should authentication, authorization, and delivery live?
-
-In the host application. Authenticate and authorize before selecting a trusted database mapping or
-providing `Triples`. The host also owns HTTP contracts, task lifecycle, inbox/outbox delivery,
-timers, retries, monitoring, retention, backup, recovery, and higher-order business invariants.
-Triplex supplies database primitives, not those operational guarantees. Continue with [Host
-integration](/host-integration).
+Stopping an in-progress seed and restarting from a fresh database are to confirm at the release
+candidate. [Getting started](/getting-started)
