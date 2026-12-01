@@ -331,6 +331,10 @@ answer outside its own route. It is not a proposal to make it a default (that is
 
 ## The pinned-read options are on by default (DX-RD7, with the hardened cut lookup and the writers' audit gate)
 
+**[DX-RD8] On `exp/DX-RD8-pinned-read-default-off` both options are off unless set to `1`** (unset and `0` off,
+any other value refuses to start); the rest of this section describes `exp/DX-RD7-pinned-read-hardening`. Which of the
+two merges is the owner's decision; `rd8/DEFAULT-OFF.md` has the rule table and the checks.
+
 From the merge of `exp/DX-RD7-pinned-read-hardening`, a gateway started without the two settings runs both pinned-read
 options (rd6/REVIEW-2.md said yes to the flip with the hardening and the audit gate, under four standing gates).
 
