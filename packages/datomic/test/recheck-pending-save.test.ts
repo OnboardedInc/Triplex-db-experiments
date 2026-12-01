@@ -4,7 +4,13 @@ import { EntityId } from "@triplex-build/triplex";
 import { DatabaseScope } from "@triplex-build/triplex/runtime";
 import { Cause, Effect, Exit, Option } from "effect";
 import { expect, it, vi } from "vitest";
-import { DatomicClient, makeDatomicStorageAdapter, withDatomicImportClock } from "../src/index.js";
+import {
+  DatomicClient,
+  makeDatomicStorageAdapter,
+  withDatomicErasureSequence,
+  withDatomicImportClock,
+} from "../src/index.js";
+import { databaseName } from "../src/scopeName.js";
 
 type Body = {
   handle?: string;
@@ -67,6 +73,7 @@ async function withPeer(
       sendJson(response, 200, { txId: null });
     } else if (action === "transact") {
       transact(body, (code) => {
+        if (response.writableEnded) return;
         if (code) {
           response.setHeader("Retry-After", "0");
           sendJson(response, 409, { code, message: "Declaration pending" });
@@ -256,5 +263,98 @@ it("a rolled-back clock must not move its parent ahead of an earlier save", asyn
       expect(names(requests)).toEqual(["earlier", "later"]);
     },
     (_body, respond) => respond(),
+  );
+});
+
+// [DX-SDK4R] Why: queue three retries together under a fourth caller's held reply. Rejected: isolated pairs (would miss borrowing from another retry).
+it("three queued retries each send their own ticket or no ticket", async () => {
+  const held = Promise.withResolvers<() => void>();
+  const firstAttempts = new Set<string>();
+  await withPeer(
+    async ({ client, scope, requests }) => {
+      const adapter = makeDatomicStorageAdapter(client, scope, { optimisticCommits: false });
+      const db = databaseName(scope);
+      const allowRetryStage = Promise.withResolvers<void>();
+      const callbacks = new Map<string, number>();
+      const staged = new Set<string>();
+      const specs = [
+        { name: "first", ticket: 3, accounts: ["one"], clock: 200, replay: true },
+        { name: "second", ticket: 8, accounts: ["two", "three"], clock: 300, replay: false },
+        { name: "without", ticket: undefined, accounts: undefined, clock: 400, replay: false },
+      ];
+      const runs: Promise<Exit.Exit<unknown, unknown>>[] = [];
+      let blocker: Promise<Exit.Exit<unknown, unknown>> | undefined;
+      try {
+        for (const spec of specs) {
+          const work = adapter.withTransaction(
+            Effect.gen(function* () {
+              const count = (callbacks.get(spec.name) ?? 0) + 1;
+              callbacks.set(spec.name, count);
+              if (count > 1) yield* Effect.promise(() => allowRetryStage.promise);
+              yield* stage(adapter, spec.name, spec.clock);
+              if (count > 1) staged.add(spec.name);
+            }),
+            { replaySafe: true },
+          );
+          const run = () => Effect.runPromiseExit(work);
+          runs.push(
+            spec.ticket === undefined
+              ? run()
+              : withDatomicErasureSequence(spec.ticket, run, spec.replay, db, spec.accounts),
+          );
+          await vi.waitFor(() => expect(callbacks.get(spec.name)).toBe(2));
+        }
+        blocker = withDatomicErasureSequence(
+          99,
+          () =>
+            Effect.runPromiseExit(
+              adapter.withTransaction(stage(adapter, "blocker", 100), { replaySafe: true }),
+            ),
+          true,
+          db,
+          ["blocker"],
+        );
+        const reply = await held.promise;
+        allowRetryStage.resolve();
+        await vi.waitFor(() => expect(staged.size).toBe(3));
+        expect(names(requests)).toEqual(["first", "second", "without", "blocker"]);
+        reply();
+        expect((await Promise.all([...runs, blocker])).every(Exit.isSuccess)).toBe(true);
+      } finally {
+        allowRetryStage.resolve();
+        if (blocker) (await held.promise)();
+        await Promise.all(runs);
+      }
+      expect(names(requests).slice(4)).toEqual(["first", "second", "without"]);
+      for (const spec of specs) {
+        const [initial, retry] = sends(requests).filter(
+          ({ claims }) => claims[0]?.commandId === spec.name,
+        );
+        expect(retry?.operationId).toBe(initial?.operationId);
+        expect(retry?.attemptId).not.toBe(initial?.attemptId);
+        expect(retry?.sourceK).toBeGreaterThan(initial!.sourceK!);
+        for (const body of [initial!, retry!]) {
+          expect([
+            body.erasureSeq,
+            body.erasureAccounts,
+            body.erasureSourceDatabase,
+            body.erasureReplay,
+          ]).toEqual(
+            spec.ticket === undefined
+              ? [undefined, undefined, undefined, undefined]
+              : [spec.ticket, spec.accounts, db, spec.replay],
+          );
+        }
+      }
+    },
+    (body, respond) => {
+      const name = body.claims[0]!.commandId;
+      if (name === "blocker") held.resolve(respond);
+      else if (firstAttempts.has(name)) respond();
+      else {
+        firstAttempts.add(name);
+        respond(pending);
+      }
+    },
   );
 });
