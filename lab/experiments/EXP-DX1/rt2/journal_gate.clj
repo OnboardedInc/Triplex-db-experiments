@@ -121,6 +121,26 @@
           (if edit (is (= 400 (first (:save r))) label) (is (= 200 (first (:save r))) label))
           (is (zero? (:disagreeing report)) [label "the journal audit finds 0"]))))))
 
+(deftest an-sdk-number-spelling
+  ;; [DX-RT2] The case that refused 41 SDK-built saves under the rule's first form (the review's generator, rows mode):
+  ;; the SDK spells the double 2^69 as the integer 590295810358705700000, in the tagged row and in the change record
+  ;; alike; the gateway reads the row as a double (codec "double"). A record and its row must compare as the gateway
+  ;; reads a double, not by exact value. Rows mode and the compact map: stored.
+  (doseq [compact? [false true]]
+    (reference/in-scope
+      (fn [name conn]
+        (let [S (str "acct/rt2/subject/n" (swap! counter inc))
+              spelled 590295810358705700000N
+              input (save conn [{:owner S :field ":a/n" :type :number :value (double spelled) :pred nil}])
+              id (business-id input S ":a/n")
+              input (rewrite-rows input (names? id) #(assoc % :value_json (json/write-str (assoc-in (change-of %) ["value" "value"] spelled))))
+              input (update input "rows" (fn [rows] (mapv (fn [r] (if (= id (get-in r ["id" "v"])) (assoc-in r ["value_number" "v"] spelled) r)) rows)))
+              input (if compact? (assoc input "rowMode" "texts" "rowOrder" (vec (get input "newIds")) "rows" []) input)
+              reply (reference/send name input)
+              r (line {:case "an SDK number spelling: 2^69 as the integer 590295810358705700000" :form (if compact? "compact" "rows")
+                       :save (outcome reply) :rows (stored-rows conn S)})]
+          (is (= 200 (first (:save r))) [(:form r) "an SDK-built save is never refused"]))))))
+
 (deftest the-journal-audit-reports-each-kind
   (reference/in-scope
     (fn [name conn]
