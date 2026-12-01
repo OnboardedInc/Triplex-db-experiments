@@ -20,7 +20,7 @@ import { cleanSource, verifyBuild } from "../../v01/source.ts";
 const { values } = parseArgs({ options: {
   commit: { type: "string" }, pgdata: { type: "string" }, "aged-bundle": { type: "string" }, "aged-bundle-sha256": { type: "string" },
   writer: { type: "string" }, out: { type: "string" }, removal: { type: "string", default: "off" },
-  fields: { type: "string", default: ":task/field-0,:task/field-1" },
+  fields: { type: "string", default: ":form/government-id,:form/date-of-birth" },
   rates: { type: "string", default: "50,235,394,620" }, seconds: { type: "string", default: "300" },
   seats: { type: "string", default: "256" }, "read-seconds": { type: "string", default: "60" },
 } });

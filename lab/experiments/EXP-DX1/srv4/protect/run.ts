@@ -4,7 +4,7 @@
 // seal; on the Mac srv4/protect/gate.sh starts a toy stack with DX_ERASE_STAGING=1. Lab code only.
 //
 //   node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/srv4/protect/run.ts --write URL --read URL \
-//     --scope SCOPE_JSON --token TOKEN --fields :task/field-0,:task/field-1 --writer per-person-ordered|grouped \
+//     --scope SCOPE_JSON --token TOKEN --fields :form/government-id,:form/date-of-birth --writer per-person-ordered|grouped \
 //     --out NEW_DIR [--rates 50,235,394,620] [--seconds 300] [--seats 256] [--read-seconds 60] [--removal on|off]
 //     [--toy-people N]
 //
@@ -100,13 +100,28 @@ const saverFor = async (account: number) => {
 // The current row of every written field (entity|attribute -> row id) and the value last acknowledged.
 const current = new Map<string, string>(), lastValue = new Map<string, string>();
 const dirty = new Set<string>();
-const slotAttrs = (slots: number[]) => slots.map(slotAttribute);
+// The two protected fields stand for an onboarding form's government ID number and date of birth: the tape's slots 0 and
+// 1 (shape S writes slot 0 in every commit and slot 1 in about three of four). They get attributes the seal has never
+// held, because a declaration over an attribute with clear values makes every read of those rows answer 503 (shown on
+// the toy, 2026-11-30: envelope/decode! refuses a value that is not a sealed token); before the declaration ("off")
+// they are written under unprotected names ("-off" added), so both phases write the same facts and nearly the same bytes.
+// [labels 0 and 1 of --fields]
+const formName = (slot: number, protectedPhase: boolean) =>
+  slot < fields.length ? (protectedPhase ? fields[slot]! : fields[slot]! + "-off") : slotAttribute(slot);
+let protectedPhase = false;
+const slotAttrs = (slots: number[]) => slots.map((slot) => formName(slot, protectedPhase));
+const formValue = (slot: number, seed: string) => {
+  const h = sha(seed);
+  return slot === 0 ? String(parseInt(h.slice(0, 12), 16) % 1_000_000_000).padStart(9, "0")
+    : slot === 1 ? `19${String(40 + parseInt(h.slice(0, 2), 16) % 60).padStart(2, "0")}-${String(1 + parseInt(h.slice(2, 4), 16) % 12).padStart(2, "0")}-${String(1 + parseInt(h.slice(4, 6), 16) % 28).padStart(2, "0")}`
+    : h.slice(0, 57);
+};
 async function readCurrent(entities: string[], head: number) {
   for (let i = 0; i < entities.length; i += 64) {
     const batch = entities.slice(i, i + 64);
     const rows: any[] = await available("current rows", () => readerClient.rows(db, { entityIds: batch, basis: { recordedPosition: head, validAt: SEED_VALID_FROM } })) as any[];
     for (const e of batch) { for (const k of [...current.keys()]) if (k.startsWith(e + "|")) current.delete(k); dirty.delete(e); }
-    for (const r of rows) if (/^:task\/field-\d+$/.test(r.attribute)) current.set(r.entity_id + "|" + r.attribute, r.id);
+    for (const r of rows) if (/^:task\/field-\d+$/.test(r.attribute) || r.attribute.startsWith(":form/")) current.set(r.entity_id + "|" + r.attribute, r.id);
   }
 }
 type Outcome = { kind: "save" | "read"; start: number; end: number; status: number | "ok"; code?: string };
@@ -123,7 +138,7 @@ async function playCell(rate: number, label: string, outcomes: Outcome[], onStar
     await sleep(Math.max(0, start + e.ms - now()));
     if (dirty.has(e.owner)) await readCurrent([e.owner], (await basis()).head);
     const attrs = slotAttrs(e.slots);
-    const factsOf = attrs.map((a, i) => ({ e: e.owner, a, v: { type: "string", value: sha([label, e.version, e.slots[i]]).slice(0, 57) } }));
+    const factsOf = attrs.map((a, i) => ({ e: e.owner, a, v: { type: "string", value: formValue(e.slots[i]!, JSON.stringify([label, e.version, e.slots[i]])) } }));
     const old = attrs.flatMap((a) => current.has(e.owner + "|" + a) ? [{ id: current.get(e.owner + "|" + a)! }] : []);
     const sent = now();
     try {
@@ -210,6 +225,7 @@ const k0 = { declared, declareMs, readerReadyMs, writerReadyMs, readBack: fronti
 log("K0", k0);
 assert(frontier?.protected === true && frontier.seq === 0 && b1.head === b0.head, "K0: declaration not read back, or the head moved");
 assert.deepEqual([...declared.attributes].sort(), [...fields].sort());
+protectedPhase = true;
 const on = await phase("on");
 assert(on.sealedWritten > 0, "the tape wrote no sealed value: the protected fields are not in the tape");
 
@@ -238,7 +254,8 @@ if (values.removal === "on") {
   const pin = (await basis()).head;
   const victim = tapeOf(rate, "victim")[0]!.owner;
   const before: any[] = await available("victim", () => readerClient.rows(db, { entityIds: [victim], basis: { recordedPosition: pin, validAt: SEED_VALID_FROM } })) as any[];
-  const removedIds = before.filter((r) => fields.includes(r.attribute)).map((r) => r.id);
+  const removedRows = before.filter((r) => fields.includes(r.attribute));
+  const removedIds = removedRows.map((r) => r.id), removedValues = new Set(removedRows.map((r) => r.value_string));
   assert(removedIds.length > 0, "K4: the victim has no protected value");
   let removal: any, asked = 0, acked = 0;
   const removing = (async () => {
@@ -251,20 +268,28 @@ if (values.removal === "on") {
   const refusedAt = outcomes.filter((o) => o.status === 503);
   const window = refusedAt.length ? { first: Math.min(...refusedAt.map((o) => o.start)) - asked, last: Math.max(...refusedAt.map((o) => o.end)) - asked } : null;
   const after = outcomes.filter((o) => o.start > acked);
-  // The removed values: gone at the head and at the pin before the removal, on both gateways.
-  const gone: Record<string, boolean> = {};
+  // The removed values: gone at the head and at the pin before the removal, on both gateways. At the pin every removed
+  // row answers "erased"; at the head the tape may have saved the subject again after the removal (new rows, new values),
+  // so there every removed row still current answers "erased" and no row answers a removed value.
+  const gone: Record<string, boolean> = {}, seen: Record<string, object> = {};
   for (const [name, client] of [["write", writerClient], ["read", readerClient]] as const)
     for (const [label, position] of [["head", (await basis()).head], ["pin-before", pin]] as const) {
       const rows: any[] = await available("gone", () => client.rows(db, { entityIds: [victim], basis: { recordedPosition: position, validAt: SEED_VALID_FROM } })) as any[];
-      const hit = rows.filter((r) => removedIds.includes(r.id));
-      gone[`${name}/${label}`] = hit.length > 0 && hit.every((r) => r.value_type === "erased" && r.value_string === null);
+      const hit = rows.filter((r) => removedIds.includes(r.id)), mine = rows.filter((r) => fields.includes(r.attribute));
+      const erased = hit.every((r) => r.value_type === "erased" && r.value_string === null);
+      const leaked = mine.filter((r) => removedValues.has(r.value_string)).length;
+      gone[`${name}/${label}`] = erased && leaked === 0 && (label === "head" || hit.length === removedIds.length);
+      seen[`${name}/${label}`] = { removedRowsAnswered: hit.length, erased: hit.filter((r) => r.value_type === "erased").length,
+        protectedRowsNow: mine.length, rewrittenAfter: mine.filter((r) => !removedIds.includes(r.id)).length, removedValuesAnswered: leaked };
     }
   k4 = { rate, victimFields: removedIds.length, removalMs: acked - asked, seq: removal?.seq, cell, reads,
     refused503: { saves: refusedAt.filter((o) => o.kind === "save").length, reads: refusedAt.filter((o) => o.kind === "read").length, windowMs: window },
     otherRefusals: outcomes.filter((o) => o.status !== "ok" && o.status !== 503).length,
+    refused503AfterAck: { saves: after.filter((o) => o.status === 503 && o.kind === "save").length, reads: after.filter((o) => o.status === 503 && o.kind === "read").length,
+      lastEndMs: Math.max(0, ...after.filter((o) => o.status === 503).map((o) => o.end - acked)) },
     afterAck: { saves: after.filter((o) => o.kind === "save" && o.status === "ok").length, reads: after.filter((o) => o.kind === "read" && o.status === "ok").length,
       refused: after.filter((o) => o.status !== "ok").length },
-    gone };
+    gone, seen };
   log("K4", k4);
   assert(Object.values(gone).every(Boolean), "K4: a removed value is still answered");
   assert((k4 as any).afterAck.saves > 0 && (k4 as any).afterAck.reads > 0, "K4: saves or reads did not resume");

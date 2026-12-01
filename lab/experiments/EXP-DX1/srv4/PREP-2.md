@@ -1,6 +1,7 @@
 # Preparation for the next server session (SRV4): repaired scripts, a self-delete timer, a short plan
 
-Builder DX-SRV4, 2026-11-30 (started 15:06 EST, page finished 18:00). Branch `exp/DX-SRV4-session-prep` from
+Builder DX-SRV4, 2026-11-30 (started 15:06 EST, page finished 18:00; the provider correction 18:10 and the protection
+block, sections 1.2 and 3, added by 19:25). Branch `exp/DX-SRV4-session-prep` from
 `origin/exp/DX-INT1` `65a851d1b`, with the one branch's `060ad0fdd` (the save line, setting off) merged in at 16:49; lab
 files plus two settings in `demo/server-up.sh` (unchanged when unset). The dry runs that start a stack (q2, p1) ran
 again on the merged head, as did the harness, the stage dry run and the timer's tests. Nothing was rented, no key was
@@ -20,14 +21,15 @@ rule of 2026-11-30 holds (not in the last 24 hours of a usage week, usage under 
   after 30 idle minutes, or at USD 19, with no agent; 29 of 29 tests pass on the Mac and on Ubuntu 24.04 against a
   local stand-in API (section 2).
 - **The plan** (`srv4/SESSION-PLAN-2.md`): one machine; questions on the index first, then protection at 1 billion
-  (added at 17:40 from DX-LK1), then Publish beside saves, then the read-permit line; every step with a numbered
-  prediction and its "wrong if" (section 3). With the protection block: central 13.3 hours, USD 14.46, the read-permit
-  line out; without it: 12.0 hours, USD 13.10. The stop rule ends either near USD 16 at every ceiling.
-- **Not ready: the protection block's runner.** The trusted staging route that declares protection on a stopped copy
-  exists in lab code (`erase1/erase1.clj` `server-protection`, used by `erase1/measure-server.ts`), but no runner yet
-  plays the card's save tape and read line on a protected 1 billion copy, so K0 to K4 have no `session.sh` step. The
-  plan's section 4.5 names the four lab-only additions (about four to six hours of one builder); until they pass a toy
-  gate, the session runs without K0 to K4 and keeps R1.
+  (`k1`, `k2`), then Publish beside saves, then the read-permit line (out while the protection block runs); every step
+  with a numbered prediction and its "wrong if" (section 3). With the protection block: central 12.7 hours, USD 13.82;
+  at every ceiling the stop rule runs P2, refuses P3 and P4 and ends near USD 16.6.
+- **The protection block is built and toy-gated** (section 1.2, added 2026-11-30 evening): `srv4/protect/` plays the
+  card's production tape and a read line on a copy, unprotected, then declares protection at the copy's head through
+  the trusted staging route (PostgreSQL authority and key store), then plays them sealed, reads every written field
+  back, and (k1) removes one subject's protected fields during the tape. `srv4/protect/gate.sh` is its one-command
+  toy gate. No product code changed. **Finding on the way:** a staged declaration over an attribute that already
+  holds clear values makes every read of those rows answer 503 until a migration (section 1.2).
 - **What the Mac could not prove** is in section 4: nothing ran at 1 billion; the programs that only run on bare metal
   (xq1, the demo bring-up of a real copy) were reached as far as their first call.
 
@@ -71,6 +73,8 @@ toy dry runs of section 1.1.
 | 23 | **New, by the harness:** `stage` called `v01/build.ts` by a relative path (it worked only from the checkout) | by the script's own path | H |
 | 24 | **New, in the evidence:** the uncached-read steps wrote to `$OUT_ROOT/pf3` instead of `$OUT_ROOT/a2/pf3` (`step` is not set in the child shell) | the functions read `SRV2_STEP` | H: r1 writes `r1/pf3`, `r1/pf6`, `r1/pf12` |
 | 25 | **New, in the evidence:** b4 read the same `datomic_kvs` size before and after the backfill (bytes per entry 0) | the database's size is recorded beside it; the cause is not found | — |
+| 26 | **New, on the toy (protection block):** a declaration over `:task/field-0` and `:task/field-1`, which already held clear values, made every read of their rows answer 503 `ErasureFrontierUnavailable` (`envelope/decode!` refuses a stored value that is not a sealed token); the staging route accepted the declaration | not fixed (product code; a migration is out of scope): the block protects two attributes the database has never held, `:form/government-id` and `:form/date-of-birth`, so every protected value is sealed from its first write | K gate |
+| 27 | **New, on the toy:** the K block's setup reads right after a declaration met 503 while the gateways caught up | the runner retries `ErasureFrontierUnavailable` for up to 60 s on its own setup reads only (never on a measured request) and records how long each gateway took | K gate |
 
 ### 1.1 Toy dry runs (Mac, one ordinary heavy token each, times diagnostic)
 
@@ -98,6 +102,46 @@ toy dry runs of section 1.1.
   was removed from the lab VM by its owner during the wait. P2 to P4 were not run on the Mac (the orchestrator held
   heavy slots for other merges from 16:05 to 17:30, one slot after); the first-action harness shows the session passes
   their settings unchanged, and their settings come from runs their builders proved at toy size.
+
+### 1.2 The protection block's toy gate (`srv4/protect/gate.sh`, run 2026-11-30 19:14 to 19:25 EST, one heavy slot)
+
+One command, one exit code: **exit 0, both writers passed** (`k-gate-5`). Each writer gets its own toy stack whose
+gateways run the trusted staging route (`stack/up.sh` `DX_ERASE_STAGING=1`: the `removal_authority` database in the
+stack's PostgreSQL as authority and key store, a fresh wrapping key, a random token), then `srv4/protect/run.ts` at
+toy sizes: two cells of the production tape S (rates 50 and 235, 8 s each), a 16-seat read line for 3 s, unprotected;
+K0; the same sealed; the read-back; on the per-subject writer one removal during a cell and the read line. Counts are
+exact; times are diagnostic (Mac lab VM).
+
+| Reading | Per-subject writer (k1) | Grouped writer (k2) |
+| --- | --- | --- |
+| K0: declaration answered | `{sealed: true, erasure: {seq: 0}}` in 110 ms | the same in 145 ms |
+| K0: read back, gateways serving again | `protected: true, seq: 0`; reader 6.0 ms, writer 11.3 ms later | reader 2.7 ms, writer 11.5 ms |
+| K0: stored state changed | 3 transactions (t 1,431 to 1,439), logical head 126 unchanged: 3 `:db/txInstant`, 2 `:db/ident`, 2 `:db/fn`, 1 `erasure-ledger`, 1 `erasure-seq` | the same |
+| Tape per half | 126 saves, 2,649 facts, 0 refused, both halves | the same |
+| Protected facts in the sealed half | 241 of 2,649 (9.1%: 48 of 432 at rate 50, 193 of 2,217 at rate 235) | the same |
+| Sealed values written (counted in the database) | 241 | 241 |
+| Lock acquisitions by the tape | off 0, sealed **0** | off 0, sealed **126 (one per save)**, held 2,982 ms in all (23.7 ms a save on the toy), waited 1,098 ms in all, longest wait 91 ms |
+| Authority reads | writing gateway: off 10, sealed 167 (the runner's basis reads included); reading gateway: **one per read request in both halves** (off 600 of 600, sealed 831 for 825 plus the runner's 6) | off 10 and 609 of 609; sealed 166 and 711 for 705 |
+| Read-back at the head | 47 subjects, 1,972 fields, 94 protected (opened), **0 differences** | the same |
+| K4: one subject's two protected fields removed during the cell at 235 and the read line | removal acknowledged in 62 ms (seq 1); 11 reads and 0 saves answered 503, from 21 to 110 ms after the request; after the acknowledgement 94 saves and 1,978 reads, 0 refused; at the pin before the removal both rows answer `erased` on both gateways; at the head the tape had saved the subject again (2 new rows), no removed value answered | not run (k2 has no removal) |
+
+Findings from the gate's earlier runs (`k-gate-1` to `k-gate-4`, same evidence folder):
+
+- **Declaring over attributes with clear history makes their rows unreadable** (fault 26): the first design declared
+  `:task/field-0` and `:task/field-1`; every read of a row holding one answered 503 for the 60 s retry. The block now
+  protects `:form/government-id` (nine digits) and `:form/date-of-birth` (`19YY-MM-DD`), the tape's slots 0 and 1
+  under new names; the unprotected half writes the same slots as `...-off` attributes. In the SCALE1 data slots 0 and
+  1 are 11.4 of a subject's 160.4 facts (7.1%), but those stored values keep their old names in clear: **the 1 billion
+  copy holds no value of the protected attributes before the tape**, so the share of the seal that is sealed is 0 and
+  only what the tape writes after K0 is.
+- **A 503 after the removal's acknowledgement** (`k-gate-4`): one read that started after the writing gateway
+  acknowledged the removal was refused while the reading gateway caught up (the 503s ended 125 ms after the request,
+  the acknowledgement came at 42 ms). The session's K4 records 503s after the acknowledgement apart
+  (`refused503AfterAck`); `k-gate-5` had none. That run's "gone at the head" failure was the check's fault: the tape
+  had saved the subject again after the removal; the check now accepts new rows at the head and refuses only a removed
+  row not `erased` or a removed value answered.
+- **The off half is not a baseline without the authority:** with an authority configured, every read does one
+  authority read whether the database is protected or not.
 
 ## 2. The self-delete timer (`srv4/self-delete/`)
 
@@ -155,21 +199,19 @@ and spend rules are unaffected). Not tested on the Mac: the systemd units themse
 | Q1 | backfill the index | 74 | 1.82 | 17,934,000 entries exactly in 1,850–2,260 s; 0 mismatches; dry run 0/0; sample check 60–600 s ★ |
 | Q2 | questions on the index, question reader, alone and beside load | 80 | 2.36 | agreement 0 differences; index count 100,000 warm 0.05–0.5 s ★; child count 26,800 by the sweep in 85–130 s at width 3 ★; top 100 25–50 s ★; re-readers within 10% of control |
 | Q3 | index on against off on the save cells | 145 | 3.09 | p50 +0.5–2 ms, p99 +0–8 ms; per-subject share under 30% with the index on ★ |
-| K0 | protection declared at staging on a copy (conditional) | 10 | 0.36 | `{sealed: true, erasure: {seq: 0}}` in under 1 min ★ |
-| K1 | per-subject writer, protection off against sealed | 50 | 1.27 | p50 +0.3 to +1.0 ms, p99 at most +5 ms, no lock taken |
-| K2 | grouped writer, off against sealed | 50 | 1.27 | a cap near 70 to 120 saves a second; wrong if p99 at most 50 ms at 100 commits a second or more |
-| K3 | derived writes and the 256-seat read line, sealed | 25 | 0.73 | derived p99 30 to 80 ms; reads within 10%, in-memory p99 +0.3 to +2 ms ★ |
-| K4 | one removal during the tape | 15 | 0.55 | every account refused for 0.3 to 3 s ★; no removed value after acknowledgement |
+| k1 | K0, K1, K3, K4: per-subject writer, the tape and the 256-seat read line off, declaration, sealed, read-back, one removal | 60 | 1.45 | K0 in 0.2 to 5 s ★, head unchanged; save p50 +0.3 to +1.0 ms, p99 at most +5 ms, 0 lock acquisitions; one authority read per read, reads a second within 10% of the card ★; one removal: every account refused for 0.3 to 3 s ★, no removed value answered after |
+| k2 | K0, K2: grouped writer, off against sealed | 55 | 1.27 | one lock acquisition per save; a cap near 70 to 120 saves a second; wrong if p99 at most 50 ms at 100 commits a second or more |
 | P1 | Publish at 100,000 subjects beside saves | 65 | 1.82 | 24 of 24 inside one second; live ratios 0.8–1.3 at 3.5 and 23.5 saves a second, 1.3–2.5 at 39.4 ★ |
 | P2 | three accounts settling at once | 135 | 3.45 | 0 refused frames; 65–100 min; saves within 1.3 times ★ |
 | P3 | a subject owing 200 forms | 70 | 2.73 | settles in 25–50 min, every frame within 8,000 µs ★ |
 | P4 | 1.25 MiB of definitions by reference | 30 | 1.09 | records 3.5–3.6 KB; 20 of 20 inside one second |
-| R1 | read permits 3, 6, 12 (out when K0 to K4 run) | 75 | 2.18 | not-in-memory p99 250–320, 350–480 ★, 550–640 ms |
+| R1 | read permits 3, 6, 12 (out when k1 and k2 run) | 75 | 2.18 | not-in-memory p99 250–320, 350–480 ★, 550–640 ms |
 | F | finish, delete, ledger | 15 | 0.36 | the provider answers 404 |
 
-With K0 to K4 (R1 out): central 796 minutes, USD 14.46; at every ceiling the rule refuses P2 and P3 and the session ends
-near USD 15.7. Without them: central 721 minutes, USD 13.10; at every ceiling the rule refuses P4 and R1 and the session
-ends near USD 16.6. COMMIT is the one branch's head at order time merged with this branch; section 2.1 of the plan lists
+With k1 and k2 (R1 out): central 761 minutes, USD 13.82; at every ceiling the rule runs P2, refuses P3 and P4, and
+the session ends near USD 16.6. The K block displaces R1 always (USD 1.36 central) and, at every ceiling, P3. Without
+it: central 721 minutes, USD 13.10; at every ceiling the rule refuses P4 and R1 and the session ends near USD 16.6.
+COMMIT is the one branch's head at order time merged with this branch; section 2.1 of the plan lists
 the options each step turns on.
 
 ## 4. What the Mac could not prove
@@ -187,6 +229,10 @@ the options each step turns on.
   They appear once COMMIT carries the hardening.
 - **`sudo`, the real NVMe drive, the systemd timer's cadence, the provider's API and the outbound HTTPS path** from the
   rented machine (the first command of the session checks the last two).
+- **The protection block at size:** K0 on a 1 billion copy (the gateways' sync, the declaration's time), the lock's
+  hold at the card's rates, the authority read's cost beside 256 seats, and the 503 window of one removal beside
+  12,000 reads a second are predictions; the toy shows only that every step runs and every count is exact. The 1
+  billion copy holds no protected value before the tape (section 1.2).
 - **Steps not dry-run on a toy here:** q1, q3, q4 (bare metal only), P2 to P4 (their settings come from runs already
   proven at toy size by their builders: a6's miniature in SRV2, ACT6's RELEASE-LIMITS section 6; H shows the session
   passes them unchanged), R1 (the study's "all" windows at 6 permits never ran anywhere).

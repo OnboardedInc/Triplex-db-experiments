@@ -516,7 +516,7 @@ k1|k2)  # SRV4 protection block (srv4/SESSION-PLAN-2.md K0 to K4): k1 the per-su
   if ((dry)); then run_step -- bash -c "set -e; $(declare -f heavy); repo=$repo step=$step; mkdir -p '$EVID'
       cd '$repo'; heavy k-gate bash lab/experiments/EXP-DX1/srv4/protect/gate.sh '$repo' '$EVID/k-gate'"
   else server_env; kwriter=per-person-ordered kremoval=on; [[ $step == k2 ]] && kwriter=grouped kremoval=off
-    run_step "writer=$kwriter" "removal=$kremoval" fields=:task/field-0,:task/field-1 -- bash -c "$(declare -f make_copy remove_copy copy_shape); set -e
+    run_step "writer=$kwriter" "removal=$kremoval" fields=:form/government-id,:form/date-of-birth -- bash -c "$(declare -f make_copy remove_copy copy_shape); set -e
       make_copy $SCRATCH/k-$step
       $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/srv4/protect/stack.ts --commit $COMMIT \
         --pgdata $SCRATCH/k-$step --aged-bundle $AGE_HANDOFF_JSON --aged-bundle-sha256 $AGE_HANDOFF_SHA256 \

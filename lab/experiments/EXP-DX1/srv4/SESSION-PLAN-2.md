@@ -34,7 +34,7 @@ across subjects first, Publish second, the read-permit line third. Every command
 - **Options.** The one branch keeps every new option off by default; each step turns on exactly the options in
   section 2.1 and nothing else. A step's run record lists them (`options`), with the code that ran.
 - **Order (the owner's, with the 17:40 addition):** questions across subjects (Q1 to Q3), then protection at 1 billion
-  (K0 to K4, if its runner is ready), then Publish beside saves (P1 to P4), then the read-permit line (R1, out when the
+  (K0 to K4, steps `k1` and `k2`), then Publish beside saves (P1 to P4), then the read-permit line (R1, out when the
   protection block runs).
 
 ## 2. Settings (the template `srv2/session.settings.example`, values for this session)
@@ -53,7 +53,7 @@ the runner names, `TX2_PUBLISH_BESIDE`, `TX2_ENROL_BESIDE_SAVES`, `TX2_ACCOUNT_K
 | Q1 | `xq1/server.ts` scale stack, tuned reader, on a copy of the seal | `DX_CROSS_INDEX=1` (`TX2_CROSS_INDEX` on both gateways), `DX_INDEX_QUERY_PERMITS=1`, both pinned-read options, `DX_RD1_READ_FILTER=1`; declaration `xq1/declarations/deep-6.json` |
 | Q2 | demo bring-up of the backfilled copy, question reader on cores 10 and 11 | the demo profile's, plus `DEMO_INDEXED_COPY=1`, `DEMO_QUESTION_READER=1`, `DX_QUESTION_MAIN_REFUSES=0`, `DX_READ_IO_COUNTERS=1`, `DX_CROSS_INDEX=1`, the sweep's and the question reader's permits as SRV3's b2, `DEMO_TRACE_LEVEL=summary` with `TRIPLEX_TRACE_COMPONENTS=gateway`; runner `DX_XQ7_PLAN=index` |
 | Q3 | the scorecard's part 2, tuned reader, 12 permits | the product's save path `DX_S2_PRODUCT=1 TX2_SUBJECT_WIDE=1 TX2_SUBJECT_HINTS=1 TX2_GENERAL_PREFETCH=1`; `--cross-index off`, then `--cross-index xq1/declarations/deep-6.json` |
-| K0 to K4 | the 4.5 runner's scale stack on a copy of the seal (not built yet) | `TRIPLEX_ERASURE_JDBC` (the stack's PostgreSQL), `TRIPLEX_ERASURE_WRAPPING_KEY` (fresh), `DX_ERASE_TOKEN` (the trusted staging route), the declaration `{"attributes": [one or two string tape fields], "sealed": true}` at the copy's head; K1 the per-subject writer; K2 the grouped writer (`DX_GROUP_COMMIT=1`); K3 a ticketed derived-write stream; K4 one `erase` of one subject |
+| k1, k2 (K0 to K4) | `srv4/protect/stack.ts`: a scale stack on a copy of the seal, tuned reader (3 cores, 3 GiB cache), gateways started as `erase1 gateway` by `stack/up.sh`'s staged-copy path, then `srv4/protect/run.ts` | `TRIPLEX_ERASURE_JDBC` (a `removal_authority` database in the stack's own PostgreSQL: the authority and the key store), `TRIPLEX_ERASURE_WRAPPING_KEY` (fresh, random), `DX_ERASE_TOKEN` (random; the trusted staging route `/erase1/*`), `DX_ERASE2_SCOPE` and `DX_ERASE2_FIELD=:form/government-id,:form/date-of-birth`, both pinned-read options and `DX_RD1_READ_FILTER=1`; the writer's own switches from `v01/profile.ts` `stackOptions` (k1 `per-person-ordered`, k2 `grouped`); after the unprotected half, the declaration `{"attributes": [":form/government-id", ":form/date-of-birth"], "sealed": true}` at the copy's head; k1 one `erase` of one subject's two protected fields |
 | P1 | the held runner (`held-server.sh`, server-32) on a prepared copy of the seal | the Publish line's beside-saves options, on the branch and off by default: `TX2_PUBLISH_BESIDE=1`, `TX2_ENROL_BESIDE_SAVES=1`, `TX2_ACCOUNT_KEYS=1`, and `DX_ACT8_UNPAUSED=1` (no pause or drain around a Publish); `DX_ACT3_SETTLE=0`, `DX_ACT3_AT_LEAST=1` |
 | P2 | as P1 | P1's beside options, plus `TX2_SETTLE_FRAMES=bytes`, `TX2_SETTLE_CONTROL=1`, `TRIPLEX_DATOMIC_BOUNDED_JOURNAL=1`, `DX_ACT5_LIVE=1`, `DX_ACT5_SERVER=1`, `DX_ACT5_ACCOUNTS=3` and ACT7 (b)'s cases and control |
 | P3 | as P1 | P1's beside options, plus `TX2_SETTLE_FRAMES=bytes`, `TX2_NOTICE_LEDGER=parts`, `TX2_SETTLE_PRECONDITION=progress`, `DX_ACT3_RELEASE=forms=200,policies=200,permille=100`, `DX_ACT4_INITIAL=large`, `DX_ACT3_SETTLE=1`, `DX_ACT6_STREAM_CHECK=1` |
@@ -91,12 +91,9 @@ in `srv2/lib.sh` (the guard uses it). ★ marks a prediction I am unsure of; the
 | Q1 | Backfill the commit-time index on a copy of the seal (deep-6), sample check, rebuild dry run | `run.sh q1 q1` | 74 | 100 / 1.82 | copy 3–6 min; backfill 1,850–2,260 s (2,057 s) with a progress line every 60 s reaching about 4,483 batches; **17,934,000 entries exactly**; index job 20–60 s (32 s); sample check of 10,000 subjects 60–600 s ★; rebuild dry run 1,500–2,100 s ★ adding 0 and retracting 0; 0 mismatches | any mismatch or a non-zero dry run (stop Q1 to Q4); entries not 17,934,000; backfill over 2,700 s | whether the index stays exact and its build time holds on this head | never skipped |
 | Q2 | One bring-up of the backfilled copy with the question reader and the index: the agreement gate, then four questions alone at 1, 3 and 6 parts, cold and warm, then each beside 256 pinned re-readers and saves | `run.sh q2 q2` | 80 | 130 / 2.36 | see 4.1 | see 4.1 | how fast questions across subjects are at 1 billion, whether the index is exact against the sweep there, and what the question reader costs live readers and saves | never skipped |
 | Q3 | The cost of keeping the index current on a save: card part 2 (the eight save cells) on copies of the backfilled database, index off then on, product save path | `run.sh q3 q3` | 145 | 170 / 3.09 | see 4.2 | see 4.2 | whether the index can be on by default beside the product's save path | runs before Publish by the owner's order; never dropped once Q2 has passed |
-| **1b** | **Protection at 1 billion (added 2026-11-30 17:40 from DX-LK1; section 4.5): conditional on the lab-only runner of 4.5 being built and toy-gated before order time** | | | | | | | |
-| K0 | Declare protection (sealed, PostgreSQL key store and authority) on a stopped copy of the seal at its head, through the trusted staging route | 4.5 | 10 | 20 / 0.36 | the declaration answers `{sealed: true, erasure: {seq: 0}}` in under 1 min ★; the copy's head unchanged; the archive and the original untouched | a 409 `ProtectedScopeNeedsMigration` (the staged position is not the copy's head) | whether a 1 billion copy can be protected at staging | never skipped if 1b runs |
-| K1 | S1 against S2: the per-subject writer, the same tape at P2's four rates (2.78, 13.37, 23.06, 35.23 commits a second), protection off then sealed | 4.5 | 50 | 70 / 1.27 | S2 over S1: save p50 +0.3 to +1.0 ms, p99 at most +5 ms; no tape save takes the lock; at most one authority query a save | S2 p50 more than +3 ms; any tape save taking the lock | what protection costs a save on the version 0.1 writer | never skipped if 1b runs |
-| K2 | S3 against S4: the grouped writer, the same tape, off then sealed | 4.5 | 50 | 70 / 1.27 | S4 capped near 70 to 120 saves a second for the whole database; at 35 commits a second p99 20 to 60 ms over S3; no group of more than one save | S4 holding p99 at most 50 ms at 100 commits a second or more | what the database-wide lock costs where it is taken | 5th to go |
-| K3 | S5 (the per-subject tape plus 20 ticketed derived writes a second over 10 accounts) and the 256-seat read line, protection sealed | 4.5 | 25 | 40 / 0.73 | derived writes' p99 30 to 80 ms; the tape's saves equal to S2; reads: see 4.5 | see 4.5 | the lock on the paths that keep it; what the authority read costs a read | 4th to go |
-| K4 | One removal on request (one subject) during the tape and the read line, on the one branch at order time | 4.5 | 15 | 30 / 0.55 | see 4.5 | see 4.5 | how long the database-wide rule stops every account, so what the removal line's per-account rule is worth | never skipped if 1b runs |
+| **1b** | **Protection at 1 billion (added 2026-11-30 17:40 from DX-LK1; section 4.5): built and toy-gated 2026-11-30 (`srv4/protect/gate.sh`, PREP-2)** | | | | | | | |
+| k1 | K0, K1, K3 and K4 on the per-subject writer (the version 0.1 writer), on one copy of the seal: the card's production tape S at P2's four rates (2.78, 13.37, 23.06, 35.23 commits a second, 300 s each) and the 256-seat read line (60 s), protection off; then K0, the declaration at the copy's head; then the same tape and read line sealed; every field the tape wrote read back; then K4, one removal 100 s into a cell at 13.37 commits a second beside the read line | `run.sh k1 k1` | 60 | 80 / 1.45 | K0 and the sealed tape: see 4.5; at most one guard acquisition per removal and none per save | K0 refused or over a minute; any tape save taking the lock; any read-back difference (stop) | what protection costs the version 0.1 writer's saves and the read line at 1 billion, and how long one removal stops every account | never skipped once Q2 has passed |
+| k2 | K0 and K2 on the grouped writer, on its own copy: the same tape and read line off, the declaration, then sealed; read-back | `run.sh k2 k2` | 55 | 70 / 1.27 | see 4.5 | see 4.5 | what the database-wide lock costs where the writer takes it | 4th to go (after P4, P3, P2) |
 | **2** | **Publish at 1 billion beside saves** | | | | | | | |
 | P1 | Publish at 100,000 subjects in one account, twelve windows (3.5, 23.5, 39.4 saves a second; barrier 6 and rolling 6), the probe reading at least each receipt, the windows publishing while every save keeps running | `run.sh p1 p1` | 65 | 100 / 1.82 | see 4.3 | see 4.3 | whether the one-second Publish and the 1.5 times bar hold at full size with saves never paused | never skipped |
 | P2 | Several accounts at once: three accounts settling beside saves (ACT7 (b)) | `run.sh p2 p2` | 135 | 190 / 3.45 | see 4.3 | see 4.3 | whether settlement of three accounts at once keeps neighbours' saves within 1.3 times | 4th to go |
@@ -107,13 +104,19 @@ in `srv2/lib.sh` (the guard uses it). ★ marks a prediction I am unsure of; the
 | F | Evidence archive and digest, copy to the Mac, delete, confirm 404, ledger row | `session.sh finish`, then the provider's delete | 15 | 20 / 0.36 | archive 0.3–1 GB; the provider answers 404 | — | — | never skipped |
 | (Q4) | Optional, only if every step above ran and money remains: the index question bench (xq1 `bench`) | `run.sh q4 q4` | 45 | 60 / 1.09 | SRV1 plan D.5 B7, unchanged | — | — | dropped first |
 
-**Totals with 1b (R1 out).** Central 796 machine minutes, 13.3 hours, **USD 14.46**. Every step at its ceiling: 1,205
-minutes, which the stop rule cuts: with S0 to K4 and P1 at their ceilings the spend before P2 is USD 14.26, so P2
-(USD 3.45 plus 0.55) and P3 are refused, P4 runs, and the session ends near USD 15.7 after F. If the steps before
-Publish overrun, the driver drops in this order: K2, K3, P4, P3, P2; never S0, S1, Q1, Q2, K0, K1, K4, P1, F.
+**Totals with 1b (R1 out).** Central 761 machine minutes, 12.7 hours, **USD 13.82**. Every step at its ceiling: 1,125
+minutes, which the stop rule cuts: with S0 to k2 and P1 at their ceilings (705 minutes) the spend before P2 is USD
+12.81, so P2 runs (12.81 + 3.45 + 0.55 for cleanup = 16.81, under 17), P3 and P4 are refused, and the session ends
+near USD 16.6 after F. If the steps before Publish overrun, the driver drops in this order: P4, P3, P2, k2; never S0,
+S1, Q1, Q2, Q3, k1, P1, F.
 
-**Totals without 1b (the runner not ready).** Central 721 minutes, 12.0 hours, USD 13.10; at every ceiling the rule
-refuses P4 and R1 and the session ends near USD 16.6. Drop order then: R1, P4, P3, P2.
+**What the K block displaces.** R1 always (75 central minutes, USD 1.36; its ceiling 120 minutes, USD 2.18). At every
+ceiling it also costs P3 (without the K block the ceilings refuse P4 and R1; with it they refuse P4 and P3). The K
+block's own two steps are 115 central minutes (USD 2.09), 150 at their ceilings (USD 2.73). S5 of the study (the
+ticketed derived-write stream) is not built and is not in the session.
+
+**Totals without 1b.** Central 721 minutes, 12.0 hours, USD 13.10; at every ceiling the rule refuses P4 and R1 and the
+session ends near USD 16.6. Drop order then: R1, P4, P3, P2.
 
 **Disk on the root drive (894 GiB usable):** the sealed original 177 GB, the backfilled copy 177, the demo's working
 copy 177 (kept after Q2), one card or held copy 177 at a time: 708 GB at the peak (Q3 and the Publish steps). The WAL
@@ -199,23 +202,40 @@ token (`DX_ERASE_TOKEN`); its `server-protection` operation calls `erase/declare
 staged position, on a gateway with the shared PostgreSQL key store (`envelope/shared?`) and a wrapping key
 (`TRIPLEX_ERASURE_WRAPPING_KEY`). `erase1/measure-server.ts` (DX-ERASE2) already starts a scale stack that way and
 declares a field on a sealed seed (its line 191), then measures removals beside quiet saves and reads.
-- **What it changes in the copy's stored state:** two or three small Datomic transactions (the cut guard function, the
-  `:triplex.privacy/declare-v2` function, and on the scope entity `erasure-ledger true` and `erasure-seq 0`) and the
-  authority's and key store's rows in the copy's own PostgreSQL. It is done on a copy (`make_copy`), never on the
-  original or the archive in object storage.
-- **How long:** the declaration reads the head with one reverse seek and writes those transactions; nothing scales with
-  the database's size, so seconds to under a minute ★ (the gateway's first sync of a 1 billion peer is the unknown).
-- **What it cannot do:** protect values saved before the declaration (they stay in clear; a migration is out of scope).
-  The arms therefore declare one or two tape fields whose values are strings, so every protected value in the run is
-  written after the declaration.
-- **The smallest lab-only way to run K1 to K4 (not built; nothing here is product code):** give the scorecard's save
-  runner (or `erase1/measure-server.ts`, which already declares and removes on a scale stack) four things: (1) accept
-  the aged 1 billion copy and its handoff bundle as `xq1/server.ts` does; (2) start the stack with
-  `TRIPLEX_ERASURE_JDBC` on the stack's own PostgreSQL, a fresh wrapping key and `DX_ERASE_TOKEN`; (3) declare the tape
-  fields through `server-protection` at the copy's head before the first cell; (4) record the lock: a sampler of
-  `pg_stat_activity` every 50 ms (advisory-lock waiters and holders), since the PostgreSQL lock has no trace span. Then
-  a `session.sh` step `k1` per arm, as `q3` is written. An estimate: one builder, four to six hours with a toy gate.
-  **Until that runner exists and passes its toy gate, K0 to K4 do not run and R1 stays in the plan.**
+- **What it changes in the copy's stored state (counted on the toy by `k-tx-diff`):** three Datomic transactions,
+  t +8, the logical head unchanged; their datoms are 3 `:db/txInstant`, 2 `:db/ident` and 2 `:db/fn` (two installed
+  functions: the cut guard and `:triplex.privacy/declare-v2`), and on the scope entity `:triplex.scope/erasure-ledger`
+  and `:triplex.scope/erasure-seq` (0), nothing else; plus the authority's and key store's rows in the
+  `removal_authority` database of the copy's own PostgreSQL (not counted). No stored fact changes. It is done on a copy
+  (`make_copy`), never on the original or the archive in object storage.
+- **How long:** on the toy the declaration answered in 141 and 200 ms (both writers), the reading gateway served a
+  pinned read 6 to 10 ms later and the writing gateway 16 to 21 ms later. It reads the head with one reverse seek and
+  writes those three transactions; nothing scales with the database's size. **Prediction at 1 billion: 0.2 to 5 s** ★,
+  both gateways serving within 1 s after (the gateways' first sync of a 1 billion peer happens at stack start, before
+  K0, and is not part of it).
+- **What it cannot do:** protect values saved before the declaration. Shown on the Mac toy (2026-11-30): after a
+  declaration over `:task/field-0` and `:task/field-1`, which already held clear values, every read of a row holding
+  one answered 503 `ErasureFrontierUnavailable` for the whole 60 s retry (`envelope/decode!` refuses a stored value that
+  is not a sealed token, and `privacy/masked` sends every protected value through it). So a staged declaration over an
+  attribute with a clear history makes the account unreadable until those values are migrated; migration is out of
+  scope, and the staging route does not refuse such a declaration (a product finding, reported, not fixed here).
+- **The protected attributes (how the tape writes them):** an onboarding form's government ID number and date of
+  birth, as `:form/government-id` (nine digits) and `:form/date-of-birth` (`19YY-MM-DD`). They are the tape's slots 0
+  and 1: production shape S writes slot 0 in every commit and slot 1 in about three commits of four, so they are
+  about 8.5 to 9% of the tape's facts (the toy gate's count is in PREP-2). In the SCALE1 data, slots 0 and 1 are 11.4
+  of a subject's 160.4 facts, 7.1%; but those stored values are `:task/field-0` and `:task/field-1` in clear, so the
+  copy holds **no** value of the protected attributes before the tape, and the share of the seal that is sealed is 0
+  (the 1 billion database is not re-sealed; only what the tape writes after K0 is). Before the declaration the same
+  slots are written as `:form/government-id-off` and `:form/date-of-birth-off`, so the off and on halves write the
+  same number of facts.
+- **The runner (built 2026-11-30, lab files only, no product code):** `srv4/protect/stack.ts` starts one scale stack
+  on a copy (`session.sh k1|k2` makes and removes it) with `stack/up.sh`'s staged-copy path: `TRIPLEX_ERASURE_JDBC` on
+  the stack's own PostgreSQL, a fresh wrapping key, a random `DX_ERASE_TOKEN`, the gateways started as `erase1
+  gateway`. `srv4/protect/run.ts` then plays the halves above. The lock and the authority are counted inside the
+  gateway, as DX-LK1's probe did: `erase1.clj` wraps `privacy/guard` (acquisitions, wait, hold) and the authority's
+  `read-frontier` (reads, time) and answers them at `/erase1/k-counters`; it counts sealed values with `k-sealed` and
+  lists the declaration's transactions with `k-tx-diff`. The toy gate is `srv4/protect/gate.sh` (one command, one exit
+  code; `session.sh k1|k2` runs it as the dry run).
 
 **Predictions, copied from the study's section 3.4 (written before any run), with the reads and the removal added:**
 
@@ -223,9 +243,20 @@ declares a field on a sealed seed (its line 191), then measures removals beside 
 | --- | --- | --- |
 | S2 against S1 (per-subject writer) | save p50 +0.3 to +1.0 ms, p99 at most +5 ms; no lock acquisition by any tape save; at most one authority query a save | S2 p50 more than +3 ms; any tape save in S2 taking the lock |
 | S4 against S3 (grouped writer) | commits a second capped near 1 / (mean hold): with the hold at 8 to 14 ms, 70 to 120 a second at most; at 35 commits a second p99 20 to 60 ms over S3; at ten streams the queue grows without bound and saves expire | S4 holding p99 at or under 50 ms at 100 commits a second or more |
-| S5 | each derived write waits behind every other derived write of every account; at 20 a second and a hold of 8 to 14 ms their p99 is 30 to 80 ms; the tape's own saves unchanged against S2 | derived p99 under 15 ms (no queue) or the tape's saves moved by more than 3 ms |
+| S5 | not built (the ticketed derived-write stream); not in the session | — |
+| K0 at 1 billion | `{sealed: true, erasure: {seq: 0}}` in 0.2 to 5 s ★; read back `protected: true, seq: 0`; the logical head unchanged; 3 transactions with the toy's datom counts | over a minute, a 409, any other datom, or the head moved |
+| Sealed values and the lock (both writers, counted in the gateway) | sealed values written = protected facts saved (toy: 241 = 241); the per-subject writer takes the lock 0 times for the whole sealed tape; the grouped writer once per save (toy: 126 for 126) | the per-subject writer taking it at all; the grouped writer taking it less than once per save (then the lock's scope is not what the study read) |
+| Read-back | every field the tape wrote, protected ones through the route that opens them, equal to the last acknowledged value (toy: 1,972 fields, 94 protected, 0 differences) | any difference (stop) |
 | The 256-seat read line, protection sealed ★ | every read does one authority read on PostgreSQL (by reading `main.clj` 590-595), about 12,000 a second on the card's in-memory line. One query costs a local round trip of 0.1 to 0.3 ms plus its execution, so in-memory p99 +0.3 to +2 ms and reads a second within 10%, **if** PostgreSQL's one core keeps up; it also serves the misses' storage reads (0.40 to 0.44 of a core in SRV3's A2). Unsure: 12,000 small queries a second may fill one PostgreSQL core, which would cap the line near 6,000 to 12,000 reads a second | reads a second down more than 15%, or in-memory p99 up more than 10 ms (the authority read needs a cache or its own core before protection is on at 1 billion) |
-| K4: one subject's removal during the tape and the read line, database-wide rule | while it is pending every save and read of every account answers 503: the window from intent to publication 0.3 to 3 s ★ (DX-ERASE2's forecast for 100 subjects was 150 to 900 ms to acknowledgement and 250 to 1,800 ms to the route checks); refused requests about the offered rate times the window (at 35 saves and 12,000 reads a second, about 10 to 105 saves and 3,600 to 36,000 reads); after acknowledgement no removed value answered | a window over 10 s; any 503 outside it; any removed value answered after acknowledgement (stop) |
+| K4: one subject's removal during the tape and the read line, database-wide rule | while it is pending every save and read of every account answers 503: the window from intent to publication 0.3 to 3 s ★ (DX-ERASE2's forecast for 100 subjects was 150 to 900 ms to acknowledgement and 250 to 1,800 ms to the route checks); refused requests about the offered rate times the window (at 35 saves and 12,000 reads a second, about 10 to 105 saves and 3,600 to 36,000 reads); after acknowledgement no removed value answered | a window over 10 s; any 503 more than 1 s after the acknowledgement (the reading gateway may lag the writing one by about 100 ms: on the toy one read did, `refused503AfterAck`); any removed value answered after acknowledgement (stop). Toy: acknowledged in 62 ms, 11 reads and 0 saves refused, 21 to 110 ms after the request, 0 refused after |
+
+**What the toy showed about the authority read (diagnostic times).** With the authority configured, the reading
+gateway does one authority read per read request in **both** halves (off: 522 for 522 reads; sealed: 764 for 758, the
+six extra are the runner's own reads), because the cut is read whenever an authority exists, protected or not. So the
+off half is not a baseline without the authority read; that baseline is the 1 billion card of 2026-11-26 (no
+authority). The session reads the authority's cost per read directly from the gateway's counter (time per authority
+read, and authority reads per read request), and compares the read line with the card's in-memory line. The writing
+gateway did 166 authority reads during the 126 sealed saves (the runner's basis reads included).
 
 ## 5. What each starred prediction means if it is wrong
 
