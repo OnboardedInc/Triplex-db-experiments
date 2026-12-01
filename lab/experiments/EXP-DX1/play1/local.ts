@@ -30,7 +30,7 @@ import {
   withPool,
 } from "../../../bin/lib.mjs";
 
-import { roundTrip } from "./roundtrip.ts";
+import { fromClone, roundTrip } from "./roundtrip.ts";
 
 const run = promisify(execFile);
 type Config = Parameters<typeof slotInfo>[0];
@@ -279,6 +279,7 @@ export async function local(
     collect?: boolean;
     "keep-bundle"?: boolean;
     roundtrip?: string;
+    "clean-clone"?: string;
     data?: string;
     sha256?: string;
     store?: string;
@@ -293,13 +294,29 @@ export async function local(
   // Rejected: using another builder's holder identity or cached image.
   assert(
     process.platform === "darwin" &&
-      (holder === "DX-PLAY1" || (holder === "DX-THIN1" && options.portable)),
+      (holder === "DX-PLAY1" ||
+        (holder === "DX-THIN1" && options.portable) ||
+        (holder === "DX-BLD1" && options["clean-clone"])),
   );
   assert(
     (process.env.TX2_DOCKER_HOST ?? DOCKER_HOST) === DOCKER_HOST,
     "Use the private lab Docker endpoint",
   );
   assert(options.out, "Pass a fresh evidence directory");
+  const checkout = options["clean-clone"];
+  // [DX-BLD1] Why: run the published small fixture on the real CLI inside a private slot.
+  // Rejected: an unreserved portable run on the lab daemon.
+  if (checkout)
+    assert(
+      options.portable &&
+        options.store &&
+        !options.roundtrip &&
+        !options.snapshot &&
+        !options.browser &&
+        !options.deep &&
+        !options.writer &&
+        !options["server-startup"],
+    );
   assert(
     options.writer === undefined ||
       (options.portable &&
@@ -454,10 +471,10 @@ export async function local(
       network: [],
       image: [],
     });
-    if (options.roundtrip) {
+    if (options.roundtrip || checkout) {
       const head = git(["rev-parse", "HEAD"]);
       assert.equal(git(["status", "--porcelain"]), "", "Round trip needs committed source");
-      await roundTrip({
+      const clone = {
         out,
         stack: new Stack(stackOptions),
         prefix,
@@ -465,16 +482,21 @@ export async function local(
         head,
         slot: slot.slot,
         host: DOCKER_HOST,
-        tier: options.roundtrip,
-        source: options.data!,
-        sha256: options.sha256!,
         store: options.store!,
         signal: shutdown.signal,
-        chromium: async (url, cwd) => {
-          const error = await browserGate(out, url, cwd);
-          if (error) throw error;
-        },
-      });
+      };
+      if (checkout) await fromClone(clone, resolve(checkout));
+      else
+        await roundTrip({
+          ...clone,
+          tier: options.roundtrip!,
+          source: options.data!,
+          sha256: options.sha256!,
+          chromium: async (url, cwd) => {
+            const error = await browserGate(out, url, cwd);
+            if (error) throw error;
+          },
+        });
       return;
     }
     if (serverStartup) {

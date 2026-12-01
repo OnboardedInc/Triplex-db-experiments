@@ -5,7 +5,6 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { labPrefix } from "./lab-grant.ts";
 import { loadFixture } from "./fixture.ts";
 import type { Reply } from "./actions.ts";
 import { dockerClient, loopback, memoryScale, port, repo, Stack } from "./stack.ts";
@@ -123,12 +122,22 @@ async function readOwner(): Promise<Owner | undefined> {
   }
 }
 
-function checkPortableDocker(dockerHost: string) {
-  // Lab execution is admitted by the engine adapter, which calls openInstance directly.
-  if (dockerHost.includes("/.colima/triplex2/"))
-    throw new Error("The private lab daemon requires the engine.mjs play1 gate");
+function checkLocalDocker(dockerHost: string) {
   if (!/^(?:unix:\/\/|npipe:\/\/|tcp:\/\/(?:127\.0\.0\.1|localhost):)/.test(dockerHost))
     throw new Error("Choose a Docker daemon on this machine");
+}
+
+async function playgroundReservation(dockerHost: string, context?: string) {
+  checkLocalDocker(dockerHost);
+  // [DX-BLD1] Why: a local Docker installation needs no lab checkout or reservation.
+  // Rejected: treating a local socket as permission to use the lab's shared daemon.
+  if (process.env["PLAYGROUND_LAB_GRANT"]) {
+    const { labPrefix } = await import("./lab-grant.ts");
+    return labPrefix(repo, dockerHost, context);
+  }
+  if (dockerHost.includes("/.colima/triplex2/"))
+    throw new Error("The private lab daemon requires the engine.mjs play1 gate");
+  return undefined;
 }
 
 function dockerSettings() {
@@ -159,8 +168,7 @@ async function start() {
   )
     throw new Error(usage);
   const settings = dockerSettings();
-  const admitted = await labPrefix(repo, settings.dockerHost, settings.context);
-  if (!admitted) checkPortableDocker(settings.dockerHost);
+  const admitted = await playgroundReservation(settings.dockerHost, settings.context);
   if (admitted && values["memory-scale"] !== "1")
     throw new Error("The lab grant covers the laptop memory profile");
   const ports = {
@@ -259,7 +267,8 @@ async function makeSnapshot() {
     throw new Error(usage);
   const output = resolve(values.out);
   const settings = dockerSettings();
-  checkPortableDocker(settings.dockerHost);
+  if (await playgroundReservation(settings.dockerHost, settings.context))
+    throw new Error("Use the engine.mjs play1 snapshot gate on the private lab daemon");
   const git = (...argv: string[]) =>
     execFileSync("git", argv, { cwd: repo, encoding: "utf8" }).trim();
   if (git("status", "--porcelain"))
@@ -312,9 +321,9 @@ async function stop() {
     console.log("The playground is stopped.");
     return;
   }
-  const admitted = await labPrefix(repo, owner.dockerHost, owner.context);
-  if (!admitted) checkPortableDocker(owner.dockerHost);
-  else if (admitted !== owner.prefix) throw new Error("The lab grant covers a different stack");
+  const admitted = await playgroundReservation(owner.dockerHost, owner.context);
+  if (admitted && admitted !== owner.prefix)
+    throw new Error("The lab grant covers a different stack");
   if (pidExists(owner.pid)) {
     const response = await fetch(`http://${loopback}:${owner.port}/internal/stop`, {
       method: "POST",
