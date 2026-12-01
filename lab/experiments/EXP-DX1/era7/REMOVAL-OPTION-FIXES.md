@@ -160,7 +160,7 @@ private evidence folder `DX-ERA7/b2/`.
 | `gwdrive.sh` fleet and `serve!` with `fleet.ts` (V5) | key files after the grace: fleet 2 on the one branch, 1 on the head; `serve!` 1 and 1; the head's fleet with the per-account option 1 |
 | `gwdrive.sh ENTRY=main` with a bad number (V10) | every start stops; the head's message names the setting (three settings), the one branch's does not |
 | The load fix's `entries` step (V5) | the fleet entry now starts the worker, 0 unbound at its start; 7 of 7 entry points `:ok` |
-| The save line's gates (V4's inventory) | SAVE-LINE-PENDING |
+| The save line's gates (V4's inventory) | `SAVE_LINE_EXPECTED OK`: 21 logs, 7 failing test-settings, the 7 listed; the stored-ID inventory in all 4 of its settings: nothing added, nothing gone (run again at 01:10 after the coordinator's pause for the merge's pool room; the first run was ended after its first container and is not counted) |
 
 **Every option off, unchanged:**
 | Gate | Result |
@@ -173,7 +173,7 @@ private evidence folder `DX-ERA7/b2/`.
 | `era3/idents9.sh` | 81 of 81 equal in all 12 settings, 0 moved, 0 missing, 0 new; installed functions equal |
 | The load fix's race control (`060ad0fdd`) and its other steps (`53f131393`) | both exit 0; inventory 188 sites (the two `guard!` calls of V3), 104 symbols, none new; served 0 unbound at first accept, 64 of 64 twice |
 | `r9one`, case by case against `53f131393` (the ruling's command 2) | file authority 6 of 6 cases the same, PostgreSQL 4 of 4; 0 violations on both sources |
-| `r9one_cmp.py` from `f3d229a76` (the ruling's command 1) | R9ONE-CMP-PENDING |
+| `r9one_cmp.py` from `f3d229a76` (the ruling's command 1) | `ERA3_R9ONE_CMP OK` on the file authority and on PostgreSQL |
 | `era2/gate.sh` suites and the every-option-off arm | suites 76 tests, 71,174 assertions, 1 error on every arm (the one branch's); the arm 280 checks, 0 failed |
 | The R2-2 group (`s5a3 S5_ONLY=r22`, server and general, rule off and on) | `EXPECTED_FAILURES OK` in all four: 23 of 23; 22 of 23 (R4-9); 13 of 23 (the general writer's race); 12 of 23 (both) |
 
