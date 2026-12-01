@@ -50,3 +50,17 @@ North star P2. One atomic save must keep its clocks, ordering and typed outcome.
   cuts, only the refused cut is released and the other save commits with its own handle.
   An optimistic refusal with no held cut emits no release. Each tested client's queue drains.
 - `case3.log`: exit 0, `Tests  20 passed (20)`.
+
+## 4. Removal option off
+
+- `DatomicStorageAdapter.ts:104–109,660,1628–1638` still compute or read the clock for staging and
+  the wire flag. The merge assignment and comparison at 1049–1054 are gated. Both heads send a nested
+  mixed frame `[42, 43, 200]` with replay true and a direct fixed frame `[44]` with replay false.
+- The copied order, compatibility check, transfer and finalizer at 991–1071 run in both modes.
+  Successful single-ticket transfer and interrupted-parent cleanup match the base. The two concurrent
+  regressions in §2 affect the option-off path. Middle-child rollback intentionally differs.
+- The new pending cleanup at 843–847 is gated, so the branch at 1204–1207 is unreachable when off.
+  The ordinary fallback and finalizer at 1208–1213 and 1243–1250 still run. Both heads return one
+  typed 409 with no explicit release for the dispatched refusal, and release the cut of unsent work once.
+- `cases.log`: exit 0, `Tests  22 passed (22)`. `base-option-off.log`: exit 0,
+  `Tests  7 passed | 15 skipped (22)` (filtered comparisons).
