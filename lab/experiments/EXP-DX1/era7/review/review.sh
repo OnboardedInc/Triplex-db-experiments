@@ -4,7 +4,9 @@
 # here and never written). Settings as era7/transport.sh (<writer>-<store>-<per-account>; SETTINGS="..." picks). The
 # image is the review's own (ERA7R_IMAGE_ID, required: the lab runtime image with the pin's source), each side's
 # source mounted over it. Then era7/review/compare.py. Also counts every ERA7R-SECRET text in each JVM's output outside
-# the review's own ERA7R lines (it must be 0: no protected value in a log). One ordinary heavy token:
+# the review's own ERA7R lines (it must be 0: no protected value in a log). ERA7R_CLJ and ERA7R_COMPARE pick another
+# test and comparison in era7/review/ (options2.clj, options2_cmp.py); ERA7R_EXTRA_ENV adds K=V settings to every JVM.
+# One ordinary heavy token:
 #   DOCKER_HOST=unix://<lab VM socket> node lab/bin/heavy.mjs --label DX-ERA7R-review -- \
 #     bash lab/experiments/EXP-DX1/era7/review/review.sh NEW_ABSOLUTE_DIR ONE_REF HEAD_REF
 set -uo pipefail
@@ -63,16 +65,17 @@ for s in $settings; do
     *) echo "review.sh: unknown store $store" >&2; exit 2 ;;
   esac
   [[ $account == on ]] && env+=(-e TX2_REMOVAL_PER_ACCOUNT=1)
+  for kv in ${ERA7R_EXTRA_ENV:-}; do env+=(-e "$kv"); done
   for side in one head; do
     echo "== $s $side $(date '+%H:%M:%S')"
     docker run --rm --name "$tag-$side-$s" --label tx2.holder=DX-ERA7R --pull never --memory 1500m --network "$tag-net" "${env[@]}" \
       -v "$out/tree-$side/packages/datomic/gateway/src:/opt/gateway/src:ro" -v "$out/tree-$side/packages/datomic/src/codec-spec.json:/opt/gateway/codec-spec.json:ro" \
-      -v "$x/wfix1/regression.clj:/lab/regression.clj:ro" -v "$x/b2-keys/paired.clj:/lab/paired.clj:ro" -v "$x/era7/review/review.clj:/era7r/review.clj:ro" \
+      -v "$x/wfix1/regression.clj:/lab/regression.clj:ro" -v "$x/b2-keys/paired.clj:/lab/paired.clj:ro" -v "$x/era7/review/${ERA7R_CLJ:-review.clj}:/era7r/review.clj:ro" \
       --entrypoint /bin/bash "$image" -c \
       'cd /opt/datomic && java -Xmx1g -XX:+UseSerialGC -Dtriplex.codec.spec=/opt/gateway/codec-spec.json -cp "/opt/gateway/src:$(bin/classpath)" clojure.main -e "(load-file \"/lab/regression.clj\") (load-file \"/lab/paired.clj\") (load-file \"/era7r/review.clj\")" 2>&1' > "$out/$side-$s.log"
     grep -h '^ERA7R_SUMMARY' "$out/$side-$s.log" || { echo "review.sh: $side $s printed no summary"; status=1; }
     leaks=$(grep -v '^ERA7R_' "$out/$side-$s.log" | grep -c 'ERA7R-SECRET'); echo "ERA7R_LOG_VALUES $side $s $leaks"; [[ $leaks == 0 ]] || status=1
   done
 done
-python3 -I "$x/era7/review/compare.py" "$out" $settings || status=1
+python3 -I "$x/era7/review/${ERA7R_COMPARE:-compare.py}" "$out" $settings || status=1
 exit $status
