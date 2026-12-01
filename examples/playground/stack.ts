@@ -151,6 +151,7 @@ export interface StackOptions {
   signal?: AbortSignal;
   cachedImage?: string;
   memoryScale?: 1 | 2 | 4;
+  removal?: boolean;
   reducedServerStartup?: boolean;
   writerProbe?: { ordered: boolean; attempt: string };
 }
@@ -202,6 +203,7 @@ export class Stack {
     const tx = prefix + "-tx";
     const network = prefix + "-net";
     const volume = prefix + "-data";
+    const keyVolume = prefix + "-keys";
     const extract = prefix + "-extract";
     const gateway = join(repo, "packages/datomic/gateway");
     const codecFile = join(repo, "packages/datomic/src/codec-spec.json");
@@ -230,6 +232,9 @@ export class Stack {
     console.log(JSON.stringify({ stack: prefix, image, dockerCpuQuota: 2, ...launch }));
     await docker(["network", "create", "--label", this.label, network]);
     await docker(["volume", "create", "--label", this.label, volume]);
+    // [DX-BLD1] Why: both gateways need the same removal authority for this disposable stack.
+    // Rejected: a host key directory that outlives the labelled Docker resources.
+    if (this.#opts.removal) await docker(["volume", "create", "--label", this.label, keyVolume]);
     const runnable = (role: keyof typeof caps, name: string) => [
       "--name",
       name,
@@ -393,6 +398,16 @@ export class Stack {
         "on-failure:3",
         ...runnable(role, name),
         ...sources,
+        ...(this.#opts.removal
+          ? [
+              "-v",
+              `${keyVolume}:/playground-keys`,
+              "-e",
+              "TRIPLEX_ERASURE_DIRECTORY=/playground-keys",
+              "-e",
+              "TRIPLEX_ERASURE_SHRED_GRACE_MS=0",
+            ]
+          : []),
         "-p",
         `${loopback}:${ports[role] || ""}:8080`,
         ...(gatewaySpans

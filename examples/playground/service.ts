@@ -90,8 +90,8 @@ export type Source =
     }
   | Restore;
 
-export const ERASE_UNAVAILABLE =
-  "The merged gateway protects reads with an erasure frontier, but its native Datalog route refuses protected scopes. A marker across every playground read path is unavailable on this base.";
+const removalAttribute = ":playground/removal-example";
+const removalValue = "Invented playground value";
 
 function stringFact(
   person: string,
@@ -188,12 +188,16 @@ function nativeExamples(personId: string) {
   ];
 }
 
-function runtime(client: DatomicClient, scope: ReturnType<typeof DatabaseScope.test>) {
+function runtime(
+  client: DatomicClient,
+  scope: ReturnType<typeof DatabaseScope.test>,
+  layout: "legacy" | "lean" = "legacy",
+) {
   const definition = Runtime.define({
     name: "datomic",
     storage: Layer.succeed(
       StorageAdapter,
-      makeDatomicStorageAdapter(client, scope, { layout: "legacy", serverRecordTime: true }),
+      makeDatomicStorageAdapter(client, scope, { layout, serverRecordTime: true }),
     ),
     queries: Layer.succeed(QueryExecutor, makeDatomicQueryExecutor(client, scope)),
   });
@@ -223,6 +227,7 @@ export class Playground {
   readonly reader: DatomicClient;
   readonly store: ReturnType<typeof runtime>;
   readonly db: string;
+  readonly removalScope: ReturnType<typeof DatabaseScope.test>;
   readonly scope: ReturnType<typeof DatabaseScope.test>;
   readonly accounts: Map<string, Profile>;
   readonly fixture: Pick<Manifest, "accounts" | "earlyAt" | "currentAt">;
@@ -235,6 +240,9 @@ export class Playground {
   private earlyPosition = 0;
   private middlePosition = 0;
   private firstRelease: Result | undefined;
+  private removalExample:
+    | { db: string; accountId: string; personId: string; position: number; assertionId: string }
+    | undefined;
   readonly seedCounts = { initialFacts: 0, saves: 0 };
 
   readonly source: Source;
@@ -253,6 +261,7 @@ export class Playground {
     );
     this.scope = scope;
     this.db = "s2-" + Buffer.from(scope).toString("base64url");
+    this.removalScope = DatabaseScope.test("playground-removal-" + run);
     this.writer = new PlaygroundWriter(urls.write, 8000);
     this.reader = new DatomicClient(urls.read, 8000);
     this.writer.onRequest = this.reader.onRequest = observe;
@@ -313,6 +322,81 @@ export class Playground {
       [stringFact(this.loadPerson, attrs.note, "Ready", this.fixture.currentAt)],
       { actor: "playground-seed", commandId: "seed:load" },
     );
+  }
+
+  async seedRemovalExample() {
+    // [DX-BLD1] Why: declare protection on an empty scope and use the same transactor and key volume.
+    // Rejected: protecting the fixture scope, whose native query route refuses protected scopes.
+    const account = this.fixture.accounts[0]!;
+    const entityId = personId(account, 0);
+    const { db, created } = await this.writer.create(this.removalScope, "lean", true, 30_000);
+    if (!created) throw new Error("Expected a fresh playground removal scope");
+    await this.writer.declareProtection(db, [removalAttribute], true);
+    const store = runtime(this.writer, this.removalScope, "lean");
+    try {
+      const saved = await store.runPromise(
+        Effect.flatMap(Triples, (triples) =>
+          triples.transact(
+            [stringFact(entityId, removalAttribute, removalValue, this.fixture.earlyAt)],
+            { actor: "playground-seed", commandId: "seed:removal-example" },
+          ),
+        ),
+      );
+      const [row] = await this.removalRows(db, entityId, saved.position);
+      if (row?.value_string !== removalValue || row.attribute !== removalAttribute)
+        throw new Error("The protected example could not be read before removal");
+      this.removalExample = {
+        db,
+        accountId: account.id,
+        personId: entityId,
+        position: saved.position,
+        assertionId: row.id,
+      };
+    } finally {
+      await store.dispose();
+    }
+  }
+
+  private removalRows(db: string, entityId: string, recordedPosition: number) {
+    return this.reader.rows(db, {
+      entityIds: [entityId],
+      basis: { recordedPosition, validAt: this.fixture.earlyAt },
+      basisWaitMs: 2000,
+    });
+  }
+
+  private async removeExample(input: Payload): Promise<Result> {
+    const example = this.removalExample;
+    if (!example)
+      throw new ActionError(503, "ErasureUnavailable", "The playground key store is unavailable");
+    if (input.accountId !== example.accountId || input.personId !== example.personId)
+      throw new ActionError(
+        400,
+        "NotRemovalExample",
+        "Use the subject listed in accounts.removalExample",
+      );
+    const receipt = await this.writer.erase(example.db, "playground:remove-example", [
+      { id: example.assertionId },
+    ]);
+    const rows = await this.removalRows(example.db, example.personId, example.position);
+    const row = rows.find((row) => row.id === example.assertionId);
+    const marker =
+      row?.value_type === "erased" && row.value_json ? JSON.parse(row.value_json) : null;
+    if (
+      receipt.identities.length !== 1 ||
+      receipt.identities[0]?.assertionId !== example.assertionId ||
+      row?.value_string !== null ||
+      marker?.type !== "erased" ||
+      marker.erasureTxId !== receipt.txId ||
+      marker.erasedAt !== receipt.erasedAt
+    )
+      throw new Error("The protected example's readback did not match its removal receipt");
+    return {
+      position: receipt.position,
+      receipt,
+      originalPosition: example.position,
+      records: [{ entityId: example.personId, attribute: removalAttribute, value: marker }],
+    };
   }
 
   private async seedBundle(
@@ -899,7 +983,11 @@ export class Playground {
           currentAt: this.fixture.currentAt,
           firstRelease: this.firstRelease,
           examples: nativeExamples(first),
-          eraseUnavailable: ERASE_UNAVAILABLE,
+          removalExample: this.removalExample && {
+            accountId: this.removalExample.accountId,
+            personId: this.removalExample.personId,
+            attribute: removalAttribute,
+          },
         };
       }
       case "people": {
@@ -1036,8 +1124,7 @@ export class Playground {
         return this.readRelease(account, person, input.releaseId!);
       }
       case "erase": {
-        this.person(input);
-        throw new ActionError(503, "ErasureUnavailable", ERASE_UNAVAILABLE);
+        return this.removeExample(input);
       }
       case "native": {
         const position = input.position ?? (await this.head());

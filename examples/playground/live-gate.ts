@@ -157,13 +157,36 @@ export async function liveGate(
   assert.equal(materialized?.["progress"].state, "complete");
   assert.equal(materialized["progress"].written, account.count);
   assert.deepEqual(materialized["records"], release["records"]);
-  const erasure = await run("erase", subject, 503);
-  assert.equal(erasure["error"].code, "ErasureUnavailable");
-  const native = await run("native", { query: catalog["examples"][0].query });
-  assert(
-    native["records"].some(
-      ([id, name]: Row[]) => id?.["v"] === person.id && name?.["v"] === person.name,
-    ),
+  const attribute = ":playground/removal-example";
+  assert.deepEqual(catalog["removalExample"], { ...subject, attribute });
+  const erasure = await run("erase", subject);
+  const erased = erasure["receipt"];
+  assert(erased?.txId && erased.position > erasure["originalPosition"]);
+  assert.deepEqual(
+    erased.identities.map(({ entity, attribute }: Row) => [entity, attribute]),
+    [[person.id, attribute]],
+  );
+  assert.deepEqual(erasure["records"], [
+    {
+      entityId: person.id,
+      attribute,
+      value: {
+        type: "erased",
+        valueType: "string",
+        erasedAt: erased.erasedAt,
+        erasureTxId: erased.txId,
+      },
+    },
+  ]);
+  const erasedAgain = await run("erase", subject, 200, "erase-retry");
+  assert.deepEqual(erasedAgain["receipt"], erased);
+  const other = personId(account, 1);
+  const native = await run("native", {
+    query: `[:find ?first ?second :in $ $rules :where [?a :triplex.entity/id ${JSON.stringify(person.id)}] [?b :triplex.entity/id ${JSON.stringify(other)}] [?a :triplex.entity/id ?first] [?b :triplex.entity/id ?second]]`,
+  });
+  assert.deepEqual(
+    native["records"].map((pair: Row[]) => pair.map((value) => value["v"])),
+    [[person.id, other]],
   );
   const load = await run("load", { seconds: 1, savesPerSecond: 1, readsPerSecond: 2 });
   assert.equal(load["label"], "Laptop diagnostic");
@@ -219,6 +242,16 @@ export async function liveGate(
     body: JSON.stringify(write),
   });
   assert.equal(rejected.status, 403);
+  const excerpts: Record<string, unknown> = {
+    current: { note: rootFields(current)[attrs.note] },
+    earlier: { note: rootFields(earlier)[attrs.note] },
+    history: { latestPosition: history["records"][0].position },
+    save: { note: rootFields(saved)[attrs.note] },
+    feed: { nextT: changes["nextT"], commandIds: commands },
+    publish: release["records"][0],
+    erase: erasure["records"][0],
+    native: native["records"][0],
+  };
   return Object.fromEntries(
     [...observed].map(([name, { reply, status }]) => [
       name,
@@ -229,6 +262,7 @@ export async function liveGate(
         error: reply.error,
         timings: reply.timings,
         recordCount: reply.records.length,
+        sample: excerpts[name],
       },
     ]),
   );
