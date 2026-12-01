@@ -7847,3 +7847,20 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Told:** save line fixes builder, derived builder, Publish builder (base moved; `history-grouping` and
   `layout-differential` are no longer known failures on the one branch).
 - **Next merge:** read options, default-off form `9892d9205` (Sam has not answered on on-by-default).
+
+## 2026-12-01 09:02 EST: read options merge (INT15, local `363a52844`): ruling on one stored-function value that differs
+
+- **What the merge found.** Inventory, base `756bea034` against head: 80 keys both, no key added or removed, one value
+  differs in both writer settings: `triplex.gateway.layout-replay/c-code` (`code:d83b1e0b…` against
+  `code:82ddb806…`), while `layout_replay.clj` and `commit.clj` are unchanged. Prior record:
+  `th1/IDENTITY-CHECKS.md:92` and the test repairs review's T3 ("c-code moves with the reader"). Merge agent's
+  hypothesis, not shown yet: the quoted form holds `#(…)`, whose argument names come from the reader's counter, and the
+  merge adds a namespace loaded before it.
+- **Ruling (coordinator).** May pass only on shown evidence: the two forms printed and diffed with only reader-generated
+  names masked, everything else byte-equal, with a negative case; the cause reproduced on the base source by loading
+  one extra namespace first; named in the page. Also to be reported, not a gate: what the head does when started on a
+  database the base created (serve, rewrite the stored function, or refuse).
+- **New finding (lab and product, standalone fix after the queue):** a stored function's identity depends on namespace
+  load order, so every merge that adds a namespace moves it. Fix candidate: no reader-generated names inside the
+  quoted form (one deliberate identity change, own review, own standing check).
+- Earlier in this merge: product diff is `group_cut_guard.clj` (new), `main.clj` (+5/-1), `pinned_test.clj`.
