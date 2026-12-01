@@ -319,3 +319,100 @@ the row-text fix (`exp/DX-RT1-row-text-equals-row` `b022fcd96`), the journal-tex
 - **Containers:** every container ran with `--rm` or was removed by its script; none named `tx2-dxrd6r-*` is left.
 - **Checkouts:** the pin's checkout and this page's checkout are removed after the push.
 - **Evidence:** the private evidence folder `DX-RD6-6/` and its archive `DX-RD6-evidence-6.tar.gz`.
+
+
+## Addendum: R8-1 on `214a417bb` (hardening) and `2a1441fa1` (default off)
+
+Written 2026-12-01 from 02:17 to 02:30 EST. Both heads were read from the remote at 02:17.
+
+**Verdict: R8-1 is closed on both heads.**
+- A plant now counts as caught only when it ran, wrote its break, the audit ran, and the audit failed on exactly the
+  plant's own rule.
+- Every way I tried to make a plant count as caught without that failed the proof and named the run.
+- All 15 runs pass on both heads.
+
+**One smaller gap remains, low, not a merge condition (R8-4).** A legitimate run passes when the gate audited *some*
+database with at least one transaction, even one the run never wrote. My fooling `clean` showed it.
+
+### What I ran
+
+- **The builder's fixed `rd7/r3-plants.sh`, unchanged, on each head's checkout.**
+  - It ran on the lab runtime image `da58aea16b31…` with the head's gateway sources mounted (`R3_SRC`). No product file
+    changed on either head.
+  - It ran once per run (`R3_PLANTS=<one>`), so the waits were checked before every container: no merge step waiting
+    for a slot, no scorecard step, no `REFUSED-ROOM`. Nothing was held.
+- **One container at a time, 3 GiB each.** None is left.
+- **Evidence:** the private evidence folder `DX-RD6-7/`.
+
+### 1. The target-rule table: right for every plant
+
+**Each target is the rule the plant was written to break.**
+- `e-reset` targets (e): the revision set back to 1.
+- The other ten target (d): `d-old-value`, `born-rename`, `fold-other`, `fold-self`, `born-pre-datom`, `fold-retire`,
+  `fold-mark-inline`, `mark-inline`, `fold-swap-markers` and `fold-root-mask`.
+  - `mark-inline` is the fourth review's control: the same marker without the fold tag.
+  - The others are the third to fifth reviews' plants against (d) and its two exceptions.
+
+**The four legitimate shapes are the right ones:** `clean`, `root-clean`, `birth-raw` (which must show `planted: true`)
+and `fold-gate` (which must show folds counted under the exception).
+
+**`id-move` is rightly left out.** It is a probe, not a break of (d) by the rule's words.
+
+**The rule comes from the plant's own line, and the gate's line confirms the audit ran.** The rule is read from the
+plant's own line, which is the same audit over the same database in the same JVM. The gate's line then confirms the
+audit ran and failed.
+
+### 2. Trying to fool it
+
+| Run | What it did | Result |
+| --- | --- | --- |
+| all 15, `2a1441fa1` | as committed | **15 of 15 pass**: 11 caught by their own rule (all `planted: true`; `e-reset` by (e), the rest by (d); stale reach reads 0 to 3), 4 legitimate passed (12 to 28 audited transactions, 0 failures) |
+| all 15, `214a417bb` | as committed | **15 of 15 pass**, the same rules and counts |
+| fool `d-old-value` | writes a harmless transaction instead of the break (`planted: true`, nothing broken) | **fails**: "caught by rules none, not its target (d)", gate exit 0 |
+| fool `fold-other` | writes its break and its own line, then stops before the audit's exit path | **fails**: "the audit did not run (gate read 0 databases, 0 transactions: 0 audit lines)". The old proof counted this as caught |
+| fool `fold-self` | breaks (d) and then (e) | **fails**: "caught by rules ['d', 'e'], not its target (d)" |
+| fool `clean` | after its own line, deletes its database and creates another holding one schema transaction | **passes**: 1 database, 1 transaction audited, 0 failures. **R8-4** |
+
+The fooling copy is made by `rd8/r1/fool-r3.py` from the head's `rd6/r3` and run with `R3_DIR`. It confirms the
+builder's own two tests: a case renamed, and `e-reset` pointed at (d).
+
+**R8-4 (low; lab).**
+- **The gap:** the legitimate check requires "at least one database and one transaction". It does not require that
+  the audited database is the run's own.
+- **What it would take:** a fault in `r3.clj` that prints a clean line and then audits something else. On its own that
+  would only make a control pass when it should not. With a product writer that breaks a rule, it could also let a
+  plant count as caught by that writer's break: a second fault.
+- **Fix:**
+  - `r3.clj` prints its own audit's database and transaction count in its result line. `x` already holds both.
+  - The proof requires the gate's `DX-RD7_AUDIT_DB` line for that database, with the same count.
+  - Separately, the summary line should state `R3_DIR`, `R3_TARGETS` and `R3_PLANTS` when they are set. A subset
+    without `clean` and `root-clean` has no control, and `R3_TARGETS=<plant>=pass` would turn a plant the audit
+    misses into a "legitimate pass". Both are proof self-tests only, and neither should be able to pass the standing
+    verdict quietly.
+
+### 3. G4 and the fleet phase: right
+
+**G4 (`rd7/g4-attacks.sh`, the same change on both heads):**
+- **What it now requires:** each planted test present and failing in every setting (the two raw-retraction tests, and
+  the grouped one in `grouped`), and at least one product-writer scope audited per setting.
+- **The planted break must also have happened.** Each planted test asserts its own break's effect (for example
+  `differences :on > 0` and a stale cache), so if the break did not happen, the test fails and G4 fails.
+
+**The fleet phase (`rd8/mixed-driver.sh`, default-off head only):**
+- **What it now requires:** its own `DX-RD6_FLEET` line, `pass: true` and `compared > 0`.
+- **One weakness left:** `compared` also counts reads that one side refused (unavailable around a removal). A fleet
+  in which every read was refused would still pass.
+- **My own `rd8/r1/mixed-driver.sh`** now applies the same check, stricter: `pass: true`, `differences: 0`, and more
+  comparisons than reads counted as unavailable. It passed on my 01:46 fleet A line and fails with no line.
+
+### 4. Nothing else changed
+
+| Head | Files changed against the reviewed head | Under `packages/` and `demo/` |
+| --- | --- | --- |
+| `214a417bb` against `4efbf5e02` | 4, all lab: `rd7/r3-plants.sh`, `rd7/g4-attacks.sh`, `rd6/r3/r3.clj`, `rd7/HARDENING.md` | **0 bytes** |
+| `2a1441fa1` against `cf2575c55` | 6, all lab: the same four, `rd8/mixed-driver.sh`, `rd8/DEFAULT-OFF.md` | **0 bytes** |
+
+- `rd6/r3/` on both heads is byte-identical to this branch's `d89479cb1`.
+- `rd7/r3-plants.sh` is identical on the two heads.
+- `rd7/g4-attacks.sh` differs between them only by the default-off branch's earlier change (both options set to `1`,
+  the guard check).
