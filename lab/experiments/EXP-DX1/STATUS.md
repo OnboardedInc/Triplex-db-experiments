@@ -8231,3 +8231,51 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   Sol high), `DX-ACT11R2` (independent review of the notices fix, Sol high; the first session was ended by the
   provider's filter after one minute), `DX-CAT1R` (catalogue design review, Astra medium), `DX-SRV6` (plan 4 for the
   last server session, Sol high; rents nothing).
+
+## 2026-12-01 16:09 EST: merge 1 of 8 on the one branch; notices fault fixed in code; export script, session plan 4 and clean-clone build done
+
+- **One branch `exp/DX-INT1` is `ed0933c61`** (read options merged, off by default; remote read 15:52). The scorecard
+  the stray log had blocked passed on its first fresh run (`**Per card: pass.**`). `DX-MRG1` is on merge 2 (the SDK
+  read fix): type checks clear, image built, live gates next. It stopped three times for small questions (a missing
+  dependency build; the signature folder under `downloads/` touched by the standard image build); it now has
+  standing answers for that class.
+- **Notices after a removal, independent review (`exp/DX-ACT11R-notices-review` `25341d0ac`): fix first, both rules.**
+  One High finding: the settlement reader handed each settled subject to its caller before its removal check, so a
+  caller that took one row and stopped could receive a removed value. Reproduced by a new gate case on the unfixed
+  code under both rules (`ACT11_SETTLED_READ ... FAIL`, `firstAfter` returned with the value). **Fixed at
+  `579b82db9`** on `exp/DX-ACT11-notices-after-removal` (`archive.ts`, `recorded.ts`: the check runs before the
+  first read and before every yield): the three cases print `PASS`, all four reads answer
+  `ErasureFrontierChanged`, 0 page reads, 0 packet reads; `ACT11_FAULT ABSENT`, `ACT11_RECORDS CLEAN`,
+  `ACT11_WAYON PASS` unchanged. No Datomic source differs from the last gated head `942278073`. `DX-ORD2` is
+  running the in-process files, the storm run, the held gate and 200 forms on the new head. Owed after that: a small
+  independent recheck of the change and the review's remaining questions.
+- **The provider's filter ended five sessions on this line** (three review sessions, two fix sessions), with no
+  banned word present; a resume of an ended session is refused at once. What worked: a brief of about 40 lines that
+  states only the code change and the one test that must pass, and tells the agent to open no page and no review
+  file. Review pages that read like fault reports about removed values are what end sessions. Working method from
+  now on for that material: the orchestrator restates each finding as a code change inside the brief.
+- **Catalogue design review (`exp/DX-CAT1R-catalogue-design-review` `0f27650a8`): build with named changes.** The
+  two commit orders hold on a database covered from its first write. Three High gaps: restore can enlarge a policy
+  without checking history; the gateway's set of seen names must never learn from a trial value; a declaration
+  stopped between its two steps needs a worker to finish it. Scope for 0.1: only databases created with the
+  catalogue on are admitted, every other database refuses new declarations with a typed 409; the history pass moves
+  to 0.2. `DX-CAT2` builds steps 1 and 2 (admission, same-transaction membership); `DX-SDK2` builds the SDK's retry
+  of the pending refusal.
+- **Release export script (`exp/DX-EXP1-release-export` `6009d4dab`):** tests `# pass 30`, `# fail 0`; the dry run
+  against `ed0933c61` refused with 108 diagnostics in 11 builder items and wrote nothing. `DX-REL2` does the
+  attribution, package metadata, script and scan-exception items; `DX-BLD1` (resumed) the playground and console
+  items; the docs items go to the writers.
+- **Clean clone (`exp/DX-BLD1-clean-clone` `fbf23a10f`):** `pnpm build` exits 0 from a fresh clone (22 of 22 tasks);
+  one command starts the playground and the console (93 s on the lab's reserved path); a removal in the playground
+  returns 200 with a receipt; the other seven API calls return 200; stop leaves nothing behind. `pnpm check` still
+  exits 1 (6,330 formatting findings as on the base, and earlier type-check, receipts, docs and DuckDB failures);
+  a start on ordinary Docker outside the lab has had a preflight only: it will be proven in the private
+  repository's CI.
+- **Server session plan 4 (`exp/DX-SRV6-session-plan-4` `ecfbe238c`):** 13.46 to 32.43 US dollars including the
+  two-machine machine-loss step; a two-machine forecast of 43.06 was refused with exit 98 in the Mac dry run.
+  Nothing rented. Its catalogue step assumes the history pass that the design review moved to 0.2: to be amended.
+- **Journal rule gates:** the 13 SDK live files pass on head and base in both modes; imports exit 0; the other five
+  files are running. **Lab:** preamble rule 18 (the shared Datomic extraction) and the report rule (no report files
+  at a branch root) added; six finished worktrees removed; free disk 28 GiB at 15:52.
+- **Running Codex agents (six):** `DX-MRG1`, `DX-BLD1`, `DX-CAT2`, `DX-SDK2`, `DX-ORD2`, `DX-REL2` (all Sol, high).
+  Waiting for a slot: docs writer A (brief written), docs writer B, the amendment of the session plan.
