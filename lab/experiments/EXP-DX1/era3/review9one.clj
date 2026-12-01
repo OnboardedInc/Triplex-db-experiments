@@ -156,10 +156,14 @@
             read (with-redefs [storage/read-rows (fn [& _] (throw (sql-fault)))]
                    (safe #(offers/route name "v1" "read" {"entityIds" ["acct/a/one"]})))
             save (with-redefs [storage/submit! (fn [& _] (throw (sql-fault)))]
-                   (safe #(offers/send name (frame "plain-save" "acct/a/one" "x" nil))))]
+                   (safe #(offers/send name (frame "plain-save" "acct/a/one" "x" nil))))
+            ;; a fence whose operation lookup meets the storage driver's failure
+            fence (with-redefs [storage/operation (fn [& _] (throw (sql-fault)))]
+                    (safe #(offers/route name "v1" "fence" {"operationId" "plain-fence"})))]
         (line "FAULT" {:label (str "FAULT/" source-label "/unprotected") :seed (offers/outcome seed)
                        :read [(:status read) (get-in read [:body "code"]) (get-in read [:body "message"])]
-                       :save [(:status save) (get-in save [:body "code"]) (get-in save [:body "message"])]})))))
+                       :save [(:status save) (get-in save [:body "code"]) (get-in save [:body "message"])]
+                       :fence [(:status fence) (get-in fence [:body "code"]) (get-in fence [:body "message"])]})))))
 
 ;; ---- SRC -----------------------------------------------------------------------------------------------------------
 (defn src []

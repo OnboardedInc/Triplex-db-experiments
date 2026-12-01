@@ -138,8 +138,15 @@ grep -E "^ERA3_(SUMMARY|TALLY|PROGRESS)|ERA3_VIOLATION|Exception in|CompilerExce
 # [DX-ERA6 eighth pass] the run passes only when exactly the checks listed in era3/expected-failures.json fail, each in
 # the form the review describes (its own words quoted there), and every other check passes (era3/expected.py)
 rule=0; [[ $mode == on || $mode == subject || $mode == commit || " ${ERA3_EXTRA_ENV:-} " == *" TX2_REMOVAL_REPLAY_RULE=1 "* ]] && rule=1
-python3 "$(cd "$(dirname "$0")" && pwd)/expected.py" "$out/run.log" "${ERA3_MAIN:-1}" "$mode" "$phases" "${ERA3_PG:-0}" "$rule" > "$out/expected.txt"
+# [DX-ERA3 ninth review] the writer setting, for the save line's clojure.test runs (s5a3, s5era): general with TX2_SUBJECT_SAVE=0
+writer=server; [[ " ${ERA3_EXTRA_ENV:-} " == *" TX2_SUBJECT_SAVE=0 "* ]] && writer=general
+python3 "$(cd "$(dirname "$0")" && pwd)/expected.py" "$out/run.log" "${ERA3_MAIN:-1}" "$mode" "$phases" "${ERA3_PG:-0}" "$rule" "$writer" > "$out/expected.txt"
 expected_status=$?; cat "$out/expected.txt"
+# [DX-ERA3 ninth review] a clojure.test run (s5a3, s5era) exits non-zero whenever an assertion fails, listed or not: its
+# verdict is the expectation check's alone (the image check above still fails the run)
+if [[ ${ERA3_MAIN:-1} == s5a3 || ${ERA3_MAIN:-1} == s5era ]]; then
+  [[ $status == 3 ]] || status=$expected_status
+fi
 [[ $expected_status == 0 || $status != 0 ]] || status=1
 rm -rf "$out/src"
 exit "$status"
