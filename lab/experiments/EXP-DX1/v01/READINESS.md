@@ -9,7 +9,7 @@ reads, XQ6 the exact sweep; Mac toy evidence only): their options in "Proposed d
 put on the branch" with every gate on the final head and the contradictions found, and "Next server session" rewritten
 in the owner's order of 2026-11-24 with costs; and again that evening after three more (XQ7 the question reader,
 ACT7 settlement at 1 billion, HA2 failover recovery time): their rows in the merge and defaults tables, their gates, and
-steps 2b, 8, 10a to 10c, 17 and 18 of the session list; and on 2026-11-25 (morning) after the evening merge (ACT6 release limits, SCALE2 many accounts, S4 with S2, S3 and IMP2, RPT1 the reporting copy; the B2 key-deletion fix, pushed alone first; then XQ10 questions connected): step 0 (the stored-function identities, below) first, the faults the independent reviews reported, the options table, the merges, their gates with the image each ran, and "Next server session" rewritten with four totals. Updated on 2026-11-30 after the save line's sixth pass merged with the account setting off (section "The save line's sixth pass merged"). Updated again on 2026-11-30 after the load race fix merged (section "The load race fix merged"). Updated again on 2026-11-30 after the Publish line merged with every option off (section "The Publish line merged"). Updated again on 2026-11-30 after removal on request merged with every option and switch off (section "Removal on request merged"). Updated again on 2026-12-01 after the row-text fix merged (section "The row-text fix merged"). Updated again on 2026-12-01 after the transport check merged, with a correction to the row-text section (section "The transport check merged"). Updated again on 2026-12-01 after the test repairs merged, with a second correction to the row-text section (section "The test repairs merged"). Updated again on 2026-12-01 after the read options merged, off by default (section "The read options merged, off by default"). One row per
+steps 2b, 8, 10a to 10c, 17 and 18 of the session list; and on 2026-11-25 (morning) after the evening merge (ACT6 release limits, SCALE2 many accounts, S4 with S2, S3 and IMP2, RPT1 the reporting copy; the B2 key-deletion fix, pushed alone first; then XQ10 questions connected): step 0 (the stored-function identities, below) first, the faults the independent reviews reported, the options table, the merges, their gates with the image each ran, and "Next server session" rewritten with four totals. Updated on 2026-11-30 after the save line's sixth pass merged with the account setting off (section "The save line's sixth pass merged"). Updated again on 2026-11-30 after the load race fix merged (section "The load race fix merged"). Updated again on 2026-11-30 after the Publish line merged with every option off (section "The Publish line merged"). Updated again on 2026-11-30 after removal on request merged with every option and switch off (section "Removal on request merged"). Updated again on 2026-12-01 after the row-text fix merged (section "The row-text fix merged"). Updated again on 2026-12-01 after the transport check merged, with a correction to the row-text section (section "The transport check merged"). Updated again on 2026-12-01 after the test repairs merged, with a second correction to the row-text section (section "The test repairs merged"). Updated again on 2026-12-01 after the read options merged, off by default (section "The read options merged, off by default"). Updated again on 2026-12-01 after ACT12 merged (section "SDK reads across a removed row"). One row per
 priority: the bar, the latest measured value at 1 billion records and on the
 fresh database (430 million records, ten deep accounts of 100,000 subjects), the settings it was measured with, the
 verdict and the next step. Mac clocks are never used here; every number below is from a rented bare-metal server
@@ -2008,6 +2008,38 @@ The handoff does not make this measurement a merge gate.
 The scorecard's isolated stacks use attempt-specific volumes and release them at the end of the fixture.
 The base inventory image was removed during the handoff (`queue.log`). The push proof and final cleanup record
 are kept in the merge evidence and progress report.
+
+## SDK reads across a removed row (2026-12-01)
+
+ACT12 `690cdda1b` merged without conflicts into `ed0933c61`. The gates ran on merge commit `85f258e2e`.
+The transaction ID decoder accepts a gateway-created `_tx/erase-<UUID>` wherever it reads a journal transaction.
+The SDK still generates `_tx/<ULID>` for its own saves. The gateway source is byte-identical to the comparison
+base. See the independent review `a6c14208a`, `act12/REVIEW-1.md`, section 3 for the route coverage and section 4
+for the remaining limits.
+
+Evidence paths below are relative to `evidence/DX-MRG1/act12/`. The default option settings apply except for the
+named mode and writer or removal rule in each gate.
+
+| Gate | Result and evidence |
+| --- | --- |
+| Core unit | Exit 0, `Test Files  62 passed (62)` and `Tests  865 passed (865)` (`core.out`). |
+| SDK stack-free | Exit 0, `Test Files  80 passed \| 17 skipped (97)`, `Tests  514 passed \| 55 skipped (569)`. Live tests were disabled for this command (`sdk.out`). |
+| Type checks | Core, runtime test config, and entity test config exited 2 with exactly the reviewed 6, 3, and 3 diagnostics (`typechecks.out` and `tsc-core*-errors.txt`). Datomic, CLI and host exited 0 (`tsc-datomic.out`, `tsc-cli-resume.out`, `tsc-host.out`). The CLI needed a Postgres build, which printed `Tasks: 4 successful, 4 total` (`postgres-build-turbo.out`). |
+| Live SDK plain and save-wire | Exit 0 each, `Test Files  14 passed (14)` and `Tests  58 passed (58)`, zero skipped. The 14 files include the five new removal transaction tests. The two isolated stacks ran image `04f583d69376` with separate container IDs and the raised class-memory caps. Each reported 14 successful health observations and `Down exit 0` (`live-plain.out`, `live-save-wire.out`, respective `identity.json` and `health.txt`). |
+| Reviewed routes | Exit 0 for wide/general, wide/subject, account/general and account/subject. Each printed `ACT12R_VERDICT PASS` in plain and save-wire and `routes=64 answered=61 unsupported=3 failed=[] clear=0 problems=[]` (`reviewed/*-*.out`). The normal forms match with exit 0 and `REVIEW1_COMPARE EQUAL (64 routes, 8 runs, 0 differ)` (`reviewed/compare.out`). |
+| Paired cases and suites | Exit 0, `B2_PAIRED_COMPARE removals native log identical \| replies identical \| key store after a shred pass identical`. The none case prints the same three results. Both sides print `{:test 93, :pass 236390, :fail 0, :error 0}` and the sweep prints `{:test 1, :pass 89, :fail 0, :error 0}` (`standing/paired-suites.out`). Gateway suites also print `INT15_SUITES base and head equal` (`standing/gateway-suites.out`). |
+| Load fix | Both commands exited 0. `LR1R_COMPARE OK` (`standing/load-rest.out`). Control `060ad0fdd` printed `:wrong 3`. Head printed `:wrong 0, :answers {[409 "ProtectionPolicyMismatch"] 1600}` (`standing/load-race/lr1-base-loop.log`, `standing/load-race/lr1-this-loop.log`). |
+| Identity and removal comparisons | All 13 inventory settings report `equal 72; differ 0; missing 0; new keys 0`, followed by `DX-XQ10_IDENTS_COMPARE equal` (`standing/inventory-compare.out`). `PAIRED7_VERDICT OK`, `IDENTS7_VERDICT OK`, and `IDENTS9_VERDICT OK`, each exit 0 (`standing/paired7.out`, `standing/idents7.out`, `standing/idents9.out`). |
+| SDK differential | Exit 0, 26 `EQUAL` lines and four `datomic.api calls that differ in total (one branch, head): {}` lines (`standing/sdkdiff/compare.txt`). The base and head use their own SDK and core package builds. |
+| Recorded requests | Both sides print `first-refused: ['b'] stored-first: ['a']`. The names-only plus `timeoutMs` comparison uses that recorded order and exits 0 with 57 requests per side, equal statuses, and `DA01_TIMEOUT unmatched body counts 0 0`. The exchange control exits 1 with 3 unmatched bodies per side (`request-comparison.out`). |
+| Default toy scorecard | Exit 0, `**Per card: pass.**` (`card/SCORECARD-v0.1.md:595`) and `DX_V01_PREP1_MIXED {:test 1, :pass 41, :fail 0, :error 0}` (`card/PREP1-MIXED-TEST.log`). |
+
+The SDK differential also printed a diagnostic difference in how internal calls were attributed to `POST /read`
+in the plain SDK-head run. Total `datomic.api` counts are equal, and the request, answer, and step comparisons
+all passed (`standing/sdkdiff/compare.txt`).
+
+The live and scorecard runs removed their owned containers and volumes. The live tests, review copies, and scorecard
+are retained in private evidence. Mac fixture timings are diagnostic.
 
 ## Next server session (one driver, in this order; none has run)
 
