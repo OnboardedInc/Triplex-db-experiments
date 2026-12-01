@@ -1,6 +1,6 @@
 # Resume the change feed
 
-The change feed lists saved changes in Datomic log order. Use it to learn which subjects to read again. A cursor is the decimal string that tells the next request where to start. Save `nextT` and send it back unchanged as `fromT`. [Local API](/local-api)
+The change feed lists saved changes in Datomic log order. Use it to learn which subjects to read again. A cursor is the decimal string that tells the next request where to start. Save `nextT` and send it back unchanged as `fromT`. [Local tools](/tools)
 
 ## Read the identities in a feed entry
 
