@@ -14,7 +14,7 @@ export type SundayConfig = {
   scope: string;
   seedSha256: string;
   cluster: string;
-  facts: 162456470;
+  facts: 162456470 | 1000251169;
   seedOriginTag: string;
   seedOriginSha256: string;
   seedOriginTransferSha256: string;
@@ -40,7 +40,7 @@ export function readConfig(raw: string): SundayConfig {
   assert.match(c.seedOriginSha256, digest);
   assert.match(c.seedOriginTransferSha256, digest);
   assert.match(c.cluster, /^[1-9][0-9]{16,19}$/);
-  assert.equal(c.facts, 162456470);
+  assert(c.facts === 162456470 || c.facts === 1000251169);
   assert(Number.isInteger(c.tunnel) && c.tunnel >= 20 && c.tunnel <= 99);
   for (const site of [c.a, c.b]) {
     assert(

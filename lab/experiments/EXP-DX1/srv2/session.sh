@@ -40,7 +40,8 @@ allowed=" SESSION MACHINE COMMIT BUILD OUT_ROOT SCRATCH WAL_ROOT PRICE_PER_HOUR 
   FRESH_PGDATA_SOURCE STORAGE_ENV READ_AHEAD_OFF DX_REMOTE_READER_HOST SECOND_READER_LISTEN SECOND_READER_URL
   MACHINE1_PRIVATE DRY_ROOT DRY_IMAGE DRY_CHECKOUT EVIDENCE_HOST_DIR
   WAL_DEVICE STAGE_CARD_DRY CARD_PERMITS CARD_PARTS VERIFY_SAMPLES REBUILD_DRY_RUN DEMO_TRACE A1_VARIANTS A1_PINS
-  A1_SEATS PERMITS_LINE PUBLISH_BESIDE DEMO_TRACE_COMPONENTS READ_OPTIONS_REF STAGED_ROW_LIMIT "
+  A1_SEATS PERMITS_LINE PUBLISH_BESIDE DEMO_TRACE_COMPONENTS READ_OPTIONS_REF STAGED_ROW_LIMIT
+  SRV6_LEDGER SRV6_LOSS_CONFIG SRV6_NOTICES_REF SRV6_CATALOGUE SRV6_CATALOGUE_DRIVER "
 allowed=" $(echo $allowed) "
 settings_sha256=$( (command -v sha256sum >/dev/null && sha256sum "$settings" || shasum -a 256 "$settings") | cut -d' ' -f1)
 while IFS= read -r line || [[ -n $line ]]; do
@@ -67,6 +68,20 @@ for v in STOP_NEW_STEP DELETE_AT PRICE_PER_HOUR SPEND_BEFORE; do [[ ${!v} =~ ^[0
    $DEMO_TRACE_COMPONENTS =~ ^(node|gateway|tx-jfr|gw-jfr|postgres)(,(node|gateway|tx-jfr|gw-jfr|postgres))*$ ]] ||
   { echo "session.sh: a setting is out of range (WAL_DEVICE STAGE_CARD_DRY CARD_PERMITS CARD_PARTS VERIFY_SAMPLES REBUILD_DRY_RUN DEMO_TRACE A1_* PERMITS_LINE PUBLISH_BESIDE)" >&2; exit 2; }
 card_parts_list=${CARD_PARTS//,/ }
+if [[ $SESSION == srv6 && $action == srv6-describe ]]; then
+  case $step in
+    stage|p1|q1|q2|q3|finish) target=srv2/session.sh;;
+    removal) target=srv6/removal.sh;;
+    commits) target=v01/run.ts;;
+    loss) target=srv6/loss.sh;;
+    catalogue|catalogue-pair) target=srv6/catalogue.mjs;;
+    *) exit 2;;
+  esac
+  [[ -f "$here/../$target" ]] || { echo "[srv6] missing driver $target" >&2; exit 2; }
+  case $target in *.sh) bash -n "$here/../$target";; *.mjs) node --check "$here/../$target";; esac
+  printf '[srv6] driver %s accepts %s\n' "$target" "$step"
+  exit 0
+fi
 if ((dry)); then
   [[ $(uname -s) == Darwin ]] || { echo "session.sh: --dry-run runs on the Mac toy" >&2; exit 2; }
   need DRY_ROOT; [[ $DRY_ROOT == /* ]] || exit 2
@@ -83,6 +98,22 @@ export SRV2_STEP=$step   # [DX-SRV4] the step's name inside the functions that s
 # ---------- spend: elapsed machine minutes at PRICE_PER_HOUR, plus what was spent before ----------
 # MACHINE_x_STARTED / _ENDED are epoch seconds the orchestrator writes from the provider's order and delete times.
 . "$here/lib.sh"
+if [[ $SESSION == srv6 && $step != finish ]]; then
+  require_srv4_timer
+  [[ ${SRV6_DISPATCH:-} == "$step" && $(git -C "$repo" rev-parse HEAD) == "$COMMIT" &&
+     $(git -C "$repo" rev-parse 'refs/tags/v0.1.0-rc1^{commit}') == "$COMMIT" ]] || exit 2
+  : "${SRV6_CATALOGUE:=0}"
+  [[ $SRV6_CATALOGUE =~ ^[01]$ && $CARD_PARTS == 2 && $PUBLISH_BESIDE == 1 &&
+     $STAGE_CARD_DRY == 0 && $REBUILD_DRY_RUN == on ]] || exit 2
+  export TRIPLEX_DATOMIC_FAST_PATHS=save-wire DX_REMOVAL_PER_ACCOUNT=1 DX_REMOVAL_SUBJECT_CHECK=1 DX_REMOVAL_COMMIT_BOUNDARY=1
+  export DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 DX_RD1_READ_FILTER=1
+  if [[ $SRV6_CATALOGUE == 1 && $step != stage && $step != catalogue && $step != catalogue-pair ]]; then
+    need SRV6_CATALOGUE_DRIVER
+    bash "$SRV6_CATALOGUE_DRIVER" preflight "$step" "$COMMIT" "$settings"
+    export DX_GATEWAY_ENV_READ="${DX_GATEWAY_ENV_READ:-} TX2_ATTRIBUTE_CATALOGUE=1"
+    export DX_GATEWAY_ENV_WRITE="${DX_GATEWAY_ENV_WRITE:-} TX2_ATTRIBUTE_CATALOGUE=1"
+  fi
+fi
 if [[ $SESSION == srv4 ]]; then
   # [DX-SRV5] Why: one machine and the reviewed opt-in read build are the SRV4 contract.
   # Rejected: running an older gateway and interpreting absent read counters as zero.
@@ -106,6 +137,7 @@ if [[ $SESSION == srv4 ]]; then
   fi
 fi
 guard() {  # refuse a new step past STOP_NEW_STEP; refuse anything past DELETE_AT
+  [[ $SESSION != srv6 ]] || return 0 # SRV6 dispatch owns the two-clock admission.
   local spent running high verdict
   read -r spent running < <(spend_now)
   [[ $step != finish ]] || return 0   # [DX-SRV5] Evidence collection is still allowed at either stop line.
@@ -120,6 +152,7 @@ guard() {  # refuse a new step past STOP_NEW_STEP; refuse anything past DELETE_A
   esac
 }
 watcher() {  # stops the step at DELETE_AT or 25% past the planned ceiling
+  [[ $SESSION != srv6 ]] || return 0
   local target=$1 spent running started high reason
   started=$(date +%s); high=$(step_high_minutes "$step")
   while kill -0 "$target" 2>/dev/null; do
@@ -176,7 +209,7 @@ run_step() {  # runs "$@" in its own process group with the spend watcher beside
   record start 0 ${opts[@]+"${opts[@]}"}
   set +e
   # Its own process group where the command is a program (setsid on the server), so the watcher stops all of it.
-  if [[ $(type -t "$1") != function ]] && command -v setsid >/dev/null; then setsid "$@" & else ( "$@" ) & fi
+  if [[ $SESSION != srv6 && $(type -t "$1") != function ]] && command -v setsid >/dev/null; then setsid "$@" & else ( "$@" ) & fi
   local pid=$!
   watcher "$pid" & local w=$!
   wait "$pid"; code=$?
@@ -394,7 +427,7 @@ stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and th
       cd '"$BUILD"'/repository
       set -a; . '"$STORAGE_ENV"'; set +a   # AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, S3_ENDPOINT, S3_BUCKET: environment only
       DEMO_ROOT='"$DEMO_ROOT"' DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 bash demo/server-up.sh --fetch
-      bash demo/server-down.sh
+      DEMO_ROOT='"$DEMO_ROOT"' bash demo/server-down.sh
       # The SCALE1 metadata directory (image.json, transfer.json) beside the fresh archive; pinned by digest.
       mkdir -p '"$SCALE1_IMAGE"'
       export RCLONE_CONFIG_S_TYPE=s3 RCLONE_CONFIG_S_PROVIDER=Other RCLONE_CONFIG_S_ENV_AUTH=false RCLONE_CONFIG_S_ACCESS_KEY_ID=$AWS_ACCESS_KEY_ID \
@@ -490,7 +523,7 @@ b4|q1)  # the commit-time index: backfill of a copy of the 1 billion database, V
   # setting (VERIFY_SAMPLES, default 1,000 per account), the dry run a setting (REBUILD_DRY_RUN, default on); the
   # backfilled copy is left stopped at $SCRATCH/backfilled and every later step reads only copies of it.
   if ((dry)); then run_step -- dry_gate aged-index lab/experiments/EXP-DX1/real2/aged-gate.sh
-  else server_env; expect_entries=(); [[ $SESSION != srv4 ]] || expect_entries=(--expect-entries 17934000)
+  else server_env; expect_entries=(); [[ $SESSION != srv4 && $SESSION != srv6 ]] || expect_entries=(--expect-entries 17934000)
     run_step declaration=deep-6 reader=tuned DX_CROSS_INDEX=1 DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 "samples=$VERIFY_SAMPLES" "rebuildDryRun=$REBUILD_DRY_RUN" -- bash -c "set -e
       [[ ! -e '$SCRATCH/backfilled' ]] || { echo '[srv2] $SCRATCH/backfilled exists: a backfill already ran; remove it to run again' >&2; exit 2; }
       cp -a --reflink=auto '$AGED_PGDATA_SOURCE' '$SCRATCH/backfilled'
@@ -534,7 +567,7 @@ q2)  # SRV4 Q2: questions across subjects on the backfilled index at 1 billion, 
   if ((dry)); then run_step -- env DX_CROSS_INDEX=1 DX_SWEEP_SHAPES=all DX_XQ7_PLAN=index bash -c "$(declare -f dry_stack_gate heavy); repo=$repo EVID=$EVID step=$step
       dry_stack_gate xq7-index lab/experiments/EXP-DX1/xq7/gate.sh dryrun.ts"
   else server_env; secret=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
-    strict=0; [[ $SESSION != srv4 ]] || strict=1
+    strict=0; [[ $SESSION != srv4 && $SESSION != srv6 ]] || strict=1
     run_step plan=index DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 DX_CROSS_INDEX=1 DEMO_QUESTION_READER=1 DX_READ_IO_COUNTERS=1 "DX_SRV5_STRICT=$strict" -- bash -c "set -e; $(declare -f demo_up demo_down scan_stats need)
       DEMO_ORIGINAL_OVERRIDE=$SCRATCH/backfilled demo_up DEMO_QUESTION_READER=1 DX_QUESTION_MAIN_REFUSES=0 DX_READ_IO_COUNTERS=1 \
         DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 \
@@ -641,6 +674,29 @@ b8)  # optional: the card on the fresh database (430 million records), as A4
   else server_env; need FRESH_PGDATA_SOURCE; run_step "EXTRA=$product_opts $(read_opts)" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
       PART_SOURCE=$FRESH_PGDATA_SOURCE EXTRA='$product_opts $(read_opts)' card_parts $OUT_ROOT/b8/card '1 2 3' fresh production-S-noburst server-32 300 tuned
       env PATH=$BUILD/tools/bin:\$PATH $BUILD/tools/bin/node lab/bin/scorecard.mjs --assemble --commit $COMMIT --out $OUT_ROOT/b8/card"; fi;;
+commits|removal|loss|catalogue|catalogue-pair)
+  [[ $SESSION == srv6 && $dry == 0 ]] || exit 2
+  server_env
+  case $step in
+    commits)
+      EXTRA="$product_opts $(read_opts)" run_step reader=tuned permits=12 tape=production-S-noburst -- card_parts \
+        "$EVID/card" 2 1B production-S-noburst server-32 300 tuned;;
+    removal)
+      notices=off
+      if [[ -n ${SRV6_NOTICES_REF:-} ]]; then
+        [[ $SRV6_NOTICES_REF =~ ^[a-f0-9]{40}$ ]] && git merge-base --is-ancestor "$SRV6_NOTICES_REF" "$COMMIT" || exit 2
+        notices=on
+      fi
+      run_step scope=per-account "notices=$notices" -- bash "$here/../srv6/removal.sh" "$EVID" "$notices";;
+    loss)
+      need SRV6_LOSS_CONFIG
+      role=a; [[ $MACHINE == A ]] || role=b
+      run_step "role=$role" policy=B -- bash "$here/../srv6/loss.sh" "$role" "$SRV6_LOSS_CONFIG" "$AGE_HANDOFF_JSON" "$AGE_HANDOFF_SHA256";;
+    catalogue|catalogue-pair)
+      [[ $SRV6_CATALOGUE == 1 ]] || { echo '[srv6] catalogue not measured: absent from the approved profile'; exit 2; }
+      need SRV6_CATALOGUE_DRIVER
+      run_step "catalogue=on" -- node "$here/../srv6/catalogue.mjs" "$step" "$COMMIT" "$settings" "$EVID" "$SRV6_CATALOGUE_DRIVER";;
+  esac;;
 finish)  # A10 / B10: evidence archives with checksums for the copy to the Mac, then hand the delete to the driver
   run_step -- bash -c "set -e
     out=$(root "$OUT_ROOT"); cd \"\$out\"

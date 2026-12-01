@@ -124,9 +124,10 @@ async function readCurrent(entities: string[], head: number) {
     for (const r of rows) if (/^:task\/field-\d+$/.test(r.attribute) || r.attribute.startsWith(":form/")) current.set(r.entity_id + "|" + r.attribute, r.id);
   }
 }
-type Outcome = { kind: "save" | "read"; start: number; end: number; status: number | "ok"; code?: string };
-async function playCell(rate: number, label: string, outcomes: Outcome[], onStart?: (start: number) => void) {
-  const tape = tapeOf(rate, label);
+type Outcome = { kind: "save" | "read"; subject: string; start: number; end: number; status: number | "ok"; code?: string; offer?: number };
+const perAccount = process.env.SRV6_REMOVAL === "1";
+async function playCell(rate: number, label: string, outcomes: Outcome[], onStart?: (start: number) => void, tapeLabel = label) {
+  const tape = tapeOf(rate, tapeLabel);
   const entities = [...new Set(tape.map((e) => e.owner))];
   await readCurrent(entities, (await basis()).head);
   for (const a of new Set(tape.map((e) => e.account))) await saverFor(a);
@@ -146,7 +147,7 @@ async function playCell(rate: number, label: string, outcomes: Outcome[], onStar
       const end = now();
       fromOffer.push(end - (start + e.ms)); fromSend.push(end - sent); saves++; facts += factsOf.length;
       protectedFacts += attrs.filter((a) => fields.includes(a)).length;
-      outcomes.push({ kind: "save", start: sent, end, status: "ok" });
+      outcomes.push({ kind: "save", subject: e.owner, offer: start + e.ms, start: sent, end, status: "ok" });
       const added = new Set<string>(input.newIds ?? []);
       for (const r of input.rows ?? []) if (added.has(r.id) && attrs.includes(r.attribute)) current.set(e.owner + "|" + r.attribute, r.id);
       for (const f of factsOf) lastValue.set(e.owner + "|" + f.a, f.v.value);
@@ -154,7 +155,7 @@ async function playCell(rate: number, label: string, outcomes: Outcome[], onStar
       const status = error instanceof DatomicHttpError ? error.status : (error?.status ?? 0);
       const code = error?.code ?? String(error?.message ?? error).slice(0, 60);
       refused[status + " " + code] = (refused[status + " " + code] ?? 0) + 1;
-      outcomes.push({ kind: "save", start: sent, end: now(), status, code });
+      outcomes.push({ kind: "save", subject: e.owner, offer: start + e.ms, start: sent, end: now(), status, code });
       dirty.add(e.owner);   // the outcome may be unknown: read the subject's rows again before its next save
       for (const f of factsOf) lastValue.delete(e.owner + "|" + f.a);
     }
@@ -167,21 +168,29 @@ async function playCell(rate: number, label: string, outcomes: Outcome[], onStar
     fromSend: { p50: pct(fromSend, 0.5), p99: pct(fromSend, 0.99) } };
 }
 // ---- the read line: SEATS pinned re-readers over the tape's subjects at one position ----
-async function readLine(label: string, duration: number, outcomes: Outcome[], pin?: number) {
-  const entities = [...new Set(tapeOf(rates[0]!, "hot").map((e) => e.owner))].slice(0, 1000);
+async function readLine(label: string, duration: number, outcomes: Outcome[], pin?: number, exclude?: string) {
+  const entities = [...new Set(tapeOf(rates[0]!, "hot").map((e) => e.owner))].filter(e => e !== exclude).slice(0, 1000);
   const position = pin ?? (await basis()).head;
+  const basisAt = { recordedPosition: position, validAt: SEED_VALID_FROM };
+  const fingerprint = (rows: unknown[]) => sha(rows.map(row => JSON.stringify(row)).sort());
+  const reference = new Map<string, string>();
+  if (exclude) for (const subject of entities)
+    reference.set(subject, fingerprint(await available("pinned control", () => writerClient.rows(db, { entityIds: [subject], basis: basisAt }))));
   const lat: number[] = [], refused: Record<string, number> = {};
   const end = now() + duration * 1000;
   await Promise.all(Array.from({ length: seats }, async (_, seat) => {
     for (let k = seat; now() < end; k += seats) {
       const t0 = now();
+      const subject = entities[k % entities.length]!;
       try {
-        await readerClient.rows(db, { entityIds: [entities[k % entities.length]!], basis: { recordedPosition: position, validAt: SEED_VALID_FROM } });
-        const t1 = now(); lat.push(t1 - t0); outcomes.push({ kind: "read", start: t0, end: t1, status: "ok" });
+        const rows = await readerClient.rows(db, { entityIds: [subject], basis: basisAt });
+        const t1 = now(); lat.push(t1 - t0); outcomes.push({ kind: "read", subject, start: t0, end: t1, status: "ok" });
+        if (exclude && reference.get(subject) !== fingerprint(rows))
+          outcomes.push({ kind: "read", subject, start: t0, end: t1, status: 0, code: "PinnedRowsDiffer" });
       } catch (error: any) {
         const status = error?.status ?? 0, code = error?.code ?? "error";
         refused[status + " " + code] = (refused[status + " " + code] ?? 0) + 1;
-        outcomes.push({ kind: "read", start: t0, end: now(), status, code });
+        outcomes.push({ kind: "read", subject, start: t0, end: now(), status, code });
       }
     }
   }));
@@ -224,6 +233,13 @@ const diff = await diag(write, "k-tx-diff", { fromT: b0.t + 1, toT: b1.t });
 const k0 = { declared, declareMs, readerReadyMs, writerReadyMs, readBack: frontier, headBefore: b0.head, headAfter: b1.head, tBefore: b0.t, tAfter: b1.t, transactions: diff };
 log("K0", k0);
 assert(frontier?.protected === true && frontier.seq === 0 && b1.head === b0.head, "K0: declaration not read back, or the head moved");
+if (perAccount) {
+  // [DX-SRV6] Why: require the persisted account rule before the matched removal run.
+  // Rejected: inferring the database mode from a gateway option.
+  const mode = await writerClient.request<{ perAccount?: boolean }>("POST", `/v2/db/${db}/removal-per-account`, {});
+  assert.equal(mode.perAccount, true);
+  log("account-rule", mode);
+}
 assert.deepEqual([...declared.attributes].sort(), [...fields].sort());
 protectedPhase = true;
 const on = await phase("on");
@@ -251,20 +267,31 @@ let k4: object | undefined;
 if (values.removal === "on") {
   const outcomes: Outcome[] = [];
   const rate = rates[Math.min(1, rates.length - 1)]!;
+  const candidate = perAccount ? [...lastValue.keys()].find(key => fields.includes(key.slice(key.indexOf("|") + 1))) : undefined;
+  const victim = candidate?.slice(0, candidate.indexOf("|")) ?? tapeOf(rate, "victim")[0]!.owner;
+  const control: Outcome[] = [];
+  if (perAccount) await Promise.all([
+    playCell(rate, "k4-control", control, undefined, "k4-matched"),
+    readLine("k4-control", seconds, control, undefined, victim),
+  ]);
   const pin = (await basis()).head;
-  const victim = tapeOf(rate, "victim")[0]!.owner;
   const before: any[] = await available("victim", () => readerClient.rows(db, { entityIds: [victim], basis: { recordedPosition: pin, validAt: SEED_VALID_FROM } })) as any[];
   const removedRows = before.filter((r) => fields.includes(r.attribute));
   const removedIds = removedRows.map((r) => r.id), removedValues = new Set(removedRows.map((r) => r.value_string));
   assert(removedIds.length > 0, "K4: the victim has no protected value");
   let removal: any, asked = 0, acked = 0;
+  let startRemoval!: (start: number) => void;
+  const startOfOffers = new Promise<number>(resolve => { startRemoval = resolve; });
   const removing = (async () => {
-    await sleep(Math.max(1000, seconds * 1000 / 3));
+    await sleep(Math.max(0, await startOfOffers + Math.max(1000, seconds * 1000 / 3) - now()));
     asked = now();
     removal = await writerClient.erase(db, "k4/" + victim, fields.map((attribute) => ({ entityId: victim, attribute })));
     acked = now();
   })();
-  const [cell, reads] = await Promise.all([playCell(rate, "k4", outcomes), readLine("k4", seconds, outcomes, pin), removing]);
+  const [cell, reads] = await Promise.all([
+    playCell(rate, "k4", outcomes, startRemoval, perAccount ? "k4-matched" : "k4"),
+    readLine("k4", seconds, outcomes, pin, perAccount ? victim : undefined), removing,
+  ]);
   const refusedAt = outcomes.filter((o) => o.status === 503);
   const window = refusedAt.length ? { first: Math.min(...refusedAt.map((o) => o.start)) - asked, last: Math.max(...refusedAt.map((o) => o.end)) - asked } : null;
   const after = outcomes.filter((o) => o.start > acked);
@@ -290,6 +317,28 @@ if (values.removal === "on") {
     afterAck: { saves: after.filter((o) => o.kind === "save" && o.status === "ok").length, reads: after.filter((o) => o.kind === "read" && o.status === "ok").length,
       refused: after.filter((o) => o.status !== "ok").length },
     gone, seen };
+  if (perAccount) {
+    const account = victim.split("/").slice(0, 2).join("/") + "/";
+    const scopeOf = (o: Outcome) => o.subject === victim ? "subject" : o.subject.startsWith(account) ? "same" : "other";
+    const windowOf = (o: Outcome) => o.end < asked ? "before" : o.start > acked ? "after" : "during";
+    const groups = Object.fromEntries(["subject", "same", "other"].map(scope => [scope,
+      Object.fromEntries(["control", "before", "during", "after"].map(window => [window,
+        Object.fromEntries(["save", "read"].map(kind => {
+          const hits = (window === "control" ? control : outcomes.filter(o => windowOf(o) === window))
+            .filter(o => scopeOf(o) === scope && o.kind === kind);
+          const good = hits.filter(o => o.status === "ok");
+          const times = good.map(o => o.end - (o.offer ?? o.start));
+          const refusals = hits.filter(o => o.status !== "ok").reduce<Record<string, number>>((counts, o) => {
+            const key = `${o.status} ${o.code ?? ""}`;
+            counts[key] = (counts[key] ?? 0) + 1;
+            return counts;
+          }, {});
+          return [kind, { n: times.length, p99Ms: pct(times, 0.99), refusals }];
+        }))])),
+    ]));
+    fs.writeFileSync(path.join(out, "account-windows.json"), JSON.stringify({ asked, acked, pin, groups, control, outcomes }, null, 2) + "\n", { flag: "wx" });
+    assert(!outcomes.some(o => o.code === "PinnedRowsDiffer"), "Pinned read differed during the removal cell");
+  }
   log("K4", k4);
   assert(Object.values(gone).every(Boolean), "K4: a removed value is still answered");
   assert((k4 as any).afterAck.saves > 0 && (k4 as any).afterAck.reads > 0, "K4: saves or reads did not resume");

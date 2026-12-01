@@ -71,6 +71,19 @@ const origin = readScaleSeal(
   c.seedOriginTransferSha256,
 );
 assert.equal(origin.scope.name, c.scope);
+// [DX-SRV6] Why: bind the aged run to its own archive handoff and original loader.
+// Rejected: accepting the billion-record claim from the private configuration alone.
+let aged: { head: number; pin: string } | undefined;
+if (c.facts === 1000251169) {
+  const bytes = fs.readFileSync(process.env.SRV6_AGED_HANDOFF!);
+  const pin = hash(bytes.toString());
+  assert.equal(pin, process.env.SRV6_AGED_SHA256);
+  const b = JSON.parse(bytes.toString());
+  assert(b.version === "triplex-age1-scorecard/1" && b.scope === origin.key &&
+    b.sourceSeed?.["manifest-sha"] === origin.pin && b.records === c.facts &&
+    Number.isSafeInteger(b.logicalHead) && b.logicalHead > origin.scope.cut);
+  aged = { head: b.logicalHead, pin };
+}
 
 async function checkLocal() {
   assert(absolute(process.cwd()));
@@ -122,6 +135,7 @@ async function checkLocal() {
     files: seedFiles(read(manifest), c.seedSha256),
     images: serverImages(),
     facts: c.facts,
+    aged: aged ?? null,
     origin: c.seedOriginSha256,
     transfer: c.seedOriginTransferSha256,
     started: new Date().toISOString(),
@@ -236,6 +250,7 @@ async function serverB(proof: Ready) {
       a.seed,
       a.files,
       a.facts,
+      a.aged,
       a.origin,
       a.transfer,
       a.images,
@@ -251,6 +266,7 @@ async function serverB(proof: Ready) {
       seed,
       proof.files,
       proof.facts,
+      proof.aged,
       proof.origin,
       proof.transfer,
       proof.images,
@@ -348,6 +364,7 @@ async function serverB(proof: Ready) {
             standby: { ...seed, directory: c.b.seedDirectory },
             scope: origin.key,
             origin,
+            agedHead: aged?.head,
           },
           (e) => {
             const images = [proof.images[pgImage]!, proof.images[datomicImage]!];

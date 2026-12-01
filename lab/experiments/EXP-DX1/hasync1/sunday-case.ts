@@ -34,7 +34,7 @@ export async function sundayCase(
   parent: string,
   session: string,
   cell: Cell,
-  seed: SundayPair & { origin: AdoptedSeed },
+  seed: SundayPair & { origin: AdoptedSeed; agedHead?: number },
   assign: (e: Evidence) => { a: Site; b: Site },
 ) {
   const mode = cell.kind === "planned" ? "hasync-move" : "hasync-ack";
@@ -48,6 +48,7 @@ export async function sundayCase(
     cell,
     seedSha256: seed.primary.sha256,
     cluster: seed.primary.cluster,
+    agedHead: seed.agedHead ?? null,
   };
   e.write("sunday-inputs", bindings);
   const sizes: [Role, number, string][] = [
@@ -85,12 +86,13 @@ export async function sundayCase(
     await pair.service();
     await pair.checkServerProfile();
     const original = new DatomicClient(pair.writer, 20000);
-    const originalReceipts = await checkAdoptedPeer(original, seed.origin, seedPosition).finally(
+    const head = seed.agedHead ?? seedPosition;
+    const originalReceipts = await checkAdoptedPeer(original, seed.origin, head).finally(
       () => original.close(),
     );
     e.write("sunday-origin", { ...bindings, originalReceipts });
     reader = new DatomicClient(pair.reader, 5500);
-    assert.equal((await reader.basis(ac.db)).position.v, String(seedPosition));
+    assert.equal((await reader.basis(ac.db)).position.v, String(head));
     for (const role of ["pg", "target"] as const)
       assert.equal(
         await pair.sql(
@@ -111,7 +113,7 @@ export async function sundayCase(
     await pair.walSample("before-offers");
     await pair.recordWalSource("before-offers");
     e.write("sunday-before-offers", { ...bindings, beforeOffers, walSamples: pair.walSamples });
-    traffic = await sundayTraffic(e, pair.route!, reader, seed.scope, cell.rate);
+    traffic = await sundayTraffic(e, pair.route!, reader, seed.scope, cell.rate, head);
     const flow = traffic;
     assert.equal(flow.db, ac.db);
     await sleep(12250);

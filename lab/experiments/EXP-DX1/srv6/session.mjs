@@ -1,0 +1,209 @@
+import assert from "node:assert/strict";
+import { spawn, execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repo = path.resolve(here, "../../../..");
+const dx = "lab/experiments/EXP-DX1";
+const rate = 1.09;
+const cap = 40;
+const booking = 36;
+const reserveMinutes = 30;
+const rows = {
+  stage: [40, 1, "stage"],
+  catalogue: [145, 1, "catalogue"],
+  publish: [100, 1, "p1"],
+  removal: [100, 1, "removal"],
+  commits: [120, 1, "commits"],
+  "catalogue-pair": [290, 1, "catalogue-pair"],
+  q1: [100, 1, "q1"],
+  q2: [130, 1, "q2"],
+  q3: [170, 1, "q3"],
+  "loss-order": [240, 2, null],
+  loss: [240, 2, "loss"],
+  finish: [30, 1, "finish"],
+};
+const optional = ["q1", "q2", "q3", "catalogue-pair"];
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    settings: { type: "string" },
+    "dry-run": { type: "boolean" },
+  },
+});
+const [step, tag] = positionals;
+assert(positionals.length === 2 && Object.hasOwn(rows, step) && /^[a-z0-9][a-z0-9-]{0,63}$/.test(tag ?? ""),
+  "usage: session.mjs STEP TAG --settings FILE [--dry-run]");
+const [minutes, machines, legacyStep] = rows[step];
+const dry = values["dry-run"] === true;
+assert(values.settings && path.isAbsolute(values.settings), "Give an absolute private settings file");
+const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
+const settingsBytes = fs.readFileSync(values.settings);
+const settings = Object.create(null);
+for (const line of settingsBytes.toString().split("\n").filter(line => line && !line.startsWith("#"))) {
+  const m = /^([A-Z][A-Z0-9_]*)=([A-Za-z0-9_./:,+@=-]*)$/.exec(line);
+  assert(m, "Settings must be KEY=plain-value");
+  assert(!Object.hasOwn(settings, m[1]), "Settings contain a duplicate key");
+  settings[m[1]] = m[2];
+}
+assert(settings.SESSION === "srv6" && ["A", "B"].includes(settings.MACHINE));
+assert.match(settings.COMMIT ?? "", /^[a-f0-9]{40}$/);
+assert(settings.PRICE_PER_HOUR === "1.09" && settings.CLEANUP_MINUTES === "30" &&
+  settings.STOP_NEW_STEP === "36" && settings.DELETE_AT === "39", "Use the plan's fixed limits");
+for (const key of ["OUT_ROOT", "SRV6_LEDGER"]) assert(path.isAbsolute(settings[key] ?? ""), `Missing absolute ${key}`);
+const outRoot = dry ? path.resolve(settings.DRY_ROOT, "." + settings.OUT_ROOT) : settings.OUT_ROOT;
+if (dry) assert(path.isAbsolute(settings.DRY_ROOT ?? ""));
+else {
+  assert(process.platform === "linux" && process.getuid() === 0, "Server mode requires root on Linux");
+  if (step !== "finish") {
+    assert(git("rev-parse", "HEAD") === settings.COMMIT &&
+      git("rev-parse", "refs/tags/v0.1.0-rc1^{commit}") === settings.COMMIT, "Run from the release candidate checkout");
+    git("merge-base", "--is-ancestor", settings.COMMIT, "origin/exp/DX-INT1");
+    assert(!git("status", "--porcelain"), "Use a clean release checkout");
+    assert(fs.readFileSync("/run/srv4-self-delete/verified", "utf8").trim() === "HTTP 200");
+    execFileSync("systemctl", ["is-active", "--quiet", "srv4-self-delete.timer"]);
+  }
+}
+const now = () => Math.floor(Date.now() / 1000);
+function readLedger() {
+  const ledger = JSON.parse(fs.readFileSync(settings.SRV6_LEDGER));
+  const at = now();
+  const hosts = ledger.hosts;
+  assert(Array.isArray(hosts) && hosts.length >= 1 && hosts.length <= 2, "Ledger needs one or two orders");
+  assert(hosts[0].role === "A" && (hosts.length === 1 || hosts[1].role === "B"), "Ledger order is A followed by B");
+  let elapsed = 0;
+  const live = [];
+  for (const host of hosts) {
+    assert(Number.isInteger(host.start) && host.start > 0 && host.start <= at);
+    assert(host.end === undefined || (Number.isInteger(host.end) && host.start <= host.end && host.end <= at));
+    elapsed += (host.end ?? at) - host.start;
+    if (host.end === undefined) live.push(host.role);
+  }
+  return { elapsed: elapsed * rate / 3600, live, ledger };
+}
+const dollars = (minutes) => minutes * rate / 60;
+function admission() {
+  const { elapsed, live, ledger } = readLedger();
+  if (step === "finish") {
+    assert(live.includes(settings.MACHINE), "Finish only on a still-billed machine");
+    return { elapsed, live, projected: elapsed, allow: true };
+  }
+  const loss = step === "loss" || step === "loss-order";
+  assert(live.includes(settings.MACHINE) && live.length === (step === "loss" ? 2 : 1), "Unexpected live machine count");
+  if (step !== "loss") assert(settings.MACHINE === "A", "Run this step on A");
+  if (!dry && (step === "loss-order" || step === "loss")) {
+    assert(ledger.lossCompleted === undefined && (step !== "loss-order" || ledger.hosts.length === 1), "One machine-loss attempt per session");
+    if (step === "loss") assert(ledger.hosts.every(host => host.timerVerified === true), "Both timers need HTTP 200 before paired work");
+    if (step === "loss-order") {
+      const { observedAt, percent, resetsAt } = ledger.usage;
+      assert(Number.isInteger(observedAt) && observedAt <= now() && now() - observedAt <= 300 &&
+        Number.isFinite(percent) && percent >= 0 && percent <= 80 && Number.isInteger(resetsAt) &&
+        resetsAt - now() > 86400, "No order above 80% usage or in the last 24 hours");
+    }
+  }
+  const holdLoss = optional.includes(step) && ledger.lossCompleted !== true;
+  // [DX-SRV6] Why: reserve both machine clocks before optional work or the second order.
+  // Rejected: waiting until B is billed to discover the paired work does not fit.
+  const projected = elapsed + dollars(minutes * machines + reserveMinutes * machines +
+    (holdLoss ? rows.loss[0] * 2 + reserveMinutes : 0));
+  return { elapsed, live, projected, allow: projected <= booking };
+}
+const fit = admission();
+const out = path.join(outRoot, "dispatch", settings.MACHINE, tag);
+fs.mkdirSync(path.dirname(out), { recursive: true, mode: 0o700 });
+fs.mkdirSync(out, { mode: 0o700 });
+const record = {
+  step, tag, source: settings.COMMIT, controller: git("rev-parse", "HEAD"),
+  settingsSha256: sha(settingsBytes), machine: settings.MACHINE, dry,
+  stepMinutes: minutes, billedMachines: machines, reserveMinutes,
+  startedAt: new Date().toISOString(), admission: fit,
+};
+const recordPath = path.join(out, "run-record.json");
+const write = () => {
+  const next = recordPath + ".next";
+  fs.writeFileSync(next, JSON.stringify(record, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+  fs.renameSync(next, recordPath);
+};
+write();
+const close = (exit) => {
+  record.end = { at: new Date().toISOString(), exit };
+  write();
+  console.log(`[srv6] ${step} exit ${exit}; record written dispatch/${settings.MACHINE}/${tag}/run-record.json`);
+  process.exitCode = exit;
+};
+console.log(`[srv6] ${step} elapsed USD ${fit.elapsed.toFixed(2)}; forecast USD ${fit.projected.toFixed(2)}; ${machines} billed machine(s)`);
+if (!fit.allow) {
+  console.log(`[srv6] REFUSED ${step}: forecast exceeds USD ${booking} including reserve`);
+  close(98);
+} else if (dry) {
+  // [DX-SRV6] Why: use the same step mapping and parse the chosen launcher without starting an engine.
+  // Rejected: passing a server step to a fake provider or reusing production evidence.
+  const code = legacyStep ? execFileSync("bash", ["-n", path.join(repo, dx, "srv2/session.sh")]) : undefined;
+  assert(code === undefined || code.length === 0);
+  const dryArgs = legacyStep ? ["bash", path.join(repo, dx, "srv2/session.sh"), legacyStep, "--settings", values.settings, "--action", "srv6-describe"] : null;
+  if (dryArgs) console.log(execFileSync(dryArgs[0], dryArgs.slice(1), { encoding: "utf8" }).trim());
+  console.log(`[srv6] parsed ${step} (toy dry-run)`);
+  close(0);
+} else if (legacyStep === null) {
+  console.log("[srv6] second order fits the spend forecast; apply the usage, timer and scheduled-deletion rules");
+  close(0);
+} else {
+  // [DX-SRV6] Why: the second role may start in parallel on B. Locally a single
+  // paid step owns the slot. Rejected: letting two detached launches share scratch.
+  const lock = path.join(outRoot, "dispatch", settings.MACHINE, "active");
+  try { fs.mkdirSync(lock, { mode: 0o700 }); } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    console.error("[srv6] another local step owns the slot; list machines and reconcile");
+    close(2);
+    process.exit(2);
+  }
+  fs.writeFileSync(path.join(lock, "tag"), tag + "\n");
+  const child = spawn("bash", [path.join(repo, dx, "srv2/session.sh"), legacyStep, "--settings", values.settings], {
+    detached: true, stdio: "inherit", env: { ...process.env, SRV6_DISPATCH: legacyStep },
+  });
+  let stopping = false;
+  let terminate;
+  const stop = () => {
+    if (child.pid && !stopping) {
+      stopping = true;
+      try { process.kill(-child.pid, "SIGTERM"); } catch (error) { if (error.code !== "ESRCH") throw error; }
+      terminate = setTimeout(() => {
+        try { process.kill(-child.pid, "SIGKILL"); } catch (error) { if (error.code !== "ESRCH") throw error; }
+      }, 30_000);
+    }
+  };
+  const watch = setInterval(() => {
+    if (Date.now() - Date.parse(record.startedAt) >= minutes * 60_000) {
+      console.error("[srv6] time ceiling reached; preserve available evidence and delete promptly");
+      stop();
+    }
+    if (step === "finish") return;
+    try {
+      const { elapsed, live } = readLedger();
+      if (!live.includes(settings.MACHINE) || (step === "loss" && live.length !== 2) ||
+        elapsed >= cap - dollars(reserveMinutes * live.length) - 0.25) {
+        console.error("[srv6] stop line reached; collect evidence and delete promptly");
+        stop();
+      }
+    } catch {
+      console.error("[srv6] paid-time ledger unavailable; stop and list the machines");
+      stop();
+    }
+  }, 5000);
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+  const done = (code) => {
+    clearInterval(watch);
+    clearTimeout(terminate);
+    fs.unlinkSync(path.join(lock, "tag"));
+    fs.rmdirSync(lock);
+    close(stopping ? 99 : code ?? 1);
+  };
+  child.on("error", () => done(1));
+  child.on("exit", done);
+}
