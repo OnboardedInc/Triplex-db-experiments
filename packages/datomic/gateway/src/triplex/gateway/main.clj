@@ -243,7 +243,11 @@
   (when-not body (codec/invalid "Missing JSON body"))
   (let [bytes (.readNBytes ^java.io.InputStream body 4194305)]
     (when (> (alength bytes) 4194304) (codec/invalid "Request too large"))
-    (let [start (System/nanoTime) input (trace/span "gateway.request-parse" "gateway" (json/read-str (String. bytes "UTF-8")))]
+    (let [start (System/nanoTime)
+          ;; [DX-S6d] S5 R5-5: a body that is not JSON is refused 400 (nothing was submitted), not 503 OutcomeUnknown.
+          input (trace/span "gateway.request-parse" "gateway"
+                  (try (json/read-str (String. bytes "UTF-8"))
+                       (catch Exception _ (codec/invalid "The request body is not JSON"))))]
       (.set request-parse-micros (quot (- (System/nanoTime) start) 1000)) (if (map? input) (with-meta input {:wire-bytes (alength bytes)}) input))))
 (defn writer-definition [function]
   ;; [DX-W1] Why: the stored function exposes the normalized source fields as data.
@@ -357,6 +361,8 @@
             ;; [DX-ERA6 ninth pass, F4] protected saves that stated no removal stamp under the replay rule, since start
             ;; (present only once there is one, so every option off answers as on the one branch)
             (some? (:removalStampMissing @stats/counts)) (assoc :removalStampMissing (:removalStampMissing @stats/counts))
+            ;; [DX-S6d] S5 R5-6: the test-only override of the setting's predecessor-lookup rule is reported, never silent.
+            (= "1" (System/getenv "TX2_ACCOUNT_IDS_NOPRED_FOR_TESTS")) (assoc :accountIdsNopredForTests true)
             (= "1" (System/getenv "TX2_LOAD2_TIMING"))
             (assoc :loadClock {:bootId (get-in trace/identity-fields [:clock :bootId])
                                :run (:run trace/identity-fields) :monoMs (/ (double (System/nanoTime)) 1000000.0)}))))
@@ -560,7 +566,10 @@
     (let [delivery-source (volatile! nil)]
     (try
       (let [[conn db] (trace/span "privacy/current-data" "gateway"
-                        (let [conn (connection (db-uri name))] [conn (d/db conn)]))
+                        (let [conn (connection (db-uri name))]
+                          ;; [DX-S6d] S5 R5-4: every POST to a database closes an older build's window first.
+                          (when (= :post request-method) ((requiring-resolve 'triplex.gateway.account-claims/close-window!) conn))
+                          [conn (d/db conn)]))
             ;; [DX-ERA2] A database guarded per account (TX2_REMOVAL_PER_ACCOUNT=1 and the database moved): requests use
             ;; the published cut while another removal is prepared, and writes are fenced on their own accounts.
             per-account (removal-scope/per-account? db)]
@@ -848,4 +857,7 @@
                            :configurator (fn [server] (reset! jetty-server server))}))
 
 (defn -main [& [port]]
+  ;; [DX-S6d] S5 R5-6: the test-only override is logged at start (and reported on /health).
+  (when (= "1" (System/getenv "TX2_ACCOUNT_IDS_NOPRED_FOR_TESTS"))
+    (binding [*out* *err*] (println "WARNING TX2_ACCOUNT_IDS_NOPRED_FOR_TESTS=1: a test-only override; this gateway serves saves under the account-ID setting with predecessor lookup off")))
   (serve! handler (if port (Integer/parseInt port) 8080)))

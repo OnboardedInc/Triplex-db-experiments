@@ -142,6 +142,9 @@ if [[ $phases == *gate* ]]; then
     ERA2_ONLY="ack-journal ack-journal-fleet" RUN_ENV="TX2_REMOVAL_ACK_JOURNAL_DIR=/tmp/era2-acks-dir TX2_GATEWAY_NAME=gate" run "gate-journal-dir-$arm" this "$arm" "$gate"
   done
 fi
+# [DX-ERA6, a merge of the one branch checked with every option off] the every-option-off arm alone
+# (ERA2_GATE_PHASES=plainonly; the name holds no other phase's name)
+if [[ $phases == *plainonly* ]]; then run gate-plain this plain "$gate"; fi
 # [DX-ERA6 eighth pass] the owner's switches, each with its default flipped in a private copy (`flip`), every other
 # option as the arm says; owner-switches checks the switch read what the arm expects
 if [[ $phases == *switches* ]]; then
@@ -338,6 +341,12 @@ PY2
 fi
 # [DX-ERA2 fifth pass] B2: a published removal's key must be deleted within its grace whatever else is pending
 # (era2/b2.clj in every mode, and with the shred worker's completion), on this checkout's gateway source
+# [DX-ERA6] keysoff: the same with every option off only (the name holds no other phase's name)
+if [[ $phases == *keysoff* ]]; then
+  bash "$x/era2/b2.sh" "$out/b2" worktree "off" || status=1
+  ERA2_B2_AUTHORITY=pg bash "$x/era2/b2.sh" "$out/b2-pg" worktree "off" || status=1
+  grep -h "ERA2_B2_SUMMARY" "$out/b2"/b2-*.log "$out/b2-pg"/b2-*.log
+fi
 if [[ $phases == *b2* ]]; then
   bash "$x/era2/b2.sh" "$out/b2" worktree "off on subject commit off-worker subject-worker" || status=1
   # [DX-ERA2 fifth pass] and on the PostgreSQL authority (a postgres container of its own per mode)

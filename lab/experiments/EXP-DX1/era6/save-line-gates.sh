@@ -37,8 +37,10 @@ setting() {
     accounts-on) echo "$base TX2_ACCOUNT_CLAIMS=1" ;;
     accounts-on-serial) echo "$base TX2_ACCOUNT_CLAIMS=1 TX2_SUBJECT_NARROW_REVISION=1 TX2_SUBJECT_REUSE_PREDECESSOR=1 TX2_SUBJECT_APPEND_RETIREMENT=1" ;;
     accounts-on-general) echo "TX2_SUBJECT_SAVE=0 TX2_ACCOUNT_CLAIMS=1" ;;
-    accounts-on-nopred) echo "$base TX2_ACCOUNT_CLAIMS=1 TX2_PREDECESSOR_LOOKUP=0" ;;
-    accounts-on-general-nopred) echo "TX2_SUBJECT_SAVE=0 TX2_ACCOUNT_CLAIMS=1 TX2_PREDECESSOR_LOOKUP=0" ;;
+    # [DX-ERA6, the merge of 060ad0fdd] the save line's sixth pass refuses, under the setting, a gateway with predecessor
+    # lookup off (its R4-4) unless the test override is set; its own runner (s6/clj-run.sh, 9b087a397) sets it here
+    accounts-on-nopred) echo "$base TX2_ACCOUNT_CLAIMS=1 TX2_PREDECESSOR_LOOKUP=0 TX2_ACCOUNT_IDS_NOPRED_FOR_TESTS=1" ;;
+    accounts-on-general-nopred) echo "TX2_SUBJECT_SAVE=0 TX2_ACCOUNT_CLAIMS=1 TX2_PREDECESSOR_LOOKUP=0 TX2_ACCOUNT_IDS_NOPRED_FOR_TESTS=1" ;;
     accounts-on-import) echo "$base TX2_ACCOUNT_CLAIMS=1 TX2_IMPORT_PIPELINE=1" ;;
     group-accounts) echo "$base TX2_ACCOUNT_CLAIMS=1 TX2_GROUP_COMMIT=1" ;;
     era-server) echo "TX2_SUBJECT_SAVE=1 TX2_SUBJECT_NUMERIC_OWNER=1 TX2_SUBJECT_ORDERED_IDS=1 TX2_SUBJECT_WIDE=1 TX2_REMOVAL_REPLAY_RULE=1" ;;

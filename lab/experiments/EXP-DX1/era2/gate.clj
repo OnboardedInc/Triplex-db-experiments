@@ -2446,7 +2446,13 @@
           (dotimes [k steps]
             (let [action (pick [:save :save :save :save :save :save :remove :remove :setting :restart])
                   rule (pick rules)]
-              (case action
+              (with-redefs-fn
+                ;; [DX-ERA6, the merge of the one branch's 060ad0fdd] a gateway that serves a database under the account
+                ;; setting runs predecessor lookup on (the save line's R4-4, now refused otherwise); before the setting,
+                ;; as the arm says
+                {(requiring-resolve 'triplex.gateway.predecessor/enabled)
+                 (or @(requiring-resolve 'triplex.gateway.predecessor/enabled) (= action :setting) (account-setting-on? conn))}
+                (fn [] (case action
                 :remove (let [r (with-seam rule #(remove! name (str "sm-rm-" run "-" k) a1))] (bump [:remove (:status r)]))
                 :setting (when-not (account-setting-on? conn)
                            (with-redefs-fn {(requiring-resolve 'triplex.gateway.account-claims/permitted?) true}
@@ -2496,7 +2502,7 @@
                   (when (= got [409 "ErasureReplayDeclined"])
                     (swap! declined conj {:cmd cmd :account acct :setting setting :rule rule :in-force in-force :kind kind
                                           :owner-account (if (= owner a1) "a" "b")
-                                          :step k :w1 (and (not in-force) (not stated))}))))))
+                                          :step k :w1 (and (not in-force) (not stated))}))))))))
           @out)))))
 
 (defn declined-seam
