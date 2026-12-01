@@ -8,3 +8,11 @@ Reviewed source `04fdd7779` under the reserved lab playground. Locations refer t
 - **Low | Rule 5 | `docs/index.md:16`.** “Try one subject.” Name the two tasks in the heading, reading and editing a subject in the Console.
 - **Low | Rule 8 | `docs/index.md:12`.** “A larger optional release data set may come later.” State that the optional release data set is pending.
 - **Low | Accuracy 2 | `docs/index.md:24`.** “The full console walkthrough is to confirm at the release candidate.” Point to the tour, where the live tool evidence and remaining browser work are stated beside the steps.
+
+## Getting started
+
+- **Medium | Accuracy 2 | `docs/getting-started.md:44`.** “The line labels come from the launcher and were observed on the clean-clone branch under a lab reservation by its builder.” The independent lab start printed the five labels from this checkout. Identify them as the output of the reserved run.
+- **Medium | Accuracy 2 | `docs/getting-started.md:61`.** “Live cleanup on the private source release is to confirm at the release candidate.” The lab stop printed the removal message, closed both listeners and left the owned resource lists empty. State what happened on the lab and put confirmation of ordinary Docker in the release-candidate list.
+- **Low | Accuracy 4 | `docs/getting-started.md:45`.** “An ordinary Docker laptop start, with the exact addresses and output from the private source release, is to confirm at the release candidate.” Put the clean clone, output and teardown to check under one heading.
+- **Low | Rule 7 | `docs/getting-started.md:31`.** “The first start installs workspace dependencies from the pinned lockfile and builds the workspace.” Define the lockfile and the step that writes the starting facts.
+- **Low | Rule 6 | `docs/getting-started.md:58`.** “Keep any receipt or response you want to inspect later before you stop.” Put saving responses first in the numbered stop procedure.
