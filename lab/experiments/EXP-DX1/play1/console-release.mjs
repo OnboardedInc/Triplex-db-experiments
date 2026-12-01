@@ -126,30 +126,35 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
         assert.equal(data.truncated, false);
         return data.records.map((/** @type {{v:string}[]} */ row) => row.map((cell) => cell.v));
       };
-      const names = (
-        await native(
-          '[:find ?id ?name :in $ $rules :where [?p :triplex.entity/id ?id] [?f :f/live ?p] [?f :f/attr ?a] [?a :triplex.attr/key ":person/name"] [?f :f.v/string ?name]]',
-        )
-      )
-        .filter((/** @type {string[]} */ [id]) => /^acct\/deep-1\/pl:\d{8}$/.test(id))
-        .sort((/** @type {string[]} */ a, /** @type {string[]} */ b) => a[0].localeCompare(b[0]));
-      const nativeFields = await native(
-        `[:find ?field :in $ $rules :where [?p :triplex.entity/id "${root}"] [?f :f/live ?p] [?f :f/attr ?a] [?a :triplex.attr/key ?field]]`,
+      const profile = connection.roster.find(
+        (/** @type {{account:string}} */ row) => row.account === account,
       );
-      const nativeIndexed = nativeFields
-        .flat()
-        .filter((/** @type {string} */ field) => [":person/name", ":person/status"].includes(field))
-        .sort();
-      const nativeIds = names.map((/** @type {string[]} */ [id]) => id);
-      assert.equal(names.length, 16);
+      assert.equal(profile.people, 16);
+      /** @type {string[]} */
+      const nativeIds = [];
+      /** @type {string[]} */
+      const reviewIds = [];
+      /** @type {string[]} */
+      let nativeFields = [];
+      let nativeSampleName = "";
+      for (let n = profile.firstPerson; n < profile.firstPerson + profile.people; n++) {
+        const person = `acct/${account}/pl:${String(n).padStart(8, "0")}`;
+        const rows = await native(
+          `[:find ?key ?value :in $ $rules :where [?p :triplex.entity/id "${person}"] [?f :f/subject ?p] [?f :f/attr ?a] [?a :triplex.attr/key ?key] [(triplex.gateway.query/visible $ ?f ${connection.playground.validAt} nil ${position})] [(triplex.gateway.query/scalar $ ?f) ?value]]`,
+        );
+        const facts = new Map(rows);
+        assert.match(String(facts.get(":person/name")), /^Vexari /);
+        nativeIds.push(person);
+        if (facts.get(":person/status") === "Review") reviewIds.push(person);
+        if (person === root) {
+          nativeFields = rows.map((/** @type {string[]} */ [key]) => key).sort();
+          nativeSampleName = String(facts.get(":person/name"));
+        }
+      }
+      const nativeIndexed = nativeFields.filter((field) =>
+        [":person/name", ":person/status"].includes(field),
+      );
       assert.deepEqual(nativeIndexed, [":person/name", ":person/status"]);
-      const reviewIds = (
-        await native(
-          `[:find ?id :in $ $rules :where [?p :triplex.entity/id ?id] [?f :f/live ?p] [?f :f/attr ?a] [?a :triplex.attr/key ":person/status"] [?f :f.v/string "Review"] [(triplex.gateway.query/visible $ ?f ${connection.playground.validAt} nil ${position})]]`,
-        )
-      )
-        .flat()
-        .filter((/** @type {string} */ id) => nativeIds.includes(id));
       assert(
         reviewIds.includes(root),
         "The status written by the playground action must be visible",
@@ -173,7 +178,13 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
           const name = body.attributes.find(
             (/** @type {{attribute:string}} */ field) => field.attribute === ":person/name",
           );
-          assert.deepEqual(name.examples, [names[0][1]]);
+          assert.deepEqual(name.examples, [nativeSampleName]);
+          assert.deepEqual(
+            body.attributes
+              .map((/** @type {{attribute:string}} */ field) => field.attribute)
+              .sort(),
+            nativeFields,
+          );
         },
       );
       const indexed = await call("indexed_attributes", { account, kind }, (body) => {
@@ -212,7 +223,8 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
             position,
             nativeIds,
             nativeIndexed,
-            nativeSampleName: names[0][1],
+            nativeSampleName,
+            nativeFields,
             nativeReviewCount: reviewIds.length,
             kinds: kinds.kinds,
             described: described.attributes,

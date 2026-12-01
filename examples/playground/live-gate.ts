@@ -184,7 +184,7 @@ export async function liveGate(
   assert.deepEqual(erasedAgain["receipt"], erased);
   const other = personId(account, 1);
   const native = await run("native", {
-    query: `[:find ?first ?second :in $ $rules :where [?a :triplex.entity/id ${JSON.stringify(person.id)}] [?b :triplex.entity/id ${JSON.stringify(other)}] [?a :triplex.entity/id ?first] [?b :triplex.entity/id ?second]]`,
+    query: `[:find ?first ?second :in $ $rules :where [?a :triplex.entity/id ${JSON.stringify(person.id)}] [?b :triplex.entity/id ${JSON.stringify(other)}] [?a :triplex.entity/id ?first] [?b :triplex.entity/id ?second] [?fa :f/live ?a] [?fb :f/live ?b] [?fa :f/attr ?name] [?fb :f/attr ?name] [?name :triplex.attr/key ":person/name"]]`,
   });
   assert.deepEqual(
     native["records"].map((pair: Row[]) => pair.map((value) => value["v"])),

@@ -498,8 +498,18 @@ export async function local(
         store: options.store!,
         signal: shutdown.signal,
       };
+      let consoleFailure: unknown;
       if (checkout)
-        await fromClone(clone, resolve(checkout), undefined, Boolean(options["release-console"]));
+        await fromClone(
+          clone,
+          resolve(checkout),
+          undefined,
+          Boolean(options["release-console"]),
+        ).catch(async (error) => {
+          if (!options["capture-hosted"]) throw error;
+          consoleFailure = error;
+          await writeFile(join(out, "console-failure.txt"), String(error) + "\n", { flag: "wx" });
+        });
       else
         await roundTrip({
           ...clone,
@@ -515,6 +525,12 @@ export async function local(
         // [DX-BLD1] Why: capture a fresh remapped copy after the interactive stack has been removed.
         // Rejected: carrying the proof's writes into the hosted fixture or taking a second reservation.
         const hosted = join(out, "snapshot");
+        assert.deepEqual(await clone.stack.inventory(), {
+          ps: [],
+          volume: [],
+          network: [],
+          image: [],
+        });
         await mkdir(hosted);
         await runSnapshot({
           ...stackOptions,
@@ -536,6 +552,7 @@ export async function local(
           },
         });
       }
+      if (consoleFailure) throw consoleFailure;
       return;
     }
     if (serverStartup) {

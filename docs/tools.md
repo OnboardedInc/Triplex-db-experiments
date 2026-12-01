@@ -73,7 +73,10 @@ query language. This example asks it to return the IDs of two invented subjects.
  [?a :triplex.entity/id "acct/deep-1/pl:00000001"]
  [?b :triplex.entity/id "acct/deep-1/pl:00000002"]
  [?a :triplex.entity/id ?first]
- [?b :triplex.entity/id ?second]]
+ [?b :triplex.entity/id ?second]
+ [?fa :f/live ?a] [?fb :f/live ?b]
+ [?fa :f/attr ?name] [?fb :f/attr ?name]
+ [?name :triplex.attr/key ":person/name"]]
 ```
 
 The lab run returned `totalRows: 1`. The first row held the two IDs as
