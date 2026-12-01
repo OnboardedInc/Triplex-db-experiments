@@ -1,7 +1,12 @@
 # The save line, seventh pass: the sixth review's open findings on the one branch (DX-S7)
 
 Branch `exp/DX-S7-save-line-fixes`. It started from the one branch `origin/exp/DX-INT1` at `53f131393` and has since
-merged its new head `0a14aa4ca` (the row-text fix, its lab repairs and the `fuzz6` commit; merge `8ef0a07d9`).
+merged two of its later heads:
+- `0a14aa4ca`: the row-text fix, its lab repairs and the `fuzz6` commit (merge `8ef0a07d9`);
+- `96ff4eaf9`: the transport check and the fixed `era3/` gate scripts (merge `2bbd081ec`, no conflict).
+
+The final gates (5.5) run on the head merged with `96ff4eaf9` and compare against `96ff4eaf9`. Sections 5.1 to 5.4
+are earlier runs, kept with the base each names.
 
 The findings are the sixth review's: `s5/REVIEW-6.md` on `exp/DX-S5-save-line-review` `28bfa1dea`, copied unchanged
 onto this branch with its tests. R6-1 and R6-3 belong to the row-text fix (`exp/DX-RT1-row-text-equals-row`, now on
@@ -16,16 +21,17 @@ the one branch) and are not changed here.
 | R6-5 | `d09c6e5b6` | `main.clj` `connection-view` |
 | R6-6 | `ee8d08ff7` | `s3/idents.clj` (lab) |
 
-On the merged head, the gateway differs from `0a14aa4ca` by R6-2 and R6-5 only (`account_claims.clj`, `main.clj`
-`connection-view`, `storage.clj` `submit!`).
+On the merged head, the gateway differs from `96ff4eaf9` by R6-2 and R6-5 only (`account_claims.clj`, `main.clj`
+`connection-view`, `storage.clj` `submit!`). The transport check's five lines in `main.clj` merged unchanged; they sit
+in the save route, apart from `connection-view` and from the routing R6-2 adds to.
 
 ## 0. What changes for a caller of the one branch
 
-**With every option off (every database today), against `0a14aa4ca`:**
+**With every option off (every database today), against `96ff4eaf9`:**
 
-| Request | One branch `0a14aa4ca` | This branch |
+| Request | One branch `96ff4eaf9` | This branch |
 | --- | --- | --- |
-| Any request, any body | — | the same answer (the answer table in 5.3) |
+| Any request, any body | — | the same answer (the answer table in 5.5) |
 | The first request to a database this gateway has not opened, while another database's first open waits on the transactor | waits behind that open (the gateway-wide lock) | does not wait for it; its own open still waits for the transactor as before |
 
 **Against `53f131393`** (before the row-text fix), the R6-4 commit alone changed one answer: a transact, fence or
@@ -314,7 +320,59 @@ Every count equals the one branch's own run of these steps (the readiness page's
   client makes.
 - **`da01`:** both recordings sent `b` first and stored `b` first; equal as recorded, no swap needed (statuses 55 × 200
   and 2 × 409 on each side).
-- **`w0-page` and `route-equivalence`:** the one branch's recording is rerun in 5.5 (pending at this writing).
+- **`w0-page` and `route-equivalence`:** not compared here; all 13 files are recorded again against `96ff4eaf9` in 5.5.
+
+### 5.5 The final gates: the head merged with `96ff4eaf9` (`2bbd081ec`), against `96ff4eaf9`
+
+Every step under one ordinary heavy token, in one sequence (2026-12-01 06:16 EST onward). The gateway under test is
+`2bbd081ec`'s; the later commits on this branch change only this page.
+
+**The save line's standing gate (lane S, 06:16 to 07:14 EST).** `s6/image.sh`'s image of `2bbd081ec`
+(`sha256:31bba410e10b…`, by ID, removed after), then the same steps as 5.3. Every step exited 0 and every
+expected-failures check passed. Every result line's counts equal 5.3's run on `09a28a37e`, step by step:
+
+| Step | Result |
+| --- | --- |
+| `review` | stored IDs 6 / 109 / 0 / 0 in 4 settings; the second review's tests 0 failed |
+| `review3` | attack3, 12 tests in 9 settings: 116 passed in 5, 118 with import; 106 passed and 10 failed in the general-writer settings, the listed `r2-2-race-on-each-writer` only; installs 5 / 123 |
+| `review4` | 5 / 21 / 0 / 1 in each of 5 settings: the one listed error (`the-admitted-window-after-an-old-build-opens`) |
+| `gates` | outcome 5 / 426 in each setting, 0 failed |
+| `older` | 5 / 145 to 262, 0 failed |
+| `accounts` | 5 / 8 to 20, 0 failed |
+| `fuzz-protected` | 4,500 + 2,700 and 5,598 + 2,700 saves (1,006 shadow saves), 0 differing, 0 unjustified refusals |
+| `fuzz-faults-4` | 18,629 + 9,000 saves, 2,113 fault steps, 0 differing, 0 unjustified refusals |
+| `sixth`, 6 settings | 8 tests, 112 to 132 assertions, 0 failed |
+| `window`, 6 settings | 7 / 107 / 0 / 0 each |
+| `attack5`, 5 settings | 7 tests, 38 to 43 assertions, 0 failed |
+| `fuzz6`, the merge's form | `accounts-on` 124,026 texts, 1,806 double-escaped copies all `400`, 0 stored; `accounts-on-general-nopred` 125,993 texts, 1,768 copies all `400`, 0 stored; 0 differing, 0 slash violations, committedTwice 0 |
+
+**Every option off, against `96ff4eaf9` (lane B, 07:14 to 07:46 EST).** The one branch's commands (its own `era3/`
+scripts, now equal to this branch's), on the pinned runtime `tx2-datomic:1.0.7745-da00` by ID (`sha256:21a67288…`),
+each tree's sources mounted.
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Stored log and replies | `era3/paired7.sh OUT 96ff4eaf9 H H H` | **`PAIRED7_VERDICT OK`**: every datom identical, replies identical; head arms off, subject and commit; without the decline datoms (0 on each side); the source-less case (both 409 `ErasureReplayDeclined` twice) |
+| Native log, replies, key store | `B2_GATE_PHASES=paired b2-keys/gate.sh OUT 96ff4eaf9` | **identical**, with removals and without (647 and 697 datoms, unsealed and sealed; key stores equal after a shred pass) |
+| The 72-key identities, 13 settings with import | `int5/idents.sh`'s form on both trees | **72 of 72 equal in all 13 settings, 0 differ, 0 missing, 0 new** |
+| Identities after a served start | `era3/idents9.sh OUT 96ff4eaf9 H origin/exp/DX-LR1R-answer-path-review` | **`IDENTS9_VERDICT OK`**: 81 of 81 equal in all 12 settings, 0 moved, 0 missing, 2 new (`account-claims/claim-guard`, `claim-guard-code`); installed functions equal |
+| The load fix's race step | `B2_GATE_PHASES=lr1 LR1_STEPS=race b2-keys/gate.sh OUT 060ad0fdd` | **exit 0**: the control broken (planted escapes); the head every case the typed 409, `loop` 1,600 of 1,600 |
+| The load fix's other steps | `B2_GATE_PHASES=lr1 LR1_STEPS="static inventory served entries hook2 throws idents" b2-keys/gate.sh OUT 96ff4eaf9` | **exit 0**: 186 sites, 104 symbols, the list 104, nothing new; every plant caught; served 0 unbound at the first accept, 64 of 64 twice; entries 104 tracked, 0 unbound; throws 8 JSON, `:leaking []` |
+| `r9one`, case by case against the one branch | `era3/run.sh` with `ERA3_MAIN=r9one` on `96ff4eaf9` and the head, both authorities; `r9one_eq.py` | **equal**: file 6 cases, PostgreSQL 4 cases, 0 violations on each side |
+| `r9one`, the control | `f3d229a76` (before the removal line) against the head, `era3/r9one_cmp.py` | **OK**: rows 3 and 4 differ exactly as the removal review states (F3 row 4 refused `ErasureFrontierUnavailable`; PostgreSQL SRC row 3 `409 ErasureFrontierChanged` where the control answers `503`, nothing stored); every other case identical |
+| The SDK suite | `era3/sdk-suite.sh` on the head | **79 files passed, 17 skipped; 509 tests passed, 53 skipped, 0 failed**; `tsc` exit 0 |
+| The SDK differential | `ONE_GW_REF=96ff4eaf9 era3/sdkdiff.sh OUT 96ff4eaf9 H <96ff4eaf9's SDK>` | **every comparison EQUAL**: on each gateway, plain and save-wire, 152 requests, the one branch's SDK twice (stability) and the head's (differential), requests, answers and step outcomes; what a caller sees (each SDK on its own gateway) equal; `datomic.api` calls per request equal (148 requests each, no total differs) |
+
+**In process, both trees (lane A3, from 07:47 EST).** `s7/clj-tree.sh` on the pinned runtime, the tests of this branch
+on both trees.
+
+| Check | `96ff4eaf9` | Head `2bbd081ec` |
+| --- | --- | --- |
+| `s7/seventh_gate.clj`, 3 settings without the account setting | 22 passed, 1 failed in each: the slow-connect case (R6-5) | **23 passed, 0 failed** in each |
+| The same, 4 settings with it | 53 passed, 7 failed in each: R6-2's two orders planned inside each other's gap and the 10 pairs on two threads (6), and the slow-connect case | **60 passed, 0 failed** in each |
+| The answer table (`s7/answers.py`), 2,310 cases each | — | **0 changed**: the one branch now answers the R6-4 bodies `400` itself |
+| The review's `s5/attack6_gate.clj`, 6 settings | — | **39 passed, 0 failed** in each (R6-1's rows-mode case now passes with the row-text fix); R6-2 **0 of 72** committed twice |
+| The review's `s5/rawtext6.clj` (`alloff`, `server`) | — | **21 passed, 0 failed** in each |
 
 ## 6. The proposed standing gate
 
