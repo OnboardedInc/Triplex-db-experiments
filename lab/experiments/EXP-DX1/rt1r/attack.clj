@@ -338,7 +338,8 @@
   (let [new-ids (vec (get input "newIds")) fresh (set new-ids)
         retired (vec (for [w (get input "rows") :let [id (get-in w ["id" "v"])] :when (not (fresh id))]
                        (select-keys w ["id" "entity_id" "entity_type" "retracted_at" "retracted_position" "retract_tx_id"])))]
-    (assoc input "rowMode" "texts" "rows" retired "rowOrder" (into new-ids (map #(get-in % ["id" "v"]) retired)))))
+    (assoc input "rowMode" "texts" "rows" retired "rowOrder" (into new-ids (map #(get-in % ["id" "v"]) retired))
+                 "rowTexts" (select-keys (get input "rowTexts") new-ids))))
 (defn- add-row [input row]
   (-> input (update "rows" conj (storage/wire-row row)) (update "newIds" conj (:id row))
       (assoc-in ["rowTexts" (:id row)] (selftest/row-text row))))
@@ -405,7 +406,13 @@
                                      [{:owner S :field field :pred {:id old-id :value (if sealed-retired secret "old") :type :string}}])
                     input (rewrite-rows input #(and (journal-change? %) (= old-id (get (change-of %) "tripleId")))
                                         #(assoc % :value_json (json/write-str (assoc (change-of %) "value" {"type" "string" "value" (str secret " copied")}))))
-                    input (cond-> input (not server-clock) (assoc "assignRecordTime" false))
+                    ;; a client clock must pass the scope maximum the first (server-clock) save set
+                    t (double (+ (System/currentTimeMillis) 60000))
+                    input (cond-> input (not server-clock)
+                            (-> (rewrite-rows (constantly true)
+                                              #(cond-> % (some #{(:id %)} (get input "newIds")) (assoc :recorded_at t)
+                                                       (:retracted_at %) (assoc :retracted_at t)))
+                                (assoc "assignRecordTime" false)))
                     reply (reference/send name (compact-all input))
                     removal (reference/route name "v1" "erase" {"commandId" (str "rm-rt1r-" (swap! counter inc)) "selectors" [{"entityId" S "attribute" ":p/secret"}]})
                     after {:plainInStore (stored-containing conn (str secret " copied")) :feedHasPlain (str/includes? (:text (feed name)) (str secret " copied"))}
