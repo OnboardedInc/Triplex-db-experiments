@@ -557,3 +557,65 @@ it("a refused save without a command releases its snapshot", async () => {
     (_body, respond) => respond(pending),
   );
 });
+
+// [DX-SDK4R] Why: record the fiber's exit boundary as well as the sequence on the wire. Rejected: comparing request bodies alone (cannot measure interruption before dispatch).
+it("option off defers abort in the send queue and keeps sequence order", async () => {
+  const firstStaged = Promise.withResolvers<void>();
+  const finishFirst = Promise.withResolvers<void>();
+  const queued = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const aborter = new AbortController();
+  const send = order.sendCommit;
+  const hook = vi.spyOn(order, "sendCommit").mockImplementation((item, callback) => {
+    const sending = send(item, callback);
+    if (item.timestamp === 200) queued[0]!.resolve();
+    if (item.timestamp === 300) queued[1]!.resolve();
+    return sending;
+  });
+  try {
+    await withPeer(
+      async ({ client, scope, requests }) => {
+        const adapter = makeDatomicStorageAdapter(client, scope, { optimisticCommits: false });
+        const save = (name: string, clock: number) =>
+          adapter.withTransaction(stage(adapter, name, clock), { replaySafe: true });
+        const first = Effect.runPromiseExit(
+          adapter.withTransaction(
+            stage(adapter, "first", 100).pipe(
+              Effect.tap(() =>
+                Effect.promise(() => {
+                  firstStaged.resolve();
+                  return finishFirst.promise;
+                }),
+              ),
+            ),
+            { replaySafe: true },
+          ),
+        );
+        await firstStaged.promise;
+        const middle = Effect.runPromiseExit(save("middle", 200), { signal: aborter.signal });
+        await queued[0]!.promise;
+        const last = Effect.runPromiseExit(save("last", 300));
+        await queued[1]!.promise;
+        try {
+          aborter.abort();
+          const finishedEarly = await Promise.race([
+            middle.then(() => true),
+            new Promise<false>((resolve) => setTimeout(() => resolve(false), 70)),
+          ]);
+          expect(finishedEarly).toBe(false);
+          expect(names(requests)).toEqual([]);
+        } finally {
+          finishFirst.resolve();
+        }
+        const [firstExit, middleExit, lastExit] = await Promise.all([first, middle, last]);
+        expect([firstExit, lastExit].every(Exit.isSuccess)).toBe(true);
+        expect(Exit.isFailure(middleExit) && Cause.hasInterrupts(middleExit.cause)).toBe(true);
+        expect(names(requests)).toEqual(["first", "middle", "last"]);
+        expect(sends(requests).map(({ sendSequence }) => sendSequence)).toEqual([1, 2, 3]);
+      },
+      (_body, respond) => respond(),
+      { removal: false },
+    );
+  } finally {
+    hook.mockRestore();
+  }
+});
