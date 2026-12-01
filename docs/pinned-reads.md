@@ -1,6 +1,6 @@
 # Read a subject at an exact commit
 
-Use the save receipt's `position` to read what the store knew just after that save. The playground's `current` action captures a position before reading and returns it with the facts. The `earlier` action accepts that number as `position`, or uses the fixture's `earlyPosition` when you omit it. [Local API](/local-api)
+Use the save receipt's `position` to read what the store knew just after that save. The playground's `current` action captures a position before reading and returns it with the facts. The `earlier` action accepts that number as `position`, or uses the fixture's `earlyPosition` when you omit it. [Local tools](/tools)
 
 ## Keep the commit position and valid time together
 
