@@ -7785,3 +7785,30 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   under both removal rules.
 - **Next:** independent review when a place is free (six agents working), then the merge queue.
 - `s3` turn used 08:14:21 to 08:22:50; alternation rule given for the notices fix's remaining gates.
+
+## 2026-12-01 08:37 EST: derived option fixes second pass pushed (`cf0807f26`, unreviewed); a frame-size finding on the one branch
+
+- Remote `exp/DX-ERA9-derived-option-fixes` = `cf0807f26` (read in this step). Page `era9/OPTION-FIXES.md` section 4.
+- **Finding on the one branch with every option off (medium, a latency bound, not exactness; builder's measurement, to be
+  ruled by the derived reviewer and measured on a server):** the frame estimate (`frames.ts` `frameEstimate`) prices a
+  retraction as its ID, but the SDK sends the retracted row whole plus its change record. Mac, 5 forms, every option and
+  switch off: all 3 notice frames sent more than estimated, worst 26,647 bytes against 13,069 (7,843 µs priced with the
+  bytes against 6,914 estimated; under 8,000). Computed at the largest whole ledger the check admits (11,642 characters):
+  61,741 bytes against 42,046 estimated, about 9,342 µs against the 8,000 µs bound. With the Publish line's switches
+  `TX2_SETTLE_FRAMES=bytes` and `TX2_NOTICE_LEDGER=parts`: 8 of 60 notice frames over, worst 97,390 against 7,531
+  (12,678 µs, 6 frames over 8,000). Not corrected there: correcting changes which frames the one branch accepts, and
+  the clear caps would fall from 11,642 to 5,991 characters (whole) and from 9 to 0 parts; the parts ledger would then
+  need deferred retraction. The µs figures rest on the model's 70 µs per KiB, not on a server measurement.
+- **Option on:** estimate corrected (`9f0050be3`): before 285 of 474 notice frames over, worst 111,072 against 8,989;
+  after 0 over in every run since (about 14,000 frames). The stop at 10 or more expired documents closed by a new head
+  design (runs with 0 to 200 expired documents, the review's cases, the exemption's case, the way out of a first-pass
+  stop: no stop). No cap on parts or forms remains; the only bound on a release is W0's 8,192 policies.
+- **New finding F9 (medium, option on, not fixed):** a Publish stored at once is refused by the gateway under the option
+  (`join-output:` is not on the option's list of kinds), at 20 forms as at 700.
+- **Every option off against `ed7df9601`:** identity, paired and load-fix gates pass by their printed verdicts (quoted
+  in the page's 4.5 and 4.6); SDK suite 509 passed, 53 skipped, both modes. Owed: the 18 live files both modes (waiting
+  for room), third push.
+- **Meeting with the notices fix (4.7):** both lines touch the same four checks; the notices fix's snapshot frame
+  (old ledgers retracted beside the new) is the under-priced kind. Sent to the Publish builder with three things its
+  page must show (bytes sent against estimate, what closes an over-bound frame, the four-place table).
+- **Next:** derived review 7 by the derived reviewer when a place is free; frame price added to the server session plan.
