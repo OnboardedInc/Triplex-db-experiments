@@ -15,7 +15,7 @@ import { Conflict } from "../store.ts";
 import type { Archive } from "./archive.ts";
 import { fillFrame, frameEstimate, type Candidate, type Piece } from "./frames.ts";
 import type { JoinedAccount } from "./account.ts";
-import { foldInput, ledgerMode, noticeCandidate, readLedgers, readRetired, retiredWanted, type LedgerMode } from "./ledger-parts.ts";
+import { epochMax, foldInput, ledgerMode, noticeCandidate, readLedgers, readRetired, retiredWanted, type LedgerMode } from "./ledger-parts.ts";
 import { ledgerFor, originAt } from "./account-settings.ts";
 import type { AccountSettings } from "../store.ts";
 
@@ -122,6 +122,10 @@ export function noticeFrame(
       ...(event.ledger === "parts" ? { ledger: "parts" as const } : {}),
       ...(event.archive ? { archive: true as const } : {}),
     };
+    // [DX-ACT8, fifth review Y1] Within what the frames are sized for (`largestCursor`): an epoch of at most 64
+    // characters and counters that are safe integers. Refused here, at the account's first notice frame, never later.
+    assert(next.epoch.length <= epochMax && [next.event, next.start, next.batch, next.entries, next.part ?? 0, next.erasureSeq ?? 0]
+      .every((x) => Number.isSafeInteger(x) && x >= 0), "Notice cursor outside the sized bounds");
     ops.push(...db.change(stateKey, prior, next));
     if (packet) ops.push(db.put(packetKey(packet.batch), pack(packet)));
     return { next, ops, packet };
@@ -203,7 +207,10 @@ export class RecordedNotices {
     const atBoundary = current.start === 0 && !current.part;
     // [DX-ACT8, third review U9] So is the archive: the account's stored setting, or the cursor's from an earlier event
     // (it is never dropped). An event under the archive is written in byte frames whatever this writer's framing.
-    const stored = atBoundary ? (await originAt(a.s, sourceAt)).settings : undefined;
+    // [Fourth review Z3] The settings are read at `at`, the position the frame's guards (the cursor and the origin row)
+    // are read at, not at the source head read before it: a transition between the two reads would otherwise go
+    // unseen by the decision yet not refuse the frame (its fence rewrites the cursor before `at`).
+    const stored = atBoundary ? (await originAt(a.s, at)).settings : undefined;
     const archive = atBoundary ? stored?.archive === true || current.archive === true : current.archive === true;
     if (atBoundary ? b.frames === "bytes" || archive : current.frames === "bytes")
       return this.byteFrame(through, e, current, prior, at, authority, stored, archive);

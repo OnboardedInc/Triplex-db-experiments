@@ -5,10 +5,391 @@ Builder DX-ACT8, 2026-11-24, branch `exp/DX-ACT8-publish-beside-saves` from `exp
 work is correctness at toy size; every Mac time is diagnostic, every count exact. Nothing here ran on a server. Every
 option is default off; with nothing set every existing path is unchanged.
 
-Section 0 is what three independent reviews found and what changed after them (0.A is the third, the newest). Sections
-1 to 6 are the design, written before any code. The results follow from section 7.
+Section 0 is what five independent reviews found and what changed after them (0.D is the fifth, the newest; 0.C the
+fourth; 0.A the third). Sections 1 to 6 are the design, written before any code. The results follow from section 7.
 
-## 0. What the three reviews found, and what changed after them
+## 0. What the six reviews found, and what changed after them
+
+### 0.E The sixth review (2026-11-30, `act10/REVIEW-6.md` on `exp/DX-ACT10-publish-review`, `5b58c8c61`): what changed after it
+
+**The review's verdict.** `d1114f634` not fit to merge with every option off as it stands, because of one fault not
+behind an option (B1); fit without Y6's package change or with B1 fixed. This round fixes B1, B2 and B3 and nothing
+else; Y3 and Y8 go to the owner with the review's ruling (Y3: option 3 now, option 1 on top). The one branch
+(`origin/exp/DX-INT1` at `65a851d1b`) is merged into this line first (`40e4a636b`; one conflict, `act10/review4.test.ts`,
+kept on this line's side as the review's merge candidate did), so the head is the merge candidate plus the fixes. The
+code of this round is `e22b6f4f6` (B1) and `3ef672297` (B2).
+
+| # | Finding | The fix | The test that now passes |
+| --- | --- | --- | --- |
+| B1 | Y6's page-down returned the shorter page as the answer: the core's feed readers (`Materialization.ts`, `EntityValidation.ts`, `Derivation.ts`) ask for 1,000 and take a shorter page as the feed's end; the replica's two feed sources did not handle the refusal at all | `packages/datomic/src/journalPage.ts`: after a refusal the reader asks for the rest from the last position (no wait; the whole remainder each time, itself asked down again if refused) until it holds the caller's limit or a reply comes back short of what it asked, which is the feed's end. `getTransactionsAfter`'s plain path and both replica sources (`replica/source.ts`, `replica/inlineSource.ts`, the latter to its own 16) read through it; the bounded loop ends on `stopped: "limit"` only with the caller's limit held. Without a refusal every reader sends exactly the request it sent before, one per page. The three core readers are unchanged | `journal-bounds.test.ts`: the whole feed in both loops across refusals, including the bounded loop's `"limit"` after a page-down (requests `[0, 1000]`, `[0, 2]`, `[4, 998]`, `[4, 2]`, `[91, 996]`); a single transaction over the bound served alone and the feed going on past it; a page exactly on the bound answered in one request, the body as before. `replica-source.test.ts`: both sources follow a feed of 40 journals across refused pages to the true head, every journal once and in order; without a refusal one request per feed with the body as before. The four cases that exercise a refusal fail on the code before the fix. On a stack: the review's `review6-journal-page.test.ts` (below) |
+| B2 | The re-stamp's commit was guarded on `join-meta`, the tail and the origin row, not on what another build's `schedule` writes, so the two could both land and the account end re-stamped while owing the old build's scheduled release | The commit also carries an `EntityState` guard on the release log (its live rows as read: every Publish record and every scheduled release adds one) and on the calendar root (every `schedule` of every build rewrites it). Refused, the next try finds the release owed and refuses with `RestampRefused` naming it. The release log's guard reads the account's release markers inside the transaction, once per account per build change | The review's `review6-stamp.test.ts` S1: **0 of 24** seeds with both landed (8: the `schedule` first and the re-stamp refused naming it; 16: the re-stamp first and the old build's `schedule` refused); `round6` R6-6, 200 seeds of this round's own with other yields and lags: **0** with both (69 and 131). Without the two guards: S1 both in 6 of 24, R6-6 fails |
+| B3 | The fifth review's own stack run was counted as a gate though it asserts nothing; R6-3's comparison was described more widely than it is | `stamp6b` (`act10/stack-stamp6.ts`, 15 assertions) is the stack gate for Y2; `a10stamp6` is a record (0.D's table now says so). **What R6-3 compares:** after the re-stamp, the account's `join-meta` (the stamp, the census and the epoch) and its enrolment index equal a fresh enrolment's under this build. **What it does not compare:** the calendar. A held account's calendar is written by its joined saves through the stamping build's date rules (`deep.ts`, one of the stamped files) and by `schedule`; the re-stamp does not rebuild it, so after a build change that moves a date rule the calendar keeps the instants the old build computed (each removed at its own tick), and the next save of each subject adds that subject's instants under the new rules | — |
+
+**Checks changed in this round, for the reviewer.**
+
+- `journal-bounds.test.ts`: the fifth round's case "pages down to the gateway's page-size bound" expected the page of 2
+  the fake gateway allowed as the answer to a request for 1,000. That expectation was the fault; it is replaced by the
+  B1 cases above, which expect the whole feed.
+- 0.D's `r3c6` note (the largest notice frame 7,993 us "because Y1 sizes ledger parts for the largest cursor") is
+  withdrawn: the review's run of the same gate gave 8,000 us again, and the cause does not hold.
+- No other check of this line or of the review changed. The review's `review6.test.ts`, `review6-stamp.test.ts` and
+  `review6-journal-page.test.ts` are added as committed at `5b58c8c61`.
+
+**The gates at this head.** Code at `3ef672297`; the private image `72f299656ae5` built from it (build inputs
+`763171c207aa`, the same as the review's merge candidate: the fixes are outside the gateway), every stack started by its
+ID through the receipt.
+
+| Gate | Result |
+| --- | --- |
+| Stored-function identities against `65a851d1b` (`int5/idents.sh`, 8 writer settings, both trees on the head's image) | **70 of 70 equal in every setting; 0 differ, 0 missing, 0 new keys** |
+| The key gate's paired phase (`b2-keys/gate.sh`, `B2_GATE_PHASES=paired`, base `65a851d1b`), every option off, with and without removals, unsealed and sealed | **native log identical, replies identical, key store after a shred pass identical** in both workloads (651 and 696 datoms with removals, 647 and 697 without; the same SHA-256 on both sides, and the review's) |
+| The SDK suite (`packages/datomic`, `vitest run`) | 494 passed, 53 skipped (the one branch 489; +3 in `journal-bounds`, +2 in `replica-source`) |
+| The review's `review6-journal-page.test.ts` on a fresh dev stack: 1,100 transactions of 4 values of 5,000 characters | **passes**: the route itself answers 413, `maximum` 690 ("its first 691 transactions pass 16777216 characters"); the SDK's page of 1,000 holds **1,000** (next 1,000); the whole feed in pages of 10 holds 1,100; `Materialization.currentSourcePosition` **1,100**, the last position |
+| The same, 40 transactions of one 512 KiB value | passes: the route declines (`row-overflow`), the SDK reads the feed its other way: 40 of 40, source position 40 |
+| The SDK end to end, the 13 live files that run to a verdict on this Mac's dev stack (the review's list), a fresh stack per run | head plain **53 of 53**; head with `TRIPLEX_DATOMIC_FAST_PATHS=save-wire` **53 of 53**; the one branch's SDK (`65a851d1b`) plain, on the same image, **53 of 53**. The whole live suite was not run: on the dev stack a gateway JVM runs out of class memory at its 160 MiB cap during `reach.test.ts` on either side (the review's finding); the cap is not raised in this line |
+| The SDK's requests against the one branch's, request for request (both plain runs above through `rec-proxy.mjs`, compared with the review's `compare-requests.py`) | **26,687 requests on each side**; 22 tests in both runs (2 more whose names carry a clock). 14 tests equal as recorded, among them `dxb4` (`journal-fast.test.ts`, the feed through `getTransactionsAfter`): **5,374 of 5,374 equal, in order**. The other 8 differ only in numbers (positions of concurrent writers, remaining timeouts, clocks), in IDs packed inside row texts, and in whether a query carries a cached `basisT`: with those masked, **22 of 22 equal**. Journal page replies: 1,416 × 200 and 1 × 409 on each side, **no 413** |
+| The line's in-process suites (`act10/*.test.ts`, `actv-lazy/join/*.test.ts`, `held.test.ts` under transform types, the stamp trees for `round6` and `review6-stamp`) | **138 tests in 26 files: 133 pass, 0 fail, 5 skipped** (`review5` V2, V2b, V2c, which need the previous round's tree; `review4` W8c, W8d by design) |
+| `g4off7b`: the held gate, every part, every option and permission off, the ID scan | `60248c4f`: **pass**, 49 Publishes, 454 positions and 3,632 pinned reads between read and record, 126 racing saves checked, **6,764 notices in order**; the scan: 48,107 transactions, 46,847 ordered saves, 4,537 other IDs, **0** inside a save block, 0 duplicates |
+| `r3c7b`: ACT6's gate at 200 forms | `4d552dd7`: **pass**, the earlier counts: 72 subjects, 4 stops (1 inside a ledger's parts), notices 14,400 / 7,200 / 21,672 delivered, then 0 again; 2 parts per ledger; independent rule 72 / 42,720 / 14,400; 76 value and 510 notice frames (at most 7,995 and 7,993 us) |
+| `stamp7`: Y2 across an upgrade from the one branch's build (`65a851d1b`, stamp `ef5124d35ead`) to this head (`b065c3d70a71`), the stack gate for Y2 | `8759ca00`: **pass, 15 of 15 assertions** (typed refusals with nothing written, the re-stamp refused while R2 is owed, the re-stamp, the old build refused after, this build publishing and settling, every event readable, the upgrade check) |
+
+The first `g4off7` attempt did not start: the one branch's held runner now takes the image from
+`DX_HA1_DATOMIC_RECEIPT` (`ha1/image-choice.ts`), which the round's script did not set; with it set the run above
+passed. Not run in this round: the fifth round's other stack runs (`g4`, `s4`, `g4grp`, `g4res`, `g4k`, `w4`, `r3stack`,
+`r3kill`), since nothing they exercise changed; the writers' audit (`rd7/audit-gate.sh`), not on the one branch.
+
+**What is open.** Y3 (the owner's decision; the review's ruling: option 3 now, option 1 on top, not option 2) and Y8
+(Z5) with U8 (the gateway account rule, its owner named in 0.D); Z4 (the removal line); the review's condition for
+background writing beside saves (a Publish's documents by reference, or its record cut to the frame bound); the tick of
+one census-wide event per distinct due instant (0.D, Y9).
+
+### 0.D The fifth review (2026-11-25, `act10/REVIEW-5.md` on `exp/DX-ACT10-publish-review`, `6c0498258`): what changed after it
+
+**The review's verdict.** `850517da9` fit to merge with every option off (merged into the one branch as `a6f89a409`,
+`origin/exp/DX-INT1` at `2ce636613`). Two High findings: a held account stops working when the build changes (Y2, every
+option off too), and a ledger of 10 parts cannot be closed at a real account's cursor (Y1, settings on, permanent).
+The code of this round is `51a4130ee` (Y2, Y1), `db7ebfa8e` (Y6), `cfd9f9807` (Y9) and `7cb36246d` (the upgrade check).
+
+| # | Finding, in one line | The fix | The test that now passes |
+| --- | --- | --- | --- |
+| Y2 | The compiler stamp hashes the source bytes of 14 files; a build that changes one byte (a comment) refuses, with a bare assertion, to publish or settle any account an earlier build enrolled, and nothing brings the account back | (a) Every method that reads the stamp refuses with `CompilerChanged`, naming the stored and the running stamp: `meta()`, `state()`, the release record check, the notice journal (each event's inputs, the tail at plan), and a Publish checks the stamp before it writes anything (definitions by reference, a transition). (b) `JoinedAccount.restamp()` (held accounts): refused with `RestampRefused` (what is owed, by kind) while any owed release's values are not stored or superseded, any notice event is not recorded, or a scheduled release is not past; otherwise one commit guarded on `join-meta`, the tail and the origin row moves the stamp to this build and records the old one (`stamps`), under which earlier events and release records are read. (c) `upgradeCheck(accounts)` prints each account (current, ready to re-stamp, or what it owes) and the accounts that owe | `round6` R6-1 with two real builds (`act10/stamp-trees.sh`: one byte outside behaviour, and a range boundary changed in a declaration table), R6-2 (the re-stamp racing the old build's Publish, 24 seeds, both orders: exactly one lands), R6-3 (after the re-stamp the account's enrolment state equals a fresh enrolment's), R6-4, R6-5; on a stack: `act10/stack-stamp6.ts` (below) |
+| Y1 | `ledgerPartsMax` priced the closing piece with a 26-character epoch; a real 64-character epoch at real counters puts every change of a 10-part ledger over the writer's bound, and the account's notices stop for good | The parts and the whole-ledger limit are sized with the largest cursor an account can write: a 64-character epoch, every counter at the largest safe integer, the longest placement ID (`largestCursor`, `longestSubject`). 9 parts; the per-release cap is about 1,427 notice policies (was 1,592). The recorder refuses, at its first frame, a cursor outside those bounds | `review5` V1 flipped (0 failing for every cursor it tries); `round5` R5-3 (the 77 closing pieces at three cursors, among them the largest, and two subject lengths: all within the bound, the worst 7,784 us of 8,000) |
+| Y3 | A permitted Publish is refused while more than 32 owed releases wait for their values | **Not built: the owner's decision.** The options are below | — |
+| Y6 | Nothing on the write gateway bounds a journal page; the reviewer's ID scan (pages of 1,000) killed it (exit 137) | The route is `POST /v2/db/<db>/transactions` (`journal/page`), read through the SDK's `getTransactionsAfter` (the lab's `comp.feedPage`); a product caller reaches it through the tenant protocol's `Transactions` operation (limit up to 1,000). The page is now refused past 16 MiB of text (`TX2_JOURNAL_PAGE_MAX_CHARS`) with 413 `JournalPageTooLarge` and `maximum`, the transactions that fitted (at least 1); the SDK asks again for that many, so a reader pages to the bound. Under the bound nothing changes | `journal_page_test.clj` (in-memory Datomic, in the image); `journal-bounds.test.ts` (fails with a `DatomicHttpError` 413 on the adapter before this change); the gate's ID scan reads pages of 1,000 again (below) |
+| Y9 | The calendar row counts instants; at 34,952 it reaches the 1 MiB value and every later save that adds an instant is refused, whatever its subject | The calendar in bounded rows (`actv-lazy/join/calendar.ts`), byte for byte as before while it holds 256 instants or fewer; priced below | `calendar` Y9-1 to Y9-4 |
+| Y4, Y5, Y7 | Held; information; moot by Y2 | Y5: a reader that needs a retired item's payload takes it from the last delivery that carried it | — |
+| Y8 | Z5 unchanged | The table below | `review4` W2 still states it |
+
+**Y2: what an operator does when the build changes.** Run the new build's `upgradeCheck` over the database's accounts
+before it takes their traffic. An account listed as owing (an owed release's values, notice events not recorded, a
+scheduled release not yet past) is finished on the build that holds its stamp: keep that build's settlers running for
+it until the check no longer lists it. Every account listed as ready is re-stamped by the new build (`restamp`, one
+commit each). Meanwhile the new build refuses that account's Publish and settlement with `CompilerChanged` and writes
+nothing; its saves and reads go on. A re-stamp racing the old build's Publish: exactly one lands (R6-2); if the Publish
+lands first the account owes it and the re-stamp is refused. What it does not do: reopen an unpaid release under other
+code (the reason the stamp exists), or bring an account back that owes and whose old build is gone (that build must be
+run again; nothing else can finish its release exactly).
+
+**Y9: the calendar in bounded rows.** While the calendar holds at most 256 instants its root row is today's sorted list
+and every write is what it was (Y9-2 compares the operations byte for byte for the enrolment, a deep save, an
+`expiresOn` edit, `schedule` and the tick). Past that the root holds the first instant, a counter and at most 256
+children; leaves hold at most 64 instants (1.9 KB) and inner nodes at most 256 children. A node is named by the node
+that adds it (its tag and counter), so no two live rows share a key (a key taken from an instant was not unique: the
+random test found a new first instant below the first child's low moving that low into a new right half). The root
+changes whenever the first instant does, so the Publish's `EntityState` guard on it and the settings transition's
+fence keep their meaning (R5 of section 3); `schedule` still rewrites the root every time (R2). No row can reach the
+value limit, and no save is refused because of another subject's instants.
+
+| Priced (the writer's estimate; Mac, diagnostic) | Instants | Rows | Depth | Reads per save that adds one | Bytes written per such save (median, mean, max) | Its estimate above an empty commit's 4,501 us (median, p99, max) | A tick: bytes (median), estimate share (median, max) |
+| --- | ---: | ---: | ---: | ---: | --- | --- | --- |
+| Y9-4, a million subjects each adding its own instant, in no order | 999,767 | 22,564 | 2 | 3 | 1,381; 1,601; 18,390 | 789; 3,548; 6,047 us | 5,858 B; 2,290, 4,056 us |
+| Y9-4, the same in ascending order (half-full rows) | 1,000,000 | 30,535 | 2 | 3 | 1,471; 1,725; 22,539 | 809; 3,738; 6,864 us | 9,948 B; 3,213, 4,486 us |
+| Y9-3, the in-process store with real commits | 36,001 | 1,097 | 2 | 3 | one more save: 4 operations, its largest value 1,561 B | 1,428 us | 5 due instants taken off in order by the account's tick |
+| Before: the one row (V6) | 365 days; 34,952 | 1 | — | 1 | the whole row | 2.9 ms; 229 ms; refused past 34,952 | the whole row |
+
+At the design target, an account of 1,000,000 subjects with 160 facts each, if every fact had its own end of validity
+(160 million instants): about 3.6 million leaves, 20,000 inner nodes on one level and 116 on the next, the root at
+level 3, so 4 reads per save that adds an instant (one more than at a million) and one leaf rewritten; about 4.8 GB of
+live calendar values in that account. A save that adds no instant reads and writes nothing of the calendar, as before.
+
+**Y9: what still stands.** The tick is one commit per distinct due instant, and each appends a census-wide reconcile
+event (`advanceWithinTurn`, unchanged here). With instants at their own microsecond that is one census-wide event per
+distinct instant: at a million distinct instants a million census-wide events. The rows no longer bound the account;
+that tick does. A tick that names the subjects whose instant it is (the calendar holding each instant's subjects) is
+a design change for the owner, not made here.
+
+**Y3: the options (the owner decides; nothing built).** Today a process that holds a permission tries the settings
+transition four rounds of eight tries, then its Publish is refused with `SettingsPending` and writes nothing, every
+time, while more than 32 owed releases wait for their values; a process allowed nothing keeps publishing meanwhile.
+
+1. **The permitted Publish waits.** The four rounds become a deadline (the caller's, or a default such as ten minutes),
+   tried every 25 to 75 ms as now. The caller sees a slow Publish that lands when the backlog drains, or after the
+   deadline the same refusal as now. Cost: a few lines; each try reads the owed releases' progress rows again. What
+   could go wrong: under a pause the wait does not end and the caller's own request times out first; many waiting
+   Publishes each poll the account; the backlog keeps growing from processes allowed nothing.
+2. **The permitted Publish goes ahead under the stored settings, after its own cap check (the review's proposal).** When
+   the transition fails only because of the backlog (not a frame conflict), the Publish lands as a process allowed
+   nothing would, after the cap check the new settings would apply, so it never publishes a release the cap would
+   refuse. The settings turn on at the first Publish after the backlog falls to 32 or fewer. The caller sees its
+   Publish land at once; the account's status shows the settings pending, with the backlog. Cost: about 30 lines and a
+   test like `review4` W7 for the cap. What could go wrong: on an account nobody settles the settings may never turn
+   on; each Publish meanwhile adds to the backlog the transition must fence; the cap check must equal the new
+   settings' cap exactly, or the Z2 fault returns (an over-cap release lands). A variant fences in batches of 32 across
+   several commits instead: it removes the backlog limit but makes the transition a durable state with partly fenced
+   releases between batches, which every frame writer must respect; much more code and a new exactness argument.
+3. **The refusal says how long.** `SettingsPending` carries the owed releases waiting, the bound, whether a values
+   settler serves the account (paused or not) and the releases settled in the last minute, so the caller can wait the
+   right time or tell an operator the account is paused. Cost: small (the counts the transition already reads, plus a
+   rate). What could go wrong: nothing new for exactness, but the refusal is still not bounded in time during a pause,
+   which is the review's point.
+
+**Y8 (Z5), U8 and Z4: what closes each, and who owns it.**
+
+| # | What stands | What closes it | Who owns it |
+| --- | --- | --- | --- |
+| Y8 = Z5 | (a) With `TX2_ENROL_BESIDE_SAVES` unset the enrolment's ID is computable and another writer can take it; (b) with it set, one fact on one of its four entities blocks it | The gateway rule of 0.B (with `account-ids` on, a write that touches an account's names without naming that account is refused), with the save line's third-review condition 3 (the account a request names comes from the authenticated caller) and its R3-5 | The gateway account mechanism's builder (`exp/DX-S6-save-line-fixes`), merged by the integration line; nothing on this line |
+| U8 | Another account can read a Publish's record by its computed ID, or save under the next one first (never a wrong acknowledgement or write) | The gateway's account claims (0.B, condition 1): the command ID's account checked against the caller's | The same owner |
+| Z4 | The archive rows (`recorded-retired:...`) are a document kind the removal line's sealing check does not know; ledger parts are clear-text slices | The removal line accepting the archive row as a content-free kind checked to its exact shape, sealing ledger parts through its `ledgerChangeUnits` with Z1's rule, and bounding the sealed per-release cap (0.C, items 1 to 4); until then this line's settings and that line's sealing setting are never both on in one database | The removal line's builder (`exp/DX-ERA4-derived-copies`), at its merge with the integration line |
+
+**The gates at this head.** Code at `7cb36246d`. In process: 125 tests in 24 files pass (`calendar` 4, `review5` 5,
+`review4` 12, `round5` 4, `round6` 2 plus R6-1 to R6-3 with the two builds of `stamp-trees.sh`, 6 of 6 then; every other
+file as before), the SDK's `journal-bounds.test.ts` 3 of 3, and the gateway's suites in the image (`journal-page-test`,
+`group-test`, `feed-test`: 18 tests, 370 assertions, 0 failures and 1 error, `feed-test`'s `http-route`, which errors
+the same way on `850517da9`'s gateway: it reads the handler's byte body as a string). Stored-function identities
+(`xq10/idents.sh` of `exp/DX-INT1`, ten writer settings): `850517da9` against this head, 58 of 58 equal in every
+setting, none new. On the toy stack, every run on the private image `1ab9bddfec4b` built from this head (receipt
+`image-7cb36246d.json`, the run checkout's sources equal to the image's) and started by its ID:
+
+| Run | What | Attempt | Result |
+| --- | --- | --- | --- |
+| `stamp6b` | Y2 across an upgrade (`act10/stack-stamp6.ts`): the one branch (`2ce636613`) enrols, publishes R1, settles, publishes R2; this head then | `ffc0f25f` | **pass**, 15 of 15 checks: this head's Publish and settlement refused with `CompilerChanged` naming `ef5124d35ead` and `e10eb47907b7`, the tail still 2; a save and a read go on; the upgrade check lists the account as owing "values of releases 2; notices of events 2 to 2" and the re-stamp is refused with the same; the old build settles R2; the re-stamp lands (position 24); the old build's Publish is then refused (its own bare assertion: a build from before this round); this head publishes R3 and settles; events 1 and 2 read under the old stamp, 3 under this one; the check lists no account after |
+| `a10stamp6` | the fifth review's own stack run (`act10/stack-stamp.ts`), the same enrolling build | `c94416f2` | [B3, sixth review: a record, not a gate; `stack-stamp.ts` asserts nothing, so `stamp6b` above is the stack gate for Y2] **as expected**: exactly the two checks the review's sentence names fail ("Publish and settle fail ... and write nothing"), now typed: `newPublishR2` and `newSettle` refused with `CompilerChanged`, the notice tail still 1; the save, the read and the read of the save work |
+| `g4-6` | every gate part, every permission on; then the ID scan in pages of 1,000 (the size that killed the write gateway in `g4R5`) | `af63f13a` | **pass**: 49 Publishes, 521 positions and 4,168 pinned reads between read and record, 111 racing saves checked, 6,764 notices in order and every ledger equal to the oracle; the scan: 49,892 transactions, 47,862 ordered saves, 12,408 other IDs, **0** inside a save block, 0 duplicates, 26 s. It does not show the bound refusing a page (no page here reaches 16 MiB; that is `journal_page_test.clj`) |
+| `g4off6-1`, `g4off6-2` | options off: every gate part, every option and permission off, the ID scan | `f6cec226`, `68884884` | **pass**, the published counts: 49 Publishes, 538 and 527 positions, 4,304 and 4,216 pinned reads, 6,764 notices in order; 47,862 ordered saves, 4,538 and 4,537 other IDs, **0** inside a save block, 0 duplicates |
+| `r1-6` | options off: the default campaign | `31c09d0d` | **pass**, the earlier counts: 86 changed values and 8 notices checked, 8 of 8 Publishes at one try, 0 read failures |
+| `r2-6` | options off: ACT5's live cases | `72343b88` | **pass**, the earlier counts: 474 changes and 160 notices (8 subjects owing) in each of the six single cases; second-p superseded at 1 subject (420, 1,200); 2,328 notices delivered once, 0 twice |
+| `r3c6` | ACT6's gate at 200 forms | `d43ca070` | **pass**, the earlier counts: 72 subjects, 4 stops (1 inside a ledger's parts), notices 14,400 / 7,200 / 21,672 delivered, 0 twice; 2 parts per ledger; independent rule 72 / 42,720 / 14,400; 76 value and 510 notice frames; the definitions table as before. One diagnostic number moved: the largest notice frame is 7,993 us (8,000 before) [withdrawn after the sixth review: its own run of the same gate gave 8,000 again; a frame is filled up to the bound whatever the part count, so the largest estimate varies with the data, and the cause given here does not hold]; the frames and every count are the same |
+| `s4-6` | the review's stack checks (`act10/stack-part.ts`), permissions on | `e748f68f` | **as fixed**, as `s4R5`: X1 its own record; X2 refused ("Reused command ID has different input"); X3, X4 land; P1 under head and progress, 0 value frames after the pause; S2 under both, superseded, not stored after the later release |
+| `g4grp6` | adversarial, kill, live and enrol with the group lane on | `1fbaa277` | **pass**: 33 Publishes, 343 positions, 2,744 pinned reads, 3,786 notices in order |
+| `g4res6` | the transactor and the write gateway restarted around a Publish and a frame | `6672fdcf` | **pass**: 6 Publishes, 23 positions, 184 pinned reads, 488 notices in order |
+| `g4k6` | the 1,000-form release, every permission | `3f7c4ffc` | **pass**: 2 Publishes at one try, 18 positions and 144 pinned reads between read and record, 8,008 notices in order |
+| `w4R6` | the held runner's unpaused windows, every permission | `d28cea56` | **pass**: 8 Publishes in 4 windows, each at one try, 0 refused, 0 missed deadlines, 0 read failures, 0 writes refused |
+| `r3stack6` | `stack-r3.ts` | `38269673` | **pass**, as `r3stack5`: the transition at 38 with a values frame in flight (not landed; 35 of 35 frames after with a random part); TP refused once; TF superseded; TN's planned frame did not land; RS on again at 144; the oracle 342, 175, 175 notices, 0, 160, 160 archived |
+| `r3kill6` | the same and KG, the write gateway killed inside three Publishes | `1e12d21f` | **pass**: all three inside; back in 5.4 s; each resend acknowledged at its first try, one record each (164, 165, 166); the oracle 342, 322, 322 notices, 0, 20, 20 archived |
+
+**The fuzz and W4 at this head** (in process, seeds new to this round, the reviewer's `ACT10_TRANSITIONS=1`):
+5,000 schedules with every permission in every process and shared keys (`--from 800000`): **0 violating** (490,102
+notices, 1,948 kills, 76,119 archived items); 2,500 schedules of a mixed fleet (`--from 810000`): **0 violating**
+(12,145 refusals of the old build); the isolation fuzzer, 1,000 schedules: **0 violating** (2,201 accounts, 4,798
+Publishes, 0 refused in a shared database); the negative control without the origin guard and the fence (the same
+seeds as the fifth round's): **9 violating**, so it still catches. `review4` W4 at 200 histories of 14 releases
+(4 × 50 seeds): seeds 0 to 49 and 50 to 99 pass, 0 failures and 0 stops (176,196 and 172,104 notices; the first
+batch's totals equal the fifth round's); seeds 100 to 199 were queued for a heavy slot when this page was written,
+and their totals follow in one line.
+
+**What is not tested in this round.**
+
+- **Y9 on a stack.** The toy holds no due instant and the held runner takes no deep save, so the calendar in parts ran
+  in process only (Y9-1 to Y9-4, with real commits in Y9-3). Every stack run's calendar is the empty list, byte for byte.
+- **The page bound refusing on a stack.** Shown in the image's in-memory Datomic and in the SDK against a fake gateway;
+  no stack page here reaches 16 MiB.
+- **Y2 for an account enrolled by `install()`** (not held): it re-enrols; `restamp` refuses it.
+- **An upgrade across more than one build change**, and a rollback after a re-stamp (the old build then refuses the
+  account, typed only from this round on).
+- **Y3**: nothing built.
+- **The removal line beside the archive (Z4)**, as before.
+
+### 0.C The fourth review (2026-11-25, `act10/REVIEW-4.md` on `exp/DX-ACT10-publish-review`, `5079fa7cc`): what changed after it
+
+**The review's verdict.** Fit to merge with every option off. With a setting on, one break that needs no attacker:
+under the archive a ledger in parts that shrank to one part was written whole beside the retraction of every old part,
+the closing piece exceeded the writer's bound, and the account's notices stopped for good (Z1). The code of this round
+is `8455107b6`.
+
+| # | Finding, in one line | The fix | The test that now passes |
+| --- | --- | --- | --- |
+| Z1 | A ledger in parts that shrinks to one part was written whole in the closing piece beside the retraction of every old part; the piece could exceed the writer's bound and stop the account's notices for good | A ledger already in parts stays in parts, even at one part (a head naming one part): its closing piece is always the retraction of at most `ledgerPartsMax()` parts and a head. Only a ledger not in parts is replaced by a whole value, and then the piece is one retraction and one value of at most one part. The limits are now computed with the largest cursor (the archive's) | `review4` W8 (after 2 parts, 120 to 166 policies: every size records at once, exact), W8b (after 10 parts, 20 to 166 policies), W4 at 200 histories with no stop (the gates, below); `round5` R5-3 (every old ledger, whole or 1 to 10 parts, against every new size: 77 closing pieces, the largest 7,998 us of the 8,000 us bound) |
+| Z2 | A permitted publisher whose transition was starved planned with no setting, skipped the cap, and published a release over it | A process holding a permission never plans as if no setting existed: it waits and tries again (four rounds of eight tries, 25 to 75 ms apart), then refuses its Publish with `SettingsPending` (a `Conflict`: retryable, nothing written). A settlement frame still plans under the stored settings (it writes what every reader reads) | `review4` W7 (the over-cap release never publishes: here the wait outlasts the busy frames, the settings turn on and the cap refuses it); `round5` R5-4 (a transition refused at every try: 32 tries, then `SettingsPending`, 0 records written; the next Publish turns the settings on and the cap refuses the release) |
+| Z3 | The notice turn decided the archive and the ledger mode from its first head read but committed guarded on its second | The settings are read at the settlement head the frame's guards (cursor and origin row) are read at (`recorded.ts`, `originAt(a.s, at)`) | `review4` W1 (the event after the transition is under the archive: ledgers hold the items in force, retired ones archived, exact), W1b (recorded at the first run, no refusal) |
+| Z4 | The archive's rows are a document kind the removal line's sealing check does not know, parts are character slices, and a retired item's payload was kept for good | An archive row now holds the item's ID, subject and sequence only, no payload (below); what the removal line must add is written below | `round5` R5-2 (every archive row's keys are exactly `id, retired, seq, subject`; re-added items delivered at sequence 2); every fold check in `review4`, `lifetime`, `fuzz.ts`, `stack-r3.ts` and `beside-gate.ts` compares ledgers with their archive in this form |
+| Z5 | The enrolment can still be denied: (a) with `TX2_ENROL_BESIDE_SAVES` unset its ID is computable; (b) with it set, one fact on one of its four entities blocks it | **Not changed here.** (a) is the one branch's behaviour with every option off, kept byte for byte; both close with the gateway rule (below) | `review4` W2 still states it |
+| Z6 | U4's every-change rule accepted a change to any `_tx/` journal entity | Only the record's own journal entity (`r.txId`) counts | `review4` W3 (the forged record is not returned as A's Publish) |
+| Z7 | The fence creates an owed release's first values row in the byte-frame form, so a page-framed settler then stores that release in byte frames | Information: every reader reads both framings; the values are the same (39 changes either way). "Nothing a reader sees changes" holds for the values, not for the framing | `review4` W6 |
+| Z8 | With no setting stored, frame IDs are deterministic as before | Information: every account with the options off; it closes with the account's first setting | — |
+
+**Z1 and older builds.** A reader from before this round (this line's earlier builds, and the one branch's ACT6
+reader) asserts that a ledger head names at least two parts, so it refuses a one-part head; it never misreads one. Such
+a head is written only under the settings (which a build from before them refuses anyway) or, with
+`TX2_NOTICE_LEDGER=parts` and no setting, when a ledger in parts shrinks below one part by payload changes alone
+(without the archive a ledger never loses items). With every option off nothing here changes.
+
+**The frames whose size depends on history, each bounded by construction.** Every commit this line's writers make,
+and what its size grows with:
+
+| Frame | Grows with | Bound (how it is kept) |
+| --- | --- | --- |
+| A notice frame's closing piece (a subject's ledger head change, the retraction of its old parts, the cursor) | The old ledger's part count, and, before Z1, a whole ledger beside the old parts | **At most `ledgerPartsMax()` = 10 retractions and a head**, or one retraction and one value of at most one part: Z1's rule. `ledgerPartsMax()` is the most parts whose retraction fits beside a head and the largest cursor, by the estimate in force (so also under a calibrated `TX2_SETTLE_COST`). R5-3 checks all 77 combinations |
+| A ledger (its parts) | Under the settings: the items in force, one release's. With no setting: every item the subject ever held | Under the settings: **the per-release cap at Publish** (at most 10 parts; 1,592 notice policies on the synthetic forms; a release whose policies one earlier release held always publishes). With no setting (every option off): not bounded, as on the one branch; a ledger that outgrows the bound is refused with `FrameTooLarge` (the old F3 / R10 limit). The options-off path is unchanged |
+| Archive rows | One row per item retiring in this event | Each row is a separate unit of fixed size (an ID, a subject, a sequence) written before the head; at most as many as the previous ledger's items in force, so bounded by the cap. Never in the closing piece |
+| The settings transition (origin, calendar, fenced progress rows, cursor) | The owed releases whose values are not settled (a paused account keeps publishing) | **At most 32 fenced releases** (`transitionFencesMax`): 23.9 ms of estimated service with an empty calendar. With more pending the transition does not commit this time; a permitted Publish meanwhile waits and is refused retryably (Z2), so no permitted process adds to the backlog (a process allowed nothing still can, during a rollout). R5-1: 33 pending, the Publish refused with nothing written; one drained, the transition lands with 37 changes |
+| The calendar row (`join-calendar`), written whole by every Publish, the transition, each due day's clock tick, and every save that adds a due day | The account's distinct future due instants (past ones leave at each tick); data, not history | **Not bounded by construction on this line.** It is the join layer's row (ACT1). By the writer's estimate a transition with no pending release stays within the 8 ms bound up to 284 calendar instants (about 8.5 ms at 365, 26.3 ms at 365 with 32 fenced releases), and about 34,900 instants fit the 1 MiB value. An account whose due horizon holds more than a few hundred distinct days needs the calendar in parts (one row per month, say) before it is beside saves at that size |
+| A Publish record | One release (its documents, the old one with full documents) plus the calendar | Refused before any write when one value exceeds the store's 1 MiB (`ReleaseTooLarge`) |
+| Values frames, notice packets, the cursor, the enrolment, the settlement control | One release, one frame, nothing | Filled to the writer's bound by `fillFrame`, or fixed size |
+
+Two reads (not frames) also grow with history: every plan reads all of the account's release facts (`controls`), and
+the transition reads the progress row of every owed release, one at a time. Neither holds the single writer.
+
+**Z4: the archive and the removal line.**
+
+- **Retired payloads are dropped at retirement (bound zero).** The kernel's fold never reads a retired item's
+  payload: an item that comes back is delivered at its sequence + 1 whatever its payload (RULINGS Q40h, case C78), and
+  from then on holds the new payload. So an archive row needs the item's ID, subject and sequence, and every delivery
+  and every item in force is the same as with the payload kept (W4, `lifetime`, the fuzzer). The ID is a SHA-256 over
+  the item's key, kind, rule and subject: identifiers, not a value of the subject's facts.
+- **What a removal on request does to archive rows that carry a removed value:** none does now. On this line a removal
+  does not rewrite ledgers: the recorder refuses notices of an earlier removal sequence, and a payload already written
+  stays in the ledger of items in force and in the delivered notices, as before the archive. Under the removal line's
+  sealing setting those two are sealed records, which a removal makes unreadable; the line's removed marker keeps the
+  IDs and sequences, which is all the fold needs.
+- **What the removal line's check must accept** (its `derived_seal.clj` on `exp/DX-ERA4-derived-copies` `6b6243ead`,
+  read, not merged):
+  1. `recorded-retired:<subject>:wi:<64 hex>` as a content-free kind, best checked to its exact shape (keys `id`,
+     `retired`, `seq`, `subject`; `id` matching the key; `subject` the key's subject), so no writer can put a value
+     there.
+  2. Ledger parts go through that line's sealed form (its `ledgerChangeUnits`: each part one sealed record of whole
+     items, head `form: "units"`), which already cuts at item boundaries. Cutting this line's clear parts at item
+     boundaries would not help: the check refuses clear content in a part whatever its cut. The merged recorder feeds
+     the archive's ledger (the items in force) into that path.
+  3. **That path has Z1's shape:** `ledgerChangeUnits` writes a list that packs within one part in its whole form
+     beside the retraction of every old part. Unreachable there today (without the archive a ledger never shrinks);
+     reachable once merged with the archive. The merge must apply Z1's rule there too.
+  4. **The per-release cap under the seal is not yet bounded by construction.** That line's page (14.2) gives a sealed
+     part about 180 items against about 168 in clear (1,790 and 1,680 a ledger), so the cap computed here in clear
+     characters is conservative for a new subject. But a sealed part's header grows with its subject's protected
+     history (superseded values count until removed), and a part that does not fit is resealed with a smaller chunk
+     (its 14.3), so for a subject with a long protected history a release this cap admits could need more than 10
+     sealed parts. That header is a frame size that depends on history: the merge must either compute the cap from
+     the sealed capacity of the subject's current header, or bound the header (for example by sealing under the live
+     protected values only).
+- Until the merge does 1 to 3, an account's settings here and that line's sealing setting must not both be on in one
+  database (as the review says).
+
+**Z5 and U8: what closes them.** The gateway rule of 0.B (with `account-ids` on, a write that touches an account's
+names without naming that account is refused), with two conditions from the save line's third review
+(`s5/REVIEW-3.md` on `exp/DX-S5-save-line-review` `c85a0d0b3`): its condition 3 (the account a request names comes
+from the authenticated caller, and a caller writes only its own account's entities; without it the setting separates
+honest callers only) and its R3-5 (a write of no one account's names under an account's command ID refuses that
+account's save for good). With both: Z5 (b) closes (the four entities are the account's names), U8 closes (0.B), and
+Z5 (a) closes for an account whose enrolment names it. Z5 (a) with every option off is the one branch's today.
+
+**The index question (read, not built).** With `TX2_CROSS_INDEX=1` every tape M save took the general writer
+(readiness page on `exp/DX-INT1` `f633233f6`, its XQ10 row: per-subject 23, general 337, against 360 and 0 without the
+index). Why, from the code at that commit:
+
+- `cross_index.clj` adds index operations to every save when the option is on: an entry per fresh declared value,
+  a retraction per retired one, a type entry when needed, and **a compare-and-set on the declaration's sequence on
+  every save** (`tx-ops`).
+- The one-owner writer admits them: it tests operations through the var `subject-save/small-op`, which
+  `cross_index.clj` replaces when the option is on, and it wraps `subject-save/render-ops` to send each entry to the
+  subject's numeric owner. So its 23 saves stayed on it.
+- **The creation writer (`subject_create.clj` 138) and the several-owners writer (`subject_owners.clj` 131) call
+  `prepared/small-op?` directly**, so every save that reaches them with the option on carries at least the fence and
+  declines with `protected-values-or-frame`; the general writer takes it. Tape M's other 337 saves are the ones the
+  one-owner writer declines anyway (290 of them create an owner); with the index off the creation writer takes all
+  of them (360 per-subject, 0 general), with it on none.
+
+What it would take for indexed saves to stay on the fast writers: (1) both writers test through the replaceable var,
+installed from `cross_index.clj` as for the one-owner writer, so no stored function's identity moves with the option
+off; (2) wrap `subject-owners/render-ops` (used by both) the same way, so an entry for an existing owner goes to its
+numeric entity and an entry for an owner created in the save keeps the owner's temporary ID, which the creation
+function resolves; (3) count the entries apart from the bound of 1,024 operations, or a save near it changes writer;
+(4) the gates: stored-function identities equal with the option off (`xq10/idents.sh`), the writer-built index equal
+to a backfill for creations and several-owner saves (XQ4's G2), datoms per shape (G6), and tape M with creation and the
+index on reading 360 per-subject and 0 general from `saveRoutes`.
+
+**The gates at the head.** All at `8455107b6`. Toy stack runs: the private image `98c95f37c42e` by ID (its gateway
+and runtime source inputs, SHA-256 `6da36597…`, are the head's: no gateway source changed after `43472352c`; compared
+equal before every run), holder `DX-ACT8`, the run checkout's `packages/core` and `packages/datomic` built at
+`f2c3cac73` (no package changed after it).
+
+**The tests.** All 114 tests in 21 files pass: the fourth review's `review4` 12 (W8c and W8d are diagnostics, skipped),
+`round5` 4, `review3` 10, `review2` 18, `targeted` 16, `cross-account` 11, `identity` 3, `lifetime` 2, `settings` 6,
+`stack-r3` 1, and the 11 `join` files 31.
+
+**W4 at 200 histories, the standing gate from this round** (`W4_FROM` 0, 50, 100, 150; 50 histories of 14 releases
+each, any stop a failure): **200 of 200 exact, 0 stopped.** The settings turned on at the fourth release in every
+history; 693,192 notices in order equal to the kernel's fold; 4,904 settling runs, 2,104 killed (half after the commit
+with the reply lost); 800 subjects, each ledger with its archive equal to the fold's state and its ledger equal to the
+items in force; up to 375 items over time, 219 in force, 320 archived, 2 parts; 492 subjects ended with a one-part head
+(Z1's shape), each written and read back exactly. Run: for `n` in 0, 50, 100 and 150,
+`W4_FROM=n W4_SEEDS=50 W4_RELEASES=14 node --experimental-strip-types --test --test-name-pattern='^W4' lab/experiments/EXP-DX1/act10/review4.test.ts`
+(about 15 minutes for two chunks side by side on the Mac).
+
+**The fuzz gate** (`ACT10_TRANSITIONS=1` in every step; seeds new to this round):
+
+| Step | Schedules | Violating | Notes |
+| --- | ---: | ---: | --- |
+| All-on, namespaced (two parts) | 20,000 | **0** | 50,019 Publishes acknowledged, 1,971,763 notices in order, 307,798 archived items read back, 8,000 kills |
+| All-on, single layout | 5,000 | **0** | 12,536 acknowledged, 496,099 notices, 77,907 archived items, 2,014 kills |
+| Mixed fleet, namespaced | 2,500 | **0** | 10,274 Publishes acknowledged, 5,854 transitions, 249,750 notices, 65,169 archived items read back; 12,425 refusals by builds from before the settings (counted) |
+| Mixed fleet, single layout | 2,500 | **0** | 10,001 acknowledged, 5,885 transitions, 243,996 notices, 61,319 archived items; 11,615 old-build refusals |
+| Isolation fuzzer | 2,000 | **0** | 4,408 accounts, 9,680 Publishes |
+| Negative control: no legacy lookup | 300 | 50 | caught |
+| Negative control: no origin guard and no fence | 1,000 | 7 | caught |
+| Negative control: settlement at the read position | 300 | 15 | caught |
+| Negative control: no entity guards | 300 | 164 | caught |
+| The fence alone (no origin guard) | 1,000 | **0** | the fence holds alone |
+| The origin guard alone (no fence) | 1,000 | 3 | as designed: each is a build from before the settings whose frame lands after a later release ("release 2 stored by a frame that landed after a later release"); the fence covers the old build |
+
+**The toy stack.**
+
+| Run | What | Attempt | Result |
+| --- | --- | --- | --- |
+| `r3stack5` | `stack-r3.ts`: RO, TP, TF, TN, RS and the oracle | `36372361` | **pass**: the allowed process's Publish turned every setting on at 38 while a values frame was in flight (it did not land; 0 deterministic frames after; 35 of 35 frames after carried a random part); TP refused once, then `joined:v2/11/account-007/...`; TF superseded, 0 pages after the later release; TN's planned frame did not land; RS: no setting after the rewrite, the cursor kept `archive`, the settings on again at 144; the oracle: 342, 175 and 175 notices in order, 0, 160 and 160 archived items, values 3, 1, 3 stored |
+| `r3kill5` | the same and KG (the write gateway killed with three Publishes inside their transactions, group lane on) | `8c052931` | **pass**: the kill met all three inside; back in 6.3 s; each resend acknowledged at its first try, one record each (164, 165, 166); the oracle: 342, 322 and 322 notices, 0, 20 and 20 archived |
+| `g4kR5` | the 1,000-form release, every permission (ledgers in parts with the archive) | `4466ec96` | **pass**: 2 Publishes at one try, 17 positions and 136 pinned reads between read and record; the release settled 23,700 changes and 8,000 notices (independent rule 8 / 23,700 / 8,000) in 72 values frames, 0 refused; 8,008 notices in order |
+| `w4R5` | the held runner's unpaused windows, every permission | `97654137` | **pass**: 8 Publishes in 4 windows, each at one try, 0 refused, 0 missed deadlines, 0 read or visibility failures, 0 writes refused |
+| `r1R5` | options off: the default campaign | `4f61defc` | **pass**, the earlier counts: 86 changed values and 8 notices checked, 8 of 8 Publishes at one try, 0 read failures |
+| `r2R5` | options off: ACT5's live cases | `2b115273` | **pass**, the earlier counts: 474 changes and 160 notices (8 subjects owing) in each of the six single cases; second-p superseded at 1 subject (420, 1,200); 2,328 notices delivered once, 0 twice |
+| `r3cR5` | options off: ACT6's gate at 200 forms | `2ee94b54` | **pass**, the earlier counts: 72 subjects, 4 stops (1 inside a ledger's parts), notices 14,400 / 7,200 / 21,672 delivered, then 0 again; 2 parts per ledger; independent rule 72 / 42,720 / 14,400; 76 value and 510 notice frames (at most 7,995 and 8,000 us of the 8,000 us bound); the definitions table 619,097 and 938,509 B, 1,233,297 B, refused over the 1 MiB value at 1.0 and 1.25 MiB, 3,532 B by reference |
+| `g4R5` | every gate part, every permission on | `5500ed8b` | **pass**: 49 Publishes, 494 positions and 3,952 pinned reads between each read and record, 112 racing saves checked, 6,764 notices in order and every ledger (with its archive) equal to the oracle. Its ID scan after the gate failed ("Datomic read failed"), so the run was repeated as `g4R5b` (next row) |
+| `g4R5b` | the same, again | `7e90c635` | **pass**: 49 Publishes, 504 positions and 4,032 pinned reads between read and record, 105 racing saves checked, 6,764 notices in order and every ledger equal to the oracle; the ID scan: 47,862 ordered saves, 12,408 other IDs, **0** inside a save block, 0 duplicates |
+| `s4R5` | the review's stack checks (`act10/stack-part.ts`), permissions on | `dc9bc73f` | **as fixed**: X1, another account's Publish under the same ID gets its own record (not the first's receipt); X2, the same account's ID with another document refused ("Reused command ID has different input"); X3 and X4, Publishes by reference across accounts land; P1 under head and progress, 0 value frames after the pause; S2 under both, the release superseded, not stored after the later release |
+| `g4grpR5` | adversarial, kill, live and enrol parts with the write gateway's group lane on, saves on the general writer | `4d9349b8` | **pass**: 33 Publishes, 345 positions, 2,760 pinned reads, 3,786 notices in order |
+| `g4resR5` | the transactor, then the write gateway, restarted after a Publish's reads, inside its transaction, and before a settlement frame | `a913027d` | **pass**, all six cases: the transactor's afterRead and inside refused 7 and 10 offers while the peers came back, then landed at 13 and 24; the write gateway's three cases lost no offer (restarts of about 11.4 s); 6 Publishes, 23 positions, 184 pinned reads, 488 notices in order |
+
+**The options-off gate: 8 runs, 0 stops.** Every gate part (cost, beside, adversarial, kill, live, enrol), every
+option and permission off, each run's every assertion ID scanned after the gate (`DX_ACT10_IDSCAN=1`):
+
+| Run | Attempt | Gate | Positions read between | Pinned reads | Racing saves (before, after) | Notices in order | Ordered saves | Other IDs | IDs inside a save block | Duplicates |
+| --- | --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| `g4off5-1` | `b7a82fe6` | pass | 497 | 3,976 | 136, 13 | 6,764 | 47,862 | 4,538 | **0** | 0 |
+| `g4off5-2` | `31c8cd3c` | pass | 517 | 4,136 | 118, 13 | 6,764 | 47,862 | 4,539 | **0** | 0 |
+| `g4off5-3` | `f5250cdd` | pass | 537 | 4,296 | 114, 14 | 6,764 | 47,862 | 4,537 | **0** | 0 |
+| `g4off5-4` | `eb74dda6` | pass | 539 | 4,312 | 106, 13 | 6,764 | 47,862 | 4,537 | **0** | 0 |
+| `g4off5-5` | `cf9b8e98` | pass | 540 | 4,320 | 108, 12 | 6,764 | 47,862 | 4,537 | **0** | 0 |
+| `g4off5-6` | `9f6cc93e` | pass | 546 | 4,368 | 99, 10 | 6,764 | 47,862 | 4,537 | **0** | 0 |
+| `g4off5-7` | `08e07c78` | pass | 505 | 4,040 | 95, 10 | 6,764 | 47,862 | 4,539 | **0** | 0 |
+| `g4off5-8` | `c92ea158` | pass | 524 | 4,192 | 119, 8 | 6,764 | 47,862 | 4,538 | **0** | 0 |
+
+Each run: 49 Publishes; 382,896 ordered saves and 36,302 other IDs in all, and not one ID inside a save's block. With
+the three options-off regressions above (`r1R5`, `r2R5`, `r3cR5`, every count equal to the earlier runs'), the
+options-off path is unchanged. With every option off two changed lines run: the notice turn reads the origin at the
+settlement head instead of the source head (Z3; it finds no setting either way and writes nothing different), and a
+recovered Publish record is accepted only with its own journal entity (Z6; on the stack a record's journal entity is
+its `_tx/<ULID>` transaction ID, and every lost-reply recovery in these runs found its record).
+
+**What is not tested in this round.**
+
+- **The removal line beside the archive.** Not run: that line is not merged here; section Z4 above is code read.
+- **Z1 on a stack.** The fix is in the writer's own estimate before any commit (`fillFrame`); a stack refuses the same
+  frames. The stack's `g4kR5` writes ledgers in parts with the archive at 1,000 forms, but its releases do not shrink.
+- **A transition refused 32 times on a stack.** Shown in process (R5-4); on a stack the first permitted Publish's
+  transition landed at once in every run (below).
+- **The calendar at size.** Its bound is the join layer's; not measured.
+- **The sealed path's Z1 rule and the archive rows on a sealed database.** They need the merge.
+- As in 0.A: a removal inside a group, a group cut in half by a killed gateway, the last old-build frame (closed by the
+  rollout order), a restore from a real backup, two databases, the fuzzer's exact schedules on a stack.
 
 ### 0.A The third review (2026-11-25, `act10/REVIEW-3.md`, `f596d1267`): what changed after it
 
@@ -120,7 +501,8 @@ frame; the fences remove everything else, and this build's own processes need no
 **A transition never refuses a plan.** A permitted process tries a transition at most 8 times (each refused only by a
 write to a row it fences); if none lands, it plans under the settings as stored, as a process allowed nothing does, and
 tries again at its next plan. (At `afae099b1` the eighth refusal stopped the process: 4 of the 7 single-layout fuzz
-violations there.)
+violations there.) [Superseded for a Publish by 0.C, Z2: a permitted Publish waits, then refuses retryably; a frame
+still plans under the stored settings.]
 
 **U6 in detail.** Settings stay one-way only against this build's own code. A writer of the origin fact can still turn
 them off (a direct rewrite, or a restore to before the transition). What changed: the process that had turned them on
@@ -131,7 +513,8 @@ account's guarded Publishes ("guard differs"), which is the safe outcome.
 **U9 in detail: the lifetime limit is gone.**
 
 - **The design.** Under any setting a subject's ledger holds only its items in force. Each retired item is one row of
-  its own (`recorded-retired:<subject>:<item ID>`), written in the same byte frames before the ledger's head. The
+  its own (`recorded-retired:<subject>:<item ID>`; since 0.C, Z4, holding its ID, subject and sequence, no payload),
+  written in the same byte frames before the ledger's head. The
   kernel's fold is unchanged; its input is the ledger plus the archived rows of the work items not in the ledger, so a
   retired item that comes back continues at its sequence + 1. A row is only ever read by its key, and the ledger has
   priority over a row.

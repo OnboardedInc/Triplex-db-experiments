@@ -29,17 +29,21 @@ import {
   type Stage,
 } from "./staging.ts";
 import {
+  CompilerChanged,
+  interpreter,
   Notices,
   type Tail,
   type Request,
   type Event as NoticeEvent,
 } from "../../notify1/journal.ts";
+export { CompilerChanged };
 import { Documents, type Op } from "../../notify1/store.ts";
 import { Dispatcher } from "../../notify1/dispatcher.ts";
 import { memberRange, width, type Census } from "../../notify1/census.ts";
 import { Conflict, fact, millis, namesOf, value, type EntityGuard, type Store } from "../store.ts";
 import { ledgerCapacity, ledgerPartChars, noticeItems, worstLedgerChars, type LedgerMode } from "./ledger-parts.ts";
-import { ensureSettings, injected, needsTransition } from "./account-settings.ts";
+import { CalendarWork, calendarMin, calendarPuts } from "./calendar.ts";
+import { ensureSettings, injected, needsTransition, transitionFencesMax } from "./account-settings.ts";
 import { calculate, worldsAt, type Proposal } from "../decision.ts";
 import { deepImpact, rawDeep, replaceDeep } from "./deep.ts";
 import { subjectOf, type Fact } from "../../../../bench/lib/world.ts";
@@ -105,6 +109,8 @@ export async function joinedCommandIdAt(s: Store, id: string, position: number) 
 export const publishBeside = () => process.env.TX2_PUBLISH_BESIDE === "1";
 /** [DX-ACT6] A Publish whose record exceeds the 4 MiB request limit (full documents only), refused before any write. */
 export class ReleaseTooLarge extends Error {}
+/** [DX-ACT8, fourth review Z2] A retryable refusal: the Publish wrote nothing and may be offered again. */
+export class SettingsPending extends Conflict {}
 /** [DX-ACT6] The store's limit on one fact value (`ValueDomains.datomic.string.maxUtf8Bytes`). */
 const valueLimit = 1048576;
 export type Edit = { e: string; a: string; values: W0.Fact["v"][]; from?: string };
@@ -116,7 +122,49 @@ type Meta = {
   compiler: string;
   scheduled: boolean;
   expanded?: boolean;
+  /** [DX-ACT8, fifth review Y2] The account's earlier stamps, oldest first, each written by a re-stamp. */
+  stamps?: Stamp[];
 };
+/** [Y2] One earlier stamp: the compiler stamp and the notice tail's inputs and kernel identities the account carried,
+ * the last notice event written under them, and the position the re-stamp read the account at. */
+export type Stamp = { compiler: string; inputs: string; evaluator: string; sequence: number; position: number };
+/** [Y2] What an account owes that its stamp promised: owed releases whose values are not settled, notice events not
+ * recorded, scheduled releases not yet activated. Empty: it owes nothing. */
+export type Owed = { values: number[]; notices: { recordedThrough: number; tail: number } | null; scheduled: string[] };
+/** [Y2] A re-stamp refused because the account owes something under its stamp (finish it on the stamp's build). */
+/** [Y2] What an account owes under its stamp, in words ("" when nothing). */
+export const describeOwed = (owes: Owed) =>
+  [owes.values.length ? "values of releases " + owes.values.join(", ") : "",
+    owes.notices ? "notices of events " + (owes.notices.recordedThrough + 1) + " to " + owes.notices.tail : "",
+    owes.scheduled.length ? "scheduled releases at " + owes.scheduled.join(", ") : ""].filter(Boolean).join("; ");
+export class RestampRefused extends Error {
+  readonly owes: Owed;
+  constructor(owes: Owed) {
+    super("Re-stamp refused: the account owes work under its stamp: " + describeOwed(owes) +
+      "; finish them on the build that holds the stamp, then re-stamp");
+    this.owes = owes;
+  }
+}
+/**
+ * [DX-ACT8, fifth review Y2] The upgrade check, run by the new build before it takes an account's traffic: one line per
+ * account (current; ready to re-stamp; or what it owes), then the accounts that owe. An account that owes is finished
+ * on the build that holds its stamp (its values settled, its notices recorded, its scheduled releases past), then
+ * re-stamped (`restamp`); until then the new build refuses its Publish and settlement with `CompilerChanged`, and its
+ * saves and reads go on.
+ */
+export async function upgradeCheck(accounts: readonly JoinedAccount[], log: (line: string) => void = console.log) {
+  const rows: (Awaited<ReturnType<JoinedAccount["stampStatus"]>> & { verdict: string })[] = [];
+  for (const a of accounts) {
+    const s = await a.stampStatus();
+    const verdict = !s.enrolled ? "not enrolled" : s.current ? "current" : s.nothingOwed ? "ready to re-stamp" : "owes " + describeOwed(s.owes);
+    rows.push({ ...s, verdict });
+    log("[upgrade-check] " + s.account + ": stamped " + (s.stored ?? "-").slice(0, 12) + ", running " + s.running.slice(0, 12) + ": " + verdict);
+  }
+  const owing = rows.filter((r) => r.enrolled && !r.nothingOwed && !r.current).map((r) => r.account);
+  log("[upgrade-check] " + rows.length + " accounts; " + owing.length + " owe work under another build's stamp" +
+    (owing.length ? " (finish them on that build first): " + owing.join(", ") : ""));
+  return { rows, owing };
+}
 export type Marker = {
   joined: string;
   seq: number;
@@ -208,6 +256,8 @@ export class JoinedAccount {
     this.admission = admission;
     this.notices = new Notices(s.comp, "joined" + namesOf(s).documents, {
       identity: selector,
+      // [DX-ACT8, fifth review Y2] Events written before a re-stamp, under the stamps it recorded.
+      earlier: async () => (await this.earlierStamps()).map((x) => ({ inputs: x.inputs, evaluator: x.evaluator, through: x.sequence })),
       roster: async (c) => this.roster((await this.meta(c.position)).census, c.position),
       worlds: async (ids, c) =>
         worldsAt(s, s.profile, ids, { tx: c.position, validTime: c.validTime }),
@@ -246,8 +296,25 @@ export class JoinedAccount {
   }
   private async meta(p: number) {
     const m = (await this.db.get<Meta>("join-meta", p)).value;
-    assert(m.compiler === selector && m.census && m.epoch && m.source > 0 && m.source < p);
+    // [DX-ACT8, fifth review Y2] A typed refusal naming both stamps when the account was enrolled or last re-stamped by
+    // another build; a read at a position before this build's re-stamp sees the earlier stamp the re-stamp recorded.
+    if (m.compiler !== selector && !(await this.earlierStamps()).some((x) => x.compiler === m.compiler))
+      throw new CompilerChanged(m.compiler, selector, "join-meta");
+    assert(m.census && m.epoch && m.source > 0 && m.source < p);
     return m;
+  }
+  /** [Y2] The account's stamps against this build's at `p`, typed (`join-meta` and the notice tail). */
+  private async stampCheck(p: number) {
+    const [m, tail] = await Promise.all([this.db.row<Meta>("join-meta", p), this.db.row<Tail>("tail", p)]);
+    if (m && m.value.compiler !== selector) throw new CompilerChanged(m.value.compiler, selector, "join-meta");
+    if (tail && tail.value.inputs !== selector) throw new CompilerChanged(tail.value.inputs, selector, "the notice tail");
+    if (tail && tail.value.evaluator !== interpreter) throw new CompilerChanged(tail.value.evaluator, interpreter, "the notice tail's kernel");
+  }
+  /** [Y2] The earlier stamps the account's current stamp accepts: those recorded by the re-stamp that made this build's
+   * stamp current (none when the current stamp is another build's). */
+  private async earlierStamps(): Promise<readonly Stamp[]> {
+    const m = (await this.db.row<Meta>("join-meta", await this.s.head()))?.value;
+    return m?.compiler === selector ? (m.stamps ?? []) : [];
   }
   collect(attempt: string) {
     return collectStage(this.s, this.db, attempt);
@@ -371,6 +438,89 @@ export class JoinedAccount {
     const meta = await this.db.row<Meta>("join-meta", p);
     return Boolean(origin && value(origin).held === seal && meta && canonical(meta.value.census) === canonical(census));
   }
+  /**
+   * [DX-ACT8, fifth review Y2] What the account owes under its stamp at `p`: every owed release whose values are not
+   * settled (`stored` or `superseded`), the notice events the recorder has not passed, and every scheduled release not
+   * yet activated. Read only: no stamp check (an operator runs it on any build).
+   */
+  async owes(p?: number): Promise<Owed> {
+    p ??= await this.s.head();
+    const docs = namesOf(this.s).documents;
+    const values = new Documents(this.s.comp, "settlement-values" + docs),
+      notices = new Documents(this.s.comp, "settlement-notices" + docs);
+    const [c, tail, cursor] = await Promise.all([this.s.controls(p), this.db.row<Tail>("tail", p), notices.row<{ event: number }>("notice-progress", p)]);
+    const owed = (c.releases as { storage?: string; seq?: number; from?: string }[]).filter((r) => r.storage === "owed");
+    const rows = await values.rows<{ status: string }>(owed.map((r) => "values:" + r.seq), p);
+    const recordedThrough = cursor ? cursor.value.event - 1 : 0, last = tail?.value.sequence ?? 0;
+    return {
+      values: owed.filter((r) => { const v = rows.get("values:" + r.seq)?.value.status; return v !== "stored" && v !== "superseded"; })
+        .map((r) => r.seq!).sort((a, b) => a - b),
+      notices: recordedThrough < last ? { recordedThrough, tail: last } : null,
+      scheduled: (c.releases as { storage?: string; from?: string }[]).filter((r) => r.storage === "scheduled" && r.from! > c.at)
+        .map((r) => r.from!).sort(),
+    };
+  }
+  /** [Y2] The stamp check an operator runs before and after an upgrade: the account's stamps against this build's, and
+   * what it owes. `ready` says whether `restamp()` would run now; `current` whether nothing needs doing. */
+  async stampStatus() {
+    const p = await this.s.head();
+    const [meta, tail, owes] = await Promise.all([this.db.row<Meta>("join-meta", p), this.db.row<Tail>("tail", p), this.owes(p)]);
+    const stored = meta?.value.compiler, current = stored === selector && tail?.value.inputs === selector && tail?.value.evaluator === interpreter;
+    const nothingOwed = !owes.values.length && !owes.notices && !owes.scheduled.length;
+    return { account: this.s.held?.account ?? null, enrolled: Boolean(meta), stored: stored ?? null, running: selector,
+      storedKernel: tail?.value.evaluator ?? null, runningKernel: interpreter, current, owes, nothingOwed,
+      ready: Boolean(meta) && !current && nothingOwed, earlierStamps: meta?.value.stamps?.length ?? 0 };
+  }
+  /**
+   * [DX-ACT8, fifth review Y2] Re-stamps a held account that owes nothing under its stamp, so this build can publish and
+   * settle it. Why: the stamp exists so that an unpaid release is never reopened under other code (index.ts); an account
+   * that owes nothing has no unpaid release, so moving it to this build reopens nothing. In one commit, guarded on the
+   * account's `join-meta`, its notice tail and its origin row as read: `join-meta` takes this build's stamp and records
+   * the old one (with the last event and the position written under it), and the tail takes this build's inputs and
+   * kernel identities. Events and release records written before it stay as they were and are read under the recorded
+   * stamp (`earlierStamps`); nothing settled is settled again. A Publish of the old build racing it loses on the guard
+   * (or, landing first, makes the account owe, and the re-stamp is refused). A held account has no enrolment index
+   * (its notice selection evaluates every subject), so nothing else carries the old build's code. Refused, typed: an
+   * account that owes something (`RestampRefused`, with what), one not enrolled, one that is not held.
+   */
+  async restamp(): Promise<{ restamped: boolean; position?: number; from: string; to: string; owes?: Owed }> {
+    const source = this.s.held;
+    if (!source) throw new Error("Re-stamp refused: only a held account can be re-stamped (an account enrolled by install() re-enrols)");
+    for (let attempt = 0; ; attempt++) {
+      const p = await this.s.head();
+      const [metaRow, tail, c, calendar] = await Promise.all([this.db.row<Meta>("join-meta", p), this.db.row<Tail>("tail", p),
+        this.s.controls(p), this.db.row("join-calendar", p)]);
+      if (!metaRow || !tail || !c.origin) throw new Error("Re-stamp refused: the account is not enrolled");
+      const m = metaRow.value;
+      if (m.compiler === selector && tail.value.inputs === selector && tail.value.evaluator === interpreter)
+        return { restamped: false, from: m.compiler, to: selector };
+      const owes = await this.owes(p);
+      if (owes.values.length || owes.notices || owes.scheduled.length) throw new RestampRefused(owes);
+      const stamp: Stamp = { compiler: m.compiler, inputs: tail.value.inputs, evaluator: tail.value.evaluator, sequence: tail.value.sequence, position: p };
+      const next: Meta = { ...m, compiler: selector, stamps: [...(m.stamps ?? []), stamp] };
+      const ops = [...this.db.change("join-meta", metaRow, next), ...this.db.change("tail", tail, { ...tail.value, inputs: selector, evaluator: interpreter })];
+      // [DX-ACT8, sixth review B2] Also guarded on what any build's `schedule` writes: the release log (its live rows as
+      // read: every Publish record and scheduled release adds one) and the calendar root (every `schedule` rewrites it,
+      // this build's `touchRoot` and every earlier build's whole-row change). So a re-stamp that read the account before
+      // another build's `schedule` committed is refused at its commit, and its next try finds the scheduled release owed
+      // (`RestampRefused`). The release log's guard reads the account's release markers inside the transaction: a cost
+      // paid once per account per build change.
+      const guards: EntityGuard[] = [
+        { entityId: this.db.prefix + "join-meta", tripleIds: [metaRow.id] },
+        { entityId: this.db.prefix + "tail", tripleIds: [tail.id] },
+        { entityId: namesOf(this.s).ORIGIN, tripleIds: [c.origin.id] },
+        { entityId: namesOf(this.s).RELEASE, tripleIds: c.releases.map((r) => r.id) },
+        { entityId: this.db.prefix + "join-calendar", tripleIds: calendar ? [calendar.id] : [] },
+      ];
+      try {
+        const r = await this.s.commit("account-restamp:" + randomUUID(), "lazy/join", ops, p, { restamp: { from: m.compiler, to: selector } },
+          undefined, undefined, guards);
+        return { restamped: true, position: r.position, from: m.compiler, to: selector };
+      } catch (e) {
+        if (!(e instanceof Conflict) || attempt >= 7) throw e;
+      }
+    }
+  }
   async install(ids: string[], at: string, expanded = false) {
     ids = [...ids];
     const s = this.s,
@@ -489,7 +639,8 @@ export class JoinedAccount {
       "lazy/join",
       [
         this.db.put("join-meta", meta),
-        this.db.put("join-calendar", [...days].filter((d) => d > at).sort()),
+        // [DX-ACT8, fifth review Y9] The calendar in bounded rows (calendar.ts): one list as before while it fits a leaf.
+        ...calendarPuts(this.db, [...days].filter((d) => d > at).sort()),
         ...(c.clock ? [{ op: "retract", id: c.clock.id }] : []),
         fact(namesOf(this.s).CLOCK, "lazy/slot", { joined: c.generation, kind: "baseline", at }),
       ],
@@ -504,6 +655,9 @@ export class JoinedAccount {
       this.s.controls(p),
       this.db.get<Tail>("tail", p),
     ]);
+    // [DX-ACT8, fifth review Y2] Typed: the tail carries another build's stamp.
+    if (tail.value.inputs !== selector) throw new CompilerChanged(tail.value.inputs, selector, "the notice tail");
+    if (tail.value.evaluator !== interpreter) throw new CompilerChanged(tail.value.evaluator, interpreter, "the notice tail's kernel");
     assert(
       c.generation === meta.epoch &&
         tail.value.epoch === meta.epoch &&
@@ -524,9 +678,11 @@ export class JoinedAccount {
     // documents and its metadata names (the transaction's own journal aside). A record that also writes another
     // account's documents is no account's Publish.
     const names = new Set(Object.values(namesOf(this.s)).filter((v): v is string => typeof v === "string" && v.length > 0));
-    const own = (r: { changes: { entityId: string }[] } | null) =>
+    // [Fourth review Z6] The transaction's journal entity counts only when it is the record's own (`txId`), not any
+    // transaction's.
+    const own = (r: { txId?: string; changes: { entityId: string }[] } | null) =>
       Boolean(r && r.changes.length > 0 && r.changes.some((c) => c.entityId.startsWith(this.db.prefix)) &&
-        r.changes.every((c) => c.entityId.startsWith(this.db.prefix) || names.has(c.entityId) || c.entityId.startsWith("_tx/")));
+        r.changes.every((c) => c.entityId.startsWith(this.db.prefix) || names.has(c.entityId) || (r.txId !== undefined && c.entityId === r.txId)));
     if (this.s.held) {
       const key = joinedCommandId(this.s, id, true), found = await this.s.lookup(key);
       if (own(found)) return this.recorded(key, intents.scoped);
@@ -643,7 +799,7 @@ export class JoinedAccount {
       const p = await this.s.head();
       if (attempt) attempt.cut = p;
       if (through) {
-        const due = (await this.db.get<string[]>("join-calendar", p)).value[0];
+        const due = await calendarMin(this.db, p);
         if (due && due <= through) {
           await this.advanceWithinTurn(through);
           if (attempt) attempt.finished = performance.now();
@@ -783,6 +939,10 @@ export class JoinedAccount {
       r = xs.find((x) => x.position === e.at);
     assert(r);
     const m = value(r) as Marker;
+    // [DX-ACT8, fifth review Y2] A release record of another build is read only under an earlier stamp of the account
+    // (it was settled before the re-stamp); otherwise a typed refusal.
+    if (m.compiler !== selector && !(await this.earlierStamps()).some((x) => x.compiler === m.compiler && e.value.sequence <= x.sequence))
+      throw new CompilerChanged(m.compiler, selector, "the release record of event " + e.value.sequence);
     await recheckErasure(this.s.comp, m.erasureSeq);
     // [DX-ACT8] A record written under the account guard stores where it read its account's state (`cut`, and the
     // event's `sourceBefore`); the guard proves that state unchanged up to the record's own position, so the record holds
@@ -800,7 +960,7 @@ export class JoinedAccount {
         m.seq === e.value.sequence &&
         (guarded || e.value.sourceBefore === e.at - 1) &&
         (m.stage ? m.cut < e.at - 1 : m.cut === e.at - 1) &&
-        m.compiler === selector &&
+        typeof m.compiler === "string" &&
         m.census === e.value.census.members &&
         m.joined === e.value.epoch &&
         m.release === e.value.nextHash,
@@ -869,8 +1029,10 @@ export class JoinedAccount {
       async (p) => {
         const { meta, c } = await this.state(p);
         assert(c.at <= offered);
-        const calendar = await this.db.get<string[]>("join-calendar", p);
-        const dates = [...new Set([...calendar.value, effective])].sort();
+        // [DX-ACT8, fifth review Y9] The root is rewritten as before even when the instant is already there.
+        const calendar = new CalendarWork(this.db, p);
+        await calendar.touchRoot();
+        await calendar.insert(effective);
         const ops = [
           fact(namesOf(this.s).RELEASE, "lazy/activation", {
             joined: meta.epoch,
@@ -886,7 +1048,7 @@ export class JoinedAccount {
           }),
         ];
         return {
-          ops: [...ops, ...this.db.change("join-calendar", calendar, dates)],
+          ops: [...ops, ...calendar.ops()],
           context: { release, offered, effective },
         };
       },
@@ -919,10 +1081,24 @@ export class JoinedAccount {
     // then what this Publish does follows the account's stored settings only.
     // [U6] Whether a transition is needed is read from the stored settings at this plan (no per-process cache).
     let h0 = await this.s.head(), c0 = this.s.held ? await this.s.controls(h0) : undefined;
-    if (c0 && needsTransition(this.s, c0.settings)) {
+    // [DX-ACT8, fifth review Y2] Before anything is written (definitions by reference, a settings transition): a typed
+    // refusal on an account another build stamped.
+    if (c0?.origin) await this.stampCheck(h0);
+    // [DX-ACT8, fourth review Z2] A process holding a permission never plans as if the setting did not exist. If its
+    // transition cannot land (each try refused by a frame writing a row it fences, or a backlog over the fence bound),
+    // it waits and tries again (four rounds of eight tries, 25 to 75 ms apart); then its Publish is refused with a
+    // retryable answer and writes nothing, and the client offers it again. (Planning under the settings as stored
+    // published a release over the cap with no cap applied.)
+    for (let round = 0; c0 && needsTransition(this.s, c0.settings); round++) {
       await ensureSettings(this.s);
       h0 = await this.s.head();
       c0 = await this.s.controls(h0);
+      if (!c0.origin || !needsTransition(this.s, c0.settings)) break;
+      if (round === 3)
+        throw new SettingsPending("Publish refused for now: this process may turn on settings the account does not hold " +
+          "yet, and its transition did not land (each try was refused by a settlement write, or more than " +
+          transitionFencesMax + " owed releases wait for their values); offer the Publish again");
+      await new Promise((wake) => setTimeout(wake, 25 * (round + 1)));
     }
     // [DX-ACT8, review F3] Also before the definitions are written, so a refused release writes nothing.
     if (c0?.settings?.ledgerCap && storage === "owed") await this.ledgerCap(doc, c0.releases, h0, c0.settings.ledger!);
@@ -1216,16 +1392,16 @@ export class JoinedAccount {
     assert(W0.isInstant(at));
     for (;;) {
       const p = await this.s.head(),
-        calendar = await this.db.get<string[]>("join-calendar", p),
-        due = calendar.value[0];
+        due = await calendarMin(this.db, p);
       if (!due || due > at) return;
       const id = "deadline/" + sha256(due);
       await this.execute(id, ["deadline", due], async (k) => {
         const { meta, c, tail } = await this.state(k),
-          cal = await this.db.get<string[]>("join-calendar", k);
-        assert(cal.value[0] === due && c.at <= due);
+          cal = new CalendarWork(this.db, k);
+        assert((await cal.min()) === due && c.at <= due);
+        assert.equal(await cal.removeMin(), due);
         const ops: any[] = [
-          ...this.db.change("join-calendar", cal, cal.value.slice(1)),
+          ...cal.ops(),
           ...(c.clock ? [{ op: "retract", id: c.clock.id }] : []),
           fact(namesOf(this.s).CLOCK, "lazy/slot", { joined: meta.epoch, kind: "due", at: due }),
         ];
@@ -1374,12 +1550,10 @@ export class JoinedAccount {
           );
         }
         if (impact.dates.length) {
-          const calendar = await this.db.get<string[]>("join-calendar", p);
-          const remainder = [
-            ...new Set([...calendar.value, ...impact.dates.filter((d) => d > at)]),
-          ].sort();
-          if (canonical(remainder) !== canonical(calendar.value))
-            ops.push(...this.db.change("join-calendar", calendar, remainder));
+          // [DX-ACT8, fifth review Y9] Each new instant into its bounded row (calendar.ts); the same one list while small.
+          const calendar = new CalendarWork(this.db, p);
+          for (const d of impact.dates) if (d > at) await calendar.insert(d);
+          ops.push(...calendar.ops());
         }
         if (impact.notice && tail.value.release)
           ops.push(
@@ -1486,14 +1660,13 @@ export class JoinedAccount {
           }
         }
         if (edit.a === "expiresOn") {
-          const cal = await this.db.get<string[]>("join-calendar", p),
+          const cal = new CalendarWork(this.db, p),
             newDates = edit.values.map((v) => {
               assert(typeof v === "string" && W0.parseDate(v) >= 0);
               return W0.endOfDay(W0.parseDate(v));
             });
-          const dates = [...new Set([...cal.value, ...newDates.filter((d) => d > at)])].sort();
-          if (canonical(dates) !== canonical(cal.value))
-            ops.push(...this.db.change("join-calendar", cal, dates));
+          for (const d of newDates) if (d > at) await cal.insert(d);
+          ops.push(...cal.ops());
         }
         if (tail.value.release && noticeInputs.has(edit.a)) {
           const plan = this.notices.plan(

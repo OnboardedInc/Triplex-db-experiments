@@ -1,4 +1,5 @@
 import { DatomicClient } from "../DatomicClient.js";
+import { journalPage } from "../journalPage.js";
 import { decodeEntity, type ReachWire } from "../reach.js";
 import { decodeRowText } from "../rowText.js";
 import type { ReplicaSource } from "./Replica.js";
@@ -22,16 +23,13 @@ export function datomicReplicaSource(
         ...(need ? { need: roots } : {}),
       }),
     feed: async (after, limit, waitMs) => {
-      const page = await client.request<{
+      // [DX-ACT8, sixth review B1] Through the shared page reader: the caller's limit or the feed's end, also when the
+      // gateway refuses a page as too large; without a refusal the same one request as before.
+      const page = await journalPage<{
         declined?: string;
         head: number;
         transactions: [string, number, string[]][];
-      }>(
-        "POST",
-        `/v2/db/${db}/transactions`,
-        { after, limit, waitMs },
-        Math.max(30000, waitMs + 5000),
-      );
+      }>(client, db, { after, limit, waitMs });
       if (page.declined !== undefined || !Array.isArray(page.transactions))
         throw new Error("Replica journal declined");
       return {
