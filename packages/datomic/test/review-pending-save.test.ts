@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { EntityId } from "@triplex-build/triplex";
 import { DatabaseScope, WriteError } from "@triplex-build/triplex/runtime";
 import { Effect, Exit } from "effect";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import {
   DatomicClient,
   makeDatomicStorageAdapter,
