@@ -1,6 +1,6 @@
 import { fork } from "node:child_process";
 import { once } from "node:events";
-import { access, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { openInstance } from "./instance.ts";
 import { repo } from "./stack.ts";
@@ -15,7 +15,6 @@ export async function openConsole(
   ready: Ready,
   signal: AbortSignal,
 ) {
-  await access(join(repo, "examples/console/dist/index.html"));
   const live = await ready.consoleConnection();
   const file = connectionFile(directory);
   const connection = {

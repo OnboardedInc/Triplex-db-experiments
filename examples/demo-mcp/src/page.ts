@@ -19,6 +19,13 @@ if (!Number.isSafeInteger(port) || port > 65535 || (port !== 0 && port < 1024) |
   throw new Error("Choose a free port above 1023 that is not one of the lab's reserved ports");
 
 const dist = normalize(join(import.meta.dirname, "../../console/dist"));
+const managedPlayground = process.env["PLAYGROUND_MANAGED_CONSOLE"] === "1";
+if (managedPlayground) {
+  // [DX-BLD1] Why: acknowledge readiness only when this server can serve its own build.
+  // Rejected: a second check for the server's compiled assets in the parent launcher.
+  if (!process.connected) throw new Error("The playground console has lost its launcher");
+  if (!existsSync(join(dist, "index.html"))) throw new Error("The Triplex Console build is missing");
+}
 const loopback = new Set(["127.0.0.1", "localhost", "[::1]"]);
 // The console's own origin, plus the Vite dev server (28581), which proxies /api here.
 const devPorts = (process.env["TRIPLEX_CONSOLE_DEV_PORTS"] ?? "28581").split(",").map((p) => p.trim()).filter(Boolean);
@@ -149,8 +156,7 @@ const server = createServer(async (req, res) => {
 
 // [DX-BLD1] Why: a managed playground console closes if its launcher goes away.
 // Rejected: leaving an orphan listener holding the stopped database's connection.
-if (process.env["PLAYGROUND_MANAGED_CONSOLE"] === "1") {
-  if (!process.connected) throw new Error("The playground console has lost its launcher");
+if (managedPlayground) {
   process.once("disconnect", () => {
     server.close();
     server.closeAllConnections();
