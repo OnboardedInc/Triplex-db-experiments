@@ -1,6 +1,7 @@
 {
   "name": "@triplex-build/triplex-testkit",
   "version": "0.2.0",
+  "private": true,
   "description": "Backend test helpers for Triplex",
   "keywords": [
     "effect",
@@ -43,9 +44,6 @@
       "import": "./dist/feed/index.js",
       "default": "./dist/feed/index.js"
     }
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "scripts": {
     "build": "tsdown",

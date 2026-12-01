@@ -252,6 +252,33 @@ test("rejects missing workspaces, dependencies, paths in scripts and extends, Do
   f.refused(["workspace-path", "workspace-dependency", "script-path", "tsconfig-extends", "docker-input", "docs-include", "docs-link", "module-path"]);
 });
 
+test("omits only the lab script bound to its exact committed command", (t) => {
+  const f = setup(t);
+  const path = "product/package.json";
+  const pkg = {
+    name: "fixture-product",
+    scripts: { "gate:query": "node lab-query.mjs", check: "node check.mjs" },
+  };
+  f.manifest.include.push("pnpm-workspace.yaml");
+  f.manifest.labOnlyScripts = { [path]: { "gate:query": "node lab-query.mjs" } };
+  f.write("pnpm-workspace.yaml", "packages:\n  - product\n");
+  f.write("product/check.mjs", "export {};\n");
+  f.write(path, JSON.stringify(pkg));
+  const reviewedSource = f.commit();
+  f.write(path, JSON.stringify({ ...pkg, scripts: { ...pkg.scripts, "gate:query": "node revised.mjs" } }));
+  f.commit();
+  f.refused(["lab-script-binding", "script-path"]);
+
+  const result = f.run({ source: reviewedSource });
+  assert.equal(result.status, 0, result.stderr);
+  const exported = readFileSync(join(f.dest, path));
+  assert.deepEqual(JSON.parse(exported), { name: pkg.name, scripts: { check: pkg.scripts.check } });
+  assert.deepEqual(JSON.parse(f.git("show", `${reviewedSource}:${path}`)), pkg);
+  const inventory = JSON.parse(readFileSync(f.dest + ".inventory.json", "utf8"));
+  assert.equal(inventory.source, reviewedSource);
+  assert.equal(inventory.files.find((entry) => entry.path === path).sha256, hash(exported));
+});
+
 test("rejects a symlink and directory case collision", (t) => {
   const f = setup(t);
   f.write("product/Dir/first.txt", "One.\n");

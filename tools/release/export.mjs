@@ -67,7 +67,7 @@ function globMatch(pattern, path) {
 function readManifest(bytes) {
   const value = JSON.parse(utf8.decode(bytes));
   if (!isRecord(value) || value.version !== 1 ||
-      Object.keys(value).some((key) => !["version", "include", "exclude", "generate", "templates", "requiredNotices", "workspaces", "allow", "fixture", "dockerContexts"].includes(key)))
+      Object.keys(value).some((key) => !["version", "include", "exclude", "generate", "templates", "requiredNotices", "workspaces", "allow", "fixture", "dockerContexts", "labOnlyScripts"].includes(key)))
     throw new Error("unsupported manifest version or field");
 
   const unique = (list, valid) => Array.isArray(list) && list.every(valid) && new Set(list).size === list.length;
@@ -100,6 +100,13 @@ function readManifest(bytes) {
     typeof entry.value !== "string" || !entry.value || /[\x00-\x1f\x7f]/.test(entry.value) ||
     typeof entry.reason !== "string" || !entry.reason.trim())) throw new Error("invalid privacy exception");
 
+  const labOnlyScripts = value.labOnlyScripts ?? {};
+  if (!isRecord(labOnlyScripts) || Object.entries(labOnlyScripts).some(([path, scripts]) =>
+    !portable(path) || !path.endsWith("/package.json") || !isRecord(scripts) ||
+    !Object.keys(scripts).length || Object.entries(scripts).some(([name, command]) =>
+      !/^[\w:-]+$/.test(name) || typeof command !== "string" || !command.trim())))
+    throw new Error("invalid lab-only script bindings");
+
   const fixture = value.fixture;
   if (fixture !== undefined && (!isRecord(fixture) || !portable(fixture.path) ||
       !fixture.path.endsWith(".json.gz") || !portable(fixture.checksum) ||
@@ -117,7 +124,7 @@ function readManifest(bytes) {
       typeof input.reason !== "string" || !input.reason.trim())))
     throw new Error("invalid Docker context bindings");
 
-  return { ...value, templates, allow, dockerContexts };
+  return { ...value, templates, allow, dockerContexts, labOnlyScripts };
 }
 
 function treeAt(commit) {
@@ -152,6 +159,28 @@ function blobsAt(entries) {
 
 function isRegular(entry) {
   return entry?.type === "blob" && ["100644", "100755"].includes(entry.mode);
+}
+
+// [DX-REL2] Why: keep source-checkout commands while exporting runnable package scripts.
+// Rejected: ignoring missing script inputs (it would leave broken commands in the release).
+function omitLabOnlyScripts(files, bindings, issue) {
+  for (const [path, scripts] of Object.entries(bindings)) {
+    const file = files.get(path);
+    let pkg;
+    try {
+      pkg = file && JSON.parse(utf8.decode(file.bytes));
+    } catch {
+      issue("lab-script-binding", path, 1);
+      continue;
+    }
+    if (!isRecord(pkg) || !isRecord(pkg.scripts) || Object.entries(scripts).some(([name, command]) =>
+      !Object.hasOwn(pkg.scripts, name) || pkg.scripts[name] !== command)) {
+      issue("lab-script-binding", path, 1);
+      continue;
+    }
+    for (const name of Object.keys(scripts)) delete pkg.scripts[name];
+    files.set(path, { ...file, bytes: Buffer.from(JSON.stringify(pkg, null, 2) + "\n") });
+  }
 }
 
 function privateDictionary(tree, blobs) {
@@ -194,6 +223,7 @@ function collect(commit, manifest, issue) {
     "pnpm-workspace.yaml", "pnpm-lock.yaml"].map((path) => [path, tree.get(path)]));
   const blobs = blobsAt([...selected.values(), ...[...sourceInputs.values()].filter(isRegular)]);
   const files = new Map([...selected].map(([path, { mode, oid }]) => [path, { mode, bytes: blobs.get(oid) }]));
+  omitLabOnlyScripts(files, manifest.labOnlyScripts, issue);
   const scanner = makeScanner(manifest.allow, privateDictionary(tree, blobs), issue);
   const templatePins = Object.create(null);
 

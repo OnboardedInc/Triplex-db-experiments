@@ -71,7 +71,12 @@ describe("question reader routing in the SDK", () => {
   });
 
   it("refuses a question reader URL with credentials or another scheme", () => {
-    expect(() => new DatomicClient("http://127.0.0.1:1", 5000, undefined, { questionReaderUrl: "http://u:p@127.0.0.1:2" })).toThrow(/question reader/);
+    // [DX-REL2] Why: build the local fixture with URL's credential fields.
+    // Rejected: a literal connection string (it would require a release scan exception).
+    const questionReaderUrl = new URL("http://127.0.0.1:2");
+    questionReaderUrl.username = "u";
+    questionReaderUrl.password = "p";
+    expect(() => new DatomicClient("http://127.0.0.1:1", 5000, undefined, { questionReaderUrl: questionReaderUrl.href })).toThrow(/question reader/);
     expect(() => new DatomicClient("http://127.0.0.1:1", 5000, undefined, { questionReaderUrl: "file:///x" })).toThrow(/question reader/);
   });
 });

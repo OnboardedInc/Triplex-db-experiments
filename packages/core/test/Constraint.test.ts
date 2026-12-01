@@ -140,7 +140,9 @@ describe("transaction graph constraints", () => {
               attribute: ":employer/name",
               value: { type: "string", value: "Acme" },
             },
-            ...["one", "two"].flatMap((suffix) => [
+            // [DX-REL2] Why: the export lists the exact reserved fixture addresses.
+            // Rejected: an interpolated address (the scan would see the template fragment).
+            ...Object.entries({ one: "one@example.com", two: "two@example.com" }).flatMap(([suffix, email]) => [
               {
                 op: "assert" as const,
                 entityId: `person:${suffix}`,
@@ -153,7 +155,7 @@ describe("transaction graph constraints", () => {
                 entityId: `person:${suffix}`,
                 entityType: "Person",
                 attribute: ":person/email",
-                value: { type: "string" as const, value: `${suffix}@example.com` },
+                value: { type: "string" as const, value: email },
               },
               {
                 op: "assert" as const,

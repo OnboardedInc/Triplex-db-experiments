@@ -259,6 +259,11 @@
     "packages/http",
     "packages/testkit"
   ],
+  "labOnlyScripts": {
+    "examples/demo-mcp/package.json": {
+      "gate:query": "node src/gate-query.ts"
+    }
+  },
   "allow": [
     {
       "path": "examples/console/src/pages/entity/model.ts",
@@ -271,6 +276,78 @@
       "rule": "machine-name",
       "value": "p.local",
       "reason": "Entity identifier component accessed as a TypeScript property."
+    },
+    {
+      "path": "packages/core/test/Constraint.test.ts",
+      "rule": "email",
+      "value": "duplicate@example.com",
+      "reason": "invented fixture at a reserved domain"
+    },
+    {
+      "path": "packages/core/test/Constraint.test.ts",
+      "rule": "email",
+      "value": "interval@example.com",
+      "reason": "invented fixture at a reserved domain"
+    },
+    {
+      "path": "packages/core/test/Constraint.test.ts",
+      "rule": "email",
+      "value": "one@example.com",
+      "reason": "invented fixture at a reserved domain"
+    },
+    {
+      "path": "packages/core/test/Constraint.test.ts",
+      "rule": "email",
+      "value": "person@example.com",
+      "reason": "invented fixture at a reserved domain"
+    },
+    {
+      "path": "packages/core/test/Constraint.test.ts",
+      "rule": "email",
+      "value": "shared@example.com",
+      "reason": "invented fixture at a reserved domain"
+    },
+    {
+      "path": "packages/core/test/Constraint.test.ts",
+      "rule": "email",
+      "value": "two@example.com",
+      "reason": "invented fixture at a reserved domain"
+    },
+    {
+      "path": "packages/datomic/gateway/src/triplex/gateway/ha_observer.clj",
+      "rule": "ipv4",
+      "value": "0.0.0.0",
+      "reason": "The gateway binds all interfaces inside its container. The playground publishes the gateway on host loopback."
+    },
+    {
+      "path": "packages/datomic/gateway/src/triplex/gateway/main.clj",
+      "rule": "ipv4",
+      "value": "0.0.0.0",
+      "reason": "The gateway binds all interfaces inside its container. The playground publishes the gateway on host loopback."
+    },
+    {
+      "path": "packages/testkit/src/index.ts",
+      "rule": "email",
+      "value": "missing@example.com",
+      "reason": "invented fixture at a reserved domain"
+    },
+    {
+      "path": "packages/testkit/src/index.ts",
+      "rule": "email",
+      "value": "race@example.com",
+      "reason": "invented fixture at a reserved domain"
+    },
+    {
+      "path": "packages/testkit/src/index.ts",
+      "rule": "email",
+      "value": "shared@example.com",
+      "reason": "invented fixture at a reserved domain"
+    },
+    {
+      "path": "packages/testkit/src/index.ts",
+      "rule": "email",
+      "value": "shared@example.test",
+      "reason": "invented fixture at a reserved domain"
     }
   ],
   "fixture": {

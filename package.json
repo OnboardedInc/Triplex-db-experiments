@@ -8,6 +8,8 @@
   "scripts": {
     "build": "turbo run build && pnpm docs:build",
     "changeset": "changeset",
+    "lab:bench:config": "node packages/core/bench/config/scale.mjs",
+    "lab:bench:config:typecheck": "node packages/core/bench/config/typecheck-budget.mjs",
     "lab:receipts:check": "node --test lab/receipts/readers.test.mjs lab/receipts/parser.test.mjs && tsc --noEmit -p lab/receipts/tsconfig.json",
     "clean": "turbo run clean",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm lab:receipts:check && pnpm docs:check && pnpm test && pnpm build",
