@@ -117,3 +117,13 @@ Findings quote the draft at `0e7758599`. Each finding is counted under its prima
 | CS6 | W3 | 16, “saves of 5–10 and 11–25 facts” | Write number ranges with “to.” |
 
 **Fixed:** CS1–CS6. Sources include the fresh card summary in `int1/V0.1-STATE.md`, `v01/SCORECARD-1B-production-S.md` for the older aged card, `scale1/RD2-PROBE.md` for the tuned test, and `v01/RELEASE-0.1.md` at `092706d47` and its evidence index for interpretation. The release assessment's A4 windows are a separate aged run and are not substitutes for the measurements in this draft. **Open:** No matched scorecard at both sizes on the candidate. The open performance bars move to 0.2.
+
+## roadmap.md
+
+| ID | Rule | Draft line and quote | Fix |
+| --- | --- | --- | --- |
+| RO1 | A1 | 17, “Alternative deferred to 0.2” | Use the recorded plans. Option A has no assigned version and option C is planned for 1.0. |
+| RO2 | W2 | 9, “prove ordering, gaps and duplicate handling across restart.” | Specify what the replay compares and checks. |
+| RO3 | W5 | 22, “Background Publish notices and answers still need measured completion times under live load.” | Keep the Publish work with the other 0.2 checks and name what is left to measure. |
+
+**Fixed:** RO1–RO3. The failover versions and 19.5 s result are in `lab/V0.1.md` on `origin/main` and the release assessment. **Open:** The roadmap items are future work.
