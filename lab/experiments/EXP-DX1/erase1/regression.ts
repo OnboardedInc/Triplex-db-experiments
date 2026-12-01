@@ -509,7 +509,7 @@ export async function regression(
             return { sentAt, receivedAt, window: { start: sentAt, end: receivedAt }, cut };
           });
         },
-        ledger ? () => client.declareProtection(databaseFor(publishScope), [attribute]) : undefined,
+        ledger ? () => client.declareProtection(databaseFor(publishScope), [attribute], false) : undefined,
       );
       const oldProjection = published as {
         retained: { projectedValue: boolean; outboxValue: boolean };
@@ -809,7 +809,7 @@ async function joinedRegression(
   if (ledger) {
     const client = new DatomicClient(process.env.DATOMIC_URL!);
     try {
-      await client.declareProtection(db, ["bgcStatus"]);
+      await client.declareProtection(db, ["bgcStatus"], false);
     } finally {
       client.close();
     }
@@ -913,7 +913,7 @@ export async function derivedRegression(
     }
   }
   try {
-    await peer.declareProtection(db, ["bgcStatus"]);
+    await peer.declareProtection(db, ["bgcStatus"], false);
     const seed = (entityId: string, attribute: string, value: string | number) => ({
       op: "assert" as const,
       entityId,
@@ -1044,7 +1044,7 @@ async function derivedMemoRegression(
   const db = databaseFor(String(runtimeApi.DatabaseScope.test(store.scope)));
   const { subject, facts } = originalWorld(0);
   try {
-    await peer.declareProtection(db, ["ssn"]);
+    await peer.declareProtection(db, ["ssn"], false);
     await store.input(
       "memo-source",
       { kind: "baseline", at: valid },
@@ -1106,7 +1106,7 @@ async function ssnRegression(
   const native = new DatomicClient(process.env.DATOMIC_URL!);
   const first = W0.placementId(0);
   try {
-    await native.declareProtection(db, ["ssn"]);
+    await native.declareProtection(db, ["ssn"], false);
     const seed = await comp.transact(
       [
         {

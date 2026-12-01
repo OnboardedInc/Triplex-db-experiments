@@ -93,7 +93,13 @@
    (boolean (and enabled state ((:attrs state) (:attribute row))
                  privacy/*data* (nil? (d/entid privacy/*data* [:triplex.entity/id (:entity_id row)]))
                  (let [source (get input "sourceK") removed (family-removed-at state [(:entity_id row) (:attribute row)])]
-                   (and (some? removed) (not (and (integer? source) (>= source removed)))))))))
+                   ;; [DX-ERA6 eighth pass, M1-c] with the replay rule on, the merged rule's frame (the earliest of
+                   ;; frameSourceK, sourceK and removalSeen), as for every other save; with it off, the source alone
+                   ;; [DX-ERA6 ninth pass] the rule the request runs, from its database (removal-commit/replay-rule?)
+                   (if ((requiring-resolve 'triplex.gateway.removal-commit/replay-rule?) privacy/*data*)
+                     (some? ((requiring-resolve 'triplex.gateway.removal-commit/creation-removal)
+                             state [(:entity_id row) (:attribute row)] input))
+                     (and (some? removed) (not (and (integer? source) (>= source removed))))))))))
 
 (defn installed [db]
   (when-let [eid (d/entid db ident)]
@@ -171,7 +177,7 @@
          (cond
            (not (and fn-tx (some? (:triplex.scope/key f))
                      (= schema/schema-hash (:triplex.scope/schema-hash f))
-                     (= commit/source-hash (:triplex.scope/commit-fn-hash f))
+                     (= commit/source-hash ((requiring-resolve 'triplex.gateway.account-claims/general-hash) db (:triplex.scope/commit-fn-hash f)))
                      (= 3 (:triplex.scope/rows-version f)) (= 2 (:triplex.scope/head-version f))
                      (= true (:triplex.scope/strict-record-clocks f)) (= true (:triplex.scope/position-regular f))
                      (= 2 (:triplex.scope/feed-version f))

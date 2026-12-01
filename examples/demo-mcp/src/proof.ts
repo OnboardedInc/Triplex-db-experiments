@@ -158,7 +158,7 @@ const s13 = await call("Removal on request", `Remove subject ${subject}'s protec
   const writer = new DatomicClient(conn.writeUrl, 60_000);
   const before = await writer.erasureFrontier(db);
   let refusal = "";
-  try { await writer.declareProtection(db, [":demo/protected-note"]); refusal = "accepted"; }
+  try { await writer.declareProtection(db, [":demo/protected-note"], false); refusal = "accepted"; }
   catch (e) { refusal = (e as { code?: string }).code ?? String(e); }
   const after = await writer.erasureFrontier(db);
   writer.close();

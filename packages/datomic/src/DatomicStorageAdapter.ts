@@ -39,6 +39,7 @@ import {
   atLeastBody,
 } from "./DatomicClient.js";
 import { orderedSaveIdentity, wideOrderedSaveIdentity } from "./orderedSaveIdentity.js";
+import { journalPage, journalRequest } from "./journalPage.js";
 import {
   boundedMatch,
   DatomicMatchNeedsPaging,
@@ -620,11 +621,16 @@ export const makeDatomicStorageAdapter = (
               // [DX-S6b] A replay names its first attempt's frame: a removal after it declines the replay (R2-2). An
               // optimistic attempt sends no source, so it states its frame here: the newest position this client had
               // seen (S5 R3-6: a value saved after a removal the client had seen is never declined for that removal).
+              // [DX-ERA6, after the eighth review] exactly the one branch's when the client holds no removal stamp (a
+              // gateway with the replay rule off never sends one); holding one, the stamp dates the optimistic attempt.
               ...(state.frameSourceK !== undefined
                 ? { frameSourceK: state.frameSourceK }
-                : state.optimistic && !state.orderedSave
+                : state.optimistic && !state.orderedSave && state.removalSeen === undefined
                   ? { frameSourceK: state.sourceK }
                   : {}),
+              // [DX-ERA2 fifth pass, Z7; DX-ERA6] the removal stamp this client held when the save was framed (on a replay,
+              // the first attempt's): removals after it that name a subject it writes decline it, also without a source
+              ...(state.removalSeen === undefined ? {} : { removalSeen: state.removalSeen }),
               // [DX-S4] A block save declares its identity bounds (one history probe on the general writer).
               ...(creationSaves && state.orderedSave ? { declareIdentityBounds: true } : {}),
               position: state.position,
@@ -762,6 +768,8 @@ export const makeDatomicStorageAdapter = (
             // save must be framed after it. An optimistic save's source is the last position this client saw, which
             // can precede the removal and would decline every later creation of the family; read the head once.
             // Rejected: replaying here (the caller's values were chosen before the removal).
+            // [DX-ERA2 seventh pass, X5; DX-ERA6] final for this commit: the SDK never sends it again (under a newer stamp
+            // or otherwise); the gateway records the declined command, so a resend under it is declined too.
             if (error.code === "ErasureReplayDeclined") {
               try {
                 const seen = Number((await client.basis(db)).position.v);
@@ -854,6 +862,9 @@ export const makeDatomicStorageAdapter = (
       let operationId = randomUUID();
       // [DX-S6b] The source the first attempt sent; every replay carries it (S5 R2-2).
       let frameSource: number | null | undefined;
+      // [DX-ERA6] The removal stamp the first attempt held; every replay carries it (the merged rule: a save is framed at
+      // the earliest of its first attempt's source, its own source and this stamp).
+      let frameRemovalSeen: number | undefined;
       const diagnostic: import("./DatomicClient.js").DatomicCommitSample | undefined =
         client.onCommit
           ? {
@@ -972,7 +983,11 @@ export const makeDatomicStorageAdapter = (
             }>(() =>
               client.observeRequests(observation, () =>
                 optimistic
-                  ? Promise.resolve({
+                  ? // [DX-ERA6, after the eighth review] no read first (the sixth pass read the stamp here, so every
+                    // option off sent a request the one branch does not, and a failed read failed the save): an
+                    // optimistic commit states the stamp it holds (from the answers that gave it its rows, with the
+                    // rule on), else its newest seen position as its frame, as the one branch's
+                    Promise.resolve({
                       handle: "",
                       position: lastSeenPosition,
                       prefetch: {
@@ -1000,6 +1015,11 @@ export const makeDatomicStorageAdapter = (
             replaySafe: transactionOptions?.replaySafe === true,
             serverRecordTime: strictRecordClocks && options.serverRecordTime !== false,
             optimistic,
+            ...(frameRemovalSeen !== undefined
+              ? { removalSeen: frameRemovalSeen }
+              : client.removalStamps.has(db)
+                ? { removalSeen: client.removalStamps.get(db)! }
+                : {}),
             restart: { needed: false },
             sourceK,
             handle: snapshot.handle,
@@ -1056,7 +1076,11 @@ export const makeDatomicStorageAdapter = (
                       ),
                       Effect.suspend(() => {
                         client.commitDiagnostics.replays++;
-                        frameSource ??= state.sourceK;
+                        // [DX-ERA6, after the eighth review] the one branch's (its first source) unless the first
+                        // attempt was optimistic and dated by a stamp, which every replay then carries
+                        frameSource ??=
+                          state.optimistic && !state.orderedSave && state.removalSeen !== undefined ? null : state.sourceK;
+                        frameRemovalSeen ??= state.removalSeen;
                         if (error instanceof DatomicOperationNotApplied) operationId = randomUUID();
                         for (const id of hint?.tripleIds ?? []) {
                           cache.delete(id);
@@ -1223,13 +1247,9 @@ export const makeDatomicStorageAdapter = (
             stopped?: "limit" | "end" | "entries" | "time";
           };
           let result: Page;
-          if (!boundedJournal)
-            result = await client.request<Page>(
-              "POST",
-              `/v2/db/${db}/transactions`,
-              { after, limit, waitMs },
-              Math.max(30_000, waitMs + 5000),
-            );
+          // [DX-ACT8, sixth review B1] A page the gateway refuses as too large is read in several requests up to the
+          // caller's limit (`journalPage.ts`); without a refusal the requests are exactly the ones before.
+          if (!boundedJournal) result = await journalPage<Page>(client, db, { after, limit, waitMs });
           else {
             // [DX-JRN1] Why: each bounded page holds the journal permit for at most its examine bound; the cursor
             // resumes exactly after the last position the gateway considered. Only the first page may wait.
@@ -1237,18 +1257,18 @@ export const makeDatomicStorageAdapter = (
             const transactions: Page["transactions"] = [];
             let cursor = after;
             for (let first = true; ; first = false) {
-              const page = await client.request<Page>(
-                "POST",
-                `/v2/db/${db}/transactions`,
+              const { reply: page } = await journalRequest<Page>(client, db,
                 { after: cursor, limit: limit - transactions.length, waitMs: first ? waitMs : 0, bounded: true },
-                Math.max(30_000, (first ? waitMs : 0) + 5000),
               );
               if (page.declined) return undefined;
               if (page.stopped === undefined || page.next === undefined)
                 throw new TypeError("Bounded journal page without a cursor");
               if (page.next < cursor) throw new TypeError("Bounded journal cursor moved backwards");
               transactions.push(...page.transactions);
-              if (page.stopped === "limit" || page.stopped === "end" || transactions.length >= limit) break;
+              // [B1] "limit" ends the loop only with the caller's limit held: a page asked down to the gateway's
+              // `maximum` stops at that smaller limit and the loop goes on from its cursor. Without a refusal a page
+              // that stops on "limit" always holds the rest of the caller's limit, so nothing else changes.
+              if (page.stopped === "end" || transactions.length >= limit) break;
               cursor = page.next;
             }
             result = { head: 0, transactions };

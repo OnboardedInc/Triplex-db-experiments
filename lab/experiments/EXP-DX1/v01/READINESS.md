@@ -9,7 +9,7 @@ reads, XQ6 the exact sweep; Mac toy evidence only): their options in "Proposed d
 put on the branch" with every gate on the final head and the contradictions found, and "Next server session" rewritten
 in the owner's order of 2026-11-24 with costs; and again that evening after three more (XQ7 the question reader,
 ACT7 settlement at 1 billion, HA2 failover recovery time): their rows in the merge and defaults tables, their gates, and
-steps 2b, 8, 10a to 10c, 17 and 18 of the session list; and on 2026-11-25 (morning) after the evening merge (ACT6 release limits, SCALE2 many accounts, S4 with S2, S3 and IMP2, RPT1 the reporting copy; the B2 key-deletion fix, pushed alone first; then XQ10 questions connected): step 0 (the stored-function identities, below) first, the faults the independent reviews reported, the options table, the merges, their gates with the image each ran, and "Next server session" rewritten with four totals. One row per
+steps 2b, 8, 10a to 10c, 17 and 18 of the session list; and on 2026-11-25 (morning) after the evening merge (ACT6 release limits, SCALE2 many accounts, S4 with S2, S3 and IMP2, RPT1 the reporting copy; the B2 key-deletion fix, pushed alone first; then XQ10 questions connected): step 0 (the stored-function identities, below) first, the faults the independent reviews reported, the options table, the merges, their gates with the image each ran, and "Next server session" rewritten with four totals. Updated on 2026-11-30 after the save line's sixth pass merged with the account setting off (section "The save line's sixth pass merged"). Updated again on 2026-11-30 after the load race fix merged (section "The load race fix merged"). Updated again on 2026-11-30 after the Publish line merged with every option off (section "The Publish line merged"). Updated again on 2026-11-30 after removal on request merged with every option and switch off (section "Removal on request merged"). One row per
 priority: the bar, the latest measured value at 1 billion records and on the
 fresh database (430 million records, ten deep accounts of 100,000 subjects), the settings it was measured with, the
 verdict and the next step. Mac clocks are never used here; every number below is from a rented bare-metal server
@@ -998,6 +998,426 @@ code (each JVM exits 1 on any failure or error), so the gap is in what is printe
 
 **For the next merges:** the fifth Publish review (`exp/DX-ACT10-publish-review` `6c0498258`, `act10/REVIEW-5.md`) rules
 `850517da9` (the Publish line's later head) fit to merge with every option off; not merged here.
+
+## The save line's sixth pass merged, the account setting off (2026-11-30)
+
+`origin/exp/DX-S6-save-line-fixes` at `d4b1c19cc` merged onto `65a851d1b` (merge commit `2bd1d6c1f`) with the account
+setting (`TX2_ACCOUNT_CLAIMS`) off; the owner's rule of 2026-11-30: a line merges as soon as its state with every option
+off equals this branch, with option-on faults fixed afterwards. The sixth independent review
+(`exp/DX-S5-save-line-review`, `s5/REVIEW-6.md`) ruled it fit to merge with the setting off.
+
+| Merge | Commit | What it brings |
+| --- | --- | --- |
+| `exp/DX-S6-save-line-fixes` `d4b1c19cc` (the fifth and sixth passes), the account setting off | `2bd1d6c1f` | Under `packages/`, 7 gateway files and nothing else (`account_claims`, `storage`, `main`, `subject_save`, `subject_owners`, `subject_create`, `group_prepare`): a request naming an account is checked against the rows' account values in every wire mode and JSON form (R4-2, R5-2); a transact body that is not JSON is refused 400 (R5-5); the account setting's repair reads the setting on every POST (R5-4), refuses an unknown setting value, and bars an older build's general writer at the database (R4-1, `:db.error/attr-pred`); the setting needs predecessor lookup (R4-4); a command committed scoped is not stored again plain (R5-3). No SDK, core or SDK-test file differs from `65a851d1b`. Lab: `s6/sixth_gate.clj`, `s6/window_gate.clj`, `s6/fuzz6.clj`, `s6/transition4.ts`, `s6/sdk-stack.ts` and their runners; the page `s6/SAVE-LINE-FIXES.md` sections 13 to 15. Six lab files conflicted (`s5/clj-run3.sh`, `s5/fuzz.clj`, `s5/image3.sh`, `s5/window.ts`, `s6/clj-run.sh`, `s6/expected.sh`) and are the line's (the review's trial merge took them so); `s6/expected.sh` is the builder's list by test name, without this branch's earlier per-test counts |
+| SDK stack runner | `e47973ea3` | `s6/stack.sh` forwards `TRIPLEX_DATOMIC_FAST_PATHS` to the SDK stack's driver. Without it the save-wire run of the SDK stack could not be set through that script: an earlier "save-wire" run through `s6/stack.sh` by anyone ran plain. The sixth review's save-wire run (5,853 saves through `s6/sdk-stack.ts`) used its own runner `s5/sdkstack6.sh` on its branch, which forwards the variable ("passed to the driver; its image line records it", `s5/REVIEW-6.md` line 337): confirmed set |
+
+**What a caller can see change with the setting absent (every database today):**
+- a transact whose body is not JSON answers `400 InvalidValue` (it answered `503 OutcomeUnknown`);
+- a request naming an account whose rows assert another account's value of `:subject/account` is refused `400
+  InvalidValue` (it was stored);
+- one extra read of the setting datom on every POST to a database (the repair that closes R5-4 runs first);
+- `GET /health` adds `accountIdsNopredForTests: true` only when that test variable is set.
+
+**The account setting stays OFF.** The sixth review's R6-2 (Medium, setting on, exactness): "one command still commits
+twice, a third way. A request that names the account and a request that names none, sent for the same command at about
+the same time, both commit: one scoped claim and one plain claim" (10 of 10 pairs on two threads in each of 5
+settings). The review: "Must be fixed before the setting is ever turned on: R6-1 (R4-2 stays open without it), R6-2".
+The operations rule (R5-4: an older build with a new writer ident still saves until this build's next POST to that
+database) also still applies before the setting is turned on.
+
+**Open, found by the sixth review on this branch itself with every option off (not fixed by this merge; a fix branch
+of their own):**
+
+| ID | Severity | What (the review's words) |
+| --- | --- | --- |
+| R6-1 | High | "In rows mode, the SDK's default wire, the gateway checks the decoded `rows` and stores `rowTexts` as sent. Nothing compares the two. A client that writes its own texts can store a value other than the one checked": a request naming A gives a new entity B's account; a sealed protected value is stored in plain, every read of that subject then fails `503 ErasureFrontierUnavailable`, and a removal on request answers `200` while the plain value stays |
+| R6-3 | Medium | "the reach route follows a reference the row does not hold. A row text's reference region (its prefix) is never compared with the row's value"; a region of another length is refused, but answered `503 OutcomeUnknown` |
+| R6-4 | Low | "R5-5 is only half closed. A body that is JSON but not a map (a number, a string) is still answered `503 OutcomeUnknown` on transact, fence and settings, though nothing was submitted" |
+
+**Known gap of the identity gate:** the stored-function identity script never loads `account_claims.clj` (it is loaded
+lazily), so the account setting's guard is in no identity set. Not changed in this merge.
+
+### Gates on the merged head (`e47973ea3`; images `424a9be85dc3…` (`tx2-dxthin-jre21:3b064daae4744cd3`, engine build) and `e3506631f51e…` (`tx2-dxs6:e47973ea3074`, `s6/image.sh`), both from `e47973ea3`, whose gateway equals `2bd1d6c1f`'s)
+
+Every gate below ran on one of these two images, started by image ID, with `TX2_ACCOUNT_CLAIMS` unset in every run
+except the save line's in-process settings that set it per JVM (as its builder's). Mac, toy sizes, diagnostic times.
+
+| Gate | Result | Builder's or review's number |
+| --- | --- | --- |
+| Stored-function identities vs `65a851d1b` (13 writer settings: base, server, server-wide, server-wide-hints, serial-retire, owner-head, questions, prefetch, several, create, index, accounts, import) | **70 of 70 equal in every setting, 0 new, 0 differ, 0 missing** | 70, 0, 0 (the review) |
+| Key gate, paired phase vs `65a851d1b` | native log, replies and key store after a shred pass **identical**, with removals (651 unsealed, 696 sealed datoms) and without (647, 697) | the same four counts (the review) |
+| Key gate, suites phase vs `65a851d1b` | 92 tests, 236,380 assertions, 0 failures, 1 error (`feed-test` `http-route`) on both; `sweep-shapes-test` 1 / 89, clean, on both | 92, 1 error |
+| Save line `review` | attack2 12 tests in 6 settings (22, 24, 44, 59, 68, 68 assertions), stored form 6 / 109 in 4; 0 failures | equal to the builder's chain 9 |
+| `review3` | attack3 in 9 settings: 116 or 118 assertions, exactly `r2-2-race-on-each-writer` failing 10 in the 3 general-writer settings (listed); installs 5 / 123 in 4; stored IDs 6 / 109 in 2 | equal (builder: 10 failed in its 2 general settings of 7) |
+| `review4` | attack4 in 5 settings: 5 tests, 22 assertions, exactly `the-admitted-window-after-an-old-build-opens` erroring (listed, REVIEW-4 R4-1) | equal |
+| The sixth pass's gate (`s6/sixth_gate.clj`, 6 settings) | 8 tests; 112, 121, 123, 132, 132, 132 assertions; 0 failures | equal per setting |
+| `s6/window_gate.clj` (6) ; `s5/attack5_gate.clj` (5) | 7 / 107 / 0 in each ; 7 tests, 38 to 43 assertions, 0 failures | equal per setting |
+| `gates` ; `older` ; `accounts` | outcome 5 / 426 in 5 settings, race 22, bound 127, attacks 49 and 151 ; owners 262, 262, creation 145, 145, 147 ; accounts 8, 20, 20; 0 failures | equal |
+| Fuzzers | protected values: sealed 4,500 serial + 2,700 concurrent, unsealed 5,598 + 2,700 (1,006 shadow saves), 0 differing, 0 unjustified refusals; faults and the second account (`fuzz-faults-4`) 18,629 + 9,000, 2,113 fault steps, 0 differing; escaped texts (`s6/fuzz6.clj`, seeds 731 to 733) `accounts-on` 11,795 serial + 2,700 concurrent, 262 older builds' opens barred, `accounts-on-general-nopred` 11,763 + 2,700, 238 barred; 0 differing, 0 committed twice, 0 unjustified refusals in both; texts escaped 349,027 of 524,427 and 335,950 of 505,630 (the builder: 349,253 of 522,985 and 341,148 of 513,756; every other field equal: the text counts follow the concurrent interleaving) | equal |
+| SDK stack end to end (`s6/stack.sh`, `s6/sdk-stack.ts`), plain | 6,508 saves attempted, 6,506 stored at contiguous positions under 27 faults; 6,500 answered stored, 8 unknown (6 stored; classified unknown by the changed check, question 2 of 15.7); 0 violations; 0 read-back differences on 1,052 subjects | builder's rerun 6,481 of 6,481, 0 unknown; review 1,470 saves |
+| The same with `TRIPLEX_DATOMIC_FAST_PATHS=save-wire` | 11,843 of 11,843 stored at contiguous positions under 28 faults, 0 unknown, 0 violations, 0 read-back differences on 1,863 subjects. The variable reached the container through `stack.sh`'s `-e` (`e47973ea3`); the driver prints no record of it | review 5,853 saves, 8 unknown (4 stored) |
+| SDK suite (from `packages/datomic`) | 489 passed, 53 skipped, 0 failed | 489 / 53 / 0 |
+| Self-test; type check; core; unit; launch guard; plans | 29 tests / 54,160, 0 failures; clean; 863 of 863; 87 of 87 (the rerun started with 16 GiB free: the first run failed 3 `rd1/prepared` tests on "Allow 16 GiB of free space on the PGDATA filesystem" with 14 GiB free); 142 cases, 0 mismatches; plans 1 to 6 and INDEX identical (7 and 8 differ only in the refusal's stack path, as on every head) | as on `65a851d1b` |
+| Production exactness | R 840 of 840, S 88 of 88, wide 2 of 2, 0 expired, 2,836 fields | as before |
+| Stored-log check (XQ4 G8) | 33,609 datoms, head 620, `0569a8f8…`, the base's | the base's |
+| Aged gate; reach | 120 aged rows, tampered refused, 1,927 fields; 22 of 22 equal, control differs 22 of 22, `writeOptionsSame` true | as before |
+| Tape M, creation on and off | 360 of 360 both, 0 expired, 290 created, read back 313 owners and 3,030 fields; writers per-subject 360 and general 0 (on), 23 and 337 (off) | as before |
+| The default card | **pass**: 7 arms, 0 keyed saves eligible by the narrow rule (0 or 14 keyed), own saves 28 of 28 | as before |
+
+**Not changed here, noted:** the SDK suite run from the repository root has one test that fails on a relative path
+(the review's note); this gate runs it from `packages/datomic`. The identities ran through a private copy of
+`int5/idents.sh` that reads its extra settings one per line (this branch's copy splits them on spaces); the branch's
+script is unchanged.
+
+## The load race fix merged: the answer path loaded before the first request (2026-11-30)
+
+`origin/exp/DX-LR2-answer-path-entry-points` at `f260936bb` merged onto `060ad0fdd` (merge commit `dbbff5d70`), no
+option involved. The second independent review (`exp/DX-LR1R-answer-path-review` `9627d0a8c`, `lr1/REVIEW-2.md`, its
+confirmation on `f260936bb`) ruled it fit to merge: F1 to F4 and F6 closed, F5 closed for the six plants named.
+
+| Merge | Commit | What it brings |
+| --- | --- | --- |
+| `exp/DX-LR2-answer-path-entry-points` `f260936bb` | `dbbff5d70` | Under `packages/`, 3 gateway files and nothing else (`main.clj` +41/-1, `ha_observer.clj` +15/-3, `ha_shared.clj` +7/-1). `main/answer-path-namespaces` names the six namespaces resolved lazily at request or worker time that `main` does not load (`reply`, `outcome`, `failures`, `account-claims`, `key-pool`, `import-bound`); `main/load-answer-path!` requires them under `clojure.lang.RT/REQUIRE_LOCK` (idempotent; review F3). `serve!` calls it first; so does every entry point that starts Jetty without `serve!`: `ha-observer/-main` (fleet mode included), `ha-shared`, and the engine's dedicated reader (`lab/bin/engine.mjs`'s body). `main/last-answer` is the last guard, moved: 500 with the fixed JSON body, its log line inside its own `try`. `ha-observer`'s and `ha-shared`'s wrappers answer `last-answer` for anything their own catch lets escape, and `operations` refuses a bad `ids` with a typed 400 instead of an `assert` (F6). No conflict: `main.clj` merged by itself, and each of the three files' changed lines on the merge equal the line's own diff from its base. Lab: `lr1/` (the builder's `ANSWER-PATH-LOAD.md`, `ENTRY-POINTS.md`, `lr2c/` with the static inventory and its plants, the reviews' `review1/` and `review2/`), the key gate's `lr1` phase in `b2-keys/gate.sh`; 38 files in all |
+| The key gate's list of lazily resolved symbols | `c77909504` | Lab only: `lr1/review1/common.clj` `lazy-syms` gains the 10 symbols the save line's sixth pass added on the one branch (below). **A change to the reviewer's file, awaiting the reviewer's ruling.** No other reviewer file is changed |
+
+**What a caller can see change (every option off):**
+- an error that escaped every catch on the main gateway already got the fixed JSON; now the guard is `last-answer`,
+  byte for byte the same body (`{"code":"GatewayError","message":"The gateway could not complete the request"}`);
+- a typed refusal that reaches the last guard gets the fixed text instead of its own message (only the trace wrapper or
+  `route-handler-guarded`'s own catch can throw past it, and neither throws typed refusals: the review);
+- on a failover gateway (`ha-observer`), a malformed `ids` on `/ha1/<db>/operations` answers `400 InvalidValue` ("ids
+  must be a list of 1 to 512 strings") instead of Jetty's HTML 500 page with `java.lang.AssertionError`; an `Error` or a
+  failing catch on `/ha1` or on `ha-shared` answers the fixed 500 JSON instead of Jetty's page;
+- the first requests after start no longer meet an unbound lazily resolved function: the six namespaces load before
+  Jetty accepts (the gate's `served` step: 0 unbound at the first accept, 64 of 64 answers right, in 2 of 2 fresh JVMs;
+  without the hook, the `lost-once` case answers 500 where the hooked head answers the typed 409).
+
+### The key gate failed once on the merged head, on a list the save line outdated
+
+The reviewer's gate (`B2_GATE_PHASES="paired suites lines lr1"`) was built and reviewed against `65a851d1b`. On
+`dbbff5d70` it exited 1 at one step: the static inventory (`lr2c/inventory.py`) found 75 `requiring-resolve` sites with
+44 symbols where its list (`review1/common.clj` `lazy-syms`) holds 34, and failed on the 10 new ones; the plants check
+then failed its baseline. Every other step passed. The 10 symbols came with the save line's fifth and sixth passes,
+merged onto the one branch at `060ad0fdd` after the review's base. The inventory did its job: it refused symbols nobody
+had classified.
+
+`c77909504` adds the 10 to `lazy-syms`. That list is also what the run-time steps watch (`served`, `entries`,
+`inventory`), so the change only adds to what the gate checks. Rerun on `c77909504`: exit 0, the 10 watched at run time.
+
+| Symbol | Where it is resolved | Namespace loaded by | Why it is bound at the first accept |
+| --- | --- | --- | --- |
+| `account-claims/check-row-accounts!` | `storage.clj` | the hook (`answer-path-namespaces`) | `account-claims` is one of the six |
+| `account-claims/close-window!` | `main.clj` | the hook | the same |
+| `account-claims/general-hash` | `group_prepare.clj`, `subject_create.clj`, `subject_save.clj`, `subject_owners.clj` | the hook | the same |
+| `account-claims/guard!` | `storage.clj` | the hook | the same |
+| `account-claims/unnamed-check!` | `storage.clj` | the hook | the same |
+| `commit/code` | `account_claims.clj` | `main`'s `ns` form (`triplex.gateway.commit`) | loaded with `main`, before any hook |
+| `commit/load-profile` | `account_claims.clj` | `main`'s `ns` form | the same |
+| `commit/source-hash` | `account_claims.clj` | `main`'s `ns` form | the same |
+| `predecessor/enabled` | `account_claims.clj` | `main`'s `ns` form (`triplex.gateway.predecessor`) | the same |
+| `schema/attr` | `account_claims.clj` | `main`'s `ns` form (`triplex.gateway.schema`) | the same |
+
+**The two entries that do not start through `serve!`:**
+- **the failover fleet entry** (`ha-observer/-main` with `HA1_FLEET_HTTP=1`): `ha-observer`'s `ns` form requires
+  `triplex.gateway.main`, so `commit`, `schema` and `predecessor` are loaded with it; `-main` calls
+  `(main/load-answer-path!)` first, which loads `account-claims`;
+- **the dedicated reader** (`engine.mjs`'s body, written out by the inventory as `reader.clj`): its first form requires
+  `triplex.gateway.main`, its second is `(gateway/load-answer-path!)`.
+
+**The rerun's `entries` step:** all 7 entry points (`main`, `observer`, `fleet`, `shared`, `reader`, `erase1`,
+`seed-smoke`) track 44 symbols and have 0 unbound at `run-jetty` and none at the first accept. Its control (no hook)
+now has 32 unbound where it had 27: exactly the 5 `account-claims` symbols more. The 5 in `commit`, `schema` and
+`predecessor` are bound even without the hook, because `main` loads them.
+
+### Identities: 75 in the gate's own check, 70 in the standing one
+
+Two checks, each comparing the merged head with the pre-merge head `060ad0fdd`:
+- **The key gate's `idents` step** (`review1/idents-served.clj`: `serve!` first, then a fresh gateway's first
+  requests, then every variable dumped): **75 of 75 equal in all 12 settings, 0 differ, missing or new, and every
+  installed stored function equal** (`LR1R_COMPARE OK`). The review counted 73 on `65a851d1b`. The 2 more are
+  `triplex.gateway.account-claims/hash-attr` (`:triplex.scope/commit-fn-hash`, the fifth pass, `80cdfd858`) and
+  `triplex.gateway.account-claims/hash2-attr` (`:triplex.scope/commit-fn-hash-ids1`, the sixth pass, `9b087a397`).
+  The namespace `account-claims` installs them; its keys go from the review's 3 to 5, and `account-claims` loaded first
+  equals `account-claims` loaded by the hook (5 keys). Nothing moved by the hook's load order.
+- **The standing identity script** (`int5/idents.sh`, 13 writer settings with import): **70 of 70 equal in every
+  setting, 0 new, 0 differ, 0 missing.** It never loads `account_claims.clj` (lazy), so the save line's own merge gate
+  (70 of 70, 0 new) could not see the 2 keys above. This gap is the one already noted under the save line's merge.
+
+### The key gate as one command (the standing gate for this line)
+
+```
+DX_B2_IMAGE_ID=<image from the head> B2_GATE_PHASES="paired suites lines lr1" \
+  node lab/bin/heavy.mjs --label <label> -- bash lab/experiments/EXP-DX1/b2-keys/gate.sh <new absolute dir> 060ad0fdd
+```
+
+It exits 0: paired identical; suites base and head equal (92 tests, 236,380 assertions, 1 error); lines 10 of 10; lr1
+static (inventory OK, plants 9 of 9), race, served, entries 7 of 7, hook2, throws, idents. The base argument is the
+one branch's head before the merge being checked. **Corrected at the Publish line's merge (below):** that holds for every step except
+`race`, whose base cases are negative controls that must show the race; from the Publish line on, the race step runs
+alone (`B2_GATE_PHASES=lr1 LR1_STEPS=race`) with its control fixed at `060ad0fdd`.
+
+### Open after this merge (not fixed here)
+
+- **The static inventory misses five more plant shapes** (the review's confirmation, low, may follow): a Jetty server
+  built with `(new Server …)`; `(clojure.core/requiring-resolve …)`; `#'requiring-resolve`; a qualified
+  `(clojure.core/require …)` inside a function; `(clojure.lang.RT/load …)`. Its word pattern refuses a preceding `/` or
+  `'`, and `new` and `RT/load` are not in its patterns.
+- **The erasure lab tool's `{"error": <message>}`** (`erase1.clj`): accepted by the review as a lab diagnostic. It
+  answers only a POST with the run's token, binds to loopback, is started only by `erase1/local.mjs`, and no v0.1
+  stack, playground or failover launcher starts it. The ruling changes if a product launcher ever starts it.
+- **Failover option B's gateways start no key-shred or completion worker.** Owned by the removal line.
+- **The removal line's 57 lazy sites are owed to the hook.** When the removal line merges, its lazily loaded namespaces
+  must join `answer-path-namespaces` (and its symbols the gate's list), or the load race returns on its paths.
+- **The change to the reviewer's list (`c77909504`) awaits the reviewer's ruling.**
+
+### Gates on the merged head (`c77909504`; images `6e153bb79e3e…` (`tx2-dxthin-jre21:e7d311ab22704ca2`, engine build) and `ab01b04fb3b7…` (`tx2-dxs6:dbbff5d70818`, `s6/image.sh`), both from `dbbff5d70`, whose gateway equals `c77909504`'s)
+
+Every gate ran on one of these two images, started by image ID, with every option unset except the save line's
+in-process settings that set the account setting per JVM (as its builder's). Mac, toy sizes, diagnostic times. The
+pre-merge head is `060ad0fdd` throughout; "INT7" is the same gate on `060ad0fdd`'s merge run (the save line's page above).
+
+| Gate | Result | Before (INT7 or the review) |
+| --- | --- | --- |
+| Key gate, `paired suites lines lr1`, vs `060ad0fdd` | **exit 0** on `c77909504` (on `dbbff5d70`: exit 1 at the static inventory only, above). paired: native log, replies and key store identical with removals (651 unsealed, 696 sealed datoms) and without (647, 697). suites: 92 tests, 236,380 assertions, 1 error (`http-route`) on both; `sweep-shapes-test` 1 / 89 clean. lines 10 of 10; replies 9 and 15, replies2 17 and 17, 0 failed. lr1: static OK, plants 9 of 9; served 0 unbound at the first accept, 64 of 64 in 2 of 2; entries 7 of 7, 44 tracked, 0 unbound at `run-jetty`; hook2 0, 0, 0; throws 4 JSON, 8 JSON with `:leaking []`, `ha-shared` JSON; idents 75 of 75 in 12 settings, `LR1R_COMPARE OK` | the review: exit 0; the same counts with 34 tracked and 73 identities (on `65a851d1b`) |
+| Stored-function identities (`int5/idents.sh`, 13 writer settings with import) vs `060ad0fdd` | **70 of 70 equal in every setting, 0 new, 0 differ, 0 missing** | INT7: 70, 0, 0 |
+| Save line `review`, `review3`, `review4`, `gates`, `older`, `accounts` | every test and assertion count equal to INT7's, setting by setting (review 22 / 24 / 44 / 59 / 68 / 68 and 109 x4; review3 116 or 118 with exactly the listed 10 `r2-2-race-on-each-writer` failures in the 3 general settings, 123 x4, 109 x2; review4 22 with exactly the listed error; gates 426 x5, 22, 127, 49, 151; older 262 x2, 145 x2, 147; accounts 8, 20, 20) | equal |
+| `sixth` ; `window` ; `attack5` | 8 tests, 112 / 121 / 123 / 132 x3 ; 7 / 107 x6 ; 38 / 41 / 43 x3; 0 failures, expected lists pass | equal |
+| Fuzzers | protected: sealed 4,500 serial + 2,700 concurrent, unsealed 5,598 + 2,700 (1,006 shadow saves), 0 differing, 0 unjustified refusals; `fuzz-faults-4` 18,629 + 9,000, 2,113 fault steps, 0 differing; `fuzz6` accounts-on 11,795 serial, 262 old opens barred, general-nopred 11,763, 238 barred, 0 differing, 0 committed twice | equal; only `fuzz6`'s concurrent refusal counts differ (interleaving-dependent, as in INT7) |
+| SDK stack end to end (`s6/stack.sh`), plain | 12,000 of 12,000 stored at contiguous positions under 683 dropped requests and replies; 0 unknown, 0 violations, 0 read-back differences on 1,888 subjects; fault, constraint and replay checks ok | INT7: 6,508 attempted, 8 unknown (6 stored), 0 violations |
+| The same with `TRIPLEX_DATOMIC_FAST_PATHS=save-wire` | 12,000 of 12,000, 758 dropped, 0 unknown, 0 violations, 0 read-back differences on 1,887 subjects | INT7: 11,843 of 11,843 |
+| SDK suite (from `packages/datomic`) | 489 passed, 53 skipped, 0 failed | 489 / 53 / 0 |
+| Self-test; type check; core; unit; launch guard; plans | 29 tests / 54,160, 0 failures; clean; 863 of 863; 87 of 87 (17 GiB free at its start); 142 cases, 0 mismatches; plans 1 to 6 and INDEX identical (7 and 8 differ only in the refusal's stack path, as on every head) | as INT7 |
+| Production exactness | R 840 of 840, S 88 of 88, wide 2 of 2, 0 expired, 2,836 fields | equal |
+| Stored-log check (XQ4 G8) | 33,609 datoms, head 620, `0569a8f8…` | the base's |
+| Aged gate; reach | 120 aged rows, tampered refused, 1,927 fields; 22 of 22 equal, control differs 22 of 22, `writeOptionsSame` true | equal |
+| Tape M, creation on and off | 360 of 360 both, 0 expired; writers per-subject 360 and general 0 (on), 23 and 337 (off) | equal |
+| The default card | **pass**: 7 cells, 0 keyed saves eligible by the narrow rule (0 or 14 keyed), own saves 28 of 28 in each. A first run refused before any arm started (below) | equal |
+| Failover option B launcher with one malformed `/ha1/<db>/operations` | **not run**: `hasync1/pair.ts` drives a PostgreSQL pair with replication, fences and a supervisor, not a cheap two-site stack on the Mac with two heavy slots in use. The same request through `ha-observer`'s real Jetty in-process (the gate's `throws` step, case O1) answers `400 InvalidValue` JSON | the review's O1 and its 8 malformed requests |
+
+**The card's first run (`b-card-t1`) measured nothing.** The lab's memory pool refused the toy stack's transactor
+container (`15.81 GiB reserved + 3.50 GiB requested > 19.00 GiB`, held by other agents' stacks) for both campaigns
+before any container of the merged code started; its scorecard has 16 rows NOT RUN and no arm readbacks. The retry
+(`b-card-t2`, same head, same command, room in the pool) passed. Both runs' logs are kept in the private evidence.
+
+## The Publish line merged with every option off (2026-11-30)
+
+`origin/exp/DX-ACT8-publish-beside-saves` at `ea068010e` merged onto `b75d15488` (merge commit `110386a3f`) with every
+Publish option and permission off. The seventh independent review (`exp/DX-ACT10-publish-review` `59c41e091`,
+`act10/REVIEW-7.md`) ruled it fit to merge with every option off; B1, B2 and B3 of the sixth review confirmed fixed.
+
+| Merge | Commit | What it brings |
+| --- | --- | --- |
+| `exp/DX-ACT8-publish-beside-saves` `ea068010e`, every option off | `110386a3f` | Under `packages/`, 8 files: the gateway's journal page bound (`journal.clj` +14/-1, its test `journal_page_test.clj`) and the SDK's page reading (`journalPage.ts` new, `DatomicStorageAdapter.ts`, the two replica sources, their tests `journal-bounds.test.ts` and `replica-source.test.ts`). No conflict: each of the 8 files' changed lines equal the line's own diff from its base, and every lab file the merge modifies (14) was untouched on the one branch since the merge base and equals the line's. Lab: the Publish line's code and tests (`actv-lazy/join/`, `act10/`, `notify1/journal.ts`), its page `actv-lazy/PUBLISH-BESIDE-SAVES.md` (section 0.E for this round) |
+
+**What a caller can see change with every option off:**
+- the journal route (`POST /v2/db/<db>/transactions`) answers `413 JournalPageTooLarge` with `maximum` (the
+  transactions that fit, at least 1) for a page whose text passes 16 MiB (`TX2_JOURNAL_PAGE_MAX_CHARS`); under the
+  bound nothing changes;
+- the SDK reads on after such a refusal (`journalPage.ts`): it asks again for `maximum` transactions and continues from
+  the last one held until it has the caller's limit or reaches the feed's end, so a reader gets the base's answer. On a
+  stack (1,100 transactions of 4 values of 5,000 characters): the route refuses a page of 1,000 (`maximum` 690), the
+  SDK's page of 1,000 holds 1,000, the whole feed in pages of 10 is 1,100, the materialization's source position is
+  1,100, as on the base;
+- no test of the SDK's suite or its 13 live files reaches 16 MiB: 0 replies 413 in 26,687 recorded requests, and every
+  journal page request equals the base's.
+
+**Every Publish option stays off.** None of `TX2_PUBLISH_BESIDE`, `TX2_ENROL_BESIDE_SAVES`, `TX2_ACCOUNT_KEYS`,
+`TX2_SETTLE_FRAME_GUARDS`, `TX2_LEDGER_CAP_AT_PUBLISH`, `TX2_NOTICE_LEDGER`, `TX2_RELEASE_DOCS` is set by this merge or
+by any gate below outside the held gates' own settler settings (the review's `toy7.sh` form).
+
+**Open, the reviewers' items (not fixed here):**
+- **Y3 (Medium, the owner's decision):** a permitted Publish is refused (`SettingsPending`) for as long as more than 32
+  owed releases wait for their values. The sixth review's ruling: option 3 now (the refusal says how long: the owed
+  releases waiting, the bound, whether a values settler serves the account, the recent settle rate), option 1 on top if
+  callers want to wait, with a deadline below their timeout; not option 2. Nothing is built.
+- **Y8 (Medium-low, owner named: the gateway account mechanism):** Z5 unchanged; closed by the gateway rule of the
+  line's section 0.B (a write that touches an account's names must name that account) before
+  `TX2_PUBLISH_BESIDE` or `TX2_ENROL_BESIDE_SAVES` is on.
+- **Moving an account between builds exists only as functions** (`upgradeCheck`, `JoinedAccount.restamp`), with four
+  deployment steps nothing automates yet: (1) run the new build's `upgradeCheck` over the database's accounts before it
+  takes their traffic; (2) finish each account listed as owing on the build that holds its stamp (keep that build's
+  settlers running until the check no longer lists it); (3) re-stamp every account listed as ready with the new build
+  (`restamp`, one commit each); (4) meanwhile the new build refuses that account's Publish and settlement with
+  `CompilerChanged` and writes nothing, while saves and reads go on. An account that owes and whose old build is gone
+  cannot be brought back except by running that build again.
+- **B2's guard:** the re-stamp's commit is now also guarded on the release log and the calendar root (`3ef672297`);
+  confirmed by the review in process (S1 0 of 24, S2 0 of 240) and here (below). Not run on a stack by the review; the
+  builder's `stamp7` stack run was not rerun. The sixth review's condition stands: B2's guard before any build change
+  on a database with held accounts.
+- **Documents by reference before writing beside saves:** with background writing on, a Publish's documents go by
+  reference (`TX2_RELEASE_DOCS=ref`, about 6 ms of service per record) or the record is cut to the frame bound; a
+  record with definitions inline at 1,000 to 5,000 forms holds the writer far longer (the sixth review, section 2.5).
+- **R7-1 (Low, the one branch's SDK suite):** `commit-fast.test.ts` compares the gateway's index duration with the
+  Mac's elapsed time within 5 ms (two clocks); a miss is rerun on a fresh stack. It did not miss here.
+- **R7-2 (Information):** a promotion between a refused request and its continuation can make a replica rebuild, as a
+  lagging gateway already can on the base.
+- Z4 and U8 stay with their owners (the sixth review, sections 2.5 and 2.7).
+
+### The load race gate from this merge on: two bases by role
+
+The key gate's `lr1` phase has a `race` step whose base cases are negative controls: they run with
+`LR1_EXPECT=broken` (`b2-keys/gate.sh` lines 249 and 252) and pass only if the base still shows the race. Every head
+after `b75d15488` carries the hook, so the gate's single base argument cannot serve both roles any more. On this merge,
+`B2_GATE_PHASES="paired lines lr1"` against `b75d15488` exited 1 at exactly that step: the base's `lost-always` and
+`lost-once` controls answered the typed 409 (`:ok false`, as a fixed base must); every head case passed. The
+coordinator agreed the split (received by 20:35 EST by this merge's log):
+
+- **comparison base: the one branch's head just before the merge** (here `b75d15488`) for every comparison step:
+  paired, suites, lines, and the `lr1` steps static, inventory, served, entries, hook2, throws, idents;
+- **race control: `060ad0fdd`, fixed**, the last head of the one branch without the hook, for the `race` step only
+  (`LR1_STEPS=race`, `B2_GATE_PHASES=lr1`).
+
+**This corrects the load race section above**, whose line "The base argument is the one branch's head before the merge
+being checked" holds for every step except `race`.
+
+**Open (a lab change for a later branch, not made here):** `gate.sh` should take the race control as its own argument
+instead of reusing the base.
+
+### Gates on the merged head (`110386a3f`; images `5a94e0f207fa…` (`tx2-dxthin-jre21:2eb57815bed4bd0d`, engine build) and `e897f92e7a83…` (`tx2-dxs6:110386a3ff73`, `s6/image.sh`), both from `110386a3f`)
+
+Every gate ran on one of these two images, started by image ID, with every option unset except where a gate sets its
+own (the save line's in-process settings per JVM; the held gates' settler settings, the review's `toy7.sh` form). The
+base side of the live files ran on an engine image built from `b75d15488` (`10f67db0abf6…`, removed after). Mac, toy
+sizes, diagnostic times. "INT8" is the same gate on the load race merge's run (section above).
+
+| Gate | Result | Before (INT8 or the review) |
+| --- | --- | --- |
+| a. Stored-function identities (`int5/idents.sh`, 13 writer settings with import, the review's 8 among them) vs `b75d15488` | **70 of 70 equal in every setting, 0 new, 0 differ, 0 missing** | the review: 70 of 70 in 8 |
+| a. Identities after a served start (the key gate's `lr1` `idents` step, 12 settings) vs `b75d15488` | **75 of 75 equal in every setting, installed functions equal** (`LR1R_COMPARE OK`). 75, not the review's 73 and not 70: this check loads `account-claims` (the save line's 2 keys, see the load race section); `int5/idents.sh` never loads it. The Publish line adds no key to either | INT8: 75 of 75 |
+| b. Key gate, paired phase vs `b75d15488` | native log, replies and key store after a shred pass **identical**, with removals (651 unsealed, 696 sealed datoms) and without (647, 697) | the same counts |
+| c. Gateway suites (the key gate's form, run by a private script with the base's suite list on both sides) | base and head **equal**: 92 tests, 236,380 assertions, 0 failures, 1 error (`feed-test` `http-route`); `sweep-shapes-test` 1 / 89 clean on both. The head's new suite `journal-page-test` in its own JVM: 1 test, 7 assertions, 0 failures. (The key gate's own suites phase cannot run here: it requires the head's new namespace on the base too) | the review: one known error on both |
+| d. SDK suite (from `packages/datomic`) | **494 passed**, 53 skipped, 0 failed (+3 `journal-bounds`, +2 `replica-source`) | 494 / 53 / 0 (the review) |
+| e. The 13 live files, a fresh dev stack each, plain (every request recorded through the review's `rec-proxy.mjs`) | **53 of 53**; base `b75d15488` on its own image **53 of 53** | the review: base 53; pin 52 + 5 of 5 rerun (R7-1) |
+| e. The same with `TRIPLEX_DATOMIC_FAST_PATHS=save-wire` | **53 of 53** | 53 of 53 |
+| e. Plain, request for request against the base | 26,687 requests on each side, 23 tests in both. **Journal page requests: 1,417 on each side, equal with only run-to-run names masked; replies 1,416 x 200 and 1 x 409 on each side; no 413 anywhere.** Every test equal under the review's named masks: 15 with names only, 3 with numbers (positions, timeouts), 5 with packed time IDs and hex clocks; every status equal. `commit-fast` did not miss | the review: the same 1,417 and statuses; 2 tests equal only up to a named race |
+| f. `review6-journal-page.test.ts` on a stack (1,100 transactions of 4 values of 5,000 characters) | the route **413 `JournalPageTooLarge`, `maximum` 690**; the SDK's page of 1,000 holds **1,000** (next 1,000); the whole feed in pages of 10 **1,100**; source position **1,100** | 1,000 and 1,100 |
+| g. In-process suites (`act10/*.test.ts`, `actv-lazy/join/*.test.ts` with the stamp trees, the review's `review7-stamp.test.ts` copied in for the run) | 144 tests, **139 pass, 0 fail**, 5 skipped (W8c, W8d, V2, V2b, V2c, as the review); **S1 0 of 24 with both landed** (8 the `schedule`, 16 the re-stamp); **S2 0 of 240** (87 the `schedule` only, the re-stamp refused naming it in all 87; 153 the re-stamp only, the `schedule` refused in all 153) | S1 0 of 24 (8, 16); S2 0 of 240 (87, 153) |
+| g. `review7-journal-page.test.ts` (P1 to P4, copied in for the run) | 4 of 4 pass. P1 400 feeds, 14,918 requests, 6,881 refusals of a continuation, 183 grew; P3 200 feeds, 6,526 requests, 2,490 refusals; P4 head on or past: 320 of 320 exact, head behind: 240 of 240 invalidated, 0 silent | the review's numbers exactly |
+| h. Held gate, every option and permission off, with the ID scan (`DX_ACT3_HELD=1 DX_ACT8_GATE=1`, settler settings as the review) | **PASS**: **49 Publishes**, 532 positions and 4,256 pinned reads between read and record, 114 racing saves checked (102 before, 12 after), **6,764 notices in order**; the scan: 49,122 transactions, 47,862 ordered saves, 4,537 other IDs, **0 inside a save block, 0 duplicates** | 49, 6,764, 0, 0 (the review: 512 positions, 117 racing saves, 46,000 transactions: the run's own counts) |
+| h. ACT6's gate at 200 forms | **pass**: 72 subjects, 4 stops (1 inside a ledger's parts), notices 14,400 / 7,200 / 21,672 delivered, 0 twice; 2 parts per ledger; the independent rule 72 / 42,720 / 14,400; 76 value frames at most 7,995 us, 510 notice frames at most 8,000 us; inline records 619,097 and 1,233,297 B, refused over the 1 MiB value at 4,000 and 5,000 forms; by reference 3,532 to 3,542 B | the same counts; notice frames at most 7,993 (8,000 in the sixth review: varies with the data) |
+| Load race gate, comparison steps (`paired lines lr1`) vs `b75d15488` | paired identical; lines 10 of 10; replies 9 and 15, replies2 17 and 17; static OK (75 sites, 44 symbols, nothing new), plants 9 of 9; served 0 unbound at the first accept, 64 of 64 in 2 of 2; entries 7 of 7, 44 tracked, 0 unbound at `run-jetty`; hook2 0, 0, 0; throws 4 JSON and 8 JSON, `:leaking []`; idents 75 of 75. Exit 1 only at the race step's base controls (above) | INT8 |
+| Load race gate, the race step with its control at `060ad0fdd` | **exit 0**: the control broken as it must be (`lost-always` escapes to Jetty's page with `Attempting to call unbound fn: #'triplex.gateway.reply/message`; `lost-once` 500 `GatewayError`; `hooked` loads `failures`, `outcome`, `reply` during requests; `loop` 8 of 1,600 escaped); the head fixed (`loop` 1,600 of 1,600 the typed 409, `lost-always` and `lost-once` the typed 409, nothing planted, nothing loaded during requests) | the review of the removal line: control 5 of 1,600 escaped (a control's count varies) |
+| Save line `review` to `accounts`, `sixth`, `window`, `attack5` | every test and assertion count equal to INT8's, setting by setting, with the listed failures only | equal |
+| Fuzzers | protected 4,500 + 2,700 and 5,598 + 2,700 (1,006 shadow saves), 0 differing, 0 unjustified; `fuzz-faults-4` 18,629 + 9,000, 2,113 fault steps, 0 differing; `fuzz6` 11,795 and 11,763 serial, 262 and 238 old opens barred, 0 differing, 0 committed twice | equal |
+| SDK stack (`s6/stack.sh`), plain ; save-wire | 12,000 of 12,000 stored at contiguous positions, 633 dropped, 0 unknown, 0 violations, 0 read-back differences on 1,889 subjects ; 10,945 of 10,945, 1,347 dropped, 0 unknown, 0 violations, 0 read-back differences on 1,726 subjects | INT8: 12,000 and 12,000 |
+| Self-test; type check; core; unit; launch guard; plans | 29 tests / 54,160, 0 failures; clean; 863 of 863; **87 of 87 (36 GiB free at its start, 02:35 UTC)**; 142 cases, 0 mismatches; plans 1 to 6 and INDEX identical (7 and 8 differ in the refusal's stack path only) | as INT8 |
+| Production; stored log (XQ4 G8); aged; reach; tape M | R 840 of 840, S 88 of 88, wide 2 of 2, 2,836 fields; 33,609 datoms, head 620, `0569a8f8…`; 120 aged rows, tampered refused, 1,927 fields; 22 of 22 equal, control differs 22 of 22, `writeOptionsSame` true; 360 of 360 on and off, writers 360 / 0 and 23 / 337 | equal |
+| The default card | **pass** on its first run: 7 cells, 0 keyed saves eligible by the narrow rule (0 or 14 keyed), own saves 28 of 28 in each | equal |
+
+**Run notes.** The first base live-file run stopped at once on an empty array under `set -u` (bash 3.2) and its
+image's receipt path could not be reused; the base ran again on a fresh image and receipt (`e2e-base-plain-t3`).
+`case.sh` lost its execute bit when replaced for the race-only step, so lane B's steps after the identities did not
+start ("Permission denied"); they ran afterwards (lane B2), each once. The held runner waited on the shared memory
+pool (two refusals before any container started, retried). No gate's verdict depends on a retry.
+
+## Removal on request merged with every option and every switch off (2026-11-30)
+
+`origin/exp/DX-ERA6-removal-on-save-line` at `360b71cad` (code head `cc50b7fca`) merged onto `f3d229a76` (merge commit
+`c0d39b263`) with every removal option and every switch off. The ninth independent review
+(`exp/DX-ERA3-removal-review` `f8a39b036`, `era3/REVIEW-9.md`, the section on the final head `cc50b7fca` against
+`b75d15488`) ruled it fit to merge with every option off; its condition on row 1 met. No switch is turned on here: the
+owner's decision 2 (the 30-second completion worker) and the others follow as separate commits with their own gates,
+after the option-on findings are dealt with.
+
+| Merge | Commit | What it brings |
+| --- | --- | --- |
+| `exp/DX-ERA6-removal-on-save-line` `360b71cad`, every option and switch off | `c0d39b263` | Under `packages/`, 21 files (+3,616 / -114): the gateway's removal on request (`removal_scope`, `removal_commit`, `removal_ack`, `removal_repair` new; `main`, `storage`, `erase`, `envelope`, `privacy`, `reach`, `reply`, `failures`, `subject_save`, `subject_create`), the SDK's side (`DatomicClient.ts`, `DatomicStorageAdapter.ts`, `TransactionContext.ts`, `erasure.ts`) and its tests (`options-off-answers`, `removal-stamp`, `row1`); `examples/demo-mcp/src/proof.ts` (one call gains its third argument). **No conflict.** One product file changed on both sides since `b75d15488`, `DatomicStorageAdapter.ts` (the Publish line's page reading, the removal line's changes), merged by git: the merge's change from the Publish head equals the removal line's own diff, and its change from the removal line equals the Publish line's. Every other product file equals the removal line's. `main.clj` keeps the load fix's `last-answer` guard around every route (and `ha-observer`'s, `ha-shared`'s) and the hook's nine namespaces: the six, then `removal-ack`, `removal-repair`, `removal-commit` (the line's second hook commit) |
+| The removal review's standing-gate tools | `1bf5ce657` | Lab only: `era3/` tools taken byte for byte from `exp/DX-ERA3-removal-review` `f8a39b036` (no review page): 18 the line did not carry (`sdkdiff.sh` and its compare, `sdk-suite.sh`, `idents9.sh`, `r9one_cmp.py`, `review9one.clj`, `cljrun.sh`, `gwdrive.sh` and others) and 3 changed (`run.sh`, `expected.py`, `expected-failures.json`: the runner repair `48cd3b6cf`), so the gate below stands on the one branch |
+
+**What a caller can see change with every option off** (the builder's page section 0, as corrected by the review):
+- **Row 3, on the PostgreSQL authority only:** a delivery naming a missing or unreachable source database answers
+  `409 ErasureFrontierChanged` instead of `503 OutcomeUnknown`; nothing is stored either way. On the file authority
+  both answer `503 OutcomeUnknown`.
+- **Row 4, on the file authority:** a stale publication is refused instead of moving the head back (a correctness
+  fix: on the one branch the database then refused every request and the restore route could not repair it).
+- **Row 5:** a fixed message in place of an exception's text.
+- **A gateway started with a non-numeric removal wait setting** (`TX2_REMOVAL_WAIT_MS`, `TX2_REMOVAL_TEST_PAUSE_MS`,
+  `TX2_REMOVAL_WORKER_COMPLETE_MS`) stops at start with `NumberFormatException` naming no setting (V10); it already
+  stopped at start before, with a different error.
+- **One extra ident lookup of an absent attribute** (`d/entid`) on every save, every request on a protected database
+  and the frontier (on any database: V8). No answer changes.
+- **Rows 1 and 2 are withdrawn:** with every option off a storage failure answers exactly as before, on the file and
+  the PostgreSQL authority, for a read, a save and a fence.
+
+**Open, the review's items (not fixed here):**
+- **V2 (Medium, rule on):** the stamp counter counts this SDK's own fresh clients: the count never stays 0, so the
+  requirement's turn-on condition is never met, and once on it refuses every fresh process's first protected save.
+- **V5 (Medium, predates this line):** failover option B's gateways run no key-shred or completion worker: a removal
+  there is accepted and the value masked, but its key is not deleted.
+- **V6 (Medium; every option off, the one branch's, present before this merge):** a sealed save on the unlocked path
+  skips the protected-transport check (`ProtectedWriteRequired`); per account, this line makes every save take it.
+- **V3 (Low):** with the rule on, `decline-check!` records a decline before `guard!`.
+- **V4 (Low):** the stored-ID inventory misses `stored-command`, so `declined-keys` is outside it.
+- **V7 (Low):** the acknowledgement journal stores selectors as sent.
+- **V8 (Low):** with every option off, the frontier on an unprotected database reads the rule (+1 `d/entid`); the
+  page said none. The answer is unchanged.
+- **V9 (Low):** two corrections to the builder's page (the 6 new variables are 4 in `removal-commit` and 2 in
+  `removal-scope`; the race step's `loop` line).
+- **V10 (Low):** a bad number in a removal setting stops the gateway without naming the setting.
+- **A field that already holds values cannot be protected** (SRV4): the staging route must refuse the declaration.
+
+### Gates on the merged head (`1bf5ce657`, whose packages equal `c0d39b263`'s; images `fc9259605e4c…` (engine build) and `8200d53f8c62…` (`tx2-dxs6:1bf5ce6577fd`), both from `1bf5ce657`)
+
+Every gate ran on one of these two images by ID, every option and switch unset except where a gate sets its own (the
+review's rule-on arms of R2-2, the save line's in-process settings, the held gates' settler settings). The comparison
+base is `f3d229a76`, the one branch's head just before this merge; the load fix's race control is `060ad0fdd`. Mac, toy
+sizes, diagnostic times. "INT9" is the Publish line's merge run (section above).
+
+**The removal review's standing gate (`era3/REVIEW-9.md`, "The standing gate's exact commands", with `ONE` =
+`f3d229a76`, `H` = `1bf5ce657`, `PRE` = `060ad0fdd`), every command exit 0:**
+
+| Gate | Result | The review (against `b75d15488`) |
+| --- | --- | --- |
+| SDK differential (`sdkdiff.sh`; the one branch's SDK and the head's, on the one branch's gateway and the head's, plain and save-wire) | **152 requests a run; requests, answers and step outcomes EQUAL in every pairing** (20 lines), and in what a caller sees (the one branch's SDK on its gateway against the head's on the head's: 4 lines EQUAL). Calls per request, head minus one branch: `d/entid` +100, `d/datoms` +18, `d/db` +10 | 152, all EQUAL |
+| SDK suite (`era3/sdk-suite.sh`: build, suite, type check; and the suite from `packages/datomic`) | **509 passed**, 53 skipped, 0 failed (the line's 504 plus the Publish line's 5); `tsc` exit 0 | 504 |
+| `paired7.sh` | every datom and every reply identical, every option off (one twice, stable); without the decline datoms identical for subject and commit (0 decline datoms); the source-less case identical, both answering 409 `ErasureReplayDeclined` twice | identical |
+| Key gate, paired phase (after a served start) vs `f3d229a76` | native log, replies and key store after a shred pass **identical**, with removals and with none | identical |
+| `idents7.sh` | **70 of 70 equal in every setting, 2 new keys** (`removal-scope/fence-code`, `fence-ident`), 0 differ, 0 missing | the same |
+| `idents9.sh` (after a served start, 12 settings) | **75 of 75 common equal in all 12, 0 moved, 0 missing, 6 new** (4 in `removal-commit`: `commit-code`, `commit-ident`, `replay-rule-attr`, `stamp-required-attr`; 2 in `removal-scope`: `fence-code`, `fence-ident`); installed functions equal, replies equal | the same |
+| The load fix's race step, control `060ad0fdd` | **exit 0**: the control broken (`lost-always` escapes, `lost-once` planted 500); this head every case the typed 409, `loop` 0 of 1,600 wrong. The control's own `loop` had 0 escaped this run (5 for the review, 8 at the Publish merge; the step does not require a count) | exit 0 |
+| The load fix's other `lr1` steps vs `f3d229a76` | **exit 0**: static inventory **186 sites, 104 symbols, the list 104, nothing new**; plants OK; served 0 unbound at the first accept, 64 of 64 in 2 of 2; entries 7 of 7, 104 tracked, 0 unbound at `run-jetty`; hook2 the product arm 0, 0, 0 (the review's alternative `locked` arm lost 1 of 60, as an alternative it is not a pass mark); throws 4 and 8 JSON, `:leaking []`; idents 75 equal, 6 new | exit 0, 104 |
+| `r9one` on both sources, file and PostgreSQL, `r9one_cmp.py` | `ERA3_R9ONE_CMP OK` on both authorities: every FAULT case identical; on the file authority SRC identical and F3 differing exactly as row 4; on PostgreSQL SRC differing exactly as row 3 (503 `OutcomeUnknown` against 409 `ErasureFrontierChanged`, nothing stored); 35 and 9 oracles, 0 violations | OK on both |
+| Removal gate's suites (`era2/gate.sh` suites) | **equal**: base and every arm (off, subject, commit) 76 tests, 71,174 assertions, 0 failures, 1 error (`http-route`) | the same |
+| The every-option-off arm (`plainonly`) | **280 checks, 0 failed** | 280, 0 |
+| R2-2 on each writer, rule off and on | server off 0 of 23 failing; server on 1 (listed `s5a3-r22-null-frame-rule-on`); general off 10 (listed `s5a3-r22-race-general-writer`); general on 11 (both listed); each `EXPECTED_FAILURES OK` | 0, 1, 10, 11 |
+
+**The standing set and the Publish line's gates on this head:**
+
+| Gate | Result | INT9 |
+| --- | --- | --- |
+| Stored-function identities (`int5/idents.sh`, 13 settings with import) vs `f3d229a76` | 70 of 70 equal in every setting, **2 new keys** (`removal-scope/fence-code`, `fence-ident`), 0 differ, 0 missing | 70, 0 new |
+| Gateway suites in the key gate's form (base's suite list on both sides) | base and head **equal**: 93 tests, 236,387 assertions, 1 error (`http-route`); `sweep-shapes-test` 1 / 89 clean | 92 + `journal-page-test` 1 / 7 |
+| The 13 live files, plain (recorded) ; save-wire | **53 of 53** ; **53 of 53** | 53 ; 53 |
+| Plain, request for request against the Publish head's recording (`110386a3f`, packages equal `f3d229a76`'s) | 26,687 requests each, 23 tests in both; **journal page requests 1,417 on each side, equal with names only; 1,416 x 200 and 1 x 409 each; no 413**; 22 tests equal under the named masks (14 names, 3 numbers, 5 packed time IDs), every status equal; the 23rd is `da01`, below | 1,417, no 413 |
+| `review6-journal-page.test.ts` on a stack | the route 413, `maximum` 690; the SDK's page of 1,000 holds 1,000; feed in pages of 10: 1,100; source position 1,100 | the same |
+| In-process suites with the stamp trees and the review's S2; P1 to P4 | 144 tests, 139 pass, 0 fail, 5 skipped; **S1 0 of 24** (8, 16); **S2 0 of 240** (87, 153); P1 to P4 4 of 4, the review's numbers | the same |
+| Held gate, every option and permission off, with the ID scan | **PASS**: 49 Publishes, 547 positions and 4,376 pinned reads between read and record, 126 racing saves checked (114 before, 12 after), **6,764 notices in order**; the scan: 49,122 transactions, 47,862 ordered saves, 4,538 other IDs, **0 inside a save block, 0 duplicates** | 49, 6,764, 0, 0 |
+| ACT6's gate at 200 forms | **pass**: 72 subjects, 4 stops (1 inside a ledger's parts), notices 14,400 / 7,200 / 21,672, 0 twice; independent rule 72 / 42,720 / 14,400; 76 value frames at most 7,995 us, 510 notice frames at most 7,992 us | the same counts |
+| Save line `review` to `accounts`, `sixth`, `window`, `attack5`; fuzzers | every test and assertion count and every fuzzer count equal to INT9's | equal |
+| SDK stack, plain ; save-wire | 12,000 of 12,000 stored at contiguous positions, 692 dropped, 0 unknown, 0 violations, 0 read-back differences on 1,887 subjects ; 11,233 of 11,233, 1,275 dropped, 0 unknown, 0 violations, 0 read-back differences on 1,776 subjects | 12,000 ; 10,945 |
+| Self-test; type check; core; unit; launch guard; plans | 29 / 54,160, 0 failures; clean; 863 of 863; **87 of 87 (32 GiB free at its start, 04:29 UTC)**; 142 cases, 0 mismatches; plans 1 to 6 and INDEX identical (7 and 8 the refusal's stack path only) | as INT9 |
+| Production; stored log (XQ4 G8); aged; reach; tape M | every count equal to INT9's (R 840 / 840, S 88 / 88, wide 2 / 2, 2,836 fields; 33,609 datoms, head 620, `0569a8f8…`; 120 aged rows, 1,927 fields; reach 22 of 22, `writeOptionsSame` true; tape M 360 / 360 on and off) | equal |
+| The default card | **pass**: 7 cells, 0 keyed saves eligible by the narrow rule, own saves 28 of 28 each. Its first run (`b-card-t1`) measured nothing: the lab's memory pool refused the stack before any container started (16 rows NOT RUN); the coordinator ruled the retry on the same command, head and image the first judged run | pass |
+
+**The one named difference of the request comparison: `da01`.** `adapter.test.ts`'s test of two writers released by
+one barrier (`Promise.all`) records 57 requests on each side, statuses 55 x 200 and 2 x 409 on each side, but which
+writer is sent and stored first is the race's own: on the Publish head's recording `b` first, on this head's `a` first.
+The Publish review names it so (`act10/REVIEW-7.md` line 176 on `exp/DX-ACT10-publish-review` `59c41e091`: "on the base
+`a` was sent first and `b` retried, on the pin the reverse; 57 requests and every status equal on each side").
+Repeated here, 8 runs of `adapter.test.ts` on one fresh dev stack per side, each run recorded:
+- the base (an engine image built from `f3d229a76`, with `f3d229a76`'s SDK): `a` first 7 times, `b` first once;
+- this head: `a` first 6 times, `b` first twice.
+As multisets of method, path and body under the names-only mask (with `timeoutMs`, a remaining-time number, masked
+too), this head's recorded run equals each of the 7 base repeats where `a` went first, and the base's recorded run
+equals each of the 2 head repeats where `b` went first; with the two writers' names exchanged, this head's run equals
+the base's under the names-only mask. **Standing rule of the request comparison from this merge on:** when `da01`'s
+order flips between the two sides, it is compared with the writers' names `a` and `b` exchanged (row ids, `newIds`,
+`rowTexts` keys and the ids inside the row texts), and must then be equal under the names-only mask with equal
+statuses; it is not a reason to stop. (The private evidence holds the repeats and the tools.)
+
+**Run notes.** The live files waited for the shared dev slot (another agent's stack) and the card for the memory pool;
+both were refusals before anything of this head ran. The base side's repeats ran on an image built for them and removed
+after.
 
 ## Next server session (one driver, in this order; none has run)
 

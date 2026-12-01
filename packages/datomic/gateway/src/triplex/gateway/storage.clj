@@ -9,7 +9,9 @@
             ;; [DX-S3] Last, so that it loads after every namespace whose stored code it must not move.
             [triplex.gateway.subject-owners :as owners]
             ;; [DX-S4] After subject-owners, for the same reason.
-            [triplex.gateway.subject-create :as create])
+            [triplex.gateway.subject-create :as create]
+            ;; [DX-ERA2 seventh pass, identities; DX-ERA6] after every installed function's code, the save line's too
+            [triplex.gateway.removal-scope :as removal-scope])
   (:import [java.util UUID]))
 
 (set! *warn-on-reflection* false)
@@ -235,6 +237,8 @@
     :db/unique :db.unique/identity}
    {:db/ident :triplex.removal/declined-by :db/valueType :db.type/string :db/cardinality :db.cardinality/one}])
 
+;; [DX-ERA6 ninth pass, S1] no longer called: both rules record and look up through removal-commit's one key function
+;; (`declined-keys`, `declined-lookup-keys`). Kept defined so this early namespace adds or removes no generated names.
 (defn- declined-keys
   "The stored forms of a save's command IDs (scoped under the setting when it names its account)."
   [db input]
@@ -248,7 +252,7 @@
   (when (d/entid db :triplex.removal/declined-command)
     (when-let [by (some (fn [c] (when-let [e (d/entid db [:triplex.removal/declined-command c])]
                                   (:v (first (d/datoms db :eavt e :triplex.removal/declined-by)))))
-                        (declined-keys db input))]
+                        ((requiring-resolve 'triplex.gateway.removal-commit/declined-lookup-keys) db input))]
       (throw (ex-info (str "This save's command was declined across a removal (" by "); a new command is a new save")
                       {:status 409 :code "ErasureReplayDeclined" :write-policy true})))))
 
@@ -259,7 +263,7 @@
   (when (:stated (frame-of input))
     (let [db (d/db conn)
           fresh (remove #(and (d/entid db :triplex.removal/declined-command) (d/entid db [:triplex.removal/declined-command %]))
-                        (declined-keys db input))]
+                        ((requiring-resolve 'triplex.gateway.removal-commit/declined-keys) db input))]
       (when (seq fresh)
         (when-not (d/entid db :triplex.removal/declined-command) @(d/transact conn declined-schema))
         @(d/transact conn (vec (for [c fresh] {:triplex.removal/declined-command c :triplex.removal/declined-by "a removal after the save's frame"})))))))
@@ -270,8 +274,13 @@
    (let [lean (lean? db)
          input (ordered-row-texts (expand-fresh input lean))
          new-ids (set (get input "newIds")) rows (timed-input-rows input lean new-ids)
+         ;; [DX-S6d] S5 R5-2: a request naming an account may not give an entity another account; judged on the rows
+         ;; as decoded here (every wire mode), never on the request's raw text.
+         _ (when (get input "account") ((requiring-resolve 'triplex.gateway.account-claims/check-row-accounts!) input rows new-ids))
          _ (trace/span "privacy/validate-rows" "gateway" (privacy/validate-write! privacy/*cut* (framed-input input) rows))
-         _ (frame-check! privacy/*cut* input rows new-ids)
+         ;; [DX-ERA6 eighth pass, REVIEW-4 R4-3] the save line's frame check on the replay rule's off path; with the rule
+         ;; on, removal-commit/decline-check! and after-refusal judge (the merged rule)
+         _ (when (not ((requiring-resolve 'triplex.gateway.removal-commit/replay-rule?) db)) (frame-check! privacy/*cut* input rows new-ids))
          protected (trace/span "privacy/prepare-envelopes" "gateway"
                      (envelope/protect privacy/*database* privacy/*cut* input rows))
          input (:input protected) rows (:rows protected)
@@ -308,7 +317,16 @@
                ;; [DX-ERASE1] Why: a late native write is fenced even if its peer request timed out.
                ;; Rejected: releasing the gateway lock and trusting the delayed transactor outcome.
                (when-let [seq (:seq privacy/*cut*)]
-                 [[:db/cas scope :triplex.scope/erasure-seq seq seq]])
+                 (if (:per-account privacy/*cut*)
+                   ;; [DX-ERA2] Guarded per account: the installed writers' fence on its fixed value, and the removal
+                   ;; sequences of the accounts this write touches (and those its ticket names).
+                   ;; [DX-ERA3 F1] and, for a ticket naming no account, the global declared removal sequence.
+                   ;; [DX-ERA2 fifth pass] on the value read at the request's position (-1, or -2 with the commit boundary)
+                   (into [[:db/cas scope :triplex.scope/erasure-seq (get privacy/*cut* :erasure-sentinel removal-scope/sentinel)
+                           (get privacy/*cut* :erasure-sentinel removal-scope/sentinel)]
+                          (removal-scope/fence-op privacy/*cut* rows (removal-scope/ticket-accounts input))]
+                         ((requiring-resolve 'triplex.gateway.removal-commit/ticket-intent-ops) scope input db))
+                   [[:db/cas scope :triplex.scope/erasure-seq seq seq]]))
                ;; [DX-B4-T1] Why: one physical commit can contain several logical journals.
                ;; Rejected: using only tx/id (drops nested transacts at interior cursors).
                (mapcat (fn [[entity rs]]
@@ -626,9 +644,11 @@
           (or (owner-layout/prepare db data input expected)
               (subject/plan db data input expected)))))))
 (defn- frontier-moved?
-  "[DX-S6] After a refusal, whether the scope's removal sequence moved past the frontier this request was checked at."
+  "[DX-S6] After a refusal, whether the scope's removal sequence moved past the frontier this request was checked at.
+  [DX-ERA6] Database-wide only: a database guarded per account holds the sentinel in that sequence (its removals move
+  their own sequences, and its writes are fenced per account), so the comparison does not apply there."
   [conn]
-  (when privacy/*cut*
+  (when (and privacy/*cut* (not (:per-account privacy/*cut*)))
     (let [db (deref (d/sync conn) 1000 nil)]
       (when db (not= (:seq privacy/*cut*) (value db (scope/entity db) :triplex.scope/erasure-seq))))))
 (defn- removal-race-declined?
@@ -638,7 +658,10 @@
   ErasureReplayDeclined, never a replayable conflict. Holds for a removal taking effect at its entry's position (today)
   and at its Datomic commit (DX-ERA2's option): both are positions the source is compared with."
   [name conn input]
-  (when privacy/*cut*
+  ;; [DX-ERA6] database-wide only, as frontier-moved?: guarded per account the database-wide sequence holds the
+  ;; sentinel, and reading the cut without the pending allowance there turned a refused save into 503 while a removal
+  ;; was pending; the merged replay rule (removal-commit/after-refusal) judges the race on those databases
+  (when (and privacy/*cut* (not (:per-account privacy/*cut*)))
     (when-let [db (deref (d/sync conn) 1000 nil)]
       (when (not= (:seq privacy/*cut*) (value db (scope/entity db) :triplex.scope/erasure-seq))
         (when-let [state (privacy/cut name db)]
@@ -696,8 +719,11 @@
           _ (try (group/bound-frame! frame-size) (catch Exception e (reject-ordered! conn input e)))
           ;; [DX-S6] A request that names its account: its stored command IDs are chosen once (account_claims.clj
           ;; stored-ids) and kept on the request for the replan retry. A request naming none is stored as sent.
-          ids (when (get input "account")
+          ids (if (get input "account")
                 (try ((requiring-resolve 'triplex.gateway.account-claims/stored-ids) conn db (second (first data)) input)
+                     (catch Exception e (reject-ordered! conn input e)))
+                ;; [DX-S6d] R5-3, the other order: a request naming no account may not commit again an account's command.
+                (try ((requiring-resolve 'triplex.gateway.account-claims/unnamed-check!) conn db (second (first data))) nil
                      (catch Exception e (reject-ordered! conn input e))))
           input (if ids (vary-meta input assoc :triplex/stored-ids ids) input)
           data (if ids ((requiring-resolve 'triplex.gateway.account-claims/apply-ids) data ids) data)
@@ -719,7 +745,9 @@
                                   (or (not (:sealed privacy/*cut*)) (envelope/shared?))
                                   (not (or policy/priority? policy/field-only? policy/budget-us replay-capture/enabled)))
                          (trace/span "subject.prepare" "gateway"
-                           (subject-prepare conn db data input (when privacy/*cut* (:seq privacy/*cut*)))))
+                           (subject-prepare conn db data input (removal-scope/fence-seq privacy/*cut*))))
+          ;; [DX-ERA6] The three planners fence on the value fence-seq gives (the request's sequence, or the per-account
+          ;; sentinel), so a database guarded per account fences them as it fences the one-owner writer.
           ;; [DX-S3] Why: a save of two to four owners that the one-owner writer declined may take the several-owners
           ;; function (TX2_SUBJECT_SEVERAL_OWNERS=1); a save it refuses keeps the general writer and its typed reason.
           ;; Rejected: trying it before the one-owner plan (every one-owner save keeps today's path byte for byte).
@@ -727,7 +755,7 @@
                              (or (not (:sealed privacy/*cut*)) (envelope/shared?))
                              (not (or policy/priority? policy/field-only? policy/budget-us replay-capture/enabled)))
                     (trace/span "owners.prepare" "gateway"
-                      (owners/plan db data input (when privacy/*cut* (:seq privacy/*cut*)))))
+                      (owners/plan db data input (removal-scope/fence-seq privacy/*cut*))))
           ;; [DX-S4] Why: a save that creates an owner or writes a reference, which the writers above declined or did not
           ;; plan, may take the creation function (TX2_SUBJECT_CREATE=1); its typed reason replaces theirs when it is asked.
           ;; Rejected: asking it before them (every save they take keeps today's path byte for byte).
@@ -735,7 +763,7 @@
                               (or (not (:sealed privacy/*cut*)) (envelope/shared?))
                               (not (or policy/priority? policy/field-only? policy/budget-us replay-capture/enabled)))
                      (trace/span "create.prepare" "gateway"
-                       (create/plan db data input (when privacy/*cut* (:seq privacy/*cut*)))))
+                       (create/plan db data input (removal-scope/fence-seq privacy/*cut*))))
           ;; A reason is reported only for a save no per-subject function took.
           declined (or (:declined creation) (when-not creation (:declined several)))
           subject-plan (or subject-plan (when-not (:declined several) several) (when-not (:declined creation) creation))
@@ -813,7 +841,7 @@
       (let [text (str e)]
         ;; [DX-THIN1] Why: preserve explicitly typed policy errors and the established transaction rejection for malformed row ordering.
         ;; Rejected: treating every codec InvalidValue as a policy error before checking the transaction result.
-        (when (or (:write-policy (ex-data e)) (#{"OutcomeUnknown" "WriteQueueFull" "BulkFrameTooLarge" "ErasureFrontierChanged" "ErasureReplayDeclined" "ErasedAssertionIdentity" "ProtectedTypeUnsupported" "ReleaseWritesDeclaredAttribute" "OwnerLayoutUnsupported" "EnvelopeKeyPoolEmpty"} (:code (ex-data e))) (.startsWith (str (:code (ex-data e))) "CommitOrder")) (throw e))
+        (when (or (:write-policy (ex-data e)) (#{"OutcomeUnknown" "WriteQueueFull" "BulkFrameTooLarge" "ErasureFrontierChanged" "ErasureReplayDeclined" "ErasureFrontierUnavailable" "ErasedAssertionIdentity" "ProtectedTypeUnsupported" "EnvelopeKeyPoolEmpty" "ReleaseWritesDeclaredAttribute" "OwnerLayoutUnsupported"} (:code (ex-data e))) (.startsWith (str (:code (ex-data e))) "CommitOrder")) (throw e))
         ;; [DX-S6] After submit, unrecognised means unknown: 503 OutcomeUnknown, and the caller looks the operation up.
         (when @submitted
           (when-not ((requiring-resolve 'triplex.gateway.outcome/decided?) e)
@@ -846,10 +874,16 @@
   "[DX-S6b] A save: refused at once under a command a removal declined (S5 R3-3); its commands recorded when it is
   declined across a removal."
   [name conn db input]
-  (declined-check! db input)
+  ;; [DX-S6c] S5 R4-1 and R4-4: under the account-ID setting, before any check that can refuse this save, every moved
+  ;; writer an older build wrote again is refused again, and a gateway with predecessor lookup off serves no save.
+  ;; With the setting absent: one datom read.
+  ((requiring-resolve 'triplex.gateway.account-claims/guard!) conn)
+  ;; [DX-ERA6 eighth pass, REVIEW-4 R4-3] the save line's declined-command check and record on the replay rule's off
+  ;; path; with the rule on, removal-commit's decline-check! and decline! do both (the same attributes)
+  (when (not ((requiring-resolve 'triplex.gateway.removal-commit/replay-rule?) db)) (declined-check! db input))
   (try (commit-inner! name conn db input)
        (catch clojure.lang.ExceptionInfo e
-         (when (= "ErasureReplayDeclined" (:code (ex-data e))) (record-declined! conn input))
+         (when (= "ErasureReplayDeclined" (:code (ex-data e))) (when (not ((requiring-resolve 'triplex.gateway.removal-commit/replay-rule?) db)) (record-declined! conn input)))
          (throw e))))
 (defn operation [db id]
   (if-let [{:keys [position t clock]} (group/receipt db id)]

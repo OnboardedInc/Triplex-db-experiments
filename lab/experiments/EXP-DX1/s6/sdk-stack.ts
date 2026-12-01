@@ -100,7 +100,9 @@ type Result = { command: string; kind: string; worker: number; outcome: "ok" | "
 const results: Result[] = [];
 const classify = (cause: unknown) => {
   const text = JSON.stringify(cause) ?? String(cause);
-  if (/TransactionOutcomeUnknown/.test(text)) return "TransactionOutcomeUnknown";
+  // [DX-S6e] The SDK's unknown-outcome error serialises as its message only (no class name): chain 9 counted 8 such
+  // answers as failed, so 6 stored ones showed as "reported failed but stored" and their subjects as read-back differences.
+  if (/TransactionOutcomeUnknown|Transaction outcome is unknown; resolve operation/.test(text)) return "TransactionOutcomeUnknown";
   if (/"notApplied":true/.test(text)) return "OperationNotApplied";
   if (/ConstraintViolationError/.test(text)) return "ConstraintViolation";
   if (/TransactionConflictError/.test(text)) return "TransactionConflict";
@@ -288,7 +290,7 @@ const replay: Record<string, unknown> = {};
 {
   // A scope of its own: protection is declared before its first save (a scope with saves needs a migration first).
   const R = await openProduct(targets[0]!, `${scopeName}-replay`, options); // no proxy: no dropped requests here
-  const declared = await direct.declareProtection(R.db, [":p/secret"]);
+  const declared = await direct.declareProtection(R.db, [":p/secret"], false);
   replay.declared = declared?.attributes ?? declared;
   const sent: any[] = [];
   const client = R.client;
