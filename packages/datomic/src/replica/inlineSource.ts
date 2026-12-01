@@ -1,4 +1,5 @@
 import type { DatomicClient } from "../DatomicClient.js";
+import { journalPage } from "../journalPage.js";
 import { decodeEntity, decodeReachPage, type ReachPage, type ReachWire } from "../reach.js";
 import { decodeRowText } from "../rowText.js";
 import type { ReplicaSource } from "./Replica.js";
@@ -34,17 +35,18 @@ export function inlineSource(
       return decodeReachPage(response, 64 * 1024 ** 2);
     },
     async feed(after, limit, waitMs) {
-      const page = await client.request<{
+      // [DX-ACT8, sixth review B1] Through the shared page reader: its limit (16) or the feed's end, also when the
+      // gateway refuses a page as too large; without a refusal the same one request as before.
+      const page = await journalPage<{
         declined?: string;
         head: number;
         transactions: [string, number, string[], ReachWire][];
       }>(
-        "POST",
-        `/v2/db/${db}/transactions`,
+        client,
+        db,
         // [DX-R2] Why: activation can leave hundreds of 64-subject publication journals queued; bound response/packing bursts.
         // Rejected: returning 1,000 complete replacement payloads in one response (can exceed the 64 MiB client cap).
         { after, limit: Math.min(limit, 16), waitMs, replicaRows: true, validAt },
-        Math.max(30000, waitMs + 5000),
       );
       if (page.declined !== undefined || !Array.isArray(page.transactions))
         throw new Error("Replica journal declined: " + page.declined);

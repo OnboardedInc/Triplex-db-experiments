@@ -9,7 +9,7 @@ reads, XQ6 the exact sweep; Mac toy evidence only): their options in "Proposed d
 put on the branch" with every gate on the final head and the contradictions found, and "Next server session" rewritten
 in the owner's order of 2026-11-24 with costs; and again that evening after three more (XQ7 the question reader,
 ACT7 settlement at 1 billion, HA2 failover recovery time): their rows in the merge and defaults tables, their gates, and
-steps 2b, 8, 10a to 10c, 17 and 18 of the session list; and on 2026-11-25 (morning) after the evening merge (ACT6 release limits, SCALE2 many accounts, S4 with S2, S3 and IMP2, RPT1 the reporting copy; the B2 key-deletion fix, pushed alone first; then XQ10 questions connected): step 0 (the stored-function identities, below) first, the faults the independent reviews reported, the options table, the merges, their gates with the image each ran, and "Next server session" rewritten with four totals. Updated on 2026-11-30 after the save line's sixth pass merged with the account setting off (section "The save line's sixth pass merged"). Updated again on 2026-11-30 after the load race fix merged (section "The load race fix merged"). One row per
+steps 2b, 8, 10a to 10c, 17 and 18 of the session list; and on 2026-11-25 (morning) after the evening merge (ACT6 release limits, SCALE2 many accounts, S4 with S2, S3 and IMP2, RPT1 the reporting copy; the B2 key-deletion fix, pushed alone first; then XQ10 questions connected): step 0 (the stored-function identities, below) first, the faults the independent reviews reported, the options table, the merges, their gates with the image each ran, and "Next server session" rewritten with four totals. Updated on 2026-11-30 after the save line's sixth pass merged with the account setting off (section "The save line's sixth pass merged"). Updated again on 2026-11-30 after the load race fix merged (section "The load race fix merged"). Updated again on 2026-11-30 after the Publish line merged with every option off (section "The Publish line merged"). One row per
 priority: the bar, the latest measured value at 1 billion records and on the
 fresh database (430 million records, ten deep accounts of 100,000 subjects), the settings it was measured with, the
 verdict and the next step. Mac clocks are never used here; every number below is from a rented bare-metal server
@@ -1115,7 +1115,9 @@ DX_B2_IMAGE_ID=<image from the head> B2_GATE_PHASES="paired suites lines lr1" \
 
 It exits 0: paired identical; suites base and head equal (92 tests, 236,380 assertions, 1 error); lines 10 of 10; lr1
 static (inventory OK, plants 9 of 9), race, served, entries 7 of 7, hook2, throws, idents. The base argument is the
-one branch's head before the merge being checked.
+one branch's head before the merge being checked. **Corrected at the Publish line's merge (below):** that holds for every step except
+`race`, whose base cases are negative controls that must show the race; from the Publish line on, the race step runs
+alone (`B2_GATE_PHASES=lr1 LR1_STEPS=race`) with its control fixed at `060ad0fdd`.
 
 ### Open after this merge (not fixed here)
 
@@ -1159,6 +1161,117 @@ pre-merge head is `060ad0fdd` throughout; "INT7" is the same gate on `060ad0fdd`
 container (`15.81 GiB reserved + 3.50 GiB requested > 19.00 GiB`, held by other agents' stacks) for both campaigns
 before any container of the merged code started; its scorecard has 16 rows NOT RUN and no arm readbacks. The retry
 (`b-card-t2`, same head, same command, room in the pool) passed. Both runs' logs are kept in the private evidence.
+
+## The Publish line merged with every option off (2026-11-30)
+
+`origin/exp/DX-ACT8-publish-beside-saves` at `ea068010e` merged onto `b75d15488` (merge commit `110386a3f`) with every
+Publish option and permission off. The seventh independent review (`exp/DX-ACT10-publish-review` `59c41e091`,
+`act10/REVIEW-7.md`) ruled it fit to merge with every option off; B1, B2 and B3 of the sixth review confirmed fixed.
+
+| Merge | Commit | What it brings |
+| --- | --- | --- |
+| `exp/DX-ACT8-publish-beside-saves` `ea068010e`, every option off | `110386a3f` | Under `packages/`, 8 files: the gateway's journal page bound (`journal.clj` +14/-1, its test `journal_page_test.clj`) and the SDK's page reading (`journalPage.ts` new, `DatomicStorageAdapter.ts`, the two replica sources, their tests `journal-bounds.test.ts` and `replica-source.test.ts`). No conflict: each of the 8 files' changed lines equal the line's own diff from its base, and every lab file the merge modifies (14) was untouched on the one branch since the merge base and equals the line's. Lab: the Publish line's code and tests (`actv-lazy/join/`, `act10/`, `notify1/journal.ts`), its page `actv-lazy/PUBLISH-BESIDE-SAVES.md` (section 0.E for this round) |
+
+**What a caller can see change with every option off:**
+- the journal route (`POST /v2/db/<db>/transactions`) answers `413 JournalPageTooLarge` with `maximum` (the
+  transactions that fit, at least 1) for a page whose text passes 16 MiB (`TX2_JOURNAL_PAGE_MAX_CHARS`); under the
+  bound nothing changes;
+- the SDK reads on after such a refusal (`journalPage.ts`): it asks again for `maximum` transactions and continues from
+  the last one held until it has the caller's limit or reaches the feed's end, so a reader gets the base's answer. On a
+  stack (1,100 transactions of 4 values of 5,000 characters): the route refuses a page of 1,000 (`maximum` 690), the
+  SDK's page of 1,000 holds 1,000, the whole feed in pages of 10 is 1,100, the materialization's source position is
+  1,100, as on the base;
+- no test of the SDK's suite or its 13 live files reaches 16 MiB: 0 replies 413 in 26,687 recorded requests, and every
+  journal page request equals the base's.
+
+**Every Publish option stays off.** None of `TX2_PUBLISH_BESIDE`, `TX2_ENROL_BESIDE_SAVES`, `TX2_ACCOUNT_KEYS`,
+`TX2_SETTLE_FRAME_GUARDS`, `TX2_LEDGER_CAP_AT_PUBLISH`, `TX2_NOTICE_LEDGER`, `TX2_RELEASE_DOCS` is set by this merge or
+by any gate below outside the held gates' own settler settings (the review's `toy7.sh` form).
+
+**Open, the reviewers' items (not fixed here):**
+- **Y3 (Medium, the owner's decision):** a permitted Publish is refused (`SettingsPending`) for as long as more than 32
+  owed releases wait for their values. The sixth review's ruling: option 3 now (the refusal says how long: the owed
+  releases waiting, the bound, whether a values settler serves the account, the recent settle rate), option 1 on top if
+  callers want to wait, with a deadline below their timeout; not option 2. Nothing is built.
+- **Y8 (Medium-low, owner named: the gateway account mechanism):** Z5 unchanged; closed by the gateway rule of the
+  line's section 0.B (a write that touches an account's names must name that account) before
+  `TX2_PUBLISH_BESIDE` or `TX2_ENROL_BESIDE_SAVES` is on.
+- **Moving an account between builds exists only as functions** (`upgradeCheck`, `JoinedAccount.restamp`), with four
+  deployment steps nothing automates yet: (1) run the new build's `upgradeCheck` over the database's accounts before it
+  takes their traffic; (2) finish each account listed as owing on the build that holds its stamp (keep that build's
+  settlers running until the check no longer lists it); (3) re-stamp every account listed as ready with the new build
+  (`restamp`, one commit each); (4) meanwhile the new build refuses that account's Publish and settlement with
+  `CompilerChanged` and writes nothing, while saves and reads go on. An account that owes and whose old build is gone
+  cannot be brought back except by running that build again.
+- **B2's guard:** the re-stamp's commit is now also guarded on the release log and the calendar root (`3ef672297`);
+  confirmed by the review in process (S1 0 of 24, S2 0 of 240) and here (below). Not run on a stack by the review; the
+  builder's `stamp7` stack run was not rerun. The sixth review's condition stands: B2's guard before any build change
+  on a database with held accounts.
+- **Documents by reference before writing beside saves:** with background writing on, a Publish's documents go by
+  reference (`TX2_RELEASE_DOCS=ref`, about 6 ms of service per record) or the record is cut to the frame bound; a
+  record with definitions inline at 1,000 to 5,000 forms holds the writer far longer (the sixth review, section 2.5).
+- **R7-1 (Low, the one branch's SDK suite):** `commit-fast.test.ts` compares the gateway's index duration with the
+  Mac's elapsed time within 5 ms (two clocks); a miss is rerun on a fresh stack. It did not miss here.
+- **R7-2 (Information):** a promotion between a refused request and its continuation can make a replica rebuild, as a
+  lagging gateway already can on the base.
+- Z4 and U8 stay with their owners (the sixth review, sections 2.5 and 2.7).
+
+### The load race gate from this merge on: two bases by role
+
+The key gate's `lr1` phase has a `race` step whose base cases are negative controls: they run with
+`LR1_EXPECT=broken` (`b2-keys/gate.sh` lines 249 and 252) and pass only if the base still shows the race. Every head
+after `b75d15488` carries the hook, so the gate's single base argument cannot serve both roles any more. On this merge,
+`B2_GATE_PHASES="paired lines lr1"` against `b75d15488` exited 1 at exactly that step: the base's `lost-always` and
+`lost-once` controls answered the typed 409 (`:ok false`, as a fixed base must); every head case passed. The
+coordinator agreed the split (received by 20:35 EST by this merge's log):
+
+- **comparison base: the one branch's head just before the merge** (here `b75d15488`) for every comparison step:
+  paired, suites, lines, and the `lr1` steps static, inventory, served, entries, hook2, throws, idents;
+- **race control: `060ad0fdd`, fixed**, the last head of the one branch without the hook, for the `race` step only
+  (`LR1_STEPS=race`, `B2_GATE_PHASES=lr1`).
+
+**This corrects the load race section above**, whose line "The base argument is the one branch's head before the merge
+being checked" holds for every step except `race`.
+
+**Open (a lab change for a later branch, not made here):** `gate.sh` should take the race control as its own argument
+instead of reusing the base.
+
+### Gates on the merged head (`110386a3f`; images `5a94e0f207fa…` (`tx2-dxthin-jre21:2eb57815bed4bd0d`, engine build) and `e897f92e7a83…` (`tx2-dxs6:110386a3ff73`, `s6/image.sh`), both from `110386a3f`)
+
+Every gate ran on one of these two images, started by image ID, with every option unset except where a gate sets its
+own (the save line's in-process settings per JVM; the held gates' settler settings, the review's `toy7.sh` form). The
+base side of the live files ran on an engine image built from `b75d15488` (`10f67db0abf6…`, removed after). Mac, toy
+sizes, diagnostic times. "INT8" is the same gate on the load race merge's run (section above).
+
+| Gate | Result | Before (INT8 or the review) |
+| --- | --- | --- |
+| a. Stored-function identities (`int5/idents.sh`, 13 writer settings with import, the review's 8 among them) vs `b75d15488` | **70 of 70 equal in every setting, 0 new, 0 differ, 0 missing** | the review: 70 of 70 in 8 |
+| a. Identities after a served start (the key gate's `lr1` `idents` step, 12 settings) vs `b75d15488` | **75 of 75 equal in every setting, installed functions equal** (`LR1R_COMPARE OK`). 75, not the review's 73 and not 70: this check loads `account-claims` (the save line's 2 keys, see the load race section); `int5/idents.sh` never loads it. The Publish line adds no key to either | INT8: 75 of 75 |
+| b. Key gate, paired phase vs `b75d15488` | native log, replies and key store after a shred pass **identical**, with removals (651 unsealed, 696 sealed datoms) and without (647, 697) | the same counts |
+| c. Gateway suites (the key gate's form, run by a private script with the base's suite list on both sides) | base and head **equal**: 92 tests, 236,380 assertions, 0 failures, 1 error (`feed-test` `http-route`); `sweep-shapes-test` 1 / 89 clean on both. The head's new suite `journal-page-test` in its own JVM: 1 test, 7 assertions, 0 failures. (The key gate's own suites phase cannot run here: it requires the head's new namespace on the base too) | the review: one known error on both |
+| d. SDK suite (from `packages/datomic`) | **494 passed**, 53 skipped, 0 failed (+3 `journal-bounds`, +2 `replica-source`) | 494 / 53 / 0 (the review) |
+| e. The 13 live files, a fresh dev stack each, plain (every request recorded through the review's `rec-proxy.mjs`) | **53 of 53**; base `b75d15488` on its own image **53 of 53** | the review: base 53; pin 52 + 5 of 5 rerun (R7-1) |
+| e. The same with `TRIPLEX_DATOMIC_FAST_PATHS=save-wire` | **53 of 53** | 53 of 53 |
+| e. Plain, request for request against the base | 26,687 requests on each side, 23 tests in both. **Journal page requests: 1,417 on each side, equal with only run-to-run names masked; replies 1,416 x 200 and 1 x 409 on each side; no 413 anywhere.** Every test equal under the review's named masks: 15 with names only, 3 with numbers (positions, timeouts), 5 with packed time IDs and hex clocks; every status equal. `commit-fast` did not miss | the review: the same 1,417 and statuses; 2 tests equal only up to a named race |
+| f. `review6-journal-page.test.ts` on a stack (1,100 transactions of 4 values of 5,000 characters) | the route **413 `JournalPageTooLarge`, `maximum` 690**; the SDK's page of 1,000 holds **1,000** (next 1,000); the whole feed in pages of 10 **1,100**; source position **1,100** | 1,000 and 1,100 |
+| g. In-process suites (`act10/*.test.ts`, `actv-lazy/join/*.test.ts` with the stamp trees, the review's `review7-stamp.test.ts` copied in for the run) | 144 tests, **139 pass, 0 fail**, 5 skipped (W8c, W8d, V2, V2b, V2c, as the review); **S1 0 of 24 with both landed** (8 the `schedule`, 16 the re-stamp); **S2 0 of 240** (87 the `schedule` only, the re-stamp refused naming it in all 87; 153 the re-stamp only, the `schedule` refused in all 153) | S1 0 of 24 (8, 16); S2 0 of 240 (87, 153) |
+| g. `review7-journal-page.test.ts` (P1 to P4, copied in for the run) | 4 of 4 pass. P1 400 feeds, 14,918 requests, 6,881 refusals of a continuation, 183 grew; P3 200 feeds, 6,526 requests, 2,490 refusals; P4 head on or past: 320 of 320 exact, head behind: 240 of 240 invalidated, 0 silent | the review's numbers exactly |
+| h. Held gate, every option and permission off, with the ID scan (`DX_ACT3_HELD=1 DX_ACT8_GATE=1`, settler settings as the review) | **PASS**: **49 Publishes**, 532 positions and 4,256 pinned reads between read and record, 114 racing saves checked (102 before, 12 after), **6,764 notices in order**; the scan: 49,122 transactions, 47,862 ordered saves, 4,537 other IDs, **0 inside a save block, 0 duplicates** | 49, 6,764, 0, 0 (the review: 512 positions, 117 racing saves, 46,000 transactions: the run's own counts) |
+| h. ACT6's gate at 200 forms | **pass**: 72 subjects, 4 stops (1 inside a ledger's parts), notices 14,400 / 7,200 / 21,672 delivered, 0 twice; 2 parts per ledger; the independent rule 72 / 42,720 / 14,400; 76 value frames at most 7,995 us, 510 notice frames at most 8,000 us; inline records 619,097 and 1,233,297 B, refused over the 1 MiB value at 4,000 and 5,000 forms; by reference 3,532 to 3,542 B | the same counts; notice frames at most 7,993 (8,000 in the sixth review: varies with the data) |
+| Load race gate, comparison steps (`paired lines lr1`) vs `b75d15488` | paired identical; lines 10 of 10; replies 9 and 15, replies2 17 and 17; static OK (75 sites, 44 symbols, nothing new), plants 9 of 9; served 0 unbound at the first accept, 64 of 64 in 2 of 2; entries 7 of 7, 44 tracked, 0 unbound at `run-jetty`; hook2 0, 0, 0; throws 4 JSON and 8 JSON, `:leaking []`; idents 75 of 75. Exit 1 only at the race step's base controls (above) | INT8 |
+| Load race gate, the race step with its control at `060ad0fdd` | **exit 0**: the control broken as it must be (`lost-always` escapes to Jetty's page with `Attempting to call unbound fn: #'triplex.gateway.reply/message`; `lost-once` 500 `GatewayError`; `hooked` loads `failures`, `outcome`, `reply` during requests; `loop` 8 of 1,600 escaped); the head fixed (`loop` 1,600 of 1,600 the typed 409, `lost-always` and `lost-once` the typed 409, nothing planted, nothing loaded during requests) | the review of the removal line: control 5 of 1,600 escaped (a control's count varies) |
+| Save line `review` to `accounts`, `sixth`, `window`, `attack5` | every test and assertion count equal to INT8's, setting by setting, with the listed failures only | equal |
+| Fuzzers | protected 4,500 + 2,700 and 5,598 + 2,700 (1,006 shadow saves), 0 differing, 0 unjustified; `fuzz-faults-4` 18,629 + 9,000, 2,113 fault steps, 0 differing; `fuzz6` 11,795 and 11,763 serial, 262 and 238 old opens barred, 0 differing, 0 committed twice | equal |
+| SDK stack (`s6/stack.sh`), plain ; save-wire | 12,000 of 12,000 stored at contiguous positions, 633 dropped, 0 unknown, 0 violations, 0 read-back differences on 1,889 subjects ; 10,945 of 10,945, 1,347 dropped, 0 unknown, 0 violations, 0 read-back differences on 1,726 subjects | INT8: 12,000 and 12,000 |
+| Self-test; type check; core; unit; launch guard; plans | 29 tests / 54,160, 0 failures; clean; 863 of 863; **87 of 87 (36 GiB free at its start, 02:35 UTC)**; 142 cases, 0 mismatches; plans 1 to 6 and INDEX identical (7 and 8 differ in the refusal's stack path only) | as INT8 |
+| Production; stored log (XQ4 G8); aged; reach; tape M | R 840 of 840, S 88 of 88, wide 2 of 2, 2,836 fields; 33,609 datoms, head 620, `0569a8f8…`; 120 aged rows, tampered refused, 1,927 fields; 22 of 22 equal, control differs 22 of 22, `writeOptionsSame` true; 360 of 360 on and off, writers 360 / 0 and 23 / 337 | equal |
+| The default card | **pass** on its first run: 7 cells, 0 keyed saves eligible by the narrow rule (0 or 14 keyed), own saves 28 of 28 in each | equal |
+
+**Run notes.** The first base live-file run stopped at once on an empty array under `set -u` (bash 3.2) and its
+image's receipt path could not be reused; the base ran again on a fresh image and receipt (`e2e-base-plain-t3`).
+`case.sh` lost its execute bit when replaced for the race-only step, so lane B's steps after the identities did not
+start ("Permission denied"); they ran afterwards (lane B2), each once. The held runner waited on the shared memory
+pool (two refusals before any container started, retried). No gate's verdict depends on a retry.
 
 ## Next server session (one driver, in this order; none has run)
 
