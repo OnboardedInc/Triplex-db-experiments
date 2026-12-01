@@ -41,12 +41,17 @@
 (defn compare-cut! [label db declared expected]
   (let [history (d/history db)
         eligible (fn [name] (and (string? name) (not-empty name) (not (str/starts-with? name ":_tx/")) (not (contains? declared name))))
-        names (into #{} (comp (filter :added) (map (comp field :v)) (filter eligible))
-                    (d/datoms history :aevt :triplex.entity/row))
+        ;; [DX-CAT2] Why: the first name and row must share a transaction. Rejected: set equality alone (a later repair could hide a gap).
+        births (reduce (fn [by-name datom]
+                         (let [name (field (:v datom)) tx (:tx datom)]
+                           (if (eligible name) (update by-name name (fnil min tx) tx) by-name)))
+                       {} (filter :added (d/datoms history :aevt :triplex.entity/row)))
+        names (set (keys births))
         catalogue (d/entid db :triplex.catalog/ready)
         values (set (map :v (d/datoms db :eavt catalogue :triplex.catalog/seen)))
-        assertions (frequencies (map :v (filter :added (d/datoms history :aevt :triplex.catalog/seen))))]
+        assertions (filter :added (d/datoms history :aevt :triplex.catalog/seen))]
     (when (some? expected) (same! (str label " logical history") expected names))
     (same! (str label " catalogue and history") names values)
-    (same! (str label " one physical assertion per name") (zipmap names (repeat 1)) assertions)
+    (same! (str label " one physical assertion per name") (zipmap names (repeat 1)) (frequencies (map :v assertions)))
+    (same! (str label " first rows and membership in the same transactions") births (into {} (map (juxt :v :tx)) assertions))
     (println "DX-CAT2 cut" label "basis" (d/basis-t db) "names" (count values))))

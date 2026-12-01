@@ -26,3 +26,4 @@ cmp "$out/base-a.replies" "$out/base-b.replies"
 cmp "$out/base-a.native" "$out/head.native"
 cmp "$out/base-a.replies" "$out/head.replies"
 echo 'DX-CAT2 paired option-off: both native log summaries and reply streams byte-equal'
+python3 -I "$fixtures/cat1/compare_authority.py" "$out" --controlled
