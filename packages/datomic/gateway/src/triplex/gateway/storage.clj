@@ -286,7 +286,8 @@
          {input :input rows :rows} (journal-rule/check! input rows new-ids
                                      (fn [id] (if lean
                                                 (some-> (lean/by-id db id) :v commit/recorded-row)
-                                                (some->> (d/entid db [:f/id id]) (row db) journal-rule/record-of))))
+                                                (some->> (d/entid db [:f/id id]) (row db) journal-rule/record-of)))
+                                     lean)
          _ (trace/span "privacy/validate-rows" "gateway" (privacy/validate-write! privacy/*cut* (framed-input input) rows))
          _ (frame-check! privacy/*cut* input rows new-ids)
          protected (trace/span "privacy/prepare-envelopes" "gateway"

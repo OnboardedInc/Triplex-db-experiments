@@ -126,8 +126,7 @@
 
 (defn- check-retract! [c retirement prior]
   (when-not retirement (refuse! "a retract record names a row this save retires"))
-  (when-not prior (refuse! "a retract record names a row the store holds"))
-  (when-not (and (= (get c "entityId") (get prior "entityId")) (= (get c "attribute") (get prior "attribute")))
+  (when (and prior (not (and (= (get c "entityId") (get prior "entityId")) (= (get c "attribute") (get prior "attribute")))))
     (refuse! "a retract record names its row's entity and attribute"))
   (when-not (and (contains? c "retractedAt") (same? (get c "retractedAt") (:retracted_at retirement)))
     (refuse! "a retract record's retractedAt is its row's retirement"))
@@ -137,8 +136,16 @@
 (defn check!
   "Refuses (400) a save whose journal does not describe its facts, and returns {:input :rows} with each retract record's
   row-derived keys replaced by the retired row's own (texts re-encoded). `rows` are the save's decoded rows, `new-ids`
-  its new row IDs, `stored` reads an older row as `record-of` gives it (nil when the store does not hold it)."
-  [input rows new-ids stored]
+  its new row IDs, `stored` reads an older row as `record-of` gives it (nil when this peer does not see it), `lean`
+  whether the scope is lean.
+
+  A retired row this peer does not see yet (created by an earlier save of the same group batch, or committed through
+  another gateway this peer has not caught up with) is not refused: the commit decides, and a row that does not exist
+  conflicts there. Under the server's clock on a lean scope the commit function replaces the record from the row it
+  reads in the transaction (commit.clj `change-code`), so the record passes as sent. Under the client's clock, or on a
+  legacy scope, nothing would replace it, so the save is answered 409 CasConflict (`TRIPLEX_CONFLICT`), which the SDK
+  retries after reading again, as the commit answers a retirement of a row it does not hold."
+  [input rows new-ids stored lean]
   (let [journal-rows (filter #(and (journal? %) (new-ids (:id %))) rows)]
     (if (empty? journal-rows)
       {:input input :rows rows}
@@ -161,9 +168,11 @@
                                     (do (check-assert! c (get fresh id)) [jid c])
                                     (let [p (prior id)]
                                       (check-retract! c (get retired id) p)
+                                      (when (and (nil? p) (or (false? (get input "assignRecordTime")) (not lean)))
+                                        (throw (ex-info "TRIPLEX_CONFLICT a retired row this peer does not see yet" {})))
                                       ;; unchanged when it already carries the row's own (every SDK-built record), so
                                       ;; its text is stored as sent
-                                      [jid (if (every? #(and (= (contains? c %) (contains? p %)) (same? (get c %) (get p %))) row-keys)
+                                      [jid (if (or (nil? p) (every? #(and (= (contains? c %) (contains? p %)) (same? (get c %) (get p %))) row-keys))
                                              c
                                              (merge (apply dissoc c row-keys) p))])))))
             named (frequencies (map (fn [c] [(get c "op") (get c "tripleId")]) (vals records)))]

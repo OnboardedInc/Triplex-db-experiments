@@ -41,7 +41,7 @@ run() { local name=\$1 port=\$2 rows=\$3 seed=\$4 mode=\$5 prot=\$6 paths=\$7 cl
 }
 g=\$(gateway 18091); healthy 18091 || { echo "RT2_FUZZ gateway never healthy"; exit 1; }
 run compact-server 18091 $n 21 compact sealed "" server
-run compact-client 18091 $n 22 compact plain "" client
+run compact-client 18091 $n 22 compact sealed "" client
 run rows-server 18091 $n 23 rows plain "row,body" server
 run rows-client 18091 $n 24 rows sealed "" client
 run ordered-server 18091 $n 25 ordered sealed "save-wire" server

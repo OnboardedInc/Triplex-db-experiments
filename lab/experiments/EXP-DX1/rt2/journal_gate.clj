@@ -249,6 +249,32 @@
               (is (false? (get-in r [:afterRemoval :feedHasPlain])) [label "the feed shows no plain copy after the removal"])
               (is (zero? (:disagreeing report)) [label "the journal audit finds 0"]))))))))
 
+(deftest a-retirement-of-a-row-the-peer-does-not-see
+  ;; [second pass] A retire record whose row this peer does not see (here: no such row), carrying a copy of the sealed
+  ;; value as its value. The rule does not refuse it 400 (a row created by an earlier save of the same group batch, or
+  ;; through another gateway, is not visible yet either): under the server's clock the commit decides (a row it does not
+  ;; hold conflicts), under the client's clock the rule answers 409 CasConflict. Either way nothing is stored and no copy.
+  (doseq [client [false true]]
+    (with-redefs-fn {(requiring-resolve 'triplex.gateway.envelope/wrapping-key) (delay (byte-array 32 (byte 7)))}
+      (fn []
+        (reference/in-scope
+          (fn [name conn]
+            (let [_ (reference/route name "v1" "protection" {"attributes" [":p/secret"] "sealed" true})
+                  S (str "acct/rt2/subject/v" (swap! counter inc)) secret (str "plain-secret-" (swap! counter inc))
+                  first-reply (reference/send name (cond-> (save conn [{:owner S :field ":p/secret" :type :string :value secret :pred nil}]) client client-clock))
+                  upd (cond-> (save conn [{:owner S :field ":a/f0" :type :string :value "second" :pred {:id "ROW-NOT-HELD" :value "first" :type :string}}])
+                        client later)
+                  upd (rewrite-rows upd #(and (change-row? %) (= "retract" (get (change-of %) "op")))
+                                    #(assoc % :value_json (json/write-str (assoc (change-of %) "value" {"type" "string" "value" secret}))))
+                  reply (reference/send name (cond-> upd client client-clock))
+                  _ (reference/route name "v1" "erase" {"commandId" (str "rm-rt2-" (swap! counter inc)) "selectors" [{"entityId" S "attribute" ":p/secret"}]})
+                  label (str "a retirement of a row the peer does not see, its record carrying the secret" (if client " (client clock)" " (server clock)"))
+                  r (line {:case label :first (outcome first-reply) :save (outcome reply) :rows (stored-rows conn S)
+                           :afterRemoval {:plainInStore (stored-containing conn secret)}})]
+              (is (= 200 (first (:first r))) label)
+              (is (= [409 "CasConflict"] (vec (take 2 (:save r)))) label)
+              (is (zero? (get-in r [:afterRemoval :plainInStore])) [label "0 plain copies"]))))))))
+
 (deftest a-number-spelling-the-row-does-not-hold
   ;; [second pass, RT2-4] A record spelling 9007199254740993 beside a row holding the double 9007199254740992: refused,
   ;; rows mode and the compact map (the 2^69 control above is stored).

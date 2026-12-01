@@ -3,10 +3,9 @@
 // real HTTP and commits), with what that generator does not reach and the rule now compares:
 // - the client's record clock (RT2_CLOCK=client: serverRecordTime false), as well as the server's;
 // - rows with no entity type and with other entity types, and bounded validity (validTo) more often, at edge offsets;
-// - retract-pattern saves (plain protection only: the SDK refuses a pattern read on a scope with sealed protection
-//   outside a guarded save, before anything is sent). A pattern does not see rows staged earlier in the same save, so
-//   it retires the rows that were live before it: the journal carries their retract records beside the new rows'
-//   assert records. (A born-retired row is not reachable through TriplesLive this way.)
+// (Not retract-pattern: it retires rows live before the save, as a retract by ID does; a pattern does not see rows
+// staged earlier in the same save, so a born-retired row is not reachable through TriplesLive; and the SDK refuses a
+// pattern read on a scope with sealed protection outside a guarded save.)
 // - journal metadata (actor, correlation ID) on some saves.
 // Every refusal of an SDK-built save is a failure; every subject is read back and compared at the end.
 //   node journalfuzz.mjs <gateway url> <work dir> <target new rows> <seed> <mode> [sealed|plain]   (RT2_CLOCK)
@@ -170,10 +169,6 @@ while (newRows < target) {
         const type = pick(["subject", "subject", "Person", "", "x/" + str().slice(0, 8)]);
         ops.push({ op: "assert", entityId: s, attribute: a, value: value(a), ...(type ? { entityType: type } : {}), validFrom: from,
           ...(rand() < 0.3 ? { validTo: from + pick([1, 1000, 0.5, 1e12]) } : {}) });
-        // a born-retired row: the same save retires what it just asserted on (s, a), and every live row there
-        // (not on the sealed attribute: the SDK refuses a pattern read of protected rows outside a guarded save, before
-        // anything is sent)
-        if (protection === "plain" && rand() < 0.15) { ops.push({ op: "retract-pattern", pattern: { entityId: s, attribute: a } }); patterned.add(`${s}|${a}`); }
       }
     }
   }
@@ -194,7 +189,7 @@ while (newRows < target) {
       if (m) for (const [id, l] of [...m]) if (l.attribute === a) { m.delete(id); retired++; }
     }
     for (const t of exit.value.triples) {
-      if (t.validTo?._tag === "Some") continue; // a bounded row is not live at the read's valid time
+      if (t.validTo?._tag === "Some" && t.validTo.value <= Date.now()) continue; // a row whose validity has ended is not live now
       if (t.validFrom > Date.now()) continue; // nor a row valid only from a future time (1e15, 8.64e15)
       const m = model.get(t.entityId) ?? new Map<string, Live>(); model.set(t.entityId, m);
       m.set(t.id, { attribute: t.attribute, value: t.value });
