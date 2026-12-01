@@ -7985,3 +7985,19 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Started:** review of the save line's seventh pass `749785476` by the save line's reviewer, label DX-S7R, task file
   `OPUS-S7R-review-save-line-fixes.md`. Journal rule fourth pass started 10:01 (builder, label DX-RT2). Six agents:
   merge, Publish builder, removal reviewer, journal rule builder, save line reviewer, derived builder (paused to 11:15).
+
+## 2026-12-01 10:29 EST: notices fix: part (a)'s held gate passed; test stack ordering again; rule file extended
+
+- **Notices after a removal, part (a), held gate (builder's quoted line):** 10:17, exit 0, `[act8] PASS {… "notices":6764}`,
+  0 duplicates, 0 intrusions. Its 200-form gate was then refused six times (10:27:42 to 10:28:28): "Diagnostic slot
+  unavailable"; pool at the refusal `used 12.81 of 15.00 GiB (room 2.19)`, the gate needs 2.67 (the merge's dev 5,
+  the journal rule builder's s2 5, the console 2.75).
+- **Order:** the journal rule builder releases s2 at the end of its current file and stays off live stacks until the
+  marker `evidence/ORCH-s3-turn/ACT11-gates-done` exists or 11:30 EST; the Publish builder runs its three remaining
+  gate steps and creates the marker.
+- **Stall found and fixed at 10:24:** the removal reviewer's last step had waited 16 minutes because its wait counted
+  the merge's dev stack toward the two-stack limit, while holding a heavy token.
+- **Rule file:** new section "Live stacks when the pool is tight" in `_OPUS-AGENT-RULES.md` (count excludes the
+  merge's stack; 3.5 GiB private stacks for the 13 files; wait outside the heavy token; no holding between steps;
+  check the stack after every file; known failures only with the same message on a named base; turn markers).
+- One branch `756bea034`; read options merge in its save-wire live gate.
