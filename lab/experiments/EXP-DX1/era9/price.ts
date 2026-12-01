@@ -91,7 +91,7 @@ for (const spec of (process.env.PRICE_CASES ?? "200:10:20").split(",").filter(Bo
 const priced = frameCounters.filter((c): c is FrameCounter & { estimate: NonNullable<FrameCounter["estimate"]> } => c.estimate !== null);
 fs.writeFileSync(path.join(out, "price-frames.jsonl"), priced.map((c) => text({ kind: c.kind, ops: c.estimate.ops, us: c.estimate.us,
   wire: c.estimate.wire, requestBytes: c.requestBytes, rows: c.rows, asserted: c.asserted, assertedBytes: c.assertedBytes,
-  retracted: c.retracted, retractedBytes: c.retractedBytes, datoms: c.datoms })).join("\n") + "\n");
+  retracted: c.retracted, retractedBytes: c.retractedBytes, retractedFieldsMax: c.retractedFieldsMax, byKind: c.byKind, datoms: c.datoms })).join("\n") + "\n");
 let under = 0;
 for (const kind of ["activation", "notice"] as const) {
   const xs = priced.filter((c) => c.kind === kind).map((c) => {
@@ -102,10 +102,19 @@ for (const kind of ["activation", "notice"] as const) {
   under += bad.length;
   const top = [...xs].sort((p, q) => q.over - p.over).slice(0, 3).map(({ c, over, us }) => ({ ops: c.estimate.ops,
     estimateUs: c.estimate.us, wire: c.estimate.wire, opsBytes: Math.round((c.estimate.wire - 4096) / 3), requestBytes: c.requestBytes,
-    over, usWithBytes: us, asserted: c.asserted, assertedBytes: c.assertedBytes, retracted: c.retracted, retractedBytes: c.retractedBytes }));
+    over, usWithBytes: us, asserted: c.asserted, assertedBytes: c.assertedBytes, retracted: c.retracted, retractedBytes: c.retractedBytes, retractedFieldsMax: c.retractedFieldsMax }));
   console.log("PRICE_FRAMES " + kind + " " + text({ frames: xs.length, sentMoreThanWire: bad.length,
     maxOver: Math.max(0, ...xs.map((x) => x.over)), maxUsWithBytes: Math.max(0, ...xs.map((x) => x.us)),
-    overBoundWithBytes: xs.filter((x) => x.us > 8000).length, maxRequestBytes: Math.max(0, ...xs.map((x) => x.c.requestBytes)), top }));
+    overBoundWithBytes: xs.filter((x) => x.us > 8000).length, maxRequestBytes: Math.max(0, ...xs.map((x) => x.c.requestBytes)),
+    retractedFieldsMax: Math.max(0, ...xs.map((x) => x.c.retractedFieldsMax)),
+    // per kind of row over every frame: rows, and the most bytes one row has besides its value
+    byKind: Object.fromEntries(["asserted", "retracted", "change", "changed-entity", "journal"].map((k) => [k, {
+      rows: xs.reduce((n, x) => n + (x.c.byKind[k]?.[0] ?? 0), 0), fieldsMax: Math.max(0, ...xs.map((x) => x.c.byKind[k]?.[3] ?? 0)) }])),
+    // the rest of a request: its bytes besides its rows (lists, claims, the request's own fields), at most
+    // under the option: the bytes the estimate counts as sent (notify1/store.ts `sentBytes`) less the bytes sent, at least
+    sentMarginMin: xs.some((x) => x.c.estimate.sent) ? Math.min(...xs.map((x) => (x.c.estimate.sent ?? 0) - x.c.requestBytes)) : null,
+    otherMax: Math.max(0, ...xs.map((x) => x.c.requestBytes - Object.values(x.c.byKind).reduce((n, k) => n + k[1], 0))),
+    journalMax: Math.max(0, ...xs.map((x) => x.c.byKind["journal"]?.[1] ?? 0)), top }));
 }
 const verdict = under === 0 ? "agree" : "under " + under;
 console.log("PRICE_VERDICT " + verdict + (failed ? " (" + failed + " steps failed)" : ""));

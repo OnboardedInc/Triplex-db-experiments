@@ -31,6 +31,7 @@ import { BulkQueue } from "../actv-lazy/join/bulk.ts";
 import { RecordedNotices } from "../actv-lazy/join/recorded.ts";
 import { valid } from "../actv-lazy/fixture.ts";
 import { rosterRoot, rosterSeal } from "../actv-lazy/read.ts";
+import { readLedgers } from "../actv-lazy/join/ledger-parts.ts";
 
 const [out, dumpDir] = process.argv.slice(2);
 assert(out && dumpDir && derivedSealOn(), "era5/attack.ts runs with TX2_DERIVED_SEAL=1");
@@ -130,10 +131,9 @@ async function rawPackets(acc: Account) {
   return acc.notices.packets(await acc.noticeArchive.store.head());
 }
 async function rawLedger(acc: Account, s: string) {
+  // [DX-ERA9, second pass] the stored units as the recorder reads them (a packed head, or the parts its head names)
   const at = await acc.noticeArchive.store.head();
-  const r = await acc.noticeArchive.db.rows<string>(["recorded-ledger:" + s], at);
-  const v = r.get("recorded-ledger:" + s)?.value;
-  return v === undefined ? [] : unpack<unknown[]>(v);
+  return (await readLedgers(acc.noticeArchive.db, [s], at)).get(s)!.items as unknown[];
 }
 const clearLength = (wire: string) => Buffer.from(wire.split(".")[3]!, "base64url").length - 16;
 /** Every string stored in a database: current rows, history and journal, through the routes (the masked answers every

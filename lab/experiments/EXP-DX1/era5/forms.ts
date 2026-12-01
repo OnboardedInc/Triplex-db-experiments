@@ -88,8 +88,8 @@ async function formsCase(F: number, mode: "whole" | "parts", setting: boolean) {
     // a second try: does the recorder go on, or stay stopped?
     if (String(row.recorder).startsWith("FAILED")) row.recorderAgain = await acc.notices.record(acc.first).then(() => "recorded", (e) => "FAILED: " + short(e));
     const at = await acc.noticeArchive.store.head();
-    const ledgers = await acc.noticeArchive.db.rows<string>([X, Y, Z].map((s) => "recorded-ledger:" + s), at);
-    const xl = ledgers.get("recorded-ledger:" + X)?.value;
+    // [DX-ERA9, second pass] the head as the recorder reads it (under the option, a head of its own key: recorded-head:)
+    const xl = (await readLedgers(acc.noticeArchive.db, [X], at)).get(X)!.head?.value as unknown as string | undefined;
     row.ledgerChars = typeof xl === "string" ? xl.length : xl === undefined ? null : JSON.stringify(xl).length;
     row.ledgerItems = typeof xl === "string" ? unpack<unknown[]>(xl).length : null;
     // [DX-ERA4, second review N1] the ledger as a reader gets it: its form, its parts, and its items opened

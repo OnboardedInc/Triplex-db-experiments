@@ -28,6 +28,7 @@ import { RecordedNotices } from "../actv-lazy/join/recorded.ts";
 import { valid } from "../actv-lazy/fixture.ts";
 import { rosterRoot, rosterSeal } from "../actv-lazy/read.ts";
 import { worldsAt } from "../actv-lazy/decision.ts";
+import { readLedgers } from "../actv-lazy/join/ledger-parts.ts";
 
 const [out, dumpDir] = process.argv.slice(2);
 assert(out && dumpDir);
@@ -419,8 +420,8 @@ await tryRead("client:packets", () => packetsOf(A));
 await tryRead("client:stored", () => A.values.stored(A.first));
 await tryRead("client:ledger", async () => {
   const at = await A.noticeArchive.store.head();
-  const r = await A.noticeArchive.db.rows<string>(A.ids.map((s) => "recorded-ledger:" + s), at);
-  return [...r.values()].map((x) => unpack<unknown>(x.value));
+  // [DX-ERA9, second pass] the stored units as the recorder reads them (a packed head, or the parts its head names)
+  return [...(await readLedgers(A.noticeArchive.db, A.ids, at)).values()].map((l) => l.items);
 });
 const origin = hash([before.A[0]!.account, before.A[0]!.epoch]);
 await tryRead("client:recipient", async () => {
