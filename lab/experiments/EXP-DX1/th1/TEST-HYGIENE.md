@@ -14,7 +14,7 @@ The starting reference was `65a851d1b0fa38efd2809d98b149bc789aca1df2`. This bran
 | 2. Dev JVM Metaspace          | The all-160 MiB run lost the stack with Metaspace exhaustion during the 200-scenario reach case. The writer's last GC sample was 151,787 KiB used and 160,128 KiB committed. | Use 768 MiB for the gateway, 512 MiB for the transactor and a 5 GiB container in the dev slot.           | Raising only the gateway caps still lost the stack during layout differential. Role-separated logs show the 160 MiB transactor terminated. Raising both JVM caps cleared that failure. The three-role live runs required a higher container limit as well.   | `lab/config/slots.json`                 |
 | 3. History seed size          | The original first subject seed frame, for subjects 0–53, was rejected eight times with HTTP 400 `InvalidValue`.                                                             | Use a 500-fact seed bound and open both replica fixtures as lean from the start.                         | Both complete 1,000-subject arms passed the exact history and replica comparisons. The final plain case took 1,131.695 s and save-wire took 1,063.653 s.                                                                                                     | `history-grouping.test.ts`              |
 | 4. Writer heap helper import  | Repository root gave `ERR_MODULE_NOT_FOUND`, with 1 failed and 5 passed. All 6 passed in the package directory.                                                              | Resolve the helper relative to the test module.                                                          | All 6 passed from each directory. The unit SDK runs each reached 489 passed, with the live cases disabled.                                                                                                                                                   | `writer-heap.test.ts`                   |
-| 5. Index timing               | The reported gateway duration of 2,071 ms exceeded the old bound of 2,064.6 ms. A fresh focused run passed the old assertion in this attempt.                                | Check the duration against the request budget and check that the completion timestamp is a safe integer. | The revised condition passed in both observed live modes.                                                                                                                                                                                                    | `commit-fast.test.ts`                   |
+| 5. Index timing               | A fixed 5 ms tolerance missed when the gateway reported 2,071 ms for a 2,059.6 ms call. The interim 35 s budget allowed durations unrelated to the call.                    | Bound the reported duration by the caller's elapsed time with 2% plus 5 ms tolerance.                     | The test checks both timestamps are safe integers and the reported interval is ordered and fits the bound for this call.                                                                                                                                      | `commit-fast.test.ts`                   |
 | 6. Layout differential        | The exact original test on the starting image hit its 900 s deadline. The full all-160 MiB attempt had lost its stack earlier, so the isolated baseline control ran later.   | Register successive cases of up to 100 scenarios with the existing timeout per case.                     | Both complete invocations passed the cold-neighbor case and all 300 scenarios, with 95,028 comparisons and 5,664 accepted reach/row-closure pairs per mode.                                                                                                  | `layout-differential.test.ts`           |
 | 7. Stored-function identities | The existing collectors returned 70 keys each in 43 settings across their five runners.                                                                                      | Add a separate all-installer collector and document each runner.                                         | All 43 standard maps matched exactly before and after the upstream merge. Five additional readiness arms also matched. The new maps report two added keys and one changed value across the upstream merge. See the [identity inventory](IDENTITY-CHECKS.md). | `full-idents.clj`, `IDENTITY-CHECKS.md` |
 | 8. Standing check holders     | `DX-TH1` is outside the scorecard and production allow-lists. The production and downstream scorecard guards rejected it before creating an attempt.                         | Propose caller-owned fixtures and a separate read-only verification step.                                | Proposal only.                                                                                                                                                                                                                                               | This page                               |
@@ -34,27 +34,43 @@ The starting reference was `65a851d1b0fa38efd2809d98b149bc789aca1df2`. This bran
   allows 1,800 s for both arms while retaining all per-request checks, worlds, cuts and repeat reads.
 - The writer-heap test starts a fresh Node subprocess from either working directory. The imported helper comes
   from the test file's location. The measured writer and worker heap bounds stay the same.
-- The old index time predicate required `completedAtMs - requestedAtMs <= performance.now() - started + 5`, with
-  the client stopwatch started after the basis response and before the index POST. The new predicate requires
-  both gateway timestamps to be safe integers and their difference to be in the inclusive interval
-  `[0, 35000]` ms, the configured client request timeout. Both versions require a completed reply on the fresh
-  database, a job ID matching the existing pattern, a requested basis at least as recent as the observed basis,
-  valid timing samples, and readback of the marker. The new bound accepts a reported gateway duration within the
-  request budget even when it exceeds that attempt's client elapsed time plus 5 ms.
+- The caller starts its monotonic stopwatch immediately before the index POST and reads it immediately after
+  the reply. The assertion checks that the gateway's reported duration fits inside that call's measured elapsed
+  time, allowing 2% for clock-rate drift and 5 ms of fixed slack. The test also requires safe-integer timestamps,
+  an ordered interval, a completed reply on the fresh database, a job ID matching the existing pattern, a requested
+  basis at least as recent as the observed basis, valid timing samples and readback of the marker.
+
+  ```diff
+  +const started = performance.now(); // immediately before the index POST
+  +const elapsed = performance.now() - started; // immediately after the reply
+  -expect(event.completedAtMs! - event.requestedAtMs).toBeLessThanOrEqual(requestTimeoutMs);
+  +expect(event.completedAtMs! - event.requestedAtMs).toBeLessThanOrEqual(elapsed * 1.02 + 5);
+  ```
+
+  A temporary Vitest control copied the assertion and supplied the review's example of a 2,071 ms gateway duration
+  for a 2,059.6 ms call. It passed. Changing only the reported duration to 4,120 ms failed against the 2,105.792 ms
+  bound. The temporary test was removed. This control exercised the matcher with fixture values.
 - The layout test runs the same scenario indexes and advances the same RNG stream to each case's first scenario.
   The default cases cover 0–99, 100–199 and 200–299, with 900 seconds each. The `DX_B5_SCENARIO_START` and `DX_B5_SCENARIOS` overrides still select the requested range. Each case now requires at least one
   accepted fast reach and an equal row-closure count. Previously those two conditions covered the entire selected
   range. Fresh lean and legacy scopes and every per-scenario assertion remain part of each test.
   The small journal-neighbor case now allows 30 s for two cold scope opens. It previously used Vitest's 5 s default
   and hit that timer in the first higher-cap run. Its journal comparisons stay the same.
-- The identity collector emits the current JVM's sorted key/value map. It makes no pass decision and creates no
-  database. The existing collectors and comparisons retain their acceptance rules.
+- The identity collector emits the current JVM's sorted key/value map without opening a database. The existing
+  `int5/compare-idents.py` now exits 2 for empty or missing inputs on either side. A matching pair still exits 0,
+  and an identity change still exits 1. Fixture runs with a valid file opposite an empty file or a missing file
+  returned 2 in both argument orders, with no equality line.
 
 ## Run configuration and source checks
 
 The dev defaults live under `slots.datomic.dev` in [slots.json](../../../config/slots.json). The dev JVM flags
 are `-XX:MaxMetaspaceSize=768m` for the gateway and `-XX:MaxMetaspaceSize=512m` for the transactor. The dev slot
-has one gateway and a transactor. The two live-suite attempts used those JVM caps and a 5 GiB container, with a
+has one gateway and a transactor. The engine normally reads the main checkout's `slots.json`, where both dev JVMs
+have a 160 MiB cap. The standing gate sets `TX2_SLOTS_FILE=lab/config/slots.json` from the repository root and
+checks the running container's launch flags before it starts Vitest. Raising the dev cap in the main checkout
+costs another 2.25 GiB of the lab's memory pool while the resident runs. That change is up to the coordinator.
+
+The two original live-suite attempts used those JVM caps and a 5 GiB container, with a
 separate read gateway to cover `record-time-peer.test.ts`. Both earlier 4 GiB attempts with the extra peer
 recorded a cgroup OOM kill. The writer and transactor together reached 3.45 GiB proportional set size during
 the final plain run, with another 0.58 GiB for the read peer in the same sample. The 5 GiB dev default adopts
@@ -73,6 +89,82 @@ in-process `Metaspace` MXBean peak and the transactor's GC log. Container peak a
 `M packages/datomic/gateway/src/triplex/gateway/feed_test.clj`, the Clojure test in item 1. The same diff
 excluding that test is empty. The acceptance contract and its pinned files are unchanged. Q64e leaves
 `slots.json` unhashed, and the lane image pins checked under Q61i are unchanged.
+
+## Standing gate
+
+Run from the repository root with the lab Docker environment and a gateway image built from the tested revision.
+Use a fresh output directory and one ordinary heavy slot at a time. Set `HOLDER` to the assigned lab holder,
+`BASE` to the exact integration base, `IMAGE_ID` to the verified gateway image ID and `OUT` to a new absolute
+evidence directory.
+
+### Gateway suites
+
+```sh
+B2_GATE_PHASES=suites DX_B2_IMAGE_ID="$IMAGE_ID" \
+  B2_GATE_HOLDER="$HOLDER" B2_GATE_PREFIX="tx2-$(printf '%s' "$HOLDER" | tr '[:upper:]' '[:lower:]')-suites" \
+  node lab/bin/heavy.mjs --label "$HOLDER" -- bash lab/experiments/EXP-DX1/b2-keys/gate.sh "$OUT" "$BASE"
+```
+
+Check the head's plain and sweep-shapes summaries for zero failures and zero errors. On this merge the key
+gate's suites phase reports one expected difference. The plain suite has **1 error on the base, 0 on the head,
+and 3 more passes on the head**. The test count and failure count agree, and the sweep-shapes summary agrees
+in full. The `http-route` repair reaches the three assertions that the base's JSON decoding error prevented.
+The phase returns 1 on that difference. Once the repair is on the integration branch, expect zero errors on
+both sides and the usual exact comparison.
+
+### Full live suite
+
+Arrange a fresh dev stack for each mode with the coordinator. Use the assigned holder and the image receipt
+for the tested revision. Start and stop the slot through `engine.mjs`. Run these commands once per mode.
+
+```sh
+# Start the fresh dev slot when the coordinator has made it available to this holder.
+TX2_SLOTS_FILE=lab/config/slots.json \
+  node lab/bin/heavy.mjs --label "$HOLDER" -- node lab/bin/engine.mjs up --lane datomic --slot dev --holder "$HOLDER" --fresh
+
+# Plain run on its own fresh stack.
+env -u TRIPLEX_DATOMIC_FAST_PATHS TX2_SLOTS_FILE=lab/config/slots.json \
+  node lab/bin/heavy.mjs --label "$HOLDER" -- node lab/experiments/EXP-DX1/th1/live-gate.mjs
+
+# Save-wire run on a separately started fresh stack.
+TX2_SLOTS_FILE=lab/config/slots.json TRIPLEX_DATOMIC_FAST_PATHS=save-wire \
+  node lab/bin/heavy.mjs --label "$HOLDER" -- node lab/experiments/EXP-DX1/th1/live-gate.mjs
+
+# After each run, including failures, stop and remove only this holder's stack and volume.
+TX2_SLOTS_FILE=lab/config/slots.json \
+  node lab/bin/engine.mjs down --lane datomic --slot dev --holder "$HOLDER" --remove-volume
+```
+
+Each run calls `vitest run --no-file-parallelism` once over every `packages/datomic/test` file that reads
+`DATOMIC_INTEGRATION`. The dev stack has no read peer, so `record-time-peer.test.ts` skips in that topology.
+
+### SDK suite from both directories
+
+```sh
+ROOT=$(pwd)
+(cd packages/datomic && DATOMIC_INTEGRATION=0 node "$ROOT/lab/bin/heavy.mjs" --label "$HOLDER" -- ../../node_modules/.bin/vitest run test)
+DATOMIC_INTEGRATION=0 node lab/bin/heavy.mjs --label "$HOLDER" -- node_modules/.bin/vitest run packages/datomic/test
+```
+
+### 78-key stored-function inventory
+
+On each revision's own fresh managed dev stack, set `STACK_ID` to its container ID and `INVENTORY` to a new
+evidence filename. The base example below uses the option-off writer setting. Use the same collector, Java and
+writer settings on each side. Repeat for the writer settings being compared. The reviewed 78-key reference
+and load-order caveat are described in the [identity inventory](IDENTITY-CHECKS.md).
+
+```sh
+CLASSPATH=$(docker exec "$STACK_ID" bin/classpath)
+node lab/bin/heavy.mjs --label "$HOLDER" -- docker exec -i -e TX2_SUBJECT_SAVE=0 "$STACK_ID" \
+  java -Xmx1g -XX:+UseSerialGC -Dtriplex.codec.spec=/opt/gateway/codec-spec.json \
+  -cp "$CLASSPATH" clojure.main - < lab/experiments/EXP-DX1/th1/full-idents.clj > "$INVENTORY"
+sed -n 's/^DX-TH1_IDENTS //p' "$INVENTORY" | jq -se 'length == 1 and (.[0] | length == 78)'
+
+# After capturing both revisions in that setting.
+sed -n 's/^DX-TH1_IDENTS //p' "$BASE_INVENTORY" | jq -se 'length == 1 and (.[0] | length == 78)' &&
+  sed -n 's/^DX-TH1_IDENTS //p' "$HEAD_INVENTORY" | jq -se 'length == 1 and (.[0] | length == 78)' &&
+  cmp <(sed -n 's/^DX-TH1_IDENTS //p' "$BASE_INVENTORY") <(sed -n 's/^DX-TH1_IDENTS //p' "$HEAD_INVENTORY")
+```
 
 ## Gate results after the first upstream merge
 
