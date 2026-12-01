@@ -91,6 +91,10 @@ export type Source =
   | Restore;
 
 const removalAttribute = ":playground/removal-example";
+// [DX-BLD1] Why: playground bookkeeping uses regular writes and has no roster entry.
+// Rejected: the reserved _triplex namespace and IDs the gateway cannot index by account.
+const playgroundInternal = "acct/playground-internal/";
+const checkpointId = playgroundInternal + "snapshot:00000001";
 const removalValue = "Invented playground value";
 
 function stringFact(
@@ -231,7 +235,7 @@ export class Playground {
   readonly running = new Map<string, Promise<void>>();
   readonly publishing = new Set<string>();
   readonly #abort = new AbortController();
-  readonly loadPerson = "_triplex/playground/load";
+  private readonly loadPerson = playgroundInternal + "load:00000001";
   private loadActive = false;
   private earlyPosition = 0;
   private middlePosition = 0;
@@ -574,7 +578,7 @@ export class Playground {
     const committed = await this.transact(
       [
         stringFact(
-          "_triplex/playground/snapshot",
+          checkpointId,
           ":playground/checkpoint",
           contents,
           this.fixture.currentAt,
@@ -615,7 +619,7 @@ export class Playground {
     const { early, middle, head } = checkpoint;
     if ((await this.head()) !== head)
       throw new Error("Restored Datomic scope or head differs from the snapshot");
-    const marker = await this.rows("_triplex/playground/snapshot", head, undefined, this.writer);
+    const marker = await this.rows(checkpointId, head, undefined, this.writer);
     if (marker.length !== 1 || marker[0]!.attribute !== ":playground/checkpoint")
       throw new Error("Restored Datomic snapshot checkpoint is missing");
     const data = JSON.parse(marker[0]!.value_string!) as {
@@ -787,7 +791,7 @@ export class Playground {
   }
 
   private releasePerson(release: Release, person: Person) {
-    return `_triplex/playground/releases/${release.id}/${person.id}`;
+    return `${playgroundInternal}release:${release.id}/${person.id}`;
   }
 
   private async publish(
