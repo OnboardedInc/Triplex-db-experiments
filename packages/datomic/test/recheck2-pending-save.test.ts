@@ -15,6 +15,7 @@ type Wire = {
   handle?: string;
   sendSequence?: number;
   replaySafe: boolean;
+  release: boolean;
   position: number;
   claims: { commandId: string; timestamp: number }[];
 };
@@ -44,6 +45,7 @@ async function withPeer(
   options: {
     removal?: boolean;
     strict?: boolean;
+    optimistic?: boolean;
     transact?: (response: ServerResponse, wire: Wire, index: number) => void;
     release?: (response: ServerResponse, wire: Wire) => void;
   } = {},
@@ -85,7 +87,7 @@ async function withPeer(
   });
   const scope = DatabaseScope.test(`import-history-recheck2-${++scopeNumber}`);
   const adapter = makeDatomicStorageAdapter(client, scope, {
-    optimisticCommits: false,
+    optimisticCommits: options.optimistic ?? false,
     serverRecordTime: false,
     maxRetries: 1,
     resolutionTimeoutMs: 600,
@@ -111,12 +113,14 @@ const releases = ({ requests }: Peer) =>
   requests.filter(({ action }) => action === "release").map(({ body }) => body.handle);
 const clocks = (wire: Wire) => wire.claims.map(({ timestamp }) => timestamp);
 
-function stage(adapter: Adapter, commandId: string, now: number) {
+function stage(adapter: Adapter, commandId: string, now: number, withClaim = true) {
   return Effect.gen(function* () {
     const instant = yield* adapter.transactionInstant!(now);
     const tx = `case-${commandId}`;
-    const claim = yield* adapter.claimCommand(commandId, tx, instant);
-    if (claim !== null) return yield* Effect.fail(new WriteError({ message: "Unexpected existing claim" }));
+    if (withClaim) {
+      const claim = yield* adapter.claimCommand(commandId, tx, instant);
+      if (claim !== null) return yield* Effect.fail(new WriteError({ message: "Unexpected existing claim" }));
+    }
     const position = yield* adapter.nextCommitPosition();
     yield* adapter.insert(
       {
@@ -458,4 +462,109 @@ it("compares option-off strict clock allocation while a child is still staging",
     }
     queueEmpty(peer, base ? 2 : 1);
   }, { removal: false, strict: true });
+});
+
+const typedPending = { cause: { status: 409, code: "ProtectedAttributePending" } };
+
+// [DX-SDK5R] Why: distinguish an explicit release request from the release flag on the save.
+// Rejected: checking the total alone (a duplicate or another cut could satisfy a count).
+it.each(["fixed clock", "no claim"] as const)("releases exactly one held cut on final pending (%s)", async (mode) => {
+  await withPeer(async (peer) => {
+    const { adapter, sends, requests } = peer;
+    const normal = frame(adapter, stage(adapter, "final", 100, mode !== "no claim"));
+    const work = mode === "fixed clock" ? clocked(peer, 42, normal) : normal;
+    expect(failure(await Effect.runPromiseExit(work))).toMatchObject(typedPending);
+    expect(sends.map(({ handle, release }) => ({ handle, release }))).toEqual([{ handle: "cut-1", release: true }]);
+    expect(releases(peer)).toEqual(["cut-1"]);
+    expect(requests.at(-1)?.action).toBe("release");
+    queueEmpty(peer, 1);
+  }, { transact: pending });
+});
+
+it("releases each refused retry cut once and uses the commit flag for the accepted cut", async () => {
+  await withPeer(async (peer) => {
+    const { adapter, requests, sends } = peer;
+    await Effect.runPromise(frame(adapter, stage(adapter, "retry", 100)));
+    expect(sends.map(({ handle, release, replaySafe }) => [handle, release, replaySafe])).toEqual([
+      ["cut-1", true, true], ["cut-2", true, true], ["cut-3", true, true],
+    ]);
+    expect(releases(peer)).toEqual(["cut-1", "cut-2"]);
+    expect(requests.filter(({ action }) => action !== "claim").map(({ action }) => action)).toEqual([
+      "snapshot", "transact", "release", "snapshot", "transact", "release", "snapshot", "transact",
+    ]);
+    expect(new Set(sends.map(({ operationId }) => operationId)).size).toBe(1);
+    expect(new Set(sends.map(({ attemptId }) => attemptId)).size).toBe(3);
+    queueEmpty(peer, 1);
+  }, { transact: (res, wire, index) => {
+    if (index < 3) pending(res);
+    else committed(res, wire);
+  } });
+});
+
+it.each(["failure", "no reply"] as const)("preserves the original pending error when release returns %s", async (mode) => {
+  let releaseResponse: ServerResponse | undefined;
+  await withPeer(async (peer) => {
+    const { adapter, sends } = peer;
+    const outcome = await Effect.runPromiseExit(frame(adapter, stage(adapter, "terminal", 100, false)));
+    expect(failure(outcome)).toMatchObject({
+      message: "Datomic transaction was rejected (ProtectedAttributePending, 409)",
+      ...typedPending,
+    });
+    expect(sends.map(({ handle }) => handle)).toEqual(["cut-1"]);
+    expect(releases(peer)).toEqual(["cut-1"]);
+    if (mode === "no reply") expect(releaseResponse?.writableEnded).toBe(false);
+    queueEmpty(peer, 1);
+  }, { transact: pending, release: (res) => {
+    releaseResponse = res;
+    if (mode === "failure") json(res, { code: "ReleaseUnavailable", message: "Release unavailable" }, 503);
+  } });
+});
+
+it("releases only the refused cut while another save still holds its own cut", async () => {
+  const released = new Set<string>();
+  await withPeer(async (peer) => {
+    const { adapter, sends } = peer;
+    const otherHasCut = latch();
+    const finishOther = latch();
+    const other = Effect.runPromiseExit(frame(adapter, Effect.gen(function* () {
+      yield* signal(otherHasCut);
+      yield* waitFor(finishOther);
+      yield* stage(adapter, "other", 200);
+    })));
+    await otherHasCut.promise;
+    try {
+      const refused = frame(adapter, stage(adapter, "refused", 100, false));
+      expect(failure(await Effect.runPromiseExit(refused))).toMatchObject(typedPending);
+      expect(releases(peer)).toEqual(["cut-2"]);
+      expect(sends.map(({ handle }) => handle)).toEqual(["cut-2"]);
+    } finally {
+      finishOther.resolve();
+      await other;
+    }
+    expect(Exit.isSuccess(await other)).toBe(true);
+    expect(sends.map(({ handle }) => handle)).toEqual(["cut-2", "cut-1"]);
+    expect(releases(peer)).toEqual(["cut-2"]);
+    queueEmpty(peer, 1);
+  }, { transact: (res, wire) => {
+    if (wire.handle === "cut-2") pending(res);
+    else if (wire.handle && !released.has(wire.handle)) committed(res, wire);
+    else json(res, { code: "UnknownCut", message: "Cut was already released" }, 400);
+  }, release: (res, wire) => {
+    if (wire.handle) released.add(wire.handle);
+    json(res, { released: true });
+  } });
+});
+
+it("sends no release on a final optimistic refusal with no held cut", async () => {
+  await withPeer(async (peer) => {
+    const { adapter, sends, requests } = peer;
+    const work = adapter.withTransaction(stage(adapter, "optimistic", 100, false), {
+      replaySafe: true,
+      hint: {},
+    });
+    expect(failure(await Effect.runPromiseExit(work))).toMatchObject(typedPending);
+    expect(sends.map(({ handle }) => handle)).toEqual([undefined]);
+    expect(requests.map(({ action }) => action)).toEqual(["transact"]);
+    queueEmpty(peer, 1);
+  }, { optimistic: true, transact: pending });
 });

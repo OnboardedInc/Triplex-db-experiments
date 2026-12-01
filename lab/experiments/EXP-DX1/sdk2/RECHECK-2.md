@@ -39,3 +39,14 @@ North star P2. One atomic save must keep its clocks, ordering and typed outcome.
   physical instant across overlapping savepoints while tracking ticket ownership separately.
 - `case2-confirmed.log`: exit 0, `Tests  13 passed (13)`. `base-queue.log`: exit 0,
   `Tests  5 passed | 8 skipped (13)` (filtered to the specified comparisons).
+
+## 3. Held cut on final pending
+
+- Fixed-clock and no-claim terminal saves each send once and explicitly release the same held cut once.
+  Two eligible refusals release cut 1 and cut 2 once each before acquiring the next cut. The third,
+  accepted send names cut 3 and carries the normal release flag. The operation ID is stable and
+  each attempt ID is distinct.
+- An HTTP 503 and an unanswered release both preserve the caller's typed pending 409. With two live
+  cuts, only the refused cut is released and the other save commits with its own handle.
+  An optimistic refusal with no held cut emits no release. Each tested client's queue drains.
+- `case3.log`: exit 0, `Tests  20 passed (20)`.
