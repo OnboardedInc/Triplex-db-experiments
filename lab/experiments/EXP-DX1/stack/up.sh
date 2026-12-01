@@ -1055,9 +1055,12 @@ if [[ -n ${pg_data:-} ]]; then
   docker exec "$prefix-pg" psql -Xq -v ON_ERROR_STOP=1 -U postgres -d postgres     -c 'CREATE DATABASE removal_authority OWNER datomic'
   authority_jdbc=${template#*\?}
   authority_jdbc=${authority_jdbc/\/datomic\?/\/removal_authority\?}
+  # [DX-ERA10, fix 2] the staging route's check of the copy reads at most TX2_PROTECTION_CHECK_STAGED_ROWS row datoms
+  # (unset: the gateway's default, 2,000,000); passed through only when the caller sets it
   erase_env=(-e DX_ERASE2_SCOPE -e DX_ERASE2_FIELD -e DX_ERASE_TOKEN -e TRIPLEX_ERASURE_WRAPPING_KEY
     -e TRIPLEX_ERASURE_SHRED_GRACE_MS=0 -e TX2_REMOVAL_COST_READBACK=1
     -e "TRIPLEX_ERASURE_JDBC=$authority_jdbc")
+  [[ -n ${TX2_PROTECTION_CHECK_STAGED_ROWS:-} ]] && erase_env+=(-e TX2_PROTECTION_CHECK_STAGED_ROWS)
   erase_mount=(-v "$repo/lab/experiments/EXP-DX1/erase1:/erase1:ro")
   gateway_main=erase1
 fi

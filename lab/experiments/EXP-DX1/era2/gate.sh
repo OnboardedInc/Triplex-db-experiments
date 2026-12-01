@@ -240,6 +240,12 @@ if [[ $phases == *era3* ]]; then
   attack6='(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (load-file "/lab/attack6.clj") (era3-attack6/main)'
   run era3f-on this on "$attack6"; run era3f-subject this subject "$attack6"; run era3f-off this off "$attack6"
 fi
+# [DX-ERA10, fix 2] the sixth review's cases alone, per account and with the subject check (ERA2_GATE_PHASES=a6only, a
+# name that holds no other phase's name): what a refused addition over existing values changes in them
+if [[ $phases == *a6only* ]]; then
+  attack6='(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (load-file "/lab/attack6.clj") (era3-attack6/main)'
+  run era3f-on this on "$attack6"; run era3f-subject this subject "$attack6"
+fi
 # [DX-ERA2 sixth pass] the failure lines (the standalone branch's lines.clj: F5 and F9 on failures.clj itself)
 if [[ $phases == *lines* ]]; then
   run lines-this this off '(load-file "/lab/lines.clj") (b2-lines/main)'

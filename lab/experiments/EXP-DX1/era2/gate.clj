@@ -1562,8 +1562,9 @@
   "[V1, V2 of the fifth review] The policy stored in Datomic is the only policy; the log's head carries a copy derived
   from it. (1) The protection route compared with the stored policy: the same list 200 and nothing written; a list
   that drops an attribute, or another seal, 409 and nothing written. (2) Adding an attribute with the log present,
-  missing and behind: 200, the stored policy grows, the log's copy follows; a value of the attribute stored before the
-  addition is read as stored and a removal masks it; a new value is sealed when the database is sealed. (3) V1 as the
+  missing and behind: 200, the stored policy grows, the log's copy follows; a new value is sealed when the database is
+  sealed. [DX-ERA10, fix 2] An attribute that holds a value stored before its addition is refused (409
+  ProtectedAttributeHoldsValues, nothing added) and its value reads as stored; until that pass it was added. (3) V1 as the
   review ran it: the log lost, then the protection route with a narrower list: 409, and the database is not stuck. (4)
   Another gateway that verified the log before the addition: its next read and its key pass take the rewritten copy.
   (5) A data restore from before an addition: the restore route takes the addition back from the verified log. (6) V2:
@@ -1579,8 +1580,9 @@
               stored (fn [] (rc/stored-policy (d/db conn)))
               copy (fn [] (select-keys (head-json name) ["attributes" "sealed"]))
               seeds (seed! name [a1 b1 "acct/c/one" "acct/d/one"])
-              ;; a value of :q stored before :q is protected (in clear, also in a sealed database)
-              q0 (secret a1 "q-before") _ (expect label (offers/send name (save-frame "ps-q0" a1 ":q" q0 nil nil)) [200 nil])
+              ;; [DX-ERA10, fix 2] a value of :qh stored before :qh is declared: adding :qh is refused, nothing added
+              ;; (until that pass this value was of :q, which was then added over it, its value left in clear)
+              q0 (secret a1 "q-before") _ (expect label (offers/send name (save-frame "ps-q0" a1 ":qh" q0 nil nil)) [200 nil])
               p0 (stored) t0 (d/basis-t (d/db conn))
               ;; (1) compared with the stored policy
               same (protect [":v"]) t1 (d/basis-t (d/db conn))
@@ -1588,6 +1590,7 @@
               ;; [seventh pass, X6] additions union: a list that leaves :v out is answered with the stored policy, :v
               ;; kept (named in notDeclared); the attribute it names is added
               dropped (protect [":w"])
+              holds (protect [":v" ":qh"]) p-holds (stored)
               ;; (4) another gateway's view, verified before the addition
               prior (get @privacy/cache name)
               ;; (2) add :q with the log present
@@ -1600,7 +1603,7 @@
               shred-before (failures-of "shred")
               _ (@#'envelope/shred-published!) _ (@#'envelope/shred-published!)
               shred-after (failures-of "shred")
-              q1 (secret a1 "q-after") _ (expect label (offers/send name (save-frame "ps-q1" a1 ":q" q1 "ps-q0" (head conn))) [200 nil])
+              q1 (secret a1 "q-after") _ (expect label (offers/send name (save-frame "ps-q1" a1 ":q" q1 nil (head conn))) [200 nil])
               q1-native (raw-occurrences conn q1)
               rm-q (offers/route name "v2" "erase" {"commandId" "ps-rm-q" "selectors" [{"entityId" a1 "attribute" ":q"}]})
               q-after (str (read-text name a1) (read-text name a1 true))
@@ -1630,6 +1633,7 @@
               ;; (8) back to the database-wide rule
               back (offers/route name "v2" "removal-per-account" {"back" true})]
           (println "ERA2_POLICY6" mode sealed? (pr-str {:same (offers/outcome same) :other-seal (offers/outcome other-seal) :dropped (offers/outcome dropped)
+                                                         :holds (offers/outcome holds) :stored-after-holds p-holds
                                                          :added (offers/outcome added) :stored p1 :copy c1 :other-read (offers/outcome other-read)
                                                          :shred-failures [shred-before shred-after] :q1-native q1-native :rm-q (offers/outcome rm-q)
                                                          :added-missing (offers/outcome added-missing) :copy-2 c2 :added-behind (offers/outcome added-behind)
@@ -1642,17 +1646,19 @@
           (expect (str label ": a list that leaves an attribute out (seventh pass: the union)") dropped [200 nil])
           (check! label (= [":v"] (get-in dropped [:body "notDeclared"])) "the answer names the attribute kept though not declared" (:body dropped))
           (check! label (= p0 (rc/stored-policy (d/as-of (d/db conn) t1))) "nothing changed the stored policy before the addition" p0)
+          (expect (str label ": adding :qh, which holds a value stored before (fix 2)") holds [409 "ProtectedAttributeHoldsValues"])
+          (check! label (= {"attributes" [":v" ":w"] "sealed" sealed? "added" [":w"]} p-holds) "the refused addition left the stored policy as it was, nothing pending" p-holds)
           (expect (str label ": adding :q, the log present") added [200 nil])
           (check! label (= [":q"] (get-in added [:body "added"])) "the answer names what was added" (:body added))
           (check! label (= {"attributes" [":v" ":w" ":q"] "sealed" sealed? "added" [":w" ":q"]} p1) "the stored policy grew by :w, then :q" p1)
           (check! label (= {"attributes" [":v" ":w" ":q"] "sealed" sealed?} c1) "the log's copy follows the stored policy" c1)
-          (expect (str label ": a read of a value of :q stored before the addition") read-q0 [200 nil])
-          (check! label (str/includes? (text (:body read-q0)) q0) "the value stored before the addition is read as stored" nil)
+          (expect (str label ": a read of the refused attribute's value") read-q0 [200 nil])
+          (check! label (str/includes? (text (:body read-q0)) q0) "the refused attribute's value is read as stored" nil)
           (expect (str label ": another gateway that verified the log before the addition reads") other-read [200 nil])
           (check! label (<= (- shred-after shred-before) 1) "that gateway's key pass takes the rewritten copy (at most one failure, then none)" [shred-before shred-after])
           (when sealed? (check! label (empty? q1-native) "a new value of :q is sealed (no native copy in clear)" q1-native))
           (expect (str label ": a removal of a1's :q") rm-q [200 nil])
-          (check! label (not (or (str/includes? q-after q0) (str/includes? q-after q1))) "neither :q value is answered after its removal (current and history)" nil)
+          (check! label (not (str/includes? q-after q1)) "the :q value is not answered after its removal (current and history)" nil)
           (expect (str label ": adding :r with the log missing") added-missing [200 nil])
           (check! label (= [":v" ":w" ":q" ":r"] (get c2 "attributes")) "the log rebuilt from the data, its copy from the stored policy" c2)
           (expect (str label ": the removal while the log is current") rm-b [200 nil])
