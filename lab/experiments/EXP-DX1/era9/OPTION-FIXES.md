@@ -11,6 +11,21 @@ fixed `era3/paired7.sh`, `idents7.sh`, `idents9.sh` and their `_cmp.py` files, b
 `origin/exp/DX-ERA7R-transport-check-review` at `380d33c21` (commit `6f21eaac7` here): they exit 1 unless their printed
 verdict is OK.
 
+## 0. Answer
+
+- **A1 fixed:** the option works with the notice archive; the archive's rows are content-free (`{id, retired, seq,
+  subject, generation}`), a removed value survives in no row and no part, and a forgotten subject restarts at sequence 1
+  whatever its rows say (`ARCHIVE_VERDICT OK`, section 1).
+- **F1 fixed by the fourth review's agreed fix:** under the option the archive is on for every account, a sealed ledger
+  never has more parts than a later change can retract with everything that rides with it (4 parts, priced with the Y1
+  cursor), and a Publish over that is refused with `ReleaseTooLarge`; 200 forms take 2 parts, 660 fit, 670 are refused
+  (`F1_VERDICT OK`, section 2). What it does not remove is stated (2.2).
+- **A2 fixed:** gate (e) and the attack suites run on this branch without the account-ticket line (0 violations sealed;
+  one oracle that was the ticket line's own promise is now a count, section 3).
+- **With every option off nothing changes against `ed7df9601`**, at each of the three commits (identities, paired
+  runs, the load fix, the SDK suite plain and `save-wire`).
+- **F3 to F8 open, unchanged** (section 9).
+
 ## 1. A1: the option and the Publish line's notice archive
 
 **The finding** (fifth review, medium): the recorder asserted `!archive || !(derivedSealOn() || subjectStopsOn())`
@@ -284,8 +299,59 @@ unchanged but for the namespace, into `era4/tickets.clj` (`era4-tickets`); `race
 (`main.clj` `source-ticket!`, `touched-fields`, `account-tickets.ts`) is brought: the option's gates never needed it,
 they ran with it on because the line was built on top of it. The attack files load `races.clj` and need nothing else.
 
-A2_BUILT
+Commits `2464df947` (the move) and `b3647cc6c` (gate (e)'s oracle on another account's deliveries, below).
+
+**One oracle of gate (e) is the account-ticket line's own promise, not this option's.** Its first run here (`2464df947`,
+seed 901, 1,000 schedules) gave 848 violations, all of one oracle, "a derived write of another account is never refused
+by this removal", every one a delivery: without the ticket line, a delivery into another database is checked against
+its source database's removal sequence as a whole (409 `ErasureFrontierChanged`, 503 `ErasureFrontierUnavailable`), so a
+removal in account A refuses account B's delivery read under the old sequence; DX-ACT9 narrowed that check to B's
+account. Every frame, notice and Publish of account B landed (1,000 of 1,000 each). The same happens in clear (86 of 100
+schedules). So on this branch such a delivery is counted (`:other-account-delivery` with its outcome) and the oracle
+stays for every other kind of write, and for deliveries with `ERA4_TICKETS=1` (a branch holding the ticket line).
+
+**The gates, option on, now running on this branch** (each through `lab/bin/heavy.mjs`, one slot; 2026-12-01 03:02 to
+03:33 EST; while a `DX-INT` step waited without a slot the chain held, 3 times a minute each, `chain.log`):
+
+| Gate | Pass mark | Result |
+| --- | --- | --- |
+| Gate (e), sealed (`era4/inproc.sh ... on`, `ERA4_N=1000`, block 100, seed 901), head `b3647cc6c` | printed `ERA4_SUMMARY` (the script exits 0 whatever it prints) | `ERA4_SUMMARY on {:oracles 15473, :violations 0}`, `ERA4_VIOLATIONS on {}`; 1,000 schedules, 252 kills, 112 key restores; native datoms holding a removed value in clear: 0 in the source and 0 in the recipient (10 exact scans each); another account's frames, notices and Publishes landed 1,000 of 1,000 each; its deliveries 146 landed, 666 refused 409 `ErasureFrontierChanged`, 188 refused 503 `ErasureFrontierUnavailable` (counted); 138 s |
+| Gate (e), in clear (`... off`, 100 schedules, seed 902), the control | printed `ERA4_SUMMARY` | `ERA4_SUMMARY off {:oracles 510, :violations 3}`: `the journal pages never answer a removed value` 1 and `no native datom holds a removed value in clear (exact scan)` 2 (280 in the source, 16 in the recipient): the copies in clear the option exists to seal, as in the line's own control |
+| Attack suite 5 (`era5/inproc.sh ... cases`), head `2464df947` | printed `ERA5_SUMMARY` | `ERA5_SUMMARY {:oracles 1523, :violations 0}` |
+| Attack suite 6 (`cases6`) | printed `ERA5_SUMMARY` | `ERA5_SUMMARY {:oracles 1803, :violations 0}`; printed finding `ERA6_FINDINGS {:e1-accepted 1}` (an under-named record accepted: the second review's E1, the limit of 11.2 of the design page, open) |
+| Attack suite 7 (`cases7`) | printed `ERA5_SUMMARY` | `ERA5_SUMMARY {:oracles 95, :violations 0}`; printed finding `ERA7_FINDINGS {:d1-under-sealed-place-accepted 1}` (`:same-number-in-another-account`: F5, open) |
+| Attack suite 8 (`cases8`) | printed `ERA5_SUMMARY` | `ERA5_SUMMARY {:oracles 266, :violations 0}` |
+
+Not rerun here: the 20,000-schedule series of gate (e) (1,000 took 138 s; the series is for the reviews), the fuzz
+phases of the suites, `era5/cost.sh` and `era4/server.sh` (a stack).
+
+**Every option off, against `ed7df9601`** (head `2464df947`; the SDK suite ran after `b3647cc6c` was committed, which
+differs in `races.clj` only): every step exit 0; `IDENTS7_VERDICT OK` (72 of 72 in 11 settings, 0 new);
+`IDENTS9_VERDICT OK` (83 of 83 in 12, nothing moved, missing or new); `PAIRED7_VERDICT OK`; `B2_PAIRED_COMPARE removals
+... identical` and `none ... identical`; the load fix's two commands exit 0 (`LR2C_INVENTORY lazy lookups: 199 sites,
+113 symbols; review's list 113; new []`); the SDK suite `Tests  509 passed | 53 skipped (562)` plain and `save-wire`,
+`tsc exit 0`. A2 changes no product file.
 
 ## 9. Open, unchanged
 
-OPEN
+F3 to F8 are not touched by this branch's fixes (the coordinator's order: a later pass). Quoted from
+`era5/REVIEW-4.md` section 8 (`0f934157a`); the fifth review found them unchanged on the one branch:
+
+| # | Severity | Finding | Where | Reproduction, numbers | Smallest fix I would accept |
+| --- | --- | --- | --- | --- | --- |
+| F3 | Medium | **A deep database that never declared its boundary seals a subject's records under none of its values.** Without a declaration the gateway applies W0's rule (the subject ID's own entities), which finds nothing of a deep subject; the record is stored under the setting, still opens after the subject's value is removed, and decodes with no key at all. Only a held deep store that writes under the option declares the boundary (`actv-lazy/store.ts` 148-149) | `derived_seal.clj` 361-365 | `attack9.clj` u1 (`r4/cases9-commit`, `cases9b-*`): names 0; stored 200; after the removal `:value`; decoded outside with no key | under the setting, refuse a deep place (`<scope>\|<account>\|<subject>` with an account) on a database without a declared boundary, or refuse a placed seal that finds no protected value of its subject and names none |
+| F4 | Medium | **A protected value written before the declaration lies outside every subject.** The declaration checks only later writes; a record computed from such a value is sealed under its subject's own values only and survives the value's removal. A value written after is refused 409 `ProtectedValueOutsideSubject` | `derived_seal.clj` 296-314 (`declare-boundary!`) | `attack9.clj` u3: record names 2 (the subject's), stored 200, the site value removed: the record opens | the declaration refused (409) while any protected value lies on an entity no pattern gives to a subject (one pass over the protected-entity index at declaration) |
+| F5 | Medium | **A write's account is the account it claims.** With the boundary declared, a unit must be placed in the write's `derivedAccount`, which the writer states; a write claiming account b stores, in any page, a record of a7's content sealed under b7's values, and after both of a7's values are removed it still opens for b's place (a reader of a's place gets 409 `DerivedRecordMisplaced`). A seal call that names no account is not refused either (the builder's 15.7 item 2) | `derived_seal.clj` 698-713, 965-969; 476-489 | `attack9.clj` u2: `claims-b` stored 200, after the removal `:value`; `claims-a` and `claims-none` refused 409 | bind `derivedAccount` to the document (a held account's documents carry its namespace) and require it on every seal call of a database whose boundary has accounts |
+| F6 | Medium | **The re-sweep's pass is bounded in records, not in the values they name.** 64 values a removal: up to 524,288 key checks and 30 s a pass on the Mac (a pass is scheduled every second, one thread for every database); the restored-key bound "two cycles" then stretches in time with the values | `derived_seal.clj` 566-592 | `attack9.clj` r9 (section 2, T5) | take records until a fixed number of values (4,096), carrying the position inside a record |
+| F7 | Medium | **`TX2_NOTICE_LEDGER=whole` is accepted under the option** and serves no subject owing 200 forms (all three `LedgerFull`; one at 178) | `ledger-parts.ts` 26-30 | `forms.ts` P (section 5) | refuse it under the option (`ledgerMode`) |
+| F8 | Low (test) | **The series' 409 `OperationDuplicate` is, most likely, the gate's own double send.** `fire!` checks and marks a point in two steps from two threads; the gateway answers a second send of a committed operation exactly so, and sends nothing twice on that path | `era4/races.clj` 98-100, 110 | section 4: 4 instrumented runs, 4,000 schedules, 0 duplicates, 0 second requests | make `fire!` atomic; record sends and the operation's receipt on that answer |
+
+What moved around them here, without fixing them:
+- **F7:** under the option the recorder now writes ledgers in parts whatever `TX2_NOTICE_LEDGER` says (F1: the archive
+  is on under the option, and the archive writes in parts). `ledgerMode` still accepts `whole`, and a process that
+  reads it (the clear cap at Publish, which no longer applies under the option) is unchanged: F7 stays open for its own
+  fix and review.
+- **F8:** gate (e) runs again on this branch (A2), with the same `fire!`; not changed.
+- The fifth review's other items (its section 6, end): the held reader needs `removalStamp` where the one branch does
+  not send it, and `keptOf`'s type: unchanged. The part value's 26-character epoch is fixed by F1 (`ledgerPartValueMax`
+  priced with the Y1 cursor).
