@@ -6,6 +6,162 @@ RT1 review ([REVIEW-1](../rt1/REVIEW-1.md); the reviewer's tests are on this bra
 widened the builder's 8b. Started 2026-11-30 18:00 EST, written 21:18 EST. Mac figures are toy-size and diagnostic. At
 most two heavy slots of this work (with RT1's) ran at a time.
 
+## Third pass: no save the SDK can build is refused
+
+The merge of the second pass (`d2c37a899`) onto the row-text head was stopped: the rule refused two saves the SDK's own
+live files make, and the stored-log gate's loader (XQ4 G8). The coordinator ruled the rule wrong, not the shapes
+(2026-12-01 03:46 EST). Started 03:46 EST, written 05:04 to 05:27 EST. The commits:
+- `511d39ebc`: the rule's third pass, the audit, the gate's cases, the fuzz's nested saves;
+- `20e748426`: the merge of `origin/exp/DX-RT1-row-text-equals-row` at `54fda3ac2` (conflicts resolved as the merge
+  agent's local merge `6178a80bf` did; `rt1r/` and `rt2/REVIEW-2.md` are the second review's, unchanged from `2774d31c4`);
+- `7bd8eee30`: the merge of the one branch `origin/exp/DX-INT1` at `0a14aa4ca` (the coordinator, 04:15 EST: its product
+  tree equals `54fda3ac2`'s; it adds `era3/r9one_eq.py` and `v01/READINESS.md`, which no gate here reads);
+- `b4a8c79e9`, `f67026838`, `962ee6de2`, `3707ebaa1`, `89d2881a6`: the fuzz's own harness (below); then this page.
+
+One heavy slot at a time, each step after reading the slot owners and waiting while a `DX-INT` job waited.
+
+### Verdict (third pass)
+
+**Fixed: the rule no longer refuses a save the SDK builds, and it still refuses everything RT2-1, RT2-2 and RT2-4
+named. Ready for a new independent review.** Two checks of the second pass were wrong for SDK shapes, not one (the
+merge agent's note); a third refused shape was the XQ4 loader's.
+
+- **The SDK's live files** (the 13 of the seventh review's list), on a dev stack of an engine image built from this
+  head: **53 of 53 plain and 53 of 53 with `save-wire`, 0 skipped**. The second pass: 51 of 53 in both.
+- **XQ4 G8's stored-log phase:** `XQ4_EXIT loghash 0` (the second pass: "XQ4 commit refused").
+- **The shapes the SDK builds, built through the SDK:** my fuzz now wraps two or three `Triples.transact` and SPI
+  inserts in one adapter `withTransaction`. In each of 2 settings, 716 such saves were stored, carrying 1,801
+  journals, 376 SPI inserts and 481 rows created by one journal and retired by the next; **0 refused**.
+- **What is still refused:** RT2-1, RT2-2 and RT2-4 as before, a change recorded twice, and the changed-entity faults
+  judged per journal. My gate: 10 tests, 445 passed, 0 failed, 111 cases, in each of 3 settings (the second pass: 9
+  tests, 438, 96 cases); the review's nine original journal cases refused clean in each setting.
+- **Nothing else moved:** identities 72 of 72 in each of 14 settings against `0a14aa4ca`'s tree; the paired run's native
+  log, replies and key store identical to `0a14aa4ca`'s; the load fix's two commands exit 0.
+
+### What was refused, and by which check
+
+| Save | Where it comes from | The second pass's answer | Check |
+| --- | --- | --- | --- |
+| One save, two journals (`_tx/…04` and `_tx/…05`), both naming `e2` | `journal-fast.test.ts` line 65: two `Triples.transact` inside one adapter `withTransaction` | `400` "one changed-entity row for each entity the records name" | changed-entity rows counted once per save (`e1`, `e2`, `e2`: a duplicate) |
+| One journal and an unjournaled SPI `insert` (`tail-row`, entity `maintenance`) | `journal-fast.test.ts` line 177 (`[DX-B4-T1]`) | `400` "one change record for each new row and each retired row" | one record required for every new row |
+| Journals with position, instant, command and changed-entity rows, no change records; retirements with no record | the XQ4 loader (`xq4/gate.clj` `batch-input`, `save-input`, `import-input`), G8's `loghash` phase | `XQ4 commit refused` (the reply was not captured; by reading, `400` "one change record for each new row and each retired row", the first of the two checks it fails) | both: no record for its rows; changed-entity rows naming entities no record names |
+
+So two checks were wrong, not one: the record count per row, and the changed-entity set per save.
+
+### The rule, restated
+
+A save's journal is refused only when it would leak or lie. **It leaks** when a change record could keep a value in
+clear that the row holds sealed, or that a removal on request deletes: a key the SDK does not write, a row-derived key
+that is not its row's (RT2-1), or a number spelled as another value (RT2-4); a retract record's row-derived keys are
+replaced with the retired row's own, so whatever a client wrote there is never stored (RT2-2). **It lies** when the
+change feed would show a change that did not happen, or show it wrongly: a record naming a row this save neither writes
+nor retires, or with another entity, attribute, value or time than its row; the same change (`op`, `tripleId`) recorded
+twice; and, judged per journal, a record whose entity has no changed-entity row in its journal, a changed-entity row
+repeated in one journal, or a changed-entity row naming an entity this save writes nothing to. **Everything else is
+stored**: a row with no record (the SDK's maintenance and SPI writes take a position without a journal), several
+journals in one save, the same entity named by several of them, a row created by one journal and retired by the next,
+and a journal whose changed-entity rows name entities it carries no record for.
+
+RT2-1, RT2-2 and RT2-4 are unchanged (their gate cases, the review's cases and the audit's rules are the second pass's).
+**RT2-3 becomes:** a change recorded twice is refused, and the changed-entity rows are judged per journal (distinct,
+covering the journal's own records, naming only entities the save writes); a missing record is not a fault.
+
+### The shapes the second pass refused that are now stored
+
+For the reviewer's ruling, each with why it cannot carry a protected value in clear or misdescribe a stored fact:
+
+| # | Shape | Why it cannot leak | Why it cannot misdescribe |
+| --- | --- | --- | --- |
+| S1 | A new row with no change record, beside a journal (the second pass's RT2-3 "the fact has no change record") | No record exists, so the only copy of the value is the row, which `envelope/protect` seals by its attribute like every row and the removal on request deletes like every row | The journal says nothing about the row. Every record that is present is still compared with its row. The feed omits the change, as it does for every SPI and maintenance write (`[DX-B4-T1]`) |
+| S2 | A retired row with no retract record ("the update has no retract record") | As S1: no record, no copy | As S1: the feed omits a retirement the SDK's adapter `retract` also makes without a journal |
+| S3 | Two or more journals in one save, each with its own `_tx/<id>` entity, and the same entity named by more than one | Every record of every journal is still compared key by key with its row, and every retract record replaced, exactly as for one journal | Each journal's changed-entity rows are compared with that journal's own records. The second pass compared one set for the whole save, which is wrong as soon as a save has two journals, not stricter |
+| S4 | A row created by one journal and retired by the next in the same save (born retired) | Its assert record is compared with the row; its retract record carries the retirement and is replaced from the row as the save holds it | Both records name the row; each journal's changed-entity row names its entity |
+| S5 | A journal whose changed-entity rows name entities it carries no record for (the XQ4 loader; a journal beside SPI rows) | A changed-entity row holds an entity ID only (a reference), never a value | Each must name an entity this save writes (a new or a retired row's), so "this entity changed in this transaction" is true; one naming any other entity is refused |
+
+### Every writer and save shape, and the case that covers it
+
+The SDK's source, then the product's own writers, then the lab producers the gates use. "Rule" is what
+`journal_rule/check!` sees; "at the rule" cases are `journal_gate.clj` `the-shapes-the-sdk-builds-at-the-rule`
+(decoded rows given to `check!` directly, rebuilt from the shapes, not from the recorded bodies).
+
+| Writer (source) | Journals and records it sends | Covered by |
+| --- | --- | --- |
+| One `Triples.transact` (core `store/TriplesLive.ts`, `metadataInputs`, `transactionChangeFromTriple`) | One journal: position, instant, optional actor, command, correlation, causation and config rows; one changed-entity row per distinct record entity; one `assert` per new triple; one `retract` per retired row (retract by ID, and each row a `retract-pattern` matches) | the review's generator (every wire form), my fuzz, the 13 live files, the gate's controls |
+| Several `Triples.transact` inside one adapter `withTransaction` (`DatomicStorageAdapter.ts` `withTransaction`: a nested call joins its parent, one physical save) | One journal per transact; the same entity in several; a row created by one and retired by a later one | `journal-fast.test.ts` line 65; my fuzz's nested saves (`RT2_NESTED=1`, two or three transacts, born-retired rows); at the rule: S3, S4, "three journals" |
+| SPI writes with no journal: adapter `insert`, `batchInsert`, `retract` (core `storage/StorageAdapter.ts`) | Rows only. Alone: no journal row, the rule returns at once. Beside journaled writes: rows with no record | alone: `journal-fast.test.ts` line 65's maintenance write; beside: line 177, my fuzz's nested saves (SPI inserts between journals), at the rule: S1, S2, "an SPI insert between the second and third journal" |
+| Journal-suppressed system writes (`transactSystemUnjournaled`: `operational/ConsumerCheckpoint.ts` cursors) | No journal row at all | the rule's first line (no new journal row: returned unchanged); every SDK suite that runs a consumer |
+| System writes (`transactSystem`: `config/ConfigStore.ts`, `config/EntityValidation.ts`, derived writes in `derivation/Materialization.ts`) | As one `Triples.transact` (only the reserved-attribute check differs) | as one transact |
+| Commands (meta `commandId`: a `:_tx/command-id` row and a claim) | As one transact, with a command row | the generator and fuzz (every save carries a command ID), the live files |
+| Imports and import replays (write class `import`; fresh-text encoding) | As one transact; a replay resends the same body | the generator's import mode, my fuzz's fresh mode; a resend is the same body, and the rule reads only the body and the peer's view of retired rows |
+| Activation, Publish and settlement frames (`actv-lazy/store.ts` `commit`: one `Triples.transact` with command, actor, correlation and preconditions inside `withTransaction`; `join/bulk.ts` tags the write class) | As one transact with actor and correlation rows | the fuzz's saves with actor and correlation rows (about 30%); the journal shape does not depend on the write class |
+| Notices (write class `notice`, the same `commit`) | As Publish | as Publish |
+| Retries and resends (`withTransaction` attempts; `transactResolved` after an unknown outcome) | The same body again | the rule is a function of the body and the peer's view; a retired row the peer does not see yet is answered as before (`409` under the client's clock or legacy, passed under the server's clock) |
+| Both record clocks (`recordClock.ts` `assignRecordTime`) | Client: rows, retirements, instant and records' times moved together; server: as sent | the gate's cases under both clocks; my fuzz under both clocks |
+| Every wire form (rows, the compact map, the ordered frame, fresh texts, the protected-write envelope) | The same decoded rows (`storage/input-rows`, `expand-fresh`) | the generator (all five), my fuzz (four), the live files plain and `save-wire`, the 2^69 case in four forms |
+| Staged reads inside a `withTransaction` (`read`/`rows` with `staged`) | The transaction's rows so far, through `tx-data` on `d/with`; a journal appears only once its transact ended | the live files and the fuzz's nested saves (each later transact reads the earlier one's rows) |
+| Group commit (`group.clj`; members prepared through `tx-data`) | Each member as sent | the gate's `group` setting |
+| The cross-subject index (`cross_index.clj`) and its backfill (`cross_find.clj` `backfill!`) | Index datoms the gateway adds after `tx-data`'s checks, or writes with `d/transact`; no journal row passes the rule | the index's saves are the shapes above; G8 `loghash` |
+| The removal routes (`erase.clj`, `removal_commit.clj`, `removal_repair.clj`, `removal_ack.clj`) | The gateway's own `erase` records and rewritten rows, through `d/transact`, never through a save; an `erase` record sent in a save stays refused (the SDK never sends one) | every gate case removes after saving; the gate's "the record's op is erase" |
+| Lab producers: the XQ4 loader (`xq4/gate.clj`), `s5/fuzz.clj`'s frame (most gates) | XQ4: journals with changed-entity rows and no records, retirements with no record. `s5`: one journal in the SDK's shape | G8 `loghash`; at the rule: S5; every gate on `s5`'s frame |
+
+### The gates on the merged head
+
+Mac, toy-size, diagnostic. Every step through `lab/bin/heavy.mjs`, one at a time. "Head" is the tree each ran on;
+`20e748426`, `7bd8eee30` and the later commits differ only in the two lab files of `0a14aa4ca` and the fuzz's harness.
+
+| Gate | Head | Result |
+| --- | --- | --- |
+| This page's gate (`rt2/gate.sh`), every option off, the card, group commit | `20e748426`, again on `7bd8eee30` | **exit 0** both times: 10 tests, **445 passed, 0 failed**, 111 cases, in each of the 3 settings; the review's nine original journal cases **refused clean** in each (`9 cases, 9 refused clean, wrong []`) |
+| The SDK's live files: the 13 of the seventh review's list, on a fresh dev stack (`engine.mjs up --slot dev`) of an engine image built from this branch | `20e748426` | plain: **13 files, 53 passed, 0 failed, 0 skipped**; `TRIPLEX_DATOMIC_FAST_PATHS=save-wire`: **13 files, 53 passed, 0 failed, 0 skipped**. The image (`tx2-dxthin-jre21:b122e2c2df26b9d1`, ID `5abec505c1ad…`) was built again from `7bd8eee30`: the same build-input hash and the same image ID, so the live files ran the merged head's gateway |
+| The other 5 files that read `DATOMIC_INTEGRATION` (not on the list), on the same stacks | `20e748426`; history rerun on `7bd8eee30` | plain: 11 tests, 5 passed, 5 failed, 1 skipped; `save-wire`: 1 passed, 9 failed, 1 skipped. **None is the journal rule's refusal.** `reach` (3) and `layout-differential` (1), and under `save-wire` `concurrent-commits` (4), connect to `127.0.0.1:8470`, where nothing listens on this stack (`ECONNREFUSED`); `history-grouping`'s seeder sends 2,000-fact saves, answered `400 InvalidValue` "Request too large" (the detail printed with `DX_INT1_SEED_ERRORS=1`); `record-time-peer` is skipped without `DATOMIC_READ_URLS`. Not compared with a base run |
+| The review's generator (`rt1r/gen-run.sh`, the second review's, unchanged), every option off and the card | `962ee6de2` | **exit 0**: in each setting 4,106 saves, 131,018 new rows, **0 refused**, 0 other failures, in 8 wire forms (compact, compact with the fast encoders, rows, rows with the fast encoders, ordered, fresh texts, import, the protected-write envelope); 21,138 rows read back, **0 differences** |
+| My fuzz (`rt2/fuzz-run.sh`, `RT2_NESTED=1`), every option off and the card | `89d2881a6` | **exit 0**, every mode in both settings (compact, rows, ordered, each under both clocks; fresh texts). In each setting: **1,973 saves stored, 0 refused**, 0 other failures; 716 of them nested (1,801 journals, 376 SPI inserts, 481 rows born retired inside the save); 56,961 new rows, 2,275 retirements; 12,990 rows read back, **0 differences**. Apart, not refusals: 19 `409 CasConflict` answers the SDK retried (each save then stored); 1,001 nested attempts stopped on the client by the sealed scope's staged read (no save sent); 1 save over 4 MiB refused by the SDK before sending; 170 values outside the domain, refused by the SDK before sending. The two settings gave identical counts (one sequential client per mode, fixed seeds) |
+| XQ4 G8, the stored-log phase (`xq4/gate.sh g8log`, this head's gateway mounted on the shared production image `da58aea16b31…`) | `3707ebaa1` | **`XQ4_EXIT loghash 0`** (the second pass on the local merge: "XQ4 commit refused") |
+| Identities, 14 settings, against `0a14aa4ca`'s gateway tree (`rt1/idents14.sh`, `s3/compare-idents.py`) | `3707ebaa1` | **72 of 72 equal in each of the 14**, 0 differ, 0 missing, 0 new keys (`DX-S3_IDENTS_COMPARE equal`) |
+| The restart form (300 fresh gateways × 8 first saves at once) | `3707ebaa1` | **2,400 of 2,400 stored**, 0 refused, 0 setup failures |
+| The load fix's key gate, `paired suites lines lr1` (lr1 without its race step), against `0a14aa4ca` | `3707ebaa1` | **exit 0**. Paired: native log, replies and key store after a shred pass **identical**, with and without removals (SHA-256 `9626b282…`, `7174651b…`, `c4660ab8…`, `ad4dd53c…`, the same as INT11's and INT12's). Suites **equal to the base**: 93 tests, 236,387 passed, 0 failed, 1 error (the known feed-test `http-route`) on both sides; sweep shapes 89 of 89. Lines 10 checks, 0 failed; replies 9, 17, 15, 17 checks, 0 failed. lr1: the served start 0 not bound at accept, 64 answers, 0 wrong (two trials); identities **81 of 81 in each of 12 settings**; `LR1R_COMPARE OK` |
+| The load fix's race step against `060ad0fdd` | `3707ebaa1` | **exit 0**: on this side every case holds (the loop: 1,600 answers `409 ProtectionPolicyMismatch`, 0 wrong; lost-once and lost-always `409`); on the base, as designed, lost-once answers `500 GatewayError` and lost-always escapes |
+| The SDK on PostgreSQL under faults with the journal audit (`rt2/stack.sh`, image `tx2-dxrt2:3707ebaa1688`) | `3707ebaa1` | **plain:** 12,000 saves, 12 faults (gateway and transactor kills, stops and terms), 12,000 ok, 0 unknown, 0 violations, positions contiguous, 1,884 subjects read back, 0 differences; journal audit (every rule) **89,442 records in 2 databases, 0 disagreeing**. **`save-wire`:** 12,000 saves, 11 faults, 12,000 ok, 0 unknown, 0 violations, 1,890 subjects, 0 differences; audit **89,409 records, 0 disagreeing**. Exit 0 both |
+
+### The fuzz's own faults, found on the way (harness, not rule)
+
+- **The product store does not hand out its adapter.** `makeDatomicRuntime` keeps the adapter inside its layer, so the
+  first nested run failed every nested save with "Service not found: StorageAdapter" (no save sent). The nested saves
+  now run on a second runtime built as `journal-fast.test.ts` builds one, on the same database and proxy.
+- **SPI rows need the SDK's ID forms.** An insert under a transaction ID like `spi-…` is stored, but the SDK's own read
+  of the row refuses it (`TransactionId` must be `_tx/` and 26 characters). Now a 26-character triple ID and a `_tx/` ID.
+- **Two counts kept apart, not refusals:** `409 CasConflict` (the second client interleaves with the store's; the SDK
+  reads again and retries; every such save was then stored), and the staged read on a sealed scope: the SDK reads the
+  row it retires inside the nested save, and the gateway answers "A protected row preview requires a guarded save"
+  before any save is sent. That limits nested saves on sealed scopes; rows mode runs with plain protection and has none.
+
+### Not tested (third pass)
+
+- **The 5 live files outside the list** (above): they did not reach the rule on this stack, so they say nothing about
+  it; not run against a base.
+- **Nested saves on a sealed scope** reach the gateway only when no later transact retires a row (the staged read
+  above); with plain protection every shape is reached.
+- **Clients other than the SDK and the lab's frames**, the Cloudflare adapter's journal, journals already stored (the
+  rule judges new saves; the audit reports old ones), legacy-scope journals in the audit, a self-consistent forgery
+  (a record and its row agreeing on a false value), and a journal attribute the SDK does not write (outside the rule by
+  design): as in the second pass.
+- **Which journal a record sits in.** A record in the second journal of a save describing a row the first journal
+  wrote is not refused: both journals belong to the same physical save and every key of the record is still its
+  row's. No SDK shape sends it.
+- **A real server, a real transactor under load, more than one gateway process.**
+
+### Cleanup (third pass)
+
+- **Containers:** every container of this pass ran with `--rm`; none of mine remain (checked by name prefix
+  `tx2-dxrt2`); the dev slot was brought down after each live-file run (it is now another builder's).
+- **Images (two):** `tx2-dxrt2:3707ebaa1688` (the stacks) and `tx2-dxthin-jre21:b122e2c2df26b9d1` (the live files'
+  engine image), kept for the review. The second pass's `tx2-dxrt2:c82d62789eda` and RT1's two images are removed.
+- **Evidence:** `DX-RT2c` in the project's evidence folder, outside the repository (with the fuzz runs that found the
+  harness faults, kept as `fuzz-broken-adapter`, `fuzz-smoke1`, `fuzz-smoke2`, `fuzz2-sizerule`); the exported source
+  trees used for the identity base were removed after use.
+- **Heavy slots:** one at a time; before each step the slot owners and the `ps` list were read and the step waited
+  while a `DX-INT` job waited for a slot (it waited 4 times).
+
 ## Second pass: the review's RT2-1 to RT2-4
 
 The independent review ([REVIEW-1](REVIEW-1.md), `exp/DX-RT1R-row-text-review` at `9d1aac6da`; its tests are on this
