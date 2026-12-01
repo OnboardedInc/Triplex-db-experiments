@@ -7,7 +7,7 @@
   back; phase c reads every lost pin before any new save, then saves again over the lost positions, and reads them
   again. Each answer is classed against the answer the pin gave before the restore and the backup head's answer."
   (:require [clojure.data.json :as json] [datomic.api :as d] [triplex.gateway.main :as main]
-            [triplex.gateway.storage :as storage] [rd6-attacks :as a] [rd7-audit :as audit] [wfix1-regression :as reference]))
+            [triplex.gateway.storage :as storage] [rd6-cases :as a] [rd7-audit :as audit] [wfix1-regression :as reference]))
 
 (defn emit [m] (println "DX-RD7_RESTORE" (json/write-str m)) (flush))
 (def scope (json/write-str ["triplex-scope-v1" "test" "rd7-restore" "one" 0]))

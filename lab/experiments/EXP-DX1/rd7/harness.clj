@@ -1,11 +1,11 @@
 (ns rd7-harness
   "[DX-RD7] In-memory side of the writers' audit gate, and the hardened cut lookup's own tests. Loaded by rd7/clj-run.sh
-  after wfix1/regression.clj, w2/wide_gate.clj, s5/fuzz.clj and rd7/audit.clj (and rd6/attacks.clj for the guard and
+  after wfix1/regression.clj, w2/wide_gate.clj, s5/fuzz.clj and rd7/audit.clj (and rd6/cases.clj for the guard and
   rd6 modes). Every in-memory scope any test opens through wfix1's in-scope is audited by rd7/audit.clj just before it
   is deleted, so the audit covers each scope's whole log.
 
   Modes (rd7/clj-run.sh): fuzz-main (the save line's fuzzer, S5_* environment, with every scope audited; RD7_PLANT=row
-  or position plants the review's break into every scope first, proof only); attack-main (the review's targeted tests
+  or position plants the review's break into every scope first, proof only); cases-main (the review's targeted tests
   with every scope audited and labelled by test); guard-main (the hardened cut lookup against the past view, and its
   cost on the toy, diagnostic)."
   (:require [clojure.data.json :as json] [clojure.string :as str] [clojure.test :as t]
@@ -79,24 +79,24 @@
 
 ;; ---------------------------------------------------------------- the review's targeted tests, every scope audited
 
-(defn attack-main
-  "The review's targeted tests (rd6/attacks.clj), every scope audited and labelled by its test. Prints the review's
+(defn cases-main
+  "The review's targeted tests (rd6/cases.clj), every scope audited and labelled by its test. Prints the review's
   result, one line per test with its audit, and the totals; exits by the review's tests (the audit lines are evidence:
   the tests that plant a break by design fail the audit, the others must pass it)."
   []
-  ;; [DX-RD8] Which cut lookup the review's modes ran: rd6/attacks.clj captures group-cut/member-at at load as its
+  ;; [DX-RD8] Which cut lookup the review's modes ran: rd6/cases.clj captures group-cut/member-at at load as its
   ;; base lookup (the :on and :cut modes), so it is the guard only when the guard was installed at start
   ;; (TX2_PINNED_CUT_LOOKUP=1 since the options are off by default). Printed before the tests, read by G4.
   (let [guard-ns (the-ns 'triplex.gateway.group-cut-guard)
         guarded @(ns-resolve guard-ns 'member-at)]
     (emit "DX-RD7_GUARD_INSTALLED" {:installed (= guarded @(resolve 'triplex.gateway.group-cut/member-at))
-                                    :attacksBaseIsGuard (= guarded @(resolve 'rd6-attacks/base-member-at))
+                                    :casesBaseIsGuard (= guarded @(resolve 'rd6-cases/base-member-at))
                                     :cutLookup @(resolve 'triplex.gateway.group-cut/current-lookup)
                                     :shortcut @(resolve 'triplex.gateway.pinned/enabled)}))
-  (let [r (t/run-tests 'rd6-attacks)]
+  (let [r (t/run-tests 'rd6-cases)]
     (emit "DX-RD6_RESULT" (merge (select-keys r [:test :pass :fail :error]) {:settings (settings)}))
     (doseq [[k v] @per-label] (emit "DX-RD7_AUDIT_TEST" (assoc v :test k)))
-    (println (audit/summary-line "memory-attacks" @totals))
+    (println (audit/summary-line "memory-cases" @totals))
     (shutdown-agents)
     (System/exit (if (zero? (+ (:fail r) (:error r))) 0 1))))
 
@@ -105,7 +105,7 @@
 (defn guard-main
   "Every position 0..N read through group-cut/member-at at many pins, against the lookup ref on the past view, on a
   database where positions are asserted, interior ones retracted, numbers asserted again on another entity, and others
-  never written; once with the builder's lookup and once with the guard. Then the review's grouped attack on the
+  never written; once with the builder's lookup and once with the guard. Then the review's grouped cases on the
   product's writers. Then the cost (diagnostic). Needs TX2_PINNED_CUT_LOOKUP=1 at load (the guard is installed)."
   []
   (let [guard-ns (the-ns 'triplex.gateway.group-cut-guard)
@@ -165,7 +165,7 @@
   through the route under options off, the builder's cut lookup and this guard. The review's toy (rd6 cost-main):
   subjects edited before the pin, then groups of four saves after it (TX2_GROUP_COMMIT=1)."
   []
-  (let [rd6 (fn [s] @(ns-resolve (the-ns 'rd6-attacks) s))
+  (let [rd6 (fn [s] @(ns-resolve (the-ns 'rd6-cases) s))
         save! (rd6 'save!) grouped-batch! (rd6 'grouped-batch!) lean-read-nocache (rd6 'lean-read-nocache)
         guard-ns (the-ns 'triplex.gateway.group-cut-guard)
         unguarded @(ns-resolve guard-ns 'unguarded) guarded @(ns-resolve guard-ns 'member-at)
@@ -241,7 +241,7 @@
   the fold, every fold happened (the root gone, the revision unchanged), and the audit passes with the folds counted
   under (d)'s exception."
   []
-  (let [rd6 (fn [x] @(ns-resolve (the-ns 'rd6-attacks) x))
+  (let [rd6 (fn [x] @(ns-resolve (the-ns 'rd6-cases) x))
         save! (rd6 'save!)
         fold! @(requiring-resolve 'triplex.gateway.owner-layout/fold!)
         forget! @(requiring-resolve 'triplex.gateway.reach/forget!)
@@ -309,7 +309,7 @@
   probe: one thread holds the scope's protected-write guard (privacy/guard) for 800 ms, and a plain save is timed. Run
   in the grouped setting (per-subject writer off) and the group setting (per-subject writer on)."
   []
-  (let [rd6 (fn [x] @(ns-resolve (the-ns 'rd6-attacks) x))
+  (let [rd6 (fn [x] @(ns-resolve (the-ns 'rd6-cases) x))
         save! (rd6 'save!) grouped-batch! (rd6 'grouped-batch!)
         guard @(requiring-resolve 'triplex.gateway.privacy/guard)
         out (atom [])]

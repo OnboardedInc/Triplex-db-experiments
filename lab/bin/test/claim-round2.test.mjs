@@ -3,7 +3,7 @@
 // Run from the worktree root: node --test lab/verify/E01/v-e01.test.mjs   (needs git, tar, python3; no engines, no Docker)
 //
 // Every test states what it shows. A test named "GAP" passes when the gap exists (it asserts the unprotected behaviour), so a
-// later fix turns it red. Nothing here edits lab/bin or lab/acceptance; attacks that rewrite the evaluator run against a
+// later fix turns it red. Nothing here edits lab/bin or lab/acceptance; cases that rewrite the evaluator run against a
 // scratch copy of the tree at 2796455 (t3-driver.mjs).
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';

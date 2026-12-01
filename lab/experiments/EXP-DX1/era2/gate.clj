@@ -1461,7 +1461,7 @@
 
 ;; ---- [DX-S5 second review R2-2, adapted] a creation racing a removal of its subject, then the client's replay ----
 (defn creation-race
-  "The save-line review's R2-2 (`s5/attack2_gate.clj` `a-creation-racing-a-removal-is-replayed-into-the-removed-family`,
+  "The save-line review's R2-2 (`s5/cases2_gate.clj` `a-creation-racing-a-removal-is-replayed-into-the-removed-family`,
   at 9dc800e7b), rebuilt on this branch's harness: that test needs the save line's own code (`subject-create`), which
   this branch does not have. A creation of subject X (no prior value) is framed; a removal naming X lands between its
   plan and its commit (run from inside the save's submit, on another thread, waited for 3 s); then the same frame is

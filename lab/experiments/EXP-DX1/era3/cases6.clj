@@ -1,16 +1,16 @@
-(ns era3-attack6
-  "[DX-ERA3, sixth review] Attacks on DX-ERA2 at 03bb49cd3 (gateway code b047b22a0): the policy stored in Datomic and
+(ns era3-cases6
+  "[DX-ERA3, sixth review] Cases on DX-ERA2 at 03bb49cd3 (gateway code b047b22a0): the policy stored in Datomic and
   its copy in the log (an attribute added while a save is in flight, a data restore from before an addition, two
   callers adding at once, a copy that disagrees, adoption from this database's own past), the decline rule's cost and
   what removalSeen stands for, the loops of the key-shred worker, the rebuild route's repair. Loaded after
-  wfix1/regression.clj, era2/gate.clj, era3/attack.clj to attack5.clj; era3/run.sh runs it with ERA3_MAIN=6.
+  wfix1/regression.clj, era2/gate.clj, era3/cases.clj to cases5.clj; era3/run.sh runs it with ERA3_MAIN=6.
   Review: era3/REVIEW-6.md."
   (:require [clojure.data.json :as json] [clojure.string :as str] [datomic.api :as d]
             [triplex.gateway.erase :as erase] [triplex.gateway.privacy :as privacy]
             [triplex.gateway.scope :as scope] [triplex.gateway.removal-commit :as rc]
             [triplex.gateway.envelope :as envelope] [triplex.gateway.main :as main]
             [triplex.gateway.storage :as storage]
-            [wfix1-regression :as offers] [era2-gate :as g] [era3-attack :as a] [era3-attack4 :as q] [era3-attack5 :as f])
+            [wfix1-regression :as offers] [era2-gate :as g] [era3-cases :as a] [era3-cases4 :as q] [era3-cases5 :as f])
   (:import [java.nio.file Files] [java.io StringWriter]))
 
 (def mode a/mode)
@@ -39,7 +39,7 @@
 (defn in-submit-wait
   "Send `frame`; when its submit runs (planned, not committed), start `f` on another thread and wait for it at most 3 s
   before the submit goes on. Returns [reply, f's result once it ends (at most 60 s), whether f ended before the submit
-  went on]. (attack5's in-submit leaves f running past its 3 s; a test that reads after it then races f.)"
+  went on]. (cases5's in-submit leaves f running past its 3 s; a test that reads after it then races f.)"
   [name op frame f]
   (let [fired (atom false) job (atom nil) before (atom nil) orig storage/submit!
         reply (with-redefs [storage/submit! (fn [c data request timeline & more]
@@ -464,7 +464,7 @@
 (defn- guarded [label f] (try (f) (catch Throwable e (reset! a/plan nil) (f/may-turn-on! false) (set-grace! 0)
                                          (oracle! label false (str "case stopped: " (.getMessage e)) (pr-str e)))))
 (defn main []
-  ((requiring-resolve 'era3-attack3/install-hooks3!))
+  ((requiring-resolve 'era3-cases3/install-hooks3!))
   (f/real-boundary!)
   (f/may-turn-on! false)
   (let [phases (set (str/split (or (System/getenv "ERA3_PHASES") "a1 a2 a3 b1 b2 c d g1 g2 f") #" "))]

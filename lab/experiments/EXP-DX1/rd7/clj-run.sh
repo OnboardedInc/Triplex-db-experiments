@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [DX-RD7] In-memory runs for the hardened cut lookup and the writers' audit (rd7/harness.clj, rd7/audit.clj, and the
-# review's rd6/attacks.clj), one writer setting per JVM, started by image ID. One ordinary heavy token per call:
+# review's rd6/cases.clj), one writer setting per JVM, started by image ID. One ordinary heavy token per call:
 #   DOCKER_HOST=<lab VM socket> DX_RD7_IMAGE=<image ID built from the head> node lab/bin/heavy.mjs --label DX-RD7-clj -- \
 #     bash lab/experiments/EXP-DX1/rd7/clj-run.sh OUT MODE "SETTINGS"
 # The gateway sources are the image's own (built from the head under test). DX_RD7_TREE=<a tree of another head> runs
@@ -8,7 +8,7 @@
 # stands); the rd6 and rd7 files always come from this checkout. RD7_ENV adds settings to every JVM (for example
 # "TX2_PINNED_CUT_LOOKUP=0"); RD7_PLANT=row|position|revisionless|revision-back plants one of the reviews' breaks into
 # every audited scope (proof only).
-# MODE: fuzz (the save line's fuzzer, every scope audited), attack (the review's targeted tests, every scope audited),
+# MODE: fuzz (the save line's fuzzer, every scope audited), cases (the review's targeted tests, every scope audited),
 # rd6-fuzz (the review's fuzz hook unchanged), guard (the hardened cut lookup against the past view, and its cost),
 # fold (a reach parse cached before a fold against the same read cold after it; the ownerhead setting).
 # [DX-RD8] Both pinned-read options are off when unset: a run that needs the guard installed (guard mode, G4) sets
@@ -16,7 +16,7 @@
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
 out=${1:?new absolute output directory}
-mode=${2:?fuzz, attack, rd6-fuzz or guard}
+mode=${2:?fuzz, cases, rd6-fuzz or guard}
 wanted=${3:-server}
 [[ $out == /* && ! -e $out ]] || { echo "clj-run.sh: give a new absolute output directory" >&2; exit 2; }
 mkdir -p "$out"
@@ -58,11 +58,11 @@ settings=(
 harness="-i /exp/wfix1/regression.clj -i /exp/w2/wide_gate.clj -i /exp/s5/fuzz.clj -i /rd7/audit.clj -i /rd7/harness.clj"
 case $mode in
   fuzz) files="$harness"; expr="(rd7-harness/fuzz-main)" ;;
-  attack) files="$harness -i /rd6/attacks.clj"; expr="(rd7-harness/attack-main)" ;;
-  rd6-fuzz) files="$harness -i /rd6/attacks.clj"; expr="(rd6-attacks/fuzz-main)" ;;
-  guard) files="$harness -i /rd6/attacks.clj"; expr="(rd7-harness/guard-and-cost-main)" ;;
-  fold) files="$harness -i /rd6/attacks.clj"; expr="(rd7-harness/fold-main)" ;;
-  protection) files="$harness -i /rd6/attacks.clj"; expr="(rd7-harness/protection-main)" ;;
+  cases) files="$harness -i /rd6/cases.clj"; expr="(rd7-harness/cases-main)" ;;
+  rd6-fuzz) files="$harness -i /rd6/cases.clj"; expr="(rd6-cases/fuzz-main)" ;;
+  guard) files="$harness -i /rd6/cases.clj"; expr="(rd7-harness/guard-and-cost-main)" ;;
+  fold) files="$harness -i /rd6/cases.clj"; expr="(rd7-harness/fold-main)" ;;
+  protection) files="$harness -i /rd6/cases.clj"; expr="(rd7-harness/protection-main)" ;;
   *) echo "mode $mode?" >&2; exit 2 ;;
 esac
 status=0

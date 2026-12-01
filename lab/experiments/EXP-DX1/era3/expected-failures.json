@@ -126,7 +126,7 @@
   "rule_state": "on",
   "test": "r2-2-an-optimistic-replay-against-an-old-removal",
   "assertions": {
-   "attack3_gate.clj:359": 1
+   "cases3_gate.clj:359": 1
   },
   "kind": "listed by the save line (R4-9): with the replay rule on, a replay stating a null frame source is declined",
   "reference": "era3/REVIEW-9.md section 4; era6/expected-save-line.json R4-9"
@@ -138,8 +138,8 @@
   "rule_state": "*",
   "test": "r2-2-race-on-each-writer",
   "assertions": {
-   "attack3_gate.clj:387": 5,
-   "attack3_gate.clj:388": 5
+   "cases3_gate.clj:387": 5,
+   "cases3_gate.clj:388": 5
   },
   "kind": "test artefact on TX2_SUBJECT_SAVE=0: the removal runs on the held save's own thread (REVIEW-7)",
   "reference": "era3/REVIEW-7.md; era6/expected-save-line.json race-general-writer"

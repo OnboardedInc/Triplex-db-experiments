@@ -1,16 +1,16 @@
 (ns era3-review7b
-  "[DX-ERA3, seventh review, Part B] Attacks on DX-ERA6 at ae82b8984 (the removal branch reconciled with the save line):
+  "[DX-ERA3, seventh review, Part B] Cases on DX-ERA6 at ae82b8984 (the removal branch reconciled with the save line):
   the merged rule for a save framed before a removal (declined when a removal is later than the earliest of
   frameSourceK, sourceK and removalSeen; declined commands recorded) with every combination of the three points absent,
   older than the removal or fresh, on every writer; a resend of a declined command and a new command; what a declined
   save writes (V4); a stored save sent again after a removal of a value it wrote (F1). Loaded after
-  wfix1/regression.clj, w2/wide_gate.clj, s5/fuzz.clj (from ERA3_TESTS_REF), era2/gate.clj and era3/attack.clj to
-  attack5.clj; era3/run.sh runs it with ERA3_MAIN=r7b. Review: era3/REVIEW-7.md."
+  wfix1/regression.clj, w2/wide_gate.clj, s5/fuzz.clj (from ERA3_TESTS_REF), era2/gate.clj and era3/cases.clj to
+  cases5.clj; era3/run.sh runs it with ERA3_MAIN=r7b. Review: era3/REVIEW-7.md."
   (:require [clojure.data.json :as json] [clojure.string :as str] [datomic.api :as d]
             [triplex.gateway.storage :as storage] [triplex.gateway.removal-scope :as rs]
             [triplex.gateway.erase :as erase] [triplex.gateway.privacy :as privacy]
             [s5-fuzz :as fz] [wide-gate :as wide] [wfix1-regression :as reference]
-            [era2-gate :as g] [era3-attack :as a]))
+            [era2-gate :as g] [era3-cases :as a]))
 
 (def mode a/mode)
 (defn oracle! [& args] (apply a/oracle! args))
@@ -35,7 +35,7 @@
           (when-not (= 200 (:status r)) (throw (ex-info "the commit boundary was not turned on" {:reply r})))))
       (f name conn))))
 
-;; The writers: [label path kind write-class creates?] (the save line's own list, s5/attack3_gate.clj)
+;; The writers: [label path kind write-class creates?] (the save line's own list, s5/cases3_gate.clj)
 (def writers [["one owner, narrow" :fast :narrow nil false] ["one owner, wide" :fast :wide nil false]
               ["several owners" :fast :wide nil false] ["creation" :fast :wide nil true]
               ["general" :general :wide nil false] ["import frame" :general :wide "import" true]])

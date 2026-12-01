@@ -2,15 +2,15 @@
 # [DX-ERA6] The save line's in-memory gates on a gateway source (this checkout's HEAD, or REF), one ordinary heavy token:
 #   DOCKER_HOST=unix://<lab VM socket> node lab/bin/heavy.mjs --label DX-ERA6-save-line -- \
 #     bash lab/experiments/EXP-DX1/era6/save-line-gates.sh NEW_ABSOLUTE_DIR [REF]
-# Phases (ERA6_PHASES, default "attack3 attack2 era outcome ids"), the settings of s5/clj-run3.sh and s6/clj-run.sh:
-#   attack3  s5/attack3_gate.clj (the save line's third review) in its 7 settings; RULE=1 adds
+# Phases (ERA6_PHASES, default "cases3 cases2 era outcome ids"), the settings of s5/clj-run3.sh and s6/clj-run.sh:
+#   cases3  s5/cases3_gate.clj (the save line's third review) in its 7 settings; RULE=1 adds
 #            TX2_REMOVAL_REPLAY_RULE=1 (the merged replay rule on)
-#   attack2  s5/attack_gate.clj + s5/attack2_gate.clj (the second review's tests) in server, accounts-on, accounts-on-general
-#   era      s5/attack3_era.clj (the removal branch's rule) with the replay rule on, database-wide and per account
+#   cases2  s5/cases_gate.clj + s5/cases2_gate.clj (the second review's tests) in server, accounts-on, accounts-on-general
+#   era      s5/cases3_era.clj (the removal branch's rule) with the replay rule on, database-wide and per account
 #   outcome  s6/outcome_gate.clj in server, general, accounts-on
 #   ids      s6/stored_ids_gate.clj (one stored form per ID) in accounts-on, accounts-on-serial, accounts-on-general,
 #            group-accounts
-#   r22      s5/attack3_gate.clj's R2-2 group (S5_ONLY=r22) in era6-rule-off and era6-rule-on (the fourth save line
+#   r22      s5/cases3_gate.clj's R2-2 group (S5_ONLY=r22) in era6-rule-off and era6-rule-on (the fourth save line
 #            review's settings for this branch, REVIEW-4 R4-3)
 # The source and the test files are archived from the commit (nothing mounted from the working tree); every container
 # runs the runtime image by ID with the label tx2.holder=DX-ERA2.
@@ -69,20 +69,20 @@ run() { # MODE SETTING EXTRA-ENV FILES EXPR
     > "$out/$mode-$s.log" 2>&1 || status=1
   echo "$mode $s: $(grep -E '^DX-S[56](R2|R3)?_RESULT ' "$out/$mode-$s.log" | tail -1 | cut -c1-300 || echo 'no summary')"
 }
-phases=${ERA6_PHASES:-attack3 attack2 era outcome ids r22}
+phases=${ERA6_PHASES:-cases3 cases2 era outcome ids r22}
 s5="-i /exp/s5/fuzz.clj"
 rule=; [[ ${RULE:-0} == 1 ]] && rule="TX2_REMOVAL_REPLAY_RULE=1"
 for p in $phases; do
   case $p in
-    attack3) for s in accounts-on accounts-on-nopred accounts-on-serial accounts-on-general accounts-on-general-nopred group-accounts accounts-on-import; do
-               run attack3 "$s" "$rule" "$s5 -i /exp/s5/attack3_gate.clj" "(s5-attack3/main)"; done ;;
-    attack2) for s in server accounts-on accounts-on-general; do run attack2 "$s" "$rule" "$s5 -i /exp/s5/attack_gate.clj -i /exp/s5/attack2_gate.clj" "(s5-attack2/main)"; done ;;
-    era) for s in era-server era-per-account; do run era "$s" "" "-i /exp/s5/attack3_era.clj" "(s5-attack3-era/main)"; done ;;
+    cases3) for s in accounts-on accounts-on-nopred accounts-on-serial accounts-on-general accounts-on-general-nopred group-accounts accounts-on-import; do
+               run cases3 "$s" "$rule" "$s5 -i /exp/s5/cases3_gate.clj" "(s5-cases3/main)"; done ;;
+    cases2) for s in server accounts-on accounts-on-general; do run cases2 "$s" "$rule" "$s5 -i /exp/s5/cases_gate.clj -i /exp/s5/cases2_gate.clj" "(s5-cases2/main)"; done ;;
+    era) for s in era-server era-per-account; do run era "$s" "" "-i /exp/s5/cases3_era.clj" "(s5-cases3-era/main)"; done ;;
     outcome) for s in server general accounts-on; do run outcome "$s" "$rule" "$s5 -i /exp/s6/outcome_gate.clj" "(s6-outcome/main)"; done ;;
     ids) for s in accounts-on accounts-on-serial accounts-on-general group-accounts; do run ids "$s" "$rule" "$s5 -i /exp/s6/stored_ids_gate.clj" "(s6-ids/main)"; done ;;
-    # [DX-ERA6 eighth pass] the fourth save line review's R2-2 group (s5/attack3_gate.clj, S5_ONLY=r22) in its two
+    # [DX-ERA6 eighth pass] the fourth save line review's R2-2 group (s5/cases3_gate.clj, S5_ONLY=r22) in its two
     # settings for this branch: R2-2 closed with the replay rule off and on (REVIEW-4 R4-3)
-    r22) for s in era6-rule-off era6-rule-on; do run r22 "$s" "S5_ONLY=r22" "$s5 -i /exp/s5/attack3_gate.clj" "(s5-attack3/main)"; done ;;
+    r22) for s in era6-rule-off era6-rule-on; do run r22 "$s" "S5_ONLY=r22" "$s5 -i /exp/s5/cases3_gate.clj" "(s5-cases3/main)"; done ;;
   esac
 done
 # [DX-ERA6 eighth pass] the gates pass only when exactly the tests listed in era6/expected-save-line.json fail, each

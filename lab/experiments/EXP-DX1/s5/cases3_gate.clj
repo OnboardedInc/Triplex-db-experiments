@@ -1,8 +1,8 @@
-(ns s5-attack3
-  "[DX-S5 third review] Attacks on the save line's answer to the second review (head cdfc70e02): the one-way account-ID
+(ns s5-cases3
+  "[DX-S5 third review] Cases on the save line's answer to the second review (head cdfc70e02): the one-way account-ID
   setting and its function move, account authority, and R2-2's replay rule. Reviewer's tests; they do not change the
-  code under review. Each case prints one DX-S5R3_ATTACK line and asserts the contract the S6 page states (section 12),
-  so a failing assertion is a finding. Run by s5/clj-run3.sh (mode attack3) after s5/fuzz.clj."
+  code under review. Each case prints one DX-S5R3_CASES line and asserts the contract the S6 page states (section 12),
+  so a failing assertion is a finding. Run by s5/clj-run3.sh (mode cases3) after s5/fuzz.clj."
   (:require [clojure.data.json :as json] [clojure.string :as str] [clojure.test :refer [deftest is]]
             [datomic.api :as d] [triplex.gateway.storage :as storage] [triplex.gateway.main :as main]
             [triplex.gateway.commit :as commit] [triplex.gateway.account-claims :as ac]
@@ -13,7 +13,7 @@
 (def counter (atom 21000000))
 (defn- block [] (assoc (wide/identity-block :wide (swap! counter inc)) :kind :wide))
 (defn- head [conn] (storage/head-position (d/db conn)))
-(defn- line [m] (println "DX-S5R3_ATTACK" (json/write-str m)))
+(defn- line [m] (println "DX-S5R3_CASES" (json/write-str m)))
 (defn- save [conn spec] (second (fz/input-of {:seed 0 :counter counter} (merge {:block (block) :source (head conn) :retires []} spec))))
 (defn- with-account [input account] (cond-> input account (assoc "account" account)))
 (defn- cur [name owner field] (get (fz/read-owner name owner {"validAt" 5.0}) field))
@@ -444,7 +444,7 @@
           (is (= [200 nil] (:frame1NamingTheAccount r)) "an import chain that names its account continues across the transition"))))))
 
 (defn main []
-  (let [r (clojure.test/run-tests 's5-attack3)]
+  (let [r (clojure.test/run-tests 's5-cases3)]
     (println "DX-S5R3_RESULT" (json/write-str (assoc (select-keys r [:test :pass :fail :error])
                                                      :settings (into (sorted-map) (filter (fn [[k]] (str/starts-with? k "TX2_")) (System/getenv))))))
     (shutdown-agents)

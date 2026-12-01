@@ -7,7 +7,7 @@
 # under a supervisor that restarts them, and the SDK driver (s6/sdk-stack.ts, bundled) saving through TriplesLive.
 # While the driver saves, faults at random intervals: the transactor stopped (SIGTERM) or killed (SIGKILL) and
 # restarted, paused for 6 s (SIGSTOP; the gateway's 5 s deref times out), or a gateway killed (SIGKILL); the driver's
-# proxies drop connections. Then quiet, every outcome verified, and the constraint attacks. Times are diagnostic.
+# proxies drop connections. Then quiet, every outcome verified, and the constraint cases. Times are diagnostic.
 set -uo pipefail
 cd /opt/datomic
 work=/out/work; mkdir -p "$work"; chmod 777 "$work"

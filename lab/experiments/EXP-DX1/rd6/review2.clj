@@ -1,13 +1,13 @@
 (ns rd6-review2
-  "[DX-RD6, second review] Attacks on the hardened cut lookup (group_cut_guard.clj), on the writers' audit gate
+  "[DX-RD6, second review] Cases on the hardened cut lookup (group_cut_guard.clj), on the writers' audit gate
   (rd7/audit.clj) and on the default flip. Reviewer's tests; they change none of the code under review. Loaded after
-  wfix1/regression.clj, w2/wide_gate.clj, s5/fuzz.clj, rd7/audit.clj and rd6/attacks.clj (rd6/run2.sh).
+  wfix1/regression.clj, w2/wide_gate.clj, s5/fuzz.clj, rd7/audit.clj and rd6/cases.clj (rd6/run2.sh).
   Each test prints one DX-RD6R2 line."
   (:require [clojure.data.json :as json] [clojure.string :as str] [clojure.test :refer [deftest is testing]]
             [datomic.api :as d] [triplex.gateway.main :as main] [triplex.gateway.storage :as storage]
             [triplex.gateway.pinned :as pinned] [triplex.gateway.group-cut :as group-cut]
             [triplex.gateway.reach :as reach] [triplex.gateway.group :as group]
-            [s5-fuzz :as fz] [wfix1-regression :as reference] [rd6-attacks :as a] [rd7-audit :as audit])
+            [s5-fuzz :as fz] [wfix1-regression :as reference] [rd6-cases :as a] [rd7-audit :as audit])
   (:import [java.util Random]))
 
 (defn emit [m] (println "DX-RD6R2" (json/write-str m)) (flush))

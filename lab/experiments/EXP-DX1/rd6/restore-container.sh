@@ -40,7 +40,7 @@ cp=$(DATOMIC_EXT_CLASSPATH=/opt/gateway/src bin/classpath)
 tx() { DATOMIC_EXT_CLASSPATH=/opt/gateway/src java -server -Xms96m -Xmx512m -XX:+UseSerialGC -cp "$cp" clojure.main -m datomic.launcher "$work/tx.properties" >> /out/transactor.log 2>&1 & tx_pid=$!; wait_tcp "$tx_pid" 4334; }
 phase() { DATOMIC_URI_TEMPLATE="$template" WFIX1_URI="$template" java -Xmx1500m -XX:+UseSerialGC -Dtriplex.codec.spec=/opt/gateway/codec-spec.json \
   -cp "/opt/gateway/src:$cp" clojure.main -i /exp/wfix1/regression.clj -i /exp/w2/wide_gate.clj -i /exp/s5/fuzz.clj -i /exp/rd7/audit.clj \
-  -i /exp/rd6/attacks.clj -i /exp/rd6/review2.clj -e "(rd6-review2/restore-phase \"$1\")" >> /out/phase-$1.log 2>&1; }
+  -i /exp/rd6/cases.clj -i /exp/rd6/review2.clj -e "(rd6-review2/restore-phase \"$1\")" >> /out/phase-$1.log 2>&1; }
 mkdir -p /tmp/erasure; export TRIPLEX_ERASURE_DIRECTORY=/tmp/erasure
 tx
 phase a

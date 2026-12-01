@@ -1,4 +1,4 @@
-// [DX-ACT10, fifth review] Attacks on the Publish line at 850517da9 (code 8455107b6): the one-part head and a mixed
+// [DX-ACT10, fifth review] Cases on the Publish line at 850517da9 (code 8455107b6): the one-part head and a mixed
 // fleet with the previous round's build, the closing piece's margin with real cursors, payload-free archive rows and
 // history, the 32-release bound on a transition, `SettingsPending` that does not end, the calendar row. Real code over
 // memstore.ts (in process, diagnostic only). The harness (setup to oracle) is review4.test.ts's.

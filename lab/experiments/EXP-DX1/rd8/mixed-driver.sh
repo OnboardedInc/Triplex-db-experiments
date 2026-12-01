@@ -12,7 +12,7 @@ for port in $ports; do
   (exec 3<>/dev/tcp/"$ADDR"/"$port") 2>/dev/null || { echo "port $port never opened" >&2; exit 2; }
 done
 cp="/opt/gateway/src:$(DATOMIC_EXT_CLASSPATH=/opt/gateway/src bin/classpath)"
-load=(-i /exp/wfix1/regression.clj -i /exp/w2/wide_gate.clj -i /exp/s5/fuzz.clj -i /exp/rd7/audit.clj -i /exp/rd6/attacks.clj -i /exp/rd6/fleet.clj)
+load=(-i /exp/wfix1/regression.clj -i /exp/w2/wide_gate.clj -i /exp/s5/fuzz.clj -i /exp/rd7/audit.clj -i /exp/rd6/cases.clj -i /exp/rd6/fleet.clj)
 status=0
 if [[ $phase == fleet ]]; then
   RD6_OUT=/out RD6_WRITER=http://$ADDR:8080 RD6_READERS="off=http://$ADDR:8081,on=http://$ADDR:8082,unset=http://$ADDR:8083" \

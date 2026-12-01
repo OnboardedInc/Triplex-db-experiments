@@ -1,11 +1,11 @@
-(ns era3-attack4
-  "[DX-ERA3, fourth review] Attacks on DX-ERA2 at bd4ec0d1a (gateway code f8725b97b): the commit as the boundary
+(ns era3-cases4
+  "[DX-ERA3, fourth review] Cases on DX-ERA2 at bd4ec0d1a (gateway code f8725b97b): the commit as the boundary
   (TX2_REMOVAL_COMMIT_BOUNDARY), the rebuild route, a read that publishes first, a fleet mixing the two boundaries,
   deliveries with removals pending on both sides, the save line's R2-2, and a fuzzer whose schedules choose each
   gateway's boundary and add log restores and the rebuild route. A gateway's boundary is a per-process switch read at
   load; in one process a request runs on 'the commit gateway' or 'the log gateway' by setting that switch and clearing
-  the cut cache before it. Loaded after wfix1/regression.clj, era2/gate.clj, era3/attack.clj, attack2.clj and
-  attack3.clj; era3/run.sh runs it with ERA3_MAIN=4. Q9 and Q10 verify the derived-copies review's B5 and B2 (run them
+  the cut cache before it. Loaded after wfix1/regression.clj, era2/gate.clj, era3/cases.clj, cases2.clj and
+  cases3.clj; era3/run.sh runs it with ERA3_MAIN=4. Q9 and Q10 verify the derived-copies review's B5 and B2 (run them
   with TRIPLEX_ERASURE_SHRED_GRACE_MS=0 TX2_ID_LISTS=1 TX2_SWEEP=1); Q11 is R2-2 for a creation with no frame source.
   Review: era3/REVIEW-4.md."
   (:require [clojure.data.json :as json] [clojure.string :as str] [datomic.api :as d]
@@ -13,8 +13,8 @@
             [triplex.gateway.removal-scope :as rs] [triplex.gateway.scope :as scope]
             [triplex.gateway.removal-commit :as rc] [triplex.gateway.group :as group]
             [triplex.gateway.write-policy :as policy] [triplex.gateway.envelope :as envelope]
-            [triplex.gateway.main :as main] [triplex.gateway.storage :as storage] [wfix1-regression :as offers] [era2-gate :as g] [era3-attack :as a] [era3-attack2 :as b]
-            [era3-attack3 :as c])
+            [triplex.gateway.main :as main] [triplex.gateway.storage :as storage] [wfix1-regression :as offers] [era2-gate :as g] [era3-cases :as a] [era3-cases2 :as b]
+            [era3-cases3 :as c])
   (:import [java.util Random]))
 
 (def mode a/mode)

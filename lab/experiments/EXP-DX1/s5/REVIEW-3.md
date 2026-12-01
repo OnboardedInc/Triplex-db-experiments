@@ -11,7 +11,7 @@ pinned lab runtime with the head's gateway sources and codec spec, three other b
 the SDK drivers bundled from the head's built SDK, started by image ID, with nothing mounted but an output directory.
 `s5/review3-runs.sh` lists the counted runs.
 
-- `tx2-dxs5r3:4131f3685f94`, `sha256:e6d17e7f58f4…` (source `4131f3685`): the attacks in 7 settings, the second
+- `tx2-dxs5r3:4131f3685f94`, `sha256:e6d17e7f58f4…` (source `4131f3685`): the cases in 7 settings, the second
   review's tests in 3, the removal branch's rule in 2, the native logs and identities, both transition stacks, U1 and
   the mixed fleet.
 - `tx2-dxs5r3:89045bd1edc6`, `sha256:c92612abd4ae…` (source `89045bd1e`, adding the reopen test with the real
@@ -59,7 +59,7 @@ meant to stop commit again. With the setting absent, no break found.**
   second review's tests pass (143 assertions, 3 settings), and the fuzzer found no difference in 114,720 saves with the
   transition, stale planners and removals as steps.
 
-**The three most serious findings, each with its test** (`s5/attack3_gate.clj` unless named):
+**The three most serious findings, each with its test** (`s5/cases3_gate.clj` unless named):
 
 1. **R3-1 (High): the old general writer comes back on a reopen** (above).
    `a-reopen-with-another-commit-hash-restores-the-old-ident` under `accounts-on-nopred` and
@@ -141,7 +141,7 @@ too; neither is a regression from the base, where the SDK's own replay stored th
 **Run side by side, not merged.** A trial merge of `03bb49cd3` into `cdfc70e02` (a scratch worktree, discarded)
 conflicts in 5 files, 12 hunks: `main.clj` 5, `storage.clj` 3, `DatomicStorageAdapter.ts` 2, `privacy.clj` 1 and
 `ha1/local.ts` 1. Resolving them is the builders' work; a resolution of mine would be the thing tested. Each rule ran
-on its own build with the same requests: `s5/attack3_gate.clj` on the head (7 settings), `s5/attack3_era.clj` on
+on its own build with the same requests: `s5/cases3_gate.clj` on the head (7 settings), `s5/cases3_era.clj` on
 `03bb49cd3` (its default and `TX2_REMOVAL_PER_ACCOUNT=1`, the same answers in both).
 
 | Case (the same values each time) | Head (S6b) | Removal branch (ERA2) | Right |
@@ -174,12 +174,12 @@ on its own build with the same requests: `s5/attack3_gate.clj` on the head (7 se
      removal branch never had them);
    - keep IMP2's `families` beside the per-account entry in `privacy.clj`;
    - carry `removalSeen` in the head's `wire()`;
-   - then rerun `s5/attack3_gate.clj` (r22 cases) and `s5/attack3_era.clj` on the merged build: every case's "right"
+   - then rerun `s5/cases3_gate.clj` (r22 cases) and `s5/cases3_era.clj` on the merged build: every case's "right"
      column above must hold.
 
 ## 3. What held
 
-| Claim | How it was attacked | Cases | Result |
+| Claim | How it was tested | Cases | Result |
 |---|---|---|---|
 | A save prepared before the transition and submitted after it is refused, stores nothing, and its replay stores once (S6 12.2); a stale head gateway recovers on the SDK's first replay | 7 writers (one-owner narrow and wide, several owners, creation, general, import frame, settlement frame), each naming its account and not, the transition committed between plan and submit; 7 settings (per-subject, serial, general, predecessor lookup off for both, group commit, import pipeline) | 98 | all `409 CasConflict`, nothing stored, the replay `200`; every account-named replay stored the scoped claim and no plain one |
 | Two processes turning the setting on at once write the same values | 3 threads of one process at once on 12 databases, 7 settings | 84 databases | setting 1 everywhere; every moved function's old ident refuses and its twin keeps the original body |
@@ -189,8 +189,8 @@ on its own build with the same requests: `s5/attack3_gate.clj` on the head (7 se
 | R2-2 for the SDK's replay | a removal between a save's plan and its submit, then the SDK's replay (`frameSourceK` its first source): one-owner narrow and wide, creation, general, import frame | 25 races (per-subject settings) | every replay declined, nothing stored; with the per-subject writers off the removal waited for the save's lock (10, by design) |
 | With the setting absent, nothing stored changes (asked by the coordinator) | one fixed sequence of 240 saves on the head, the head again, `23b7df344` and `a6d02225c`; SHA-256 over every log datom but `:db/txInstant`, then datom by datom | 2 settings x 4 builds | identical datom for datom, apart from the scope's random key (`s5/logdigest.clj`, `s5/logdiff.py`) |
 | Identities equal to the base with every option off (S6 section 6) | `s3/idents.clj` on the head and `23b7df344`, `s3/compare-idents.py` | 6 settings | 58 keys equal in each, none missing; 8 new keys, all of the several-owners and creation namespaces |
-| The second review's tests, as the builder updated them | `s5/attack2_gate.clj` on this image; the builder's edits read: 5 assertions changed to the new contract (one stored operation-ID form, `taken` for another account's plain claim, the general writer's lock in the R2-2 race, the first call's compile excluded from R2-10's ratio); none drops a check | 3 settings, 36 tests | 143 assertions, 0 failures |
-| The removal branch's own rule, where it holds | `s5/attack3_era.clj`: a save racing a removal, then a resend of the same command, then the same values under a new command | 6 (3 writers x 2 settings) | race and resend declined, the command recorded; the new command stored |
+| The second review's tests, as the builder updated them | `s5/cases2_gate.clj` on this image; the builder's edits read: 5 assertions changed to the new contract (one stored operation-ID form, `taken` for another account's plain claim, the general writer's lock in the R2-2 race, the first call's compile excluded from R2-10's ratio); none drops a check | 3 settings, 36 tests | 143 assertions, 0 failures |
+| The removal branch's own rule, where it holds | `s5/cases3_era.clj`: a save racing a removal, then a resend of the same command, then the same values under a new command | 6 (3 writers x 2 settings) | race and resend declined, the command recorded; the new command stored |
 | The fuzzer: candidate (every per-subject writer) against the general writer as control, with faults, a second account, the transition at one third of the steps, stale planners after it, removals alone and racing a save with the SDK's replay | `s5/fuzz.clj`, 3 settings (per-subject, serial, general with predecessor lookup off) x 8 seeds x 3,000 steps, the three settings at once; each step compares answers and receipts, and every 400 steps the stored datoms, every read route and the feed | 114,720 saves (93,120 serial, 21,600 concurrent in 48 rounds of 2 and 4 writers); 10,274 with an unknown outcome injected; 15,863 of a second account; 24 transitions; 1,401 stale-planner saves; 1,437 removals; 720 removal races | 0 differences, 240 deep compares equal, 0 unjustified refusals; every stale-planner save refused on both scopes and none stored; every replay across a landed removal declined |
 
 ## 4. Not tested

@@ -251,7 +251,7 @@ function store(dir) {
 
 /**
  * Simulate one run's document. o.at is the commit the code came from; o.tree the source label recorded (default the code's);
- * o.edit(receipt) mutates the receipt after its run (a relabelling attack: ledger and provenance keep the original binding).
+ * o.edit(receipt) mutates the receipt after its run (a relabelling cases: ledger and provenance keep the original binding).
  */
 function run(S, o, homes) {
   const ob = OBL.get(o.obligation), at = o.at, id = o.id;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [DX-RD6, third review] One in-memory JVM on an image built from the head under review (its gateway sources are the
-# image's own), with that head's S5 harness, rd7/audit.clj and rd6/attacks.clj, and this folder's r3.clj. One ordinary
+# image's own), with that head's S5 harness, rd7/audit.clj and rd6/cases.clj, and this folder's r3.clj. One ordinary
 # heavy token per call:
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label DX-RD6-r3 -- \
 #     bash lab/experiments/EXP-DX1/rd6/r3/clj-run.sh OUT HEAD_CHECKOUT IMAGE MODE SETTING [R3_PLANT]

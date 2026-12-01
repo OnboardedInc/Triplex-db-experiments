@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""[DX-ERA3] Summarise fuzzer runs of era3/attack.clj: violations by message, outcome tallies, and the exact coverage
+"""[DX-ERA3] Summarise fuzzer runs of era3/cases.clj: violations by message, outcome tallies, and the exact coverage
 of each schedule dimension (the schedules are regenerated from the run's seed with Java's java.util.Random, and the
 regeneration is checked against the schedules named in the run's violation lines).
 Usage: summarize.py RUN_DIR... (each RUN_DIR holds run.log; the mode and seed are read from it and its name)."""

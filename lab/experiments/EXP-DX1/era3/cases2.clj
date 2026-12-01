@@ -1,13 +1,13 @@
-(ns era3-attack2
-  "[DX-ERA3, second review] Attacks on the fixed removal (DX-ERA2 at 27733d980): the declaration step, late
+(ns era3-cases2
+  "[DX-ERA3, second review] Cases on the fixed removal (DX-ERA2 at 27733d980): the declaration step, late
   transactions, mixed versions, cross-database delivery, misnamed tickets, derived copies made before a removal, and a
   fuzzer whose schedules include the declaration. Loaded after wfix1/regression.clj, era2/gate.clj and
-  era3/attack.clj (whose hooks and helpers it reuses); era3/run.sh runs it with ERA3_MAIN=2. Review: era3/REVIEW-2.md."
+  era3/cases.clj (whose hooks and helpers it reuses); era3/run.sh runs it with ERA3_MAIN=2. Review: era3/REVIEW-2.md."
   (:require [clojure.data.json :as json] [clojure.string :as str] [datomic.api :as d]
             [triplex.gateway.erase :as erase] [triplex.gateway.privacy :as privacy]
             [triplex.gateway.removal-scope :as rs] [triplex.gateway.storage :as storage]
             [triplex.gateway.scope :as scope] [triplex.gateway.main :as main] [triplex.gateway.removal-commit :as rc]
-            [wfix1-regression :as offers] [era2-gate :as g] [era3-attack :as a])
+            [wfix1-regression :as offers] [era2-gate :as g] [era3-cases :as a])
   (:import [java.util Random]))
 
 (def mode a/mode)

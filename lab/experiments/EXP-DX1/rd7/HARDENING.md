@@ -28,11 +28,11 @@ answer.
 
 | Check | Without the guard | With the guard |
 | --- | --- | --- |
-| The review's `attack grouped` case, an interior member's position retracted (`grouped-saves-and-the-cut-lookup`; option sets `on` and `cut`) | 2 of 6 reads differ, each set | **0 of 6** |
+| The review's `cases grouped` case, an interior member's position retracted (`grouped-saves-and-the-cut-lookup`; option sets `on` and `cut`) | 2 of 6 reads differ, each set | **0 of 6** |
 | The same number then asserted on another entity | 2 of 6, each set | **0 of 6** |
 | Every other case of the review's targeted tests, 9 writer settings (server, grouped, owner head, serial, general, index, import, hints, accounts) | as the review: equal everywhere except the short-cut's own planted break (R6-1: 2 of 2 and 1 of 12 under `on` and `short`) | the same counts, case by case; tests 8 per setting, 0 failed, 0 errors in both runs |
 | `rd7/harness.clj` `guard-main`: positions 0 to 999 at 43 pins against the lookup ref on the past view; 300 transactions, 30 interior positions retracted and 30 asserted again on new entities, 400 numbers never written | 22 of 43,000 lookups differ | **0 of 43,000** (1,290 fell back to the view) |
-| The review's fuzz hook (`rd6-attacks/fuzz-main`, unchanged), `TX2_PINNED_CUT_LOOKUP=1` at load so `on`, `cut` and `hard` run the guard; seed 11, 600 serial steps, 2 rounds, unsealed protection, removals, faults; server, serial, grouped, import | — | 61,865 read shapes x 4 option sets = 247,460 comparisons, **0 differences**; 514,281 short-cut answers; S5's own comparison 0 differing; the review's audit 0 violations on both scopes of every point |
+| The review's fuzz hook (`rd6-cases/fuzz-main`, unchanged), `TX2_PINNED_CUT_LOOKUP=1` at load so `on`, `cut` and `hard` run the guard; seed 11, 600 serial steps, 2 rounds, unsealed protection, removals, faults; server, serial, grouped, import | — | 61,865 read shapes x 4 option sets = 247,460 comparisons, **0 differences**; 514,281 short-cut answers; S5's own comparison 0 differing; the review's audit 0 violations on both scopes of every point |
 
 The runs without the guard are the same image with `TX2_PINNED_CUT_LOOKUP` unset at load (the guard is then not
 installed; the harness switches the option per read, which reaches the builder's lookup).
@@ -55,7 +55,7 @@ not; the server session's A1 step is the place for it (condition 3).
 
 ## 2. The writers' audit gate (condition 1)
 
-**The rule** (`rd7/audit.clj`) is the review's `audit` (`rd6/attacks.clj`) unchanged, with a verdict. Over every
+**The rule** (`rd7/audit.clj`) is the review's `audit` (`rd6/cases.clj`) unchanged, with a verdict. Over every
 transaction of a database's log, the gate fails on:
 
 - **(a)** a transaction that retracts a datom of a subject (an entity that has ever had `:triplex.entity/id`) without
@@ -103,7 +103,7 @@ other heads mount that head's gateway sources and S5 harness on the lab runtime 
 | `9f210018f` (the save line's fourth pass as it stood) | memory, the same 5 settings (seeds 41, 42), 10,063 saves | 20 | 18,402 | 0 | 0 / 0 (2 asserted) | 0 | 282 | pass |
 | `f771157ae` (removal-per-account line), its removal options off | memory, server, serial, group, 5,838 saves | 12 | 10,614 | 0 | 0 / 0 | 0 | 156 | pass |
 | `f771157ae`, `TX2_REMOVAL_PER_ACCOUNT=1 TX2_REMOVAL_SUBJECT_CHECK=1 TX2_REMOVAL_REPLAY_RULE=1 TX2_REMOVAL_COMMIT_BOUNDARY=1` | memory, server, serial, group, 5,838 saves | 12 | 10,784 | 0 | 0 / 0 | 0 | 156 | pass |
-| each of the four heads | the review's targeted tests (`attack`), every scope audited, 6 to 9 settings | — | — | only in the tests that plant the review's breaks | only in the grouped test's planted break | 0 | — | as designed: product-writer scopes all pass |
+| each of the four heads | the review's targeted tests (`cases`), every scope audited, 6 to 9 settings | — | — | only in the tests that plant the review's breaks | only in the grouped test's planted break | 0 | — | as designed: product-writer scopes all pass |
 
 The in-memory runs use the gate's sizes (2 seeds x 600 serial steps and 2 concurrent rounds per setting, unsealed
 protection, removals, faults, value types).
@@ -117,7 +117,7 @@ gate's own writes):
 | `position` (R6-3: a position retracted, then the number asserted on another entity) | 4 of 4 scopes fail (b): 4 retractions, 4 repeats | 2 of 2 databases fail (b) and the step exits 1 | `DX-RD7_AUDIT_GATE fail`, exit 1 |
 | none (the run above) | 20 of 20 pass | 2 of 2 pass | `DX-RD7_AUDIT_GATE pass`, exit 0 |
 
-The review's own attack tests also fail the audit exactly where they plant: `a-retraction-without-an-assertion` (1
+The review's own cases tests also fail the audit exactly where they plant: `a-retraction-without-an-assertion` (1
 violation), `a-retraction-then-reassertion-and-a-moved-datom` (2), `grouped-saves-and-the-cut-lookup` (1 retraction,
 1 repeat), in every setting and head; `index-entries-after-the-pin` shows the first named exception (1 index-only
 retraction, a pass).
@@ -142,7 +142,7 @@ markers (checked in the first difference). The save line's standing fuzz does no
 subject and asserts nothing. A root always holds at least one text (`owner_root.clj` `decode` refuses a root with
 none), so every fold moves at least one text onto the subject and the short-cut refuses a subject folded after the
 pin. The three places now say so and cite the review. The audit confirms it on data: 5 folds in the owner-head
-setting of every attack run (each `+row -row -root` on the subject), 0 violations.
+setting of every cases run (each `+row -row -root` on the subject), 0 violations.
 
 **R6-2 (Info): the reach route's parsed-entity cache.** With every option off, `entity_cache.clj` (on by default, 256
 MiB) keys each parsed entity by entity and revision on every `/v2/.../reach` and `reach-many` read, pinned or not
@@ -155,7 +155,7 @@ with no other assertion on the subject, which breaks both; a change that also as
 passes (a). To make the rest visible the audit prints a report-only count (d): every transaction that touches an
 existing subject's rows, markers or root without asserting its revision, folds counted apart (they change no logical
 row) and entities born in that transaction left out. On every database audited here (section 2's runs) it found only
-the review's planted hypothetical writers (3 row retractions and 2 row assertions per attack run) and the owner-head
+the review's planted hypothetical writers (3 row retractions and 2 row assertions per cases run) and the owner-head
 folds; no product writer. Second pass: the review ruled (d) a failing rule with those two exceptions,
 and added (e); both now fail the gate (section 7.4). First pass, for the record: it was printed but not enforced, because it goes beyond the review's rule and no review has vetted it against every
 writer (for example the save ledger's implicit revisions in the grouped settings).
@@ -174,7 +174,7 @@ only, no gateway source) for every in-memory run; the stack gates on the product
 | `rd1/shortcut-gate` (readers off, both on, cut lookup alone, tuned; owner head on) | 92,880 comparisons, **0 differences**; both-on readers 1,522,752 short-cut answers |
 | RD5 gate (`rd5/gate.sh`; the tuned readers with both options on) | 30,548 comparisons, **0 differences**; probes finished |
 | `srv2/read-cost.sh` (from `957a4f836`; 42,277 grouped saves after the pin, pins 61 to 42,638) | 1,020 comparisons, **0 differences**. Diagnostic times on a busy Mac: old pin, one seat, p50 4.06 ms off, 1.65 cut lookup alone, 1.03 both on, 1.32 tuned; 16 seats 1,156 / 4,038 / 4,016 / 3,659 reads/s (SRV2's run without the guard: 4.86 / 1.30 / 1.56 ms, 1,408 / 4,669 / 4,463 reads/s) |
-| The review's targeted tests (`rd6/attacks.clj`), 9 settings, options off and the guard on | 8 tests per setting, 0 failures, 0 errors, both runs; counts in section 1 |
+| The review's targeted tests (`rd6/cases.clj`), 9 settings, options off and the guard on | 8 tests per setting, 0 failures, 0 errors, both runs; counts in section 1 |
 | The review's fuzz hook, guard on, 4 settings | 247,460 comparisons, 0 differences (section 1) |
 | Guard against the past view (`guard-main`) | 0 of 43,000 (builder 22) |
 | The writers' audit gate, the one command, on this head | **pass** (section 2) |
@@ -232,7 +232,7 @@ names, and every readback of `pinnedShortcut` / `pinnedCutLookup`, read one by o
 | `demo/server-up.sh` G7 | read `=1` from the container's environment as on, anything else as off | unset or `1` is on, `0` off (the gateway's rule) |
 | `rd7/clj-run.sh` | the "without the guard" runs left the setting out | they set `TX2_PINNED_CUT_LOOKUP=0` (documented in the script) |
 | `stack/up.sh` | always passes `${DX_PINNED_SHORTCUT:-0}` and `${DX_PINNED_CUT_LOOKUP:-0}` | unchanged: explicit; its stacks (the scorecard's included) stay off unless asked. Its own default is a separate decision |
-| Checked and unaffected | `rd1/shortcut-gate/container.sh`, `rd5/container.sh`, `rd5/second-reader.sh`, `api1/container.sh`, `rd1/saves-gate/gate.sh` (explicit values); `chk1/read.ts`, `erase1/regression.ts`, `rd1/pinned-ladder.ts`, `v01/adopted-server.ts`, `api1/*.ts`, `rd5/gate.ts` (assert the readback against what their launcher passed); `int3/reach-gate.ts` (its readers come from `stack/up.sh`, explicit); `scale2/mini.sh`, `actv-lazy/act7/miniature.sh`, `v01/study-server.ts`, `xq1/server.ts` (explicit through `stack/up.sh`); in-memory harnesses that switch the vars per read (`rd6/attacks.clj`, `rd7/harness.clj`) | — |
+| Checked and unaffected | `rd1/shortcut-gate/container.sh`, `rd5/container.sh`, `rd5/second-reader.sh`, `api1/container.sh`, `rd1/saves-gate/gate.sh` (explicit values); `chk1/read.ts`, `erase1/regression.ts`, `rd1/pinned-ladder.ts`, `v01/adopted-server.ts`, `api1/*.ts`, `rd5/gate.ts` (assert the readback against what their launcher passed); `int3/reach-gate.ts` (its readers come from `stack/up.sh`, explicit); `scale2/mini.sh`, `actv-lazy/act7/miniature.sh`, `v01/study-server.ts`, `xq1/server.ts` (explicit through `stack/up.sh`); in-memory harnesses that switch the vars per read (`rd6/cases.clj`, `rd7/harness.clj`) | — |
 
 ### 7.3 The guard reports itself
 
@@ -276,7 +276,7 @@ exception holds for the product's fold.
 | none (G1 on this head) | — | 20 of 20 scopes pass; (d) 0, (e) 0 | 2 of 2 databases pass; (d) 0, (e) 0 | pass, exit 0 |
 
 **Product writers on (d) and (e): 0 on both** in every run of this pass: G1 (22 databases, 19,482 transactions), the
-attacks of G4 in 9 settings (every product-writer scope), the review's fuzz hook (server and grouped, both scopes of
+cases of G4 in 9 settings (every product-writer scope), the review's fuzz hook (server and grouped, both scopes of
 every point). The only (d) counts anywhere are the review's planted writers, whose scopes already fail (a).
 
 ### 7.5 The four standing gates
@@ -289,7 +289,7 @@ token):
 rd7-g1) env DX_RD7_IMAGE=$IMG "$@" bash $X/rd7/audit-gate.sh $E/$name $E/<this merge's production step>-t1 ;;   # not under $H
 rd7-g2) env "$@" $H bash $X/rd7/g2-idents.sh $E/$name <merge base> $IMG ;;
 rd7-g3) env DX_B2_IMAGE_ID=$IMG "$@" $H bash $X/rd7/g3-paired.sh $E/$name <merge base> ;;
-rd7-g4) env DX_RD7_IMAGE=$IMG "$@" $H bash $X/rd7/g4-attacks.sh $E/$name ;;
+rd7-g4) env DX_RD7_IMAGE=$IMG "$@" $H bash $X/rd7/g4-cases.sh $E/$name ;;
 ```
 
 | Gate | When (the review's rule) | Result on this head (`38e99e6d6`, image `b6fcb53928c1…`) |
@@ -297,7 +297,7 @@ rd7-g4) env DX_RD7_IMAGE=$IMG "$@" $H bash $X/rd7/g4-attacks.sh $E/$name ;;
 | **G1** `rd7/audit-gate.sh`: memory (5 writer settings and the fold test) and the production gate's PostgreSQL database, rules (a) to (e) | every merge that changes a writer, a stored function or a write route | **pass**: 22 databases, 19,482 transactions; (a) 0, (b) 0 / 0, (c) 0 of 342 removal transactions, (d) 0 (folds counted apart), (e) 0; fold test: 3 folds, 0 of 12 head reads and 0 of 126 pinned reads differ warm against cold or against before the fold; production gate R 840 of 840, S 88 of 88, wide 2 of 2, 0 expired |
 | **G2** `rd7/g2-idents.sh BASE`: identities in the 8 settings plus the options unset, `1`, `0`, and the base setting with `0` | every merge that touches a namespace loaded before `commit.clj`, or the two options | **pass**: 70 of 70 equal to `65a851d1b` in all 12 settings, 0 new keys |
 | **G3** `rd7/g3-paired.sh BASE`: both options `0` on this tree; native log, replies, key store | every merge | **pass**: identical to `65a851d1b`, with removals and without (unsealed and sealed in each) |
-| **G4** `rd7/g4-attacks.sh`: the review's attacks under the default, 9 settings, every scope audited | any change to `pinned.clj`, `group_cut.clj`, `group_cut_guard.clj`, the short-cut's rule in `cross_index.clj`, the pinned paths of `lean.clj` and `reach.clj` | **pass**: 8 tests per setting, 0 failures, 0 errors; the planted breaks fail the audit (2 per setting, 3 in grouped); every product-writer scope passes (d) and (e) included; the guard's two hypothetical cases 0 of 6 (2 of 6 with `TX2_PINNED_CUT_LOOKUP=0`) |
+| **G4** `rd7/g4-cases.sh`: the review's cases under the default, 9 settings, every scope audited | any change to `pinned.clj`, `group_cut.clj`, `group_cut_guard.clj`, the short-cut's rule in `cross_index.clj`, the pinned paths of `lean.clj` and `reach.clj` | **pass**: 8 tests per setting, 0 failures, 0 errors; the planted breaks fail the audit (2 per setting, 3 in grouped); every product-writer scope passes (d) and (e) included; the guard's two hypothetical cases 0 of 6 (2 of 6 with `TX2_PINNED_CUT_LOOKUP=0`) |
 
 Also run on this head: the review's fuzz hook under the default, server and grouped (seed 71, 600 steps, unsealed
 protection, removals, faults): 31,147 read shapes x 4 option sets, 0 differences, 224,217 short-cut answers, audit and
@@ -463,7 +463,7 @@ the first pass. Anyone setting `TX2_PINNED_CUT_LOOKUP=1` in such a JVM gets the 
 `git diff --stat ca0bed01e` on this head: 14 files, all under `lab/experiments/EXP-DX1/`: `rd6/r3/` (10 files, 503
 lines, the reviewer's, unchanged from `d26b3b3f1`), `rd7/audit.clj` (29 insertions, 16 deletions), `rd7/r3-plants.sh`
 (new, 37 lines), one comment line in `rd7/audit-gate.sh`, and this page. **0 lines under `packages/`**: no gateway,
-stored function or launcher changed, so G2 (identities), G3 (option-off log) and G4 (attacks) would run on the same
+stored function or launcher changed, so G2 (identities), G3 (option-off log) and G4 (cases) would run on the same
 image inputs as the second pass (the image's build-input tag is again `f6ee85f1dd224f92`) and are not rerun; their second-pass results stand.
 
 ## 9. Fourth pass (2026-11-30): the fold comparison is the cached parse
@@ -514,7 +514,7 @@ transactions, R 840 of 840, S 88 of 88, wide 2 of 2, 0 expired). Fold test: 3 fo
 pinned reads differ warm against cold or against before the fold, all 6 fold counts under the exception, (d) 0. So the
 parse comparison holds every product fold seen here (with `fold-gate`'s 4).
 
-**G4 on this head: pass, exit 0** (`DX_RD7_IMAGE=<image> rd7/g4-attacks.sh OUT` under one heavy token, finished 16:15
+**G4 on this head: pass, exit 0** (`DX_RD7_IMAGE=<image> rd7/g4-cases.sh OUT` under one heavy token, finished 16:15
 EST). 9 settings (server, grouped, owner-head, serial, general, index, import, hints, accounts), 8 tests each, 0
 failures, 0 errors; the planted breaks fail the audit (2 per setting, 3 in grouped); every product scope passes the audit
 (30 scopes: 3 or 4 per setting).
@@ -557,7 +557,7 @@ unchanged: it adds the fifth review's `fold-swap-markers` and `fold-root-mask`. 
 | Script | Verdict |
 | --- | --- |
 | `rd7/audit-gate.sh` (G1) | **carries its verdict**: each memory setting needs exactly one audit line and the fuzzer's own `pass: true`; the fold test needs its `DX-RD7_FOLD` line with `pass: true`; the production part needs exactly one audit line; and every step's exit status is folded in. A step that did not run fails it |
-| `rd7/g4-attacks.sh` (G4) | **fixed**: it checked only the tests whose audit line was present, so a planted test that never opened its scope was not noticed. It now requires each planted test present and caught in every setting (the two raw-retraction tests, and the grouped one in `grouped`) and at least one product-writer scope audited. Checked on the earlier G4 logs: they pass; with one planted test's lines removed, it fails naming the test in each setting |
+| `rd7/g4-cases.sh` (G4) | **fixed**: it checked only the tests whose audit line was present, so a planted test that never opened its scope was not noticed. It now requires each planted test present and caught in every setting (the two raw-retraction tests, and the grouped one in `grouped`) and at least one product-writer scope audited. Checked on the earlier G4 logs: they pass; with one planted test's lines removed, it fails naming the test in each setting |
 | `rd7/g2-idents.sh` (G2), `rd7/g3-paired.sh` (G3) | **carry their verdicts**: G2 needs 12 settings compared and 12 equal; G3 needs at least 2 comparisons, all identical |
 | `rd7/clj-run.sh` | **carries**: its exit is each JVM's (the harness exits by its own verdict); the line it prints is display only |
 
@@ -604,8 +604,8 @@ One ordinary heavy token per in-memory command (the audit command takes its own)
 
 ```
 node lab/bin/heavy.mjs --label DX-RD7-guard -- env DX_RD7_IMAGE=$IMG RD7_ENV=TX2_PINNED_CUT_LOOKUP=1 bash lab/experiments/EXP-DX1/rd7/clj-run.sh OUT guard grouped
-node lab/bin/heavy.mjs --label DX-RD7-attack -- env DX_RD7_IMAGE=$IMG RD7_ENV=TX2_PINNED_CUT_LOOKUP=1 bash lab/experiments/EXP-DX1/rd7/clj-run.sh OUT attack "grouped server ownerhead serial general index import hints accounts"
-node lab/bin/heavy.mjs --label DX-RD7-attack-off -- env DX_RD7_IMAGE=$IMG bash lab/experiments/EXP-DX1/rd7/clj-run.sh OUT attack grouped
+node lab/bin/heavy.mjs --label DX-RD7-cases -- env DX_RD7_IMAGE=$IMG RD7_ENV=TX2_PINNED_CUT_LOOKUP=1 bash lab/experiments/EXP-DX1/rd7/clj-run.sh OUT cases "grouped server ownerhead serial general index import hints accounts"
+node lab/bin/heavy.mjs --label DX-RD7-cases-off -- env DX_RD7_IMAGE=$IMG bash lab/experiments/EXP-DX1/rd7/clj-run.sh OUT cases grouped
 DX_RD7_IMAGE=$IMG bash lab/experiments/EXP-DX1/rd7/audit-gate.sh OUT                       # the gate
 DX_RD7_IMAGE=$IMG RD7_PLANT=row RD7_SETTINGS=server bash lab/experiments/EXP-DX1/rd7/audit-gate.sh OUT       # must fail
 DX_RD7_IMAGE=$IMG RD7_PLANT=position RD7_SETTINGS=grouped bash lab/experiments/EXP-DX1/rd7/audit-gate.sh OUT # must fail

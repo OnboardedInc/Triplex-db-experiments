@@ -27,7 +27,7 @@ takes it as final) was there before and is not this branch's; it is what `origin
 
 **Counts** (all diagnostic, Mac only):
 
-| Attack | Result |
+| Cases | Result |
 | --- | --- |
 | The builder's gate, every phase, this branch and `8a362ac38` | as claimed: N1 fixed (pool 5 of 5 on PostgreSQL, the base 4 of 5 failing); paired native logs and replies identical on both authorities; suites 86 tests, 71,244 passes, 1 error on both; scenarios 43 of 43; lines 10 of 10; replies 9 and 15 of 15 |
 | Key-pool fuzzer on PostgreSQL | 20,000 schedules (500 databases, 50 unsealed): 62,703 saves stored, 8,014 concurrent steps, 5,929 restarts, 11,588 removals, 45,071 passes; 1,341,561 sealed values, 3,424,429 pool keys and 365,854 published keys checked: **0 violations** |
@@ -94,7 +94,7 @@ F2 is a defect that was there before and stays; F3 to F7 are notes.
 | F6 | Note | **An `Error` thrown by a route** now answers a JSON 500 `GatewayError` where it answered Jetty's HTML 500 page: a third change of code, not in the claim's list (a better one). | `replies2.clj` E1-E3, J1 | None. |
 | F7 | Note | **The failure log's limiter** (place, database, code, SQL state, class) now also keeps one entry per database for place `reply`; never removed (the B2 re-check's N3). | `failures.clj` | As before. |
 
-## 4. What was attacked without a break
+## 4. What was tested without a break
 
 **1. The builder's gate** (`b2-keys/gate.sh`, every phase, this branch against `8a362ac38`; runtime image
 `sha256:21a67288007d…`, PostgreSQL `sha256:526f86d93c6e…`, by ID):
@@ -203,7 +203,7 @@ gate's `scenarios` phase calls `b2r/run.sh`); the stack's containers are named `
 | --- | --- |
 | The gate | `N1_HOLDER=DX-N1R B2_GATE_PHASES="b2 paired suites" bash lab/experiments/EXP-DX1/b2-keys/gate.sh NEW_DIR 8a362ac38`, then `B2_GATE_PHASES="scenarios lines n1"` |
 | The key-pool fuzzer | `bash lab/experiments/EXP-DX1/n1r/run.sh NEW_DIR worktree pg pool-fuzz.clj '(n1r-pool-fuzz/main)' N1R_SCHEDULES=5000 N1R_SEED=100000 TRIPLEX_ERASURE_SHRED_GRACE_MS=0` |
-| The reply attacks | `bash lab/experiments/EXP-DX1/n1r/run.sh NEW_DIR worktree file\|pg replies2.clj '(n1r-replies2/main)'` (J2 fails until F1 is fixed) |
+| The reply cases | `bash lab/experiments/EXP-DX1/n1r/run.sh NEW_DIR worktree file\|pg replies2.clj '(n1r-replies2/main)'` (J2 fails until F1 is fixed) |
 | The stack | `bash lab/experiments/EXP-DX1/n1r/stack.sh NEW_DIR BODIES_DIR HEAD` (bodies: `n1-keys/pool.clj` with `N1_MODE=bodies`) |
 
 Evidence (outside the repository): `evidence/n1r-<head>.tar.gz` in the project's private evidence folder.

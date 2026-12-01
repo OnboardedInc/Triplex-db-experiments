@@ -1,8 +1,8 @@
-(ns s5-attack2
-  "[DX-S5 second review] Attacks on the S6 fixes (head a6d02225c): the fence and the operation lookup, account-scoped
+(ns s5-cases2
+  "[DX-S5 second review] Cases on the S6 fixes (head a6d02225c): the fence and the operation lookup, account-scoped
   IDs, the outcome classification, and the removal-race code. Reviewer's tests; they do not change the code under
-  review. Each case prints one DX-S5R2_ATTACK line with what it measured, and asserts the contract the S6 page states,
-  so a failing assertion is a finding. Run by s5/clj-run2.sh (mode attack2) after s5/fuzz.clj and s5/attack_gate.clj."
+  review. Each case prints one DX-S5R2_CASES line with what it measured, and asserts the contract the S6 page states,
+  so a failing assertion is a finding. Run by s5/clj-run2.sh (mode cases2) after s5/fuzz.clj and s5/cases_gate.clj."
   (:require [clojure.data.json :as json] [clojure.string :as str] [clojure.test :refer [deftest is]]
             [datomic.api :as d] [triplex.gateway.storage :as storage] [triplex.gateway.main :as main]
             [s5-fuzz :as fz] [wide-gate :as wide] [wfix1-regression :as reference])
@@ -13,7 +13,7 @@
 (def counter (atom 12000000))
 (defn- block [] (assoc (wide/identity-block :wide (swap! counter inc)) :kind :wide))
 (defn- head [conn] (storage/head-position (d/db conn)))
-(defn- line [m] (println "DX-S5R2_ATTACK" (json/write-str m)))
+(defn- line [m] (println "DX-S5R2_CASES" (json/write-str m)))
 (defn- save [conn spec] (second (fz/input-of {:seed 0 :counter counter} (merge {:block (block) :source (head conn) :retires []} spec))))
 (defn- with-account [input account] (cond-> input account (assoc "account" account)))
 (defn- get-route [name action query]
@@ -561,7 +561,7 @@
             (is (every? #(<= % 1.0) ratios) "every repeat of the creation import frame costs no more than its estimate")))))))
 
 (defn main []
-  (let [r (clojure.test/run-tests 's5-attack2)]
+  (let [r (clojure.test/run-tests 's5-cases2)]
     (println "DX-S5R2_RESULT" (json/write-str (assoc (select-keys r [:test :pass :fail :error])
                                                      :settings (into (sorted-map) (filter (fn [[k]] (str/starts-with? k "TX2_")) (System/getenv))))))
     (shutdown-agents)

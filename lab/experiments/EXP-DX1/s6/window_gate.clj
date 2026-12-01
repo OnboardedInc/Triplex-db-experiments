@@ -3,11 +3,11 @@
   transition (R4-1, R4-4, R4-7), a plain claim written in such a window (R4-5), a database turned on without the setting
   guard (R4-8), a gateway with predecessor lookup off (R4-4), and a request naming one account that would give an entity
   another account (R4-2). Each case prints one DX-S6_WINDOW line. Run by s6/clj-run.sh (mode window) after
-  s5/fuzz.clj, s5/attack3_gate.clj and s5/attack4_gate.clj, whose helpers it uses. Times are diagnostic."
+  s5/fuzz.clj, s5/cases3_gate.clj and s5/cases4_gate.clj, whose helpers it uses. Times are diagnostic."
   (:require [clojure.data.json :as json] [clojure.string :as str] [clojure.test :refer [deftest is]]
             [datomic.api :as d] [triplex.gateway.storage :as storage] [triplex.gateway.commit :as commit]
             [triplex.gateway.predecessor :as pred] [triplex.gateway.account-claims :as ac]
-            [s5-fuzz :as fz] [s5-attack3 :as a3] [s5-attack4 :as a4] [wfix1-regression :as reference]))
+            [s5-fuzz :as fz] [s5-cases3 :as a3] [s5-cases4 :as a4] [wfix1-regression :as reference]))
 
 (def counter @#'a3/counter)
 (def save @#'a3/save)

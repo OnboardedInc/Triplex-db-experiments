@@ -2,7 +2,7 @@
   "[DX-RD6, third review] The reviewer's own checks of the hardening's second pass (exp/DX-RD7-pinned-read-hardening).
   They change none of the code under review: in-memory Datomic, the gateway's own route handler, the gate's own audit
   (rd7/audit.clj) and its own exit path (rd7-audit/uri-main). Run by r3/clj-run.sh on an image built from the pin, after
-  the S5 harness (wfix1/regression.clj, w2/wide_gate.clj, s5/fuzz.clj), rd7/audit.clj and rd6/attacks.clj.
+  the S5 harness (wfix1/regression.clj, w2/wide_gate.clj, s5/fuzz.clj), rd7/audit.clj and rd6/cases.clj.
 
   plant-main (R3_PLANT): product saves on a subject S (one field superseded, so its old row text is in the history), a
   subject T and a form F that S references; then one raw transaction (a hypothetical writer); then one more product save.
@@ -22,7 +22,7 @@
   cached after the fold (at the same revision) served at pins before it."
   (:require [clojure.data.json :as json] [clojure.string :as str] [datomic.api :as d]
             [triplex.gateway.reach :as reach] [triplex.gateway.storage :as storage]
-            [wfix1-regression :as reference] [rd6-attacks :as a] [rd7-audit :as audit]))
+            [wfix1-regression :as reference] [rd6-cases :as a] [rd7-audit :as audit]))
 
 (defn emit [tag m] (println tag (json/write-str m)) (flush))
 

@@ -1,8 +1,8 @@
-(ns s5-attack3-era
+(ns s5-cases3-era
   "[DX-S5 third review] R2-2's scenarios on the removal branch's build (DX-ERA2, 03bb49cd3), which has its own rule
   for a save framed before a removal (removal_commit.clj removal-after-source, decline!, decline-check!, after-refusal):
   judged by the save's own sourceK, else `removalSeen`, else declined; a framed save's declined commands are recorded.
-  The same scenarios as s5/attack3_gate.clj's r2-2 tests, so the two rules can be compared case by case. Standalone
+  The same scenarios as s5/cases3_gate.clj's r2-2 tests, so the two rules can be compared case by case. Standalone
   (the removal branch has neither the several-owners nor the creation writer, which s5/fuzz.clj loads). Run by
   s5/clj-run3.sh (mode era) on the image's /opt/builds/era2 tree. Each case prints one DX-S5R3_ERA line."
   (:require [clojure.data.json :as json] [clojure.string :as str] [clojure.test :refer [deftest is]]
@@ -125,7 +125,7 @@
         (is (= [200 nil] (:withTheStamp r)))))))
 
 (defn main []
-  (let [r (clojure.test/run-tests 's5-attack3-era)]
+  (let [r (clojure.test/run-tests 's5-cases3-era)]
     (println "DX-S5R3_RESULT" (json/write-str (assoc (select-keys r [:test :pass :fail :error])
                                                      :settings (into (sorted-map) (filter (fn [[k]] (str/starts-with? k "TX2_")) (System/getenv))))))
     (shutdown-agents)

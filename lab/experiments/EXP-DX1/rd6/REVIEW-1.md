@@ -25,7 +25,7 @@ four option sets in the fuzz (714,796 comparisons), 699,164 comparisons between 
 retracting path, and a log audit of every transaction of every test database: 0 violations). Each invariant can be
 broken by a hypothetical writer, and then each option answers wrong; both breaks are reproduced. Conditions:
 
-1. **A standing gate for the invariants**: the log audit (`rd6/attacks.clj` `audit`, or the same check in the stack
+1. **A standing gate for the invariants**: the log audit (`rd6/cases.clj` `audit`, or the same check in the stack
    gates) runs on every merge that changes a writer or adds a write route, and fails on any transaction that retracts
    a datom of a subject without asserting anything on it other than an index entry, and on any retraction or repeat
    of a grouped-save position. First uses: the save line's fourth pass (`9f210018f`, landing tonight) and the
@@ -44,7 +44,7 @@ broken by a hypothetical writer, and then each option answers wrong; both breaks
 | --- | --- | --- | --- |
 | `345f833e4` | reviewed | — | the list in section 1 |
 | `2ce636613` | the Publish line (`a6f89a409`), every option and setting off | identical (`git diff 345f833e4 2ce636613 -- packages/datomic/gateway` is empty; one message change in `DatomicStorageAdapter.ts`) | unchanged; the Publish line writes only through the SDK's transact route (`actv-lazy/store.ts` `commit`, `h.triples.transact`), so its settlement, ledgers and retired-item archive reach the same gateway writers as every other save |
-| `9f210018f` (the save line's fourth pass) | not on the one branch at 21:43 | its diff from its merge base (`c85a0d0b3`, 6 gateway files: `account_claims.clj`, `storage.clj`, `main.clj`, `group.clj`, `outcome.clj`, `subject_owners.clj`) adds no retraction of a subject datom and no write of a grouped position; the only new `:db/add` replaces a stored function's body | to re-check on landing: `git diff` on the gateway sources, then `clj-run.sh OUT attack "server grouped ownerhead serial general"` and the fuzz in `server serial` |
+| `9f210018f` (the save line's fourth pass) | not on the one branch at 21:43 | its diff from its merge base (`c85a0d0b3`, 6 gateway files: `account_claims.clj`, `storage.clj`, `main.clj`, `group.clj`, `outcome.clj`, `subject_owners.clj`) adds no retraction of a subject datom and no write of a grouped position; the only new `:db/add` replaces a stored function's body | to re-check on landing: `git diff` on the gateway sources, then `clj-run.sh OUT cases "server grouped ownerhead serial general"` and the fuzz in `server serial` |
 | removal-per-account line (`origin/exp/DX-ERA2-removal-per-account`, `3257e3c6d`) | not merged | adds `[:db/retract head :triplex.scope/removal-seq n]` (the scope entity) and removal counters on their own entities (`removal_scope.clj` `counter-ops`); its read-time mask is computed once per request (`removal_commit.clj` `effective`), so both read paths still share it | to re-check before it merges: the same commands, with `S5_REMOVALS=1`, and the question of whether its "commit boundary" masks depend on the read's source database |
 
 ## 1. Every path that retracts
@@ -79,7 +79,7 @@ datom on that subject other than an index entry. The cut lookup is wrong exactly
 | Restore from backup | `erase.clj` `replay-after-restore!` replays removals at new positions; the data is the backup's history | no retraction; positions after the backup's head are reused by later saves | — (section 3) |
 | Account move between databases (HA1, lab) | `ha_shared.clj` 133 (the copied body through `storage/tx-data`) | as the general writer | as the general writer |
 
-The log audit (`rd6/attacks.clj` `audit`) checks this list against the data: for every transaction in a database's
+The log audit (`rd6/cases.clj` `audit`) checks this list against the data: for every transaction in a database's
 log, every entity with a retraction and no assertion other than an index entry, split by subject and other entities,
 and every retraction or repeated assertion of a grouped-save position. It ran on every scope of every test and fuzz
 run below: every scope of every targeted test in all nine settings, every one of the 92 fuzz points on both
@@ -90,16 +90,16 @@ position. One entry-only retraction was found, where it was planted: the index r
 retracting shapes seen on subjects are only these three: a row and the old revision retracted with a new revision
 (and new rows or markers) asserted.
 
-## 2. Attacks on the short-cut
+## 2. Cases on the short-cut
 
-Harness: `rd6/attacks.clj` (targeted tests, the fuzz hook, the audit, the cost toy) and `rd6/clj-run.sh` (one JVM per
+Harness: `rd6/cases.clj` (targeted tests, the fuzz hook, the audit, the cost toy) and `rd6/clj-run.sh` (one JVM per
 writer setting, in-memory Datomic, the gateway's own route handler, the S5 harness's save frames). Every read is
 answered five ways, the gateway's caches cleared before each answer: options off (the reference), both on, cut lookup
 alone, short-cut alone, and both on with the hardening of section 5. Read shapes at every position: one subject at
 three valid times, all subjects in one request, field 0 by pattern, record clocks (`recordedAt`), and worlds
 (`reach-many`).
 
-**Targeted tests** (`deftest`s in `attacks.clj`; every setting that enables them; fail 0 and error 0 in each
+**Targeted tests** (`deftest`s in `cases.clj`; every setting that enables them; fail 0 and error 0 in each
 final run):
 
 | Test | Settings it ran in | Reads compared (each under 4 option sets) | Differences from options off | Short-cut answers |
@@ -112,12 +112,12 @@ final run):
 
 **Hypothetical writers** (raw `d/transact`; no writer on the head does any of these, as the audit shows):
 
-| Attack | Differences, short-cut on | Differences, hardening on |
+| Cases | Differences, short-cut on | Differences, hardening on |
 | --- | --- | --- |
 | After the pin, retract one row of S, assert nothing on S | 2 of 2 reads (the row read and the world) | 0 |
 | Retract a row of S and re-assert the same text in a later transaction | 0 (the re-asserted datom carries a transaction after the pin, so the short-cut refuses) | 0 |
 | Move a row from U to T in one transaction (retract on U, assert on T) | 1 of 12 (U at the pin; T is refused correctly) | 0 |
-| The first attack, read on the options-off reach route: a pinned read cold, then a head read, then the same pinned read | the options-off answer itself changes: the head read stores S's parsed rows under (entity, revision), the revision did not move, and the pinned read then answers the head's rows | — |
+| The first cases, read on the options-off reach route: a pinned read cold, then a head read, then the same pinned read | the options-off answer itself changes: the head read stores S's parsed rows under (entity, revision), the revision did not move, and the pinned read then answers the head's rows | — |
 
 The last row matters for the decision: the parsed-entity cache of the reach route (`entity_cache.clj`, on by default,
 256 MiB) already assumes that an entity's rows never change without its revision moving, with every option off. A
@@ -148,7 +148,7 @@ S5 fuzzer's own comparison (control against candidate) found 0 differences in ev
 
 
 
-## 3. Attacks on the cut lookup
+## 3. Cases on the cut lookup
 
 Writers of `:triplex.group/position`: `group.clj` 176–178 (`materialize`; the position goes to `metadata`, never into the
 net of added and retracted datoms, so it cannot be retracted), `group_prepare.clj` 256–258 (`render`), and AGE1's lab
@@ -160,7 +160,7 @@ position at once; a repeat needs a retraction first. No code retracts it.
 | Resend of a committed save | refused before staging (`OperationDuplicate`, `storage.clj` 594; inside a group `TRIPLEX_OPERATION_DUPLICATE`), nothing written | fuzz modes same-operation, same-command, lost-reply, kill-after (table above) |
 | Replay across a removal | refused (`ErasureReplayDeclined`) or committed as a new save at a new position | fuzz removal-race steps (S5_REMOVALS=1) |
 | 503 `OutcomeUnknown` lookup and fence | the fence asserts an operation ID on a transaction with no position (`outcome.clj` 79); a later commit of that operation then fails its unique check | fuzz fault steps (S5_FAULTS=1) |
-| Imports | general or ordered saves; grouped only through the group writer | import setting (fuzz and attacks) |
+| Imports | general or ordered saves; grouped only through the group writer | import setting (fuzz and cases) |
 | Restore from backup to an older position | the whole history is the backup's; positions above its head are assigned again to later saves | not run (no backup on the in-memory runs). Both read paths then read the same restored history, so the options cannot disagree; a client pin taken before the restore names different data afterwards with either option set |
 | A second gateway with different options | both options are read-side (they appear only in `pinned.clj`, `group_cut.clj` `member-at`, `lean.clj` 137, `reach.clj` 277, `reach_late.clj` 50); nothing a reader stores depends on them | section 4 |
 
@@ -168,7 +168,7 @@ The cut lookup acts only on the `/v1/.../read` route (and the batch and sweep ro
 receives the past view from `storage/at-position`. The reach routes call `select-db` on the current database, where
 `member-at` always took the lookup ref and never paid the walk.
 
-| Attack (grouped setting) | Differences, cut lookup on | Hardened cut lookup |
+| Cases (grouped setting) | Differences, cut lookup on | Hardened cut lookup |
 | --- | --- | --- |
 | Every interior and end position of three groups (product writers) | 0 of 390 | 0 |
 | Every position of forty groups (product writers) | 0 of 9,314 | 0 |
@@ -225,7 +225,7 @@ those refusals as differences; its numbers are not used.
 
 ## 5. The cheap hardening
 
-**What was built (in the test harness only; `attacks.clj` `hardened-unchanged`, `hardened-member-at`):**
+**What was built (in the test harness only; `cases.clj` `hardened-unchanged`, `hardened-member-at`):**
 
 - Short-cut: the builder's rule, and no datom of the subject in the history index (assertion or retraction) with a
   transaction after the pin; index entries left aside, as the builder's rule leaves them.
@@ -264,7 +264,7 @@ wants the numbers.
 
 | Default | When it is the right one | Conditions |
 | --- | --- | --- |
-| **Both on (recommended)** | the standing gate is adopted and A1 shows the short-cut worth having | the three conditions of the verdict; this review's harness (attack, fuzz, fleet) rerun on the head that flips the default |
+| **Both on (recommended)** | the standing gate is adopted and A1 shows the short-cut worth having | the three conditions of the verdict; this review's harness (cases, fuzz, fleet) rerun on the head that flips the default |
 | Cut lookup on, short-cut off | the standing gate is not adopted; or A1 shows the short-cut adds little; or a planned writer must retract without asserting (a physical clean-up of retired rows, excision, a compaction or rebuild route) | the hardened cut lookup, or the audit's grouped-position half as a gate. The short-cut stays available for the tuned reader and the console |
 | Neither | a writer or route is planned that retracts or reuses grouped-save positions (a rebuild that renumbers positions, a restore that keeps a running peer) and the hardened lookup is not built | — |
 
@@ -278,7 +278,7 @@ so a writer that broke it would have to be caught by the gate in any case.
 **R6-1 Medium (design; no defect on the head). The short-cut's exactness rests on a writer invariant nothing checks.**
 Heads `345f833e4`, `2ce636613`. The rule sees assertions only: a transaction that retracts a row of a subject after the
 pin and asserts nothing on it leaves the subject "unchanged", and the short-cut then answers the pin from the current
-database without the row. Reproduce: `clj-run.sh OUT attack server`, test `a-retraction-without-an-assertion` and
+database without the row. Reproduce: `clj-run.sh OUT cases server`, test `a-retraction-without-an-assertion` and
 `a-retraction-then-reassertion-and-a-moved-datom` (raw `d/transact` as the hypothetical writer). Numbers: 2 of 2 reads
 differ (the row read and the world); a row moved from U to T: 1 of 12 reads differs (U at the pin); a retraction then
 re-assertion of the same text: 0 (caught). Every product writer asserts the revision (and for grouped saves and
@@ -297,7 +297,7 @@ No fix needed for this review; the gate of condition 1 covers both.
 ever asserted (`group.clj` `materialize` keeps them out of the net of added and retracted datoms) and are unique values;
 no code retracts one. A hypothetical retraction of an interior member's position makes the cut lookup miss the member,
 the read falls through to the group's end, and 2 of 6 reads at that position differ (on and cut lookup alone); the
-same number asserted again on a new entity: 2 of 6. Reproduce: `clj-run.sh OUT attack grouped`, test
+same number asserted again on a new entity: 2 of 6. Reproduce: `clj-run.sh OUT cases grouped`, test
 `grouped-saves-and-the-cut-lookup`. Smallest fix: condition 2 (the hardened lookup, 0 differences, one history seek,
 +0.87 µs per lookup on the toy) or the grouped half of the gate.
 
@@ -360,7 +360,7 @@ One ordinary heavy token per command, from a checkout of this branch (the script
 checkout whose gateway sources differ from HEAD):
 
 ```
-node lab/bin/heavy.mjs --label DX-RD6-attack -- bash lab/experiments/EXP-DX1/rd6/clj-run.sh OUT attack "server grouped ownerhead serial general index"
+node lab/bin/heavy.mjs --label DX-RD6-cases -- bash lab/experiments/EXP-DX1/rd6/clj-run.sh OUT cases "server grouped ownerhead serial general index"
 S5_SEEDS=11,12 S5_STEPS=800 S5_ROUNDS=2 S5_THREADS=4 S5_PER_THREAD=60 S5_PROTECTED=unsealed S5_REMOVALS=1 S5_FAULTS=1 \
   node lab/bin/heavy.mjs --label DX-RD6-fuzz -- bash lab/experiments/EXP-DX1/rd6/clj-run.sh OUT fuzz "server serial"
 RD6_SUBJECTS=40 RD6_EDITS=40 RD6_GROUPS=300 node lab/bin/heavy.mjs --label DX-RD6-cost -- bash lab/experiments/EXP-DX1/rd6/clj-run.sh OUT cost "grouped server"

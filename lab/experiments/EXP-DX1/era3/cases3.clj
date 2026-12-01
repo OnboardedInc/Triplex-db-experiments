@@ -1,16 +1,16 @@
-(ns era3-attack3
-  "[DX-ERA3, third review] Attacks on the reordered removal (DX-ERA2 at 3edb9f5d9, gateway code e921f3ef1): a removal
+(ns era3-cases3
+  "[DX-ERA3, third review] Cases on the reordered removal (DX-ERA2 at 3edb9f5d9, gateway code e921f3ef1): a removal
   completed by a gateway that did not start it while the starter's native steps are still in flight, a lost lock, a
   slow commit, the lower-of rule, a removal log restored with a removal pending in it, deliveries, an earlier build's
   late write, the size of a removal's commit, and a fuzzer whose schedules add a second, active gateway. Loaded after
-  wfix1/regression.clj, era2/gate.clj, era3/attack.clj and era3/attack2.clj; era3/run.sh runs it with ERA3_MAIN=3.
+  wfix1/regression.clj, era2/gate.clj, era3/cases.clj and era3/cases2.clj; era3/run.sh runs it with ERA3_MAIN=3.
   Review: era3/REVIEW-3.md."
   (:require [clojure.data.json :as json] [clojure.string :as str] [datomic.api :as d]
             [triplex.gateway.erase :as erase] [triplex.gateway.privacy :as privacy]
             [triplex.gateway.removal-scope :as rs] [triplex.gateway.scope :as scope]
             [triplex.gateway.removal-commit :as rc]
             [clojure.walk :as walk]
-            [wfix1-regression :as offers] [era2-gate :as g] [era3-attack :as a] [era3-attack2 :as b])
+            [wfix1-regression :as offers] [era2-gate :as g] [era3-cases :as a] [era3-cases2 :as b])
   (:import [java.util Random]))
 
 (def mode a/mode)
@@ -410,7 +410,7 @@
                        (reset! committed-at-land (>= (long (or (native conn :triplex.scope/removal-seq) 0)) s0))
                        (reset! late-out (b/real-transact conn held))))
         _ (when (= land :before) (land!))
-        ;; [fourth review] a seam for era3/attack4.clj (the completer's gateway, a log copy, a rebuild); a no-op here
+        ;; [fourth review] a seam for era3/cases4.clj (the completer's gateway, a log copy, a rebuild); a no-op here
         _ (land-hook-extra :completer-start)
         _ (when fresh-cache (reset! privacy/cache {}))
         _ (reset! a/plan {:stop (when-not (= cstop :none) cstop) :stops-left 1

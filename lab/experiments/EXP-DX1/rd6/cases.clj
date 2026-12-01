@@ -1,4 +1,4 @@
-(ns rd6-attacks
+(ns rd6-cases
   "[DX-RD6] Adversarial review of the two pinned-read options (TX2_PINNED_SHORTCUT, pinned.clj; TX2_PINNED_CUT_LOOKUP,
   group_cut.clj). Reviewer's tests; they change none of the code under review. One JVM, in-memory Datomic, the gateway's
   own route handler. Each read is answered under every option set in turn (with-redefs of the two option vars, the
@@ -222,7 +222,7 @@
               _ (reach/forget! name)
               _ (with-mode :off #(reference/route name "v2" "reach-many" {"roots" [S] "basis" {"validAt" 5.0} "full" true}))
               warm (with-mode :off #(reference/route name "v2" "reach-many" {"roots" [S] "basis" basis "full" true}))]
-          (emit "DX-RD6_ATTACK" {:case "a retraction of a subject's row after the pin with no assertion on it (hypothetical writer)"
+          (emit "DX-RD6_CASES" {:case "a retraction of a subject's row after the pin with no assertion on it (hypothetical writer)"
                                  :lean lean
                                  :offReachColdEqualsWarm (= (:body cold) (:body warm))})
           (is (pos? (get-in lean [:differences :on] 0)) "expected: the short-cut answers without the retracted row")
@@ -249,7 +249,7 @@
               top (head conn)
               r (compare-reads (for [p (range 1 (inc top)) o [S T U]]
                                  [[:read p o] #(lean-read name {"entityIds" [o] "basis" {"validAt" 5.0 "recordedPosition" p}})]))]
-          (emit "DX-RD6_ATTACK" {:case "retracted then re-asserted (same text); a row moved from U to T (hypothetical writers)" :result r})
+          (emit "DX-RD6_CASES" {:case "retracted then re-asserted (same text); a row moved from U to T (hypothetical writers)" :result r})
           ;; The re-asserted row and T's new row carry a transaction after the pin, so the short-cut refuses them; U only
           ;; lost a row, which the rule cannot see.
           (is (zero? (get-in r [:differences :hard] 0))))))))
@@ -281,7 +281,7 @@
                 owners [S T F "acct/rd6/enrolment/e"]
                 r (compare-reads (pinned-reads name conn owners (range 1 (inc top))))
                 a (audit conn)]
-            (emit "DX-RD6_ATTACK" {:case "every retirement shape through the product's writers, every position" :head top :result r
+            (emit "DX-RD6_CASES" {:case "every retirement shape through the product's writers, every position" :head top :result r
                                    :audit (dissoc a :subjectRetracting :otherRetracting) :retractingShapes (:subjectRetracting a)})
             (is (empty? (:differences r)) (pr-str (:first r)))
             (is (pos? (:shortcutAnswers r)) "the short-cut must answer some reads")
@@ -325,7 +325,7 @@
                                     ;; attribute names the field's whole history), so none may appear at any position
                                     :when (and v (re-find #"secret-" v))]
                                 [m p o v]))]
-              (emit "DX-RD6_ATTACK" {:case "removal on request before and after the pin" :sealed sealed :head top :result r
+              (emit "DX-RD6_CASES" {:case "removal on request before and after the pin" :sealed sealed :head top :result r
                                      :leakedRemovedValues (count leaked) :firstLeaks (take 5 leaked)})
               (is (empty? (:differences r)) (pr-str (:first r)))
               (is (empty? leaked) (pr-str (take 5 leaked)))
@@ -363,7 +363,7 @@
                 members (icount (d/datoms db :aevt gp))
                 r (compare-reads (pinned-reads name conn os (range 1 (inc top)) {:reach? true}))
                 a (audit conn)]
-            (emit "DX-RD6_ATTACK" {:case "grouped saves: every interior and end position" :groups [g1 g2 g3] :groupMembers members
+            (emit "DX-RD6_CASES" {:case "grouped saves: every interior and end position" :groups [g1 g2 g3] :groupMembers members
                                    :head top :result r :audit (dissoc a :subjectRetracting :otherRetracting)})
             (is (empty? (:differences r)) (pr-str (:first r)))
             (is (zero? (:violations a)))
@@ -380,7 +380,7 @@
                   retracted (compare-reads (reads) [:on :cut :hard])
                   _ @(d/transact conn [{:db/id "dup" :triplex.group/position q}])
                   duplicated (compare-reads (reads) [:on :cut :hard])]
-              (emit "DX-RD6_ATTACK" {:case "a grouped position retracted, then asserted again on another entity (hypothetical writers)"
+              (emit "DX-RD6_CASES" {:case "a grouped position retracted, then asserted again on another entity (hypothetical writers)"
                                      :position q :retracted retracted :reassertedElsewhere duplicated})
               (is (zero? (get-in retracted [:differences :hard] 0)))
               (is (zero? (get-in duplicated [:differences :hard] 0))))))))))
@@ -409,7 +409,7 @@
                 members (if gp (icount (d/datoms db :aevt gp)) 0)
                 r (compare-reads (pinned-reads name conn os (range 1 (inc top)) {:clocks 30}))
                 a (audit conn)]
-            (emit "DX-RD6_ATTACK" {:case "forty groups on sixteen subjects: every position, every subject" :head top
+            (emit "DX-RD6_CASES" {:case "forty groups on sixteen subjects: every position, every subject" :head top
                                    :groupPositions members :committed (count (filter #(= 200 (first %)) (apply concat replies)))
                                    :refused (frequencies (map first (remove #(= 200 (first %)) (apply concat replies))))
                                    :result r :audit (dissoc a :otherRetracting)})
@@ -443,7 +443,7 @@
                   folds (when-let [a (d/entid db :triplex.owner/folded)] (icount (d/datoms db :aevt a)))
                   r (compare-reads (pinned-reads name conn os (range 1 (inc top))))
                   a (audit conn)]
-              (emit "DX-RD6_ATTACK" {:case "covering owner head and its fold, every position" :head top :rootDatoms roots :folds folds
+              (emit "DX-RD6_CASES" {:case "covering owner head and its fold, every position" :head top :rootDatoms roots :folds folds
                                      :result r :audit (dissoc a :otherRetracting) })
               (is (empty? (:differences r)) (pr-str (:first r)))
               (is (zero? (:violations a)) (pr-str (:firstViolations a))))))))))
@@ -474,7 +474,7 @@
                 top (head conn)
                 r (compare-reads (pinned-reads name conn [S T U] (range 1 (inc top))))
                 a (audit conn)]
-            (emit "DX-RD6_ATTACK" {:case "index entries written and retracted after the pin (backfill, reconciliation)"
+            (emit "DX-RD6_CASES" {:case "index entries written and retracted after the pin (backfill, reconciliation)"
                                    :declared (:status declared) :backfill [(:status filled) (:status refilled) (get-in refilled [:body "retracted"])]
                                    :staleKey (some? t-key) :head top :result r :audit (dissoc a :otherRetracting)})
             (is (= 200 (:status declared) (:status filled)))
@@ -629,8 +629,8 @@
 
 (defn lean-read-nocache [name input] (rows-of (reference/route name "v1" "read" input)))
 
-(defn attack-main []
-  (let [r (clojure.test/run-tests 'rd6-attacks)]
+(defn cases-main []
+  (let [r (clojure.test/run-tests 'rd6-cases)]
     (emit "DX-RD6_RESULT" (merge (select-keys r [:test :pass :fail :error])
                                  {:settings (into (sorted-map) (filter (fn [[k]] (str/starts-with? k "TX2_")) (System/getenv)))}))
     (shutdown-agents)

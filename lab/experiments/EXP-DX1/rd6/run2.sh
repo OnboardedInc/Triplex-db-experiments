@@ -3,11 +3,11 @@
 # one), the review's harness from this checkout. In memory by default; RD6_STORAGE=pg runs the same JVM against a
 # PostgreSQL storage and a transactor inside the container (rd6/pg-container.sh). One ordinary heavy token per call:
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label DX-RD6-r2 -- bash lab/experiments/EXP-DX1/rd6/run2.sh OUT MODE "SETTINGS"
-# MODE: attack (rd6/attacks.clj), fuzz (rd6/attacks.clj fuzz-main; S5_* pass through), review2 (rd6/review2.clj).
+# MODE: cases (rd6/cases.clj), fuzz (rd6/cases.clj fuzz-main; S5_* pass through), review2 (rd6/review2.clj).
 # RD6_EXTRA_ENV: more assignments for every setting (for example "TX2_PINNED_SHORTCUT=0 TX2_PINNED_CUT_LOOKUP=0").
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
-out=${1:?new output directory}; mode=${2:?attack, fuzz or review2}; wanted=${3:-server}
+out=${1:?new output directory}; mode=${2:?cases, fuzz or review2}; wanted=${3:-server}
 [[ $out == /* && ! -e $out ]] || { echo "run2.sh: give a new absolute output directory" >&2; exit 2; }
 mkdir -p "$out"
 here=$(cd "$(dirname "$0")" && pwd); repo=$(git -C "$here" rev-parse --show-toplevel)
@@ -35,10 +35,10 @@ settings=(
   "general-removal:$common TX2_SUBJECT_SAVE=0 TX2_GROUP_COMMIT=0 $removal" "grouped-removal:$grouped $removal"
 )
 case $mode in
-  attack) expr="(rd6-attacks/attack-main)" ;; fuzz) expr="(rd6-attacks/fuzz-main)" ;; review2) expr="(rd6-review2/main)" ;;
+  cases) expr="(rd6-cases/cases-main)" ;; fuzz) expr="(rd6-cases/fuzz-main)" ;; review2) expr="(rd6-review2/main)" ;;
   *) echo "mode $mode?" >&2; exit 2 ;;
 esac
-load="-i /exp/wfix1/regression.clj -i /exp/w2/wide_gate.clj -i /exp/s5/fuzz.clj -i /exp/rd7/audit.clj -i /exp/rd6/attacks.clj -i /exp/rd6/review2.clj"
+load="-i /exp/wfix1/regression.clj -i /exp/w2/wide_gate.clj -i /exp/s5/fuzz.clj -i /exp/rd7/audit.clj -i /exp/rd6/cases.clj -i /exp/rd6/review2.clj"
 status=0
 for entry in $wanted; do
   line=; for s in "${settings[@]}"; do [[ ${s%%:*} == "$entry" ]] && line=${s#*:}; done

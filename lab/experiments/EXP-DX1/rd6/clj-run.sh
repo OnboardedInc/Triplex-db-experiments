@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# [DX-RD6] The pinned-read review's in-memory attacks (rd6/attacks.clj) inside the pinned lab Datomic runtime image,
+# [DX-RD6] The pinned-read review's in-memory cases (rd6/cases.clj) inside the pinned lab Datomic runtime image,
 # with a snapshot of this checkout's gateway sources mounted read-only, one writer setting per JVM. One ordinary heavy
 # token per call:
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label DX-RD6-clj -- bash lab/experiments/EXP-DX1/rd6/clj-run.sh OUT MODE SETTINGS
-# MODE: attack (the targeted tests), fuzz (the S5 fuzzer with every pinned read compared at each of its deep points;
+# MODE: cases (the targeted tests), fuzz (the S5 fuzzer with every pinned read compared at each of its deep points;
 # S5_SEEDS, S5_STEPS, S5_ROUNDS, S5_THREADS, S5_PER_THREAD, S5_PROTECTED, S5_REMOVALS, S5_ACCOUNTS, S5_TRANSITION, S5_FAULTS
 # pass through), or cost (the hardening's time per read; diagnostic). SETTINGS: names from the table below.
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
 out=${1:?new output directory}
-mode=${2:?attack, fuzz or cost}
+mode=${2:?cases, fuzz or cost}
 wanted=${3:-server}
 [[ $out == /* && ! -e $out ]] || { echo "clj-run.sh: give a new absolute output directory" >&2; exit 2; }
 mkdir -p "$out"
@@ -38,9 +38,9 @@ settings=(
   "accounts-serial:$common $base TX2_ACCOUNT_CLAIMS=1 TX2_SUBJECT_NARROW_REVISION=1 TX2_SUBJECT_REUSE_PREDECESSOR=1 TX2_SUBJECT_APPEND_RETIREMENT=1"
 )
 case $mode in
-  attack) expr="(rd6-attacks/attack-main)" ;;
-  fuzz) expr="(rd6-attacks/fuzz-main)" ;;
-  cost) expr="(rd6-attacks/cost-main)" ;;
+  cases) expr="(rd6-cases/cases-main)" ;;
+  fuzz) expr="(rd6-cases/fuzz-main)" ;;
+  cost) expr="(rd6-cases/cost-main)" ;;
   *) echo "mode $mode?" >&2; exit 2 ;;
 esac
 status=0
@@ -58,7 +58,7 @@ for entry in $wanted; do
     -v "$out/exp:/exp:ro" --entrypoint /bin/bash "$image_id" -c "
       mkdir -p /tmp/erasure && cd /opt/datomic && java -Xmx2g -XX:+UseSerialGC -Dtriplex.codec.spec=/opt/gateway/codec-spec.json \
         -cp \"/opt/gateway/src:\$(bin/classpath)\" clojure.main -i /exp/wfix1/regression.clj -i /exp/w2/wide_gate.clj \
-        -i /exp/s5/fuzz.clj -i /exp/rd6/attacks.clj -e '$expr'" > "$out/$mode-$entry.log" 2>&1 || status=1
+        -i /exp/s5/fuzz.clj -i /exp/rd6/cases.clj -e '$expr'" > "$out/$mode-$entry.log" 2>&1 || status=1
   echo "$(date '+%F %T %Z') end $name status $status" >> "$out/runs.log"
   echo "$entry: $(grep -E '^DX-RD6_(RESULT|FUZZ|COST) ' "$out/$mode-$entry.log" | cut -c1-400 || echo 'no summary')"
 done

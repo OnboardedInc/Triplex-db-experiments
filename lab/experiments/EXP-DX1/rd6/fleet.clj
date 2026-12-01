@@ -166,11 +166,11 @@
             s @stats
             ;; The review's log audit on the PostgreSQL database itself (this JVM is a peer too).
             audit (try (let [conn ((requiring-resolve 'triplex.gateway.main/connection) ((requiring-resolve 'triplex.gateway.main/db-uri) name))]
-                         (assoc (dissoc ((requiring-resolve 'rd6-attacks/audit) conn) :otherRetracting)
+                         (assoc (dissoc ((requiring-resolve 'rd6-cases/audit) conn) :otherRetracting)
                                 :rd7 (let [x ((requiring-resolve 'rd7-audit/audit) conn)]
                                        (assoc (select-keys x [:revisionlessChanges :revisionlessFolds :removalTransactions :removalSubjectRetractions])
                                               :rules ((requiring-resolve 'rd7-audit/failures) x)))
-                                :revisionRegressions ((requiring-resolve 'rd6-attacks/revision-regressions) conn)))
+                                :revisionRegressions ((requiring-resolve 'rd6-cases/revision-regressions) conn)))
                        (catch Exception e {:error (str e)}))]
         (emit "DX-RD6_FLEET" (assoc s :head top :owners (count owners) :sweepComparisons (- (:compared s) before) :audit audit
                                     :shortcut scan :pass (and (zero? (:differences s)) (pos? (:compared s)))))
@@ -194,12 +194,12 @@
             declared (if protect? (reference/route name "v1" "protection" {"attributes" [":p/secret"] "sealed" false}) {:status :none})
             rng (Random. 17)
             os (vec (for [i (range 24)] (str "acct/fleet/subject/g" i)))
-            _ (doseq [o os] ((requiring-resolve 'rd6-attacks/save!) name conn {:set (vec (for [j (range 4)] [o (str ":fz/f" j) (str o "-" j)]))}))
+            _ (doseq [o os] ((requiring-resolve 'rd6-cases/save!) name conn {:set (vec (for [j (range 4)] [o (str ":fz/f" j) (str o "-" j)]))}))
             _ (doseq [o os] (.put all-owners o true))
             _ (reset! counter 9000000)
             stop (atom false)
             readers-f (doall (for [i (range 4)] (future (reader-loop! name (Random. (+ 500 i)) stop))))
-            batch! @(requiring-resolve 'rd6-attacks/grouped-batch!)
+            batch! @(requiring-resolve 'rd6-cases/grouped-batch!)
             seconds (Long/parseLong (or (System/getenv "RD6_SECONDS") "90"))
             deadline (+ (System/currentTimeMillis) (* 1000 seconds))
             groups (atom 0)]
@@ -228,7 +228,7 @@
               ;; protected values go through the removal guard, not the group lane: written alone
               (when (and protect? (zero? (mod k 5)))
                 (let [o (nth os (.nextInt rng (count os)))]
-                  ((requiring-resolve 'rd6-attacks/save!) name conn {:set [[o ":p/secret" (str "secret-" k)]]})
+                  ((requiring-resolve 'rd6-cases/save!) name conn {:set [[o ":p/secret" (str "secret-" k)]]})
                   (swap! stats update :committed inc) (.add positions (storage/head-position (d/db conn)))))
               (when (and protect? (zero? (mod k 25)))
                 (let [o (nth os (.nextInt rng (count os)))
@@ -248,11 +248,11 @@
             (compare-one! name "read" "v1" {"entityIds" (vec part) "basis" {"validAt" 5.0 "recordedPosition" p}}))
           (doseq [p (take-nth 5 (sweep-positions top))]
             (compare-one! name "reach-many" "v2" {"roots" owners "basis" {"validAt" 5.0 "recordedPosition" p} "full" true}))
-          (let [audit (assoc (dissoc ((requiring-resolve 'rd6-attacks/audit) conn) :otherRetracting)
+          (let [audit (assoc (dissoc ((requiring-resolve 'rd6-cases/audit) conn) :otherRetracting)
                              :rd7 (let [x ((requiring-resolve 'rd7-audit/audit) conn)]
                                     (assoc (select-keys x [:revisionlessChanges :revisionlessFolds :removalTransactions :removalSubjectRetractions])
                                            :rules ((requiring-resolve 'rd7-audit/failures) x)))
-                             :revisionRegressions ((requiring-resolve 'rd6-attacks/revision-regressions) conn))
+                             :revisionRegressions ((requiring-resolve 'rd6-cases/revision-regressions) conn))
                 scan (into {} (for [[k base] readers] [k (get (:body (call base :get "/v2/admin/scan-stats" nil)) "pinnedShortcut")]))
                 s @stats]
             (emit "DX-RD6_FLEET" (assoc s :head top :groups @groups :interiorPositions interior :owners (count owners)

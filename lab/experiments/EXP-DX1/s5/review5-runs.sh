@@ -2,7 +2,7 @@
 # [DX-S5 fifth review] Every counted run of the fifth review, on the reviewer's image of the commit checked out
 # (s5/image3.sh), by image ID, each through lab/bin/heavy.mjs; at most two at a time (two lanes). Output under OUT.
 #   DOCKER_HOST=<lab VM socket> DX_S5_IMAGE=<tag> bash lab/experiments/EXP-DX1/s5/review5-runs.sh OUT LANE [SETTING]
-# LANE a: attack5, attack4 and attack3 on the head, the native logs and identities of the head, the base, the one
+# LANE a: cases5, cases4 and cases3 on the head, the native logs and identities of the head, the base, the one
 #         branch and the trial merge, the window stacks and the restart-read stack. LANE b: the fuzzer, one setting.
 set -uo pipefail
 : "${DOCKER_HOST:?set DOCKER_HOST to the lab VM socket}"
@@ -16,9 +16,9 @@ clj() { heavy "$1" bash lab/experiments/EXP-DX1/s5/clj-run3.sh "$out/$1" "$2" "$
 step() { echo "DX-S5R5_STEP $1 $(date -u +%T)"; }
 case $lane in
   a)
-    step attack5; clj attack5 attack5 "accounts-on accounts-on-nopred accounts-on-general accounts-on-serial group-accounts"
-    step attack4; clj attack4 attack4 "accounts-on accounts-on-nopred accounts-on-general accounts-on-general-nopred group-accounts"
-    step attack3; clj attack3 attack3 "accounts-on accounts-on-nopred accounts-on-serial accounts-on-general accounts-on-general-nopred group-accounts accounts-on-import"
+    step cases5; clj cases5 cases5 "accounts-on accounts-on-nopred accounts-on-general accounts-on-serial group-accounts"
+    step cases4; clj cases4 cases4 "accounts-on accounts-on-nopred accounts-on-general accounts-on-general-nopred group-accounts"
+    step cases3; clj cases3 cases3 "accounts-on accounts-on-nopred accounts-on-serial accounts-on-general accounts-on-general-nopred group-accounts accounts-on-import"
     step log
     for b in head base int1 merged5; do S5_BUILD=$b clj log-$b logdigest "idents-base idents-server"; done
     step idents

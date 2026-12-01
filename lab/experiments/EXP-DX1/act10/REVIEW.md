@@ -77,11 +77,11 @@ sentence (F5). F3 is a separate, pre-existing limit that needs a Publish-time re
 | F6 | Low (the page) | With `TX2_ENROL_BESIDE_SAVES`, a rival enrolment of the same account whose record lands inside the other's walk refuses it ("Unclassified native writer left the joined source open", `account.ts` 283) instead of recovering the command; a retry recovers. PUBLISH-BESIDE-SAVES 6.1 says the rival's command is "recovered, not doubled" | E1: 300 races, 111 with one enrolment refused, 93 with both succeeding, 96 with no rival; always exactly one enrolment record, and the account then publishes and settles exactly | Accept, in the walk, a commit whose command ID is this account's own enrolment command; or correct the page |
 | F7 | Information (the harness) | The builder's adversarial writes are all facts of the subject itself (person, task, file, placement); in the adversarial window the publishing account's own save tape is off; once perturbed, the independent form rule checks only the added policies. None hides a break (my fuzzer adds child entities, references added and removed, back-dated and future-dated changes, and found none), but the gates did not cover them | code | — |
 
-## 2. What was attacked and did not break
+## 2. What was tested and did not break
 
 Counts are exact. "Schedules" are the fuzzer's interleavings (`act10/fuzz.ts`); each is fixed by its seed.
 
-1. **Everything a Publish reads, against every other writer (attack line 1).** I listed the Publish's reads from the code
+1. **Everything a Publish reads, against every other writer (cases line 1).** I listed the Publish's reads from the code
    before reading the page (`account.ts` `state`, `execute`, the plan at 819-1005): the notice tail, the release list,
    `join-meta`, the calendar, the controls' clock, origin and marks, the definitions root, the removal sequence, and the
    held writer check. The page's table (PUBLISH-BESIDE-SAVES 2) lists the same twelve. Each is covered: the tail by its
@@ -96,32 +96,32 @@ Counts are exact. "Schedules" are the fuzzer's interleavings (`act10/fuzz.ts`); 
    and lost replies of the Publish's own process. **0 schedules** with a Publish acknowledged that is not its own record,
    a release list or tail that differs from the landed records, two Publishes from one tail, or a refusal under the
    account guard without a rival Publish of the same account.
-2. **"Subject data needs no guard" (attack line 1).** Falsified for no kind of fact I could reach. The fuzzer's saves
+2. **"Subject data needs no guard" (cases line 1).** Falsified for no kind of fact I could reach. The fuzzer's saves
    change every kind of fact a held subject has (root, worker, tasks, files, nested steps), add a child entity by
    reference, remove a reference, and back-date or future-date a value. In the held layout a rule cannot reach another
    subject's or another account's data (`heldWorlds` refuses a foreign subject in a pinned world), and there is no shared
    configuration entity; the release documents are content-addressed. **0 schedules** where a release's stored changes
    differ from its difference over every subject's world at q - 1.
-3. **Positions p, q - 1 and q (attack line 2).** Saves committed after the Publish's read and inside its transaction (its
+3. **Positions p, q - 1 and q (cases line 2).** Saves committed after the Publish's read and inside its transaction (its
    `afterRead` and `inside` hooks) in 8,436 of the 17,036 account-guard schedules; reads pinned at q - 1, q and q + 1, before and
    after settlement reached the subject, under byte frames (read from the source) and count frames (the archive page at
    q, `receipt-archive` route 240 times): **2,880 reads, 0 differences** from an independent evaluation (test R1). The
    release in force at random pinned positions: **0 differences** in every schedule.
-4. **Supersession (attack line 3).** A second and third release during settlement of the first, by the same and by a
+4. **Supersession (cases line 3).** A second and third release during settlement of the first, by the same and by a
    racing process, with kills: superseded values always a prefix of the release's own difference (**12,862
    superseded releases, 0 violations**); notices of superseded releases recorded in order and folded exactly; releases
    that remove forms a subject owed (a 20-form release followed by R2). The one difference is F5.
-5. **Definitions by reference (attack line 4).** Racing writers of the same content in one account (the racing Publishes
+5. **Definitions by reference (cases line 4).** Racing writers of the same content in one account (the racing Publishes
    of the same document), a refused or killed Publish's definitions left behind (unreachable: only a record names a root,
    and the record checks the root is stored at its cut): **0 violations** in the schedules with one account by reference.
    Across accounts: F2.
-6. **Ledger in parts (attack line 5).** 550 schedules with ledgers in parts at 200 (400 schedules), 500 (120) and
+6. **Ledger in parts (cases line 5).** 550 schedules with ledgers in parts at 200 (400 schedules), 500 (120) and
    1,000 (30) owed forms, with kills inside a subject's deliveries and parts, second and third releases, racing settling
    processes, and subjects crossing the one-part threshold both ways (a large release after R2, and R2 after it): **0
    violations**; 2,281 ledgers were in parts at the end of these schedules. A ledger read at every position where a notice frame landed, and
    at the position before it, is a whole state of the fold, never half old and half new: **305,356 ledger
    reads (271,246 in the mixed campaign, 34,110 in the runs in parts), 0 halves**. The cap: F3.
-7. **Many accounts (attack line 6).** Names that are prefixes of each other (`a-003`, `a-0031`), that look like metadata
+7. **Many accounts (cases line 6).** Names that are prefixes of each other (`a-003`, `a-0031`), that look like metadata
    keys (`definitions`, `releases`, `settlement`, `values`), that differ only in case (`ACCT`, `acct`), beside the
    single-account layout in one database: each sees only its own two releases and settles exactly (test N1); the
    settlement documents are distinct. Unicode is refused by the account pattern in `openStore`. Queue fairness: one
@@ -129,7 +129,7 @@ Counts are exact. "Schedules" are the fuzzer's interleavings (`act10/fuzz.ts`); 
    Q1); a paced large account and a paused small one do not hold the others. Enrolment beside saves, racing the account's
    first saves, a rival enrolment and another account's Publish: **300 races, exactly one enrolment record each time**,
    and the account then publishes and settles exactly (test E1; the rival's refusal is F6). Command IDs: F1, F2.
-8. **The harness (attack line 7).** The builders' oracle is an independent Python interpreter (`oracle.py`, the domain
+8. **The harness (cases line 7).** The builders' oracle is an independent Python interpreter (`oracle.py`, the domain
    oracle) and its worlds are a separate restatement (`deep-reference.ts`), fed by the save receipts; it shares no code with
    the guards or the frames. Nothing pauses or drains saves in the unpaused windows or the beside gate (`gate.paused` is
    never set there, no `drain`); a refusal under the account guard is thrown, not counted. No case is skipped on a refused
@@ -145,7 +145,7 @@ Counts are exact. "Schedules" are the fuzzer's interleavings (`act10/fuzz.ts`); 
    and page identity and chain hash, the notice packets' `recipe` and chain `previous`, the cursor's `parent`, and so the
    seven frame command IDs). **No delivery, ledger item or changed value differs** (test D1). The page lists the first
    five and names the rest as "the hashes taken over the event" and the progress identity.
-10. **Randomized (attack line 8).** 22,650 schedules in all: 20,000 mixed (Publish rule, frame
+10. **Randomized (cases line 8).** 22,650 schedules in all: 20,000 mixed (Publish rule, frame
    precondition, definitions and ledger mode drawn per schedule); 1,000 with frames under the head rule (control); 500 with
    both accounts by reference (F2); 550 with ledgers in parts (item 6); 600 negative controls (both caught). Every schedule
    that a violation names can be run again with `--only SEED`. On the stack (run `s2`, ten cases): X1 to X4, and P1 and

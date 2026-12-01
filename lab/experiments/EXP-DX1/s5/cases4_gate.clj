@@ -1,14 +1,14 @@
-(ns s5-attack4
-  "[DX-S5 fourth review] Attacks on the save line's answer to the third review (head 9f210018f): the admitted window
+(ns s5-cases4
+  "[DX-S5 fourth review] Cases on the save line's answer to the third review (head 9f210018f): the admitted window
   after an old build rewrites a moved writer, the install wrap under a stale read and a crash, the transition killed
   at each of its steps, the account check of a request naming one account, and R2-2's general-writer arm with the
   removal on its own thread. Reviewer's tests; they do not change the code under review. Each case prints one
-  DX-S5R4_ATTACK line. Run by s5/clj-run3.sh (mode attack4) after s5/fuzz.clj and s5/attack3_gate.clj (whose helpers it
+  DX-S5R4_CASES line. Run by s5/clj-run3.sh (mode cases4) after s5/fuzz.clj and s5/cases3_gate.clj (whose helpers it
   uses)."
   (:require [clojure.data.json :as json] [clojure.string :as str] [clojure.test :refer [deftest is]]
             [datomic.api :as d] [triplex.gateway.storage :as storage] [triplex.gateway.commit :as commit]
             [triplex.gateway.schema :as schema] [triplex.gateway.account-claims :as ac]
-            [s5-fuzz :as fz] [s5-attack3 :as a3] [wfix1-regression :as reference]))
+            [s5-fuzz :as fz] [s5-cases3 :as a3] [wfix1-regression :as reference]))
 
 (def only (some-> (System/getenv "S5_ONLY") (str/split #",") set))
 (defn- run? [k] (or (nil? only) (contains? only k)))
@@ -21,7 +21,7 @@
 (def protected! @#'a3/protected!)
 (def erase! @#'a3/erase!)
 (defn- turn-on! [conn] (with-redefs [ac/permitted? true] (ac/turn-on! conn)))
-(defn- line [m] (println "DX-S5R4_ATTACK" (json/write-str m)))
+(defn- line [m] (println "DX-S5R4_CASES" (json/write-str m)))
 (defn- with-account [input account] (cond-> input account (assoc "account" account)))
 (defn- op [] (str "op4-" (swap! counter inc)))
 (defn- scope-of [conn] (:e (first (d/datoms (d/db conn) :aevt :triplex.scope/key))))
@@ -245,7 +245,7 @@
             (is (not= "chosen before" stored) [label "after the removal, the value chosen before it is not stored"])))))))
 
 (defn main []
-  (let [r (clojure.test/run-tests 's5-attack4)]
+  (let [r (clojure.test/run-tests 's5-cases4)]
     (println "DX-S5R4_RESULT" (json/write-str (assoc (select-keys r [:test :pass :fail :error])
                                                      :settings (into (sorted-map) (filter (fn [[k]] (str/starts-with? k "TX2_")) (System/getenv))))))
     (shutdown-agents)
