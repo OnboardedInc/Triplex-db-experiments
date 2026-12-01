@@ -3,6 +3,7 @@ import { appendFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { Effect } from "effect";
 import { expect, it } from "vitest";
+import { EntityId } from "@triplex-build/triplex";
 import { DatabaseScope, WriteError } from "@triplex-build/triplex/runtime";
 import { DatomicClient, DatomicHttpError } from "../src/DatomicClient.js";
 import { makeDatomicStorageAdapter } from "../src/DatomicStorageAdapter.js";
@@ -65,17 +66,17 @@ async function withGateway<A>(
         answer(rejected);
       } else {
         const receipt = {
-          operationId: body.operationId,
+          operationId: body["operationId"],
           position: long(30),
           t: long(70),
           datoms: 1,
-          delta: 30 - Number(body.position),
+          delta: 30 - Number(body["position"]),
         };
         stored.push(receipt);
         if (options.loseReply) res.destroy();
         else answer(receipt);
       }
-    } else if (path.endsWith(`/operation/${stored[0]?.operationId as string}`)) {
+    } else if (path.endsWith(`/operation/${stored[0]?.["operationId"] as string}`)) {
       answer({ ...stored[0], status: "committed", txId });
     } else if (path.endsWith("/release")) {
       answer({});
@@ -112,7 +113,7 @@ function save(client: DatomicClient, claimed = true, replaySafe = true) {
       const position = yield* adapter.nextCommitPosition();
       yield* adapter.insert(
         {
-          entityId: "acct/a/subject",
+          entityId: EntityId.make("acct/a/subject"),
           attribute: ":pending",
           value: { type: "string", value: "value" },
         },
@@ -123,7 +124,7 @@ function save(client: DatomicClient, claimed = true, replaySafe = true) {
       );
       yield* adapter.insert(
         {
-          entityId: txId,
+          entityId: EntityId.make(txId),
           entityType: "_Transaction",
           attribute: ":_tx/actor",
           value: { type: "string", value: "test" },
@@ -149,12 +150,12 @@ it("waits the gateway's delta seconds, opens a fresh cut and commits under the o
     const first = requests[0]!.body!;
     const second = requests[2]!.body!;
     expect(second).toMatchObject({
-      operationId: first.operationId,
+      operationId: first["operationId"],
       sourceK: 11,
       handle: "source-1",
-      claims: first.claims,
+      claims: first["claims"],
     });
-    expect(second.attemptId).not.toEqual(first.attemptId);
+    expect(second["attemptId"]).not.toEqual(first["attemptId"]);
     expect(stored).toHaveLength(1);
   });
 });
@@ -172,8 +173,8 @@ it("returns the original typed refusal when a pending declaration outlasts the r
     expect(
       requests
         .filter((request) => request.path.endsWith("/release"))
-        .map((request) => request.body?.handle),
-    ).toEqual(sends.slice(1).map((request) => request.body?.handle));
+        .map((request) => request.body?.["handle"]),
+    ).toEqual(sends.slice(1).map((request) => request.body?.["handle"]));
     expect(stored).toHaveLength(0);
   });
 }, 10_000);
@@ -185,7 +186,9 @@ it("looks up a retry whose reply was lost and returns its stored outcome", async
     async (client, requests, stored) => {
       await Effect.runPromise(save(client));
       expect(routes(requests)).toEqual(["transact", "begin", "transact", "operation"]);
-      expect(requests[3]!.path).toBe(`/v1/db/${db}/operation/${stored[0]!.operationId as string}`);
+      expect(requests[3]!.path).toBe(
+        `/v1/db/${db}/operation/${stored[0]!["operationId"] as string}`,
+      );
       expect(stored).toHaveLength(1);
     },
   );

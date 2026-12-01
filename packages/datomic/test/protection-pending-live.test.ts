@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Effect, ManagedRuntime } from "effect";
 import { expect, it, vi } from "vitest";
-import { Triples } from "@triplex-build/triplex";
+import { EntityId, Triples } from "@triplex-build/triplex";
 import { Capabilities, DatabaseScope } from "@triplex-build/triplex/runtime";
 import { DatomicClient, DatomicHttpError, makeDatomicRuntime } from "../src/index.js";
 import { databaseName } from "../src/scopeName.js";
@@ -78,7 +78,7 @@ it.skipIf(process.env["DATOMIC_INTEGRATION"] !== "1" || !controlDir || !url)(
       void declaration.catch(() => undefined);
       await waitForDeclaration(join(controlDir!, `${db}.entered`), db);
 
-      const entityId = "acct/a/pending-save";
+      const entityId = EntityId.make("acct/a/pending-save");
       const commandId = "pending-save";
       const value = { type: "string", value: "the saved value" } as const;
       const receipt = await Effect.runPromise(
