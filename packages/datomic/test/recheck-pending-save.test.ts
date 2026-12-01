@@ -619,3 +619,27 @@ it("option off defers abort in the send queue and keeps sequence order", async (
     hook.mockRestore();
   }
 });
+
+// [DX-SDK4R] Why: the parent remains in its original clock context after a child returns. Rejected: putting the ordinary write in a sibling (it gets a different frame).
+it("an ordinary parent can continue staging after a clocked child returns", async () => {
+  await withPeer(
+    async ({ client, scope, requests }) => {
+      const adapter = makeDatomicStorageAdapter(client, scope, { optimisticCommits: false });
+      const fixed = withDatomicImportClock(
+        scope,
+        42,
+        adapter.withTransaction(stage(adapter, "child", 100), { replaySafe: true }),
+      );
+      const result = await Effect.runPromiseExit(
+        adapter.withTransaction(fixed.pipe(Effect.andThen(stage(adapter, "parent", 200))), {
+          replaySafe: true,
+        }),
+      );
+      expect({
+        error: failure(result),
+        clocks: sends(requests).map(({ claims }) => claims.map(({ timestamp }) => timestamp)),
+      }).toEqual({ error: undefined, clocks: [[42, 200]] });
+    },
+    (_body, respond) => respond(),
+  );
+});
