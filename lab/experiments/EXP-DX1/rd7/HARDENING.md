@@ -561,6 +561,41 @@ unchanged: it adds the fifth review's `fold-swap-markers` and `fold-root-mask`. 
 | `rd7/g2-idents.sh` (G2), `rd7/g3-paired.sh` (G3) | **carry their verdicts**: G2 needs 12 settings compared and 12 equal; G3 needs at least 2 comparisons, all identical |
 | `rd7/clj-run.sh` | **carries**: its exit is each JVM's (the harness exits by its own verdict); the line it prints is display only |
 
+## 11. R8-4 (2026-12-01): each plant run bound to the gate's audit of its own database
+
+The DX-RD6 confirmation of R8-1 found R8-4: a legitimate run passed the proof on a database it never wrote (its
+`clean` run deleted its own database and created another holding one transaction; the gate audited that one, found
+nothing, and the run counted as passed). The lab repairs builder closed it on `exp/DX-TH3-lab-repairs` (`cb6806a8a`);
+the TH3 review (`th3/REVIEW-1.md`, `93cf92ec7`) ruled the change fit and said it must land here, not there (TH3R-4).
+The changed files are taken whole from `cb6806a8a`, one commit on each read-options branch (four files here, which
+equal the default-off branch's; the default-off branch also takes the two `rd8/` files):
+
+- `rd6/r3/r3.clj`: each run's own line (`DX-RD6R3_PLANT`, `DX-RD6R3_FOLD_GATE`) carries its database name and the
+  transaction count of the audit it ran in-process.
+- `rd7/audit-gate.sh`: for an `r3-` plant, the gate keeps its per-database audit lines (`databaseAudits`); no other
+  caller sees a change.
+- `rd7/r3-plants.sh`: a run counts only with exactly one gate audit of its own database, at its own transaction count
+  and with its own rule list; runner and gate exit codes are required; every requested run must be reported; a plant
+  can never be reclassified as a legitimate run. Any of `R3_DIR`, `R3_TARGETS`, `R3_PLANTS` or `R3_SRC` makes the
+  final line `DX-RD7_R3_DIAGNOSTIC` (not the standing `DX-RD7_R3_PLANTS`), and the line states each of them that is
+  set. The standing proof needs an image built from the head (`R3_SRC` mounts sources over another image).
+- `rd6/fleet.clj`: identical refusals are now counted in `unavailable` too (TH3R-6: `unavailable` figures before
+  2026-12-01 counted only differing refusals and are not comparable with new ones).
+
+**Runs** (each head's own image, built by `engine.mjs` and started by ID; 03:30 to 04:51 EST; the hardening head's standing proof ran with each heavy step held while a merge step waited for a slot (a `node` shim on the run's `PATH`)):
+
+| Run | `exp/DX-RD8-pinned-read-default-off` (`338fc3183`) | `exp/DX-RD7-pinned-read-hardening` (`1393f5e1a`) |
+| --- | --- | --- |
+| The standing proof, all 15 runs | **`DX-RD7_R3_PLANTS pass`**, exit 0: 11 plants caught for their own rule, 4 legitimate runs passed, each bound to its own database (12 to 28 transactions) | **`DX-RD7_R3_PLANTS pass`**, exit 0: the same 11 caught and 4 passed |
+| The fooling copy's `clean` (the review's `rd8/r1/fool-r3.py`: after its own line, it deletes its database and creates another holding one transaction) | **`DX-RD7_R3_DIAGNOSTIC fail`, exit 1, `failed: ["clean"]`**: "expected one gate audit of <its database> with 14 transactions, got []". The gate itself passed (exit 0: 1 database, 1 transaction, `rd8-fool-other`) | the same: fail, exit 1, `clean` named |
+| The fooling copy's `d-old-value` (a harmless transaction instead of the break) | fail, exit 1: "caught by rules none, not its target (d)" | the same |
+| The fooling copy's `fold-other` (stops before the audit) | fail, exit 1: "the audit did not run (… 0 audit lines …)" | the same |
+| The fooling copy's `fold-self` (breaks (d) and (e)) | fail, exit 1: "caught by rules ['d', 'e'], not its target (d)" | the same |
+| A subset run (`R3_PLANTS=e-reset`) | **only `DX-RD7_R3_DIAGNOSTIC pass`**, exit 0, with `"R3_PLANTS":"e-reset"` and `missingControls: ["clean","root-clean"]`; no `DX-RD7_R3_PLANTS` line | the same |
+
+The fooling runs went one plant per call, so each line also states `R3_DIR` and `R3_PLANTS`. Pass mark of the proof:
+its exit status, with the final line's tag saying which kind of verdict it is.
+
 ## 5. Reproduce
 
 One ordinary heavy token per in-memory command (the audit command takes its own); `DOCKER_HOST` names the lab VM;
