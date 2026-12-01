@@ -310,11 +310,16 @@ its estimated wire / the largest µs priced with the bytes / frames over 8,000 �
 
 "The two switches" are `TX2_SETTLE_FRAMES=bytes` and `TX2_NOTICE_LEDGER=parts`.
 
+- The switched arm recorded ledgers of 13,040 characters at 200 forms and 37,388 at 600 forms, both before the
+  removal and in the restart snapshot (`price-f/switches/driver.log`). The largest measured ledger used about 41%
+  of the nine-part cap of 92,160 characters. A case near that cap, estimated at about 1,450 forms, remains unmeasured.
+
 **What it shows:**
 - **The snapshot frames are not over the bound in any case.** At most 8,000 µs priced with the bytes sent (the bound
   itself, not over it); at most 3,995 bytes sent above the estimated wire.
 - **The frames over 8,000 µs are the next ones** (R2, R3: a subject's ledger in parts replaced, its old parts
-  retracted), and only with the two switches: up to 12,693 µs, 97,601 bytes sent against 7,660 estimated.
+  retracted), and only with the two switches. R3 at 600 forms reached 12,695 µs, with 97,628 bytes sent against
+  7,660 estimated.
   - The control without a removal sends the same frames, within 150 bytes and 11 µs. So the restart adds no
     under-priced frame; these are the one branch's own (the derived line measured 97,390 against 7,531, 12,678 µs, on
     the one branch with no removal).
@@ -327,7 +332,7 @@ its estimated wire / the largest µs priced with the bytes / frames over 8,000 �
   then 59); the snapshot frame that rewrote its 3,772-character ledger priced 6,959 µs.
 
 **The finding, and what closes it.** With the two switches, 3 frames a release at 200 and 600 forms go over the
-8,000 µs bound when priced with the bytes they send (12,693 µs at most). They are the frames that retract a ledger's
+8,000 µs bound when priced with the bytes they send (12,695 µs at most). They are the frames that retract a ledger's
 old parts, with or without a removal.
 - **What closes it** is what the derived line did under its option: move retractions out of the frame. Old rows are
   retracted as units at the subject's next change, so a frame carries only what its estimate prices.
@@ -472,6 +477,12 @@ reaches all seven, so it is rerun; the 13 live files reach none, but the merge c
 The held gates (at `22d5519f1` and `942278073`; `srccheck.mjs` confirms each commit's Datomic sources equal the
 image's) and the live files ran on it.
 
+For the resumed `s3` runs, `codex/held.sh` verified `git rev-parse HEAD` against the requested commit in each
+prepositioned worktree. The sandbox forbids Git writes, so this replaced the checkout step. The gate commands,
+environment switches and Datomic source check were carried over from `held.sh`.
+The earlier admission refusals for part (a)'s 200-form gate are recorded in `pool-at-refusal.log`. The resumed run
+waited for room outside the heavy queue, as shown in `codex/held-fa-r3c.log.turn`.
+
 | Gate | What ran | Pass mark | Base | Part (a) `22d5519f1` | Part (b) `942278073` | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | The notices runs | `act11/notices.ts` through `act11/run.sh`, `wide` and `account`; `wide` again at 100 W0 subjects | exit 0 (section 5) | `7b593a01c`: exit 1, both rules (`ACT11_FAULT REPRODUCED`) | `wide` exit 1 (the fault remains under that rule, by design); `account` **exit 0** | **exit 0**, all three | `runs-f/status`, `runs-f/<run>.txt` |
@@ -483,13 +494,33 @@ image's) and the live files ran on it.
 | The SDK suites | `vitest` in `packages/core` and `packages/datomic` (`act12/suites.sh`) | exit 0 | `756bea034`: exit 0, "Tests 863 passed (863)"; "Test Files 79 passed \| 17 skipped (96)", "Tests 509 passed \| 55 skipped (564)" | | exit 0, "Tests 865 passed (865)"; "Test Files 80 passed \| 17 skipped (97)", "Tests 514 passed \| 55 skipped (569)" | `suites-f-base/status`, `suites-f-head/status` |
 | The type checks | `tsc --noEmit` in core, datomic, cli, host | exit 0 | `756bea034`: core exit 2, 6 errors; the others 0 | | the same: core the same 6 errors at the same lines; the others 0 | the same, `*-typecheck.log` |
 | The request differential | `act12/sdkdiff1.sh`: `756bea034`'s SDK against `942278073`'s, one gateway at `756bea034` (equal at the head) | `sdkdiff1_cmp.py` exit 0, the ten lines `EQUAL` | the "one" side | | **exit 0**: the ten lines `EQUAL` (152 requests each); "datomic.api calls that differ in total (base, head): {}", plain and save-wire | `sdkdiff-f/compare.txt`, `sdkdiff-f/refs` |
-| The held gate, every option and permission off, with the ID scan | `engine.mjs ha1 --experiment load-fair --diagnostic` on s3, save-wire, `DX_ACT3_HELD=1 DX_ACT8_GATE=1`, the review's settler settings, `DX_ACT10_IDSCAN=1` | exit 0, `[act8] PASS {… "notices":6764}` and `[act10-idscan] {… "duplicates":[],"intrusions":0 …}` | | **exit 0** (10:08 to 10:17 EST): `[act8] PASS {"between":{"publishes":49,"positions":529,"reads":4232},"racing":{"before":120,"after":17,"reads":137},"notices":6764}` (line 17); `[act10-idscan] {… "transactions":49122,"orderedSaves":47862,"generalIds":4539,"duplicates":[],"intrusions":0,"inRange":0 …}` (18) | **owed**: not run yet | `held-fa-g4off.log`, `held-fb-g4off.log` |
-| 200 forms | the same stack, `DX_ACT6_GATE=1 DX_ACT6_PART=all DX_ACT6_FORMS=200 TX2_SETTLE_PRECONDITION=progress` | exit 0, `{"forms":200,"subjects":72,… "stops":4,… "notices":{"release2":14400,"release3":7200,"all":21672},"deliveredTwice":[21672,0]` | | **owed**: not run yet (the held stack's admission refused it at 10:27 to 10:33 EST: 2.19 GiB of room under the 15 GiB cap, 2.67 needed) | **owed**: not run yet | `held-fa-r3c.log`, `held-fb-r3c.log` |
-| The 13 live files | `DATOMIC_INTEGRATION=1`, plain then save-wire, each on a fresh s3 stack of the image, raised class-memory caps (`live13f.sh`) | exit 0, none skipped | | | **owed**: not run yet (to run on a private 3.5 GiB slot, `live13p.sh`, not on s3) | `live13f.log`, `live13f-*.out` |
+| The held gate, every option and permission off, with the ID scan | `engine.mjs ha1 --experiment load-fair --diagnostic` on s3, save-wire, `DX_ACT3_HELD=1 DX_ACT8_GATE=1`, the review's settler settings, `DX_ACT10_IDSCAN=1` | exit 0, `[act8] PASS {… "notices":6764}` and `[act10-idscan] {… "duplicates":[],"intrusions":0 …}` | | **exit 0** (10:08 to 10:17 EST): `[act8] PASS {"between":{"publishes":49,"positions":529,"reads":4232},"racing":{"before":120,"after":17,"reads":137},"notices":6764}` (line 17); `[act10-idscan] {… "transactions":49122,"orderedSaves":47862,"generalIds":4539,"duplicates":[],"intrusions":0,"inRange":0 …}` (18) | **Exit 0**. `[act8] PASS {"between":{"publishes":49,"positions":485,"reads":3880},"racing":{"before":148,"after":15,"reads":163},"notices":6764}`. The `[act10-idscan]` line includes `"transactions":47073,"orderedSaves":45813,"generalIds":4537,"duplicates":[],"intrusions":0,"inRange":0`. | `held-fa-g4off.log`, `codex/held-fb-g4off.log:18–20` |
+| 200 forms | the same stack, `DX_ACT6_GATE=1 DX_ACT6_PART=all DX_ACT6_FORMS=200 TX2_SETTLE_PRECONDITION=progress` | exit 0, `{"forms":200,"subjects":72,… "stops":4,… "notices":{"release2":14400,"release3":7200,"all":21672},"deliveredTwice":[21672,0]` | | **Exit 0**. Line 3 includes `"forms":200,"subjects":72,"precondition":"progress","stops":4` and `"notices":{"release2":14400,"release3":7200,"all":21672},"deliveredTwice":[21672,0]` | **Exit 0**. The same quoted fields appear on line 3. | `codex/held-fa-r3c.log:3,9`, `codex/held-fb-r3c.log:3,9` |
+| The 13 live files | `DATOMIC_INTEGRATION=1`, plain then save-wire, each on a fresh 3.5 GiB `dxact11` stack (`codex/live13p.sh`) | exit 0 in each mode, `Test Files 13 passed (13)`, `Tests 53 passed (53)`, none skipped | | | **Retry exit 0 in each mode.** Both printed `Test Files 13 passed (13)` and `Tests 53 passed (53)`, with zero skips and 13 healthy-stack observations each. The first attempt exited 1 in both modes (below). | `codex/live13p.log:3–14`, `codex/live13p-plain.out:179–180`, `codex/live13p-save-wire.out:181–182`, `codex/live13p-checked.log` |
+
+**First live attempt.** Plain and save-wire each printed `Test Files 13 passed (13)`, `Tests 53 passed (53)` and
+`Errors 13 errors`, then exited 1. Each `Unhandled Reporter Error` was
+`AssertionError: private stack reported a memory error`. The reported line was the JVM's `Launching with Java options`
+line containing `-XX:+ExitOnOutOfMemoryError`. The reporter matched the exception name inside the option and logged
+zero successful health observations per mode. Both stacks were removed with exit 0. The raw output and original
+reporter are retained under `codex/live13p-first/`. The retry corrects exception matching in the lab-only reporter
+and retains the same tests, Vitest pass marks, container identity and readiness checks, and both memory-error checks.
+The retry preflight exited 8 when it found two freshly generated `route-equivalence.test.ts` oracle directories in
+the checkout. It started no test or container. Both directories were moved to durable evidence and the clean
+checkout at `942278073` was verified again (`codex/live13p-first/retry-preflight.log`).
+
+**Live retry.** The private slot used 512 MiB of transactor direct memory and class-memory caps of 512 MiB for the
+transactor and 768 MiB for the gateway, as read back from both boots (`codex/live13p-checked.log`). Each file's
+observation checked the same container start, gateway health and JVM logs. Both stacks were removed with exit 0.
+The generated oracle archives are in `evidence/DX-ACT11C/`. `DX-ACT11C-SHA256SUMS` records their checksums.
 
 The suites' and type checks' base is the one branch (`756bea034`), as for ACT12. The seven tests more on this branch
 are ACT12's (`Branded.test.ts` 2, `removal-transaction.test.ts` 5); this branch changes no file under `packages`. The
 six core type errors are the one branch's own (ACT12's page, 6.1).
+
+Part (b)'s 200-form gate had two refusals before the stack started. The engine printed `[lab] REFUSED: Diagnostic
+slot unavailable. Release the ordinary heavy token before retrying.` The admission logs are
+`codex/held-fb-r3c.log.admission-435` and `codex/held-fb-r3c.log.admission-473`.
 
 The load fix's steps ran on ACT12's head image (`sha256:2eebe88f48f0…`, from `400d7c905`), as INT13 ran them on its
 head's image: `gate.sh` mounts the checkout's gateway source and the base's over the image, which supplies the Datomic
@@ -531,13 +562,11 @@ exactly the five files the merge of `756bea034` brings (`feed_test.clj` and four
 
 ### 6.3 At the pushed heads
 
-**Work in progress** (pushed when the work moved to the next builder, 10:35 EST). Still owed: the held gate at part (b),
-the 200-form gate at parts (a) and (b), and the 13 live files at part (b). Their rows in 6.1 say "owed".
-- Part (a) is the parent commit: `22d5519f1` with part (a)'s page; `git diff --stat 22d5519f1 <parent>` lists only
-  `lab/experiments/EXP-DX1/act11/NOTICES-AFTER-REMOVAL.md`.
-- This commit is `942278073` with this page: `git diff --stat 942278073 <this commit>` lists only the page. Every gate
-  marked as passed in 6.1 ran on this commit's code, and 6.2's rows hold at it (a page is in no gate's inputs).
-- Both contain `756bea034`.
+- Part (a)'s pushed commit `fc725b616` differs from the tested `22d5519f1` only in this page. Its follow-up results
+  are also recorded in the part (a) evidence copy, `page-a.md`, sections 4.1 and 4.2.
+- Part (b)'s pushed commit `a60eb54e2` differs from the tested `942278073` only in this page. Section 6.1 records
+  the gates run on each head and section 6.2 records the cited gates. The follow-up adds the results to this page.
+- Both contain `756bea034`. Part (b) awaits independent review.
 
 ## 7. The proposed standing gate
 
