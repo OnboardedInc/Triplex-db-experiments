@@ -49,13 +49,13 @@ I used the shipped playground HTTP handlers on a separately reserved toy Datomic
 | `current` | 200 | `{"position":89,"note":"Log-11a2vw8"}` |
 | `earlier` | 200 | `{"position":46,"note":"Log-0sbyl5n"}` |
 | `history` | 200 | Six transactions. The newest at position 85 contains `"op":"retract"` for `Log-1ho9wmp` and `"op":"assert"` for `Log-11a2vw8`. |
-| Save and receipt | Unrun | The first diagnostic stopped before this call. |
-| Change feed | Unrun | No fresh HTTP reply observed. |
-| Publish | Unrun | No fresh HTTP reply observed. |
-| Removal on request | Unrun | The shipped handler declares `503 ErasureUnavailable`. This is from source. |
-| Question across subjects | Unrun | No fresh HTTP reply observed. |
+| `save` and identical retry | 200 both | `"position":90`, `"commandId":"dx-v01a-save"`, `"note":"Release check"`. The retry returned the same receipt. |
+| `feed` and resume | 200 both | `{"fromT":"25295","nextT":"25306","commandIds":["playground-save:dx-v01a-save"]}`. Resume returned the same records. |
+| `publish` | 200 | Receipt and answer at position 91. The returned record has `"status":"Active","decision":"Clear"`. |
+| `erase` | 503 | `"code":"ErasureUnavailable"`. The service performed no removal. |
+| `native` across subjects | 200 | `"totalRows":192`. The result includes both expected fixture subjects. |
 
-The first API diagnostic exited 1 on my history assertion. It selected the first note operation and expected an assertion. The captured response includes that position's previous note retraction and the new note assertion. The first run and its reported failure are retained. It closed its HTTP listener and removed the stack, volume and image. A separate attempt built an image but yielded to the waiting merge before engine startup and removed that image as well. The remaining calls need another admitted slot.
+Both diagnostic processes exited 1 on my assertions. The history check selected a retraction and expected the new value. The full response includes both. In the follow-up, my Publish check expected a subject in Review even though the save changed only its note. The captured answer matches the fixture's Active status and the submitted Review policy. The save receipt, feed replay, removal refusal and cross-subject query checks completed in the follow-up. Both runs closed their listeners and removed their owned stacks, volumes and images. An intermediate attempt yielded to the waiting merge before engine startup and removed its image.
 
 ## The nine priority rows
 
