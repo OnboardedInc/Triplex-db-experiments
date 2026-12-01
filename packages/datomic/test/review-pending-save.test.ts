@@ -5,8 +5,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { EntityId } from "@triplex-build/triplex";
 import { DatabaseScope, WriteError } from "@triplex-build/triplex/runtime";
 import { Effect, Exit } from "effect";
-import { expect, it } from "vitest";
-import { DatomicClient, makeDatomicStorageAdapter, withDatomicImportClock } from "../src/index.js";
+import { expect, it, vi } from "vitest";
+import {
+  DatomicClient,
+  makeDatomicStorageAdapter,
+  withDatomicErasureSequence,
+  withDatomicImportClock,
+} from "../src/index.js";
+import { databaseName } from "../src/scopeName.js";
 
 type Claim = { commandId: string; txId: string; timestamp: number };
 type Wire = {
@@ -21,6 +27,9 @@ type Wire = {
   newIds: string[];
   handle?: string;
   removalSeen?: number;
+  erasureSeq?: number;
+  erasureAccounts?: string[];
+  sendSequence?: number;
 };
 type Request = { path: string; body: Wire; at: number };
 const scope = DatabaseScope.test("import-history-sdk-review");
@@ -338,3 +347,51 @@ it.each(["abort", "timeout"] as const)(
     );
   },
 );
+
+// [DX-SDK2R] Why: the first frame's stamp and the caller's source ticket protect different decisions. Rejected: asserting only the retained removalSeen field.
+it("records the source ticket on each send when an unrelated reply releases the retry", async () => {
+  let replyToOtherSave = () => {
+    throw new Error("Other save did not reach the peer");
+  };
+  await withPeer(
+    ({ body }, res, n) => {
+      if (n === 1) pending(res, "1");
+      else if (n === 2) replyToOtherSave = () => json(res, receipt(body));
+      else json(res, receipt(body));
+    },
+    async (client, requests) => {
+      client.removalStamps.set(databaseName(scope), 4);
+      const adapter = adapterFor(client);
+      const retrying = withDatomicErasureSequence(
+        7,
+        () => Effect.runPromise(save(adapter)),
+        false,
+        undefined,
+        ["a"],
+      );
+      await vi.waitFor(() => expect(requestsTo(requests, "transact")).toHaveLength(1));
+      const other = Effect.runPromise(save(adapter, "other", ["acct/b/subject"]));
+      try {
+        await vi.waitFor(() => expect(requestsTo(requests, "transact")).toHaveLength(2));
+        await vi.waitFor(() => expect(requestsTo(requests, "begin")).toHaveLength(1), {
+          timeout: 1_500,
+        });
+        await sleep(30);
+        expect(requestsTo(requests, "transact")).toHaveLength(2);
+      } finally {
+        replyToOtherSave();
+        await Promise.all([retrying, other]);
+      }
+      const sends = requestsTo(requests, "transact").map(({ body }) => body);
+      const [first, second] = sends.filter((body) => body.claims[0]?.commandId === "command");
+      expect(first).toMatchObject({ erasureSeq: 7, erasureAccounts: ["a"], removalSeen: 4 });
+      expect(second).toMatchObject({
+        operationId: first?.operationId,
+        removalSeen: 4,
+        sourceK: 21,
+      });
+      expect(second?.erasureSeq).toBeUndefined();
+      expect(second?.erasureAccounts).toBeUndefined();
+    },
+  );
+});
