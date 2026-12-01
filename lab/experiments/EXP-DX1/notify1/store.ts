@@ -79,10 +79,13 @@ export const unpack = <T>(v: string): T =>
 // TX2_DERIVED_SEAL only; unset, nothing reads it. Rejected: a field on the op (it would change the ops every check and
 // receipt compares), and a larger factor for every op (it over-prices the frames that retract nothing).
 /** Per op, the bytes besides its entity and value: the row's other fields, its change record's row and the change's own
- * fields, its changed-entity row, and its IDs in the request's lists. */
+ * fields, its changed-entity row, and its IDs in the request's lists. Measured at their largest over 1,071 frames with
+ * the option (era9/price.ts, 2026-12-01): a row's other fields 624 bytes with its entity, a change record's row 488
+ * besides its change, a changed-entity row 495; 2,048 leaves room. */
 export const opSentFields = 2048;
 /** Per frame, the bytes besides its ops: the transaction's journal rows (position, instant, command, correlation, ...),
- * the claim and the request's own fields. */
+ * the claim and the request's own fields. Measured at their largest (era9/price.ts): the journal rows 3,042 bytes, the
+ * rest 2,233; 6,144 leaves room. Over those frames the counted bytes exceed the bytes sent by 2,991 at least. */
 export const frameSentFields = 6144;
 const jsonBytes = (s: string) => Buffer.byteLength(JSON.stringify(s));
 /** What the SDK sends for one op on `entity` whose value is stored as the string `stored`. */

@@ -142,7 +142,9 @@ function firstPassTree() {
   const repo = process.cwd(), tree = path.join(out, "first-pass");
   if (fs.existsSync(path.join(tree, "lab"))) return tree;
   fs.mkdirSync(tree, { recursive: true });
-  const tar = execFileSync("git", ["-C", repo, "archive", "08d819c81", "lab/bench", "lab/experiments/EXP-DX1/actv-lazy", "lab/experiments/EXP-DX1/notify1"], { maxBuffer: 64 << 20 });
+  // the folders v1-old.ts reaches through its imports at that commit (lab/bench/lib and these of EXP-DX1)
+  const dirs = ["act1", "act2", "actv-delta", "actv-lazy", "import1", "int1", "notify1", "scale1"].map((d) => "lab/experiments/EXP-DX1/" + d);
+  const tar = execFileSync("git", ["-C", repo, "archive", "08d819c81", "lab/bench", ...dirs], { maxBuffer: 256 << 20 });
   execFileSync("tar", ["-x", "-C", tree], { input: tar });
   fs.symlinkSync(path.join(repo, "packages"), path.join(tree, "packages"));
   fs.symlinkSync(path.join(repo, "node_modules"), path.join(tree, "node_modules"));
@@ -203,6 +205,7 @@ for (const spec of (process.env.V1_CASES ?? "docs:640:58").split(",").filter(Boo
       const s2 = await step(spec, acc, "D", 20, valid, D);
       check(spec, "d-first-pass-rows-retracted", SUBJECTS.every((x) => s2[x]!.keptRow === null && s2[x]!.head === "own"), s2);
       await closeAll(acc);
+      fs.rmSync(tree, { recursive: true, force: true });
     } else check(spec, "known-case", false, spec);
   } catch (e) {
     check(spec, "ran", false, short(e));
