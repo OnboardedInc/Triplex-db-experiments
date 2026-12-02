@@ -8564,3 +8564,25 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   is not merged; the database-wide completion row lacks its reason. **Left for later:** literal flag copies in three
   launchers (the profile's assignment wins today).
 - **`DX-PRF1` resumed (resume 4) with the five items; merge 8 waits for it and for a recheck.**
+
+## 2026-12-02 11:36 EST: the profile is fit to merge as merge 8's input after its fixes and a recheck
+
+- **Builder's fixes (`exp/DX-PRF1-v01-profile` `b0877dd4d`, 11 files, evidence `evidence/DX-PRF1/resume4/`):** grouping
+  tests reach the grouped path again with the catalogue on through a fixture helper that is inert with the
+  catalogue off; a new test for first-use saves with grouping forced on; server scripts resolve read permits and
+  save options from the profile; the startup check reads its three flags from the resolved profile; Console row and
+  docs row corrected.
+- **Reviewer's recheck (`DX-PRF2R`, evidence `evidence/DX-PRF2R/recheck1/`): fit to merge, 0 blocking.** The seven
+  assertions' bytes are equal at both heads (one hash over the lines). Four fresh arms: `off`, `subject`, `commit`
+  `{:test 77, :pass 71187, :fail 0, :error 0}`; whole profile `{:test 77, :pass 71223, :fail 0, :error 0}`. With the
+  catalogue on the old tests now observe `[1 5 5 5 5 5]`, one native group call in each mode, and the lost-reply
+  outcomes. Permit probes at 12, 19, an explicit 7 and absent print empty differences on both sides; the startup
+  check rejects a planted mismatch. Both docs tables equal the file (24 setting rows, 2 resource rows).
+- **Two fix-after findings:** (8) no committed test queues several saves of the same new field; the reviewer's probe
+  shows the designed result (each alone, receipts equal to stored operations, membership added once in the first
+  save's transaction); the builder is adding it now (resume 5). (9) the archived third question run on the server
+  can have its comparison writer options replaced by the profile's when they differ; with the checked-in values
+  they agree; left for later with the launcher copies (finding 4) and the exact cache-size assertions (finding 5).
+- **Merge 7 (`DX-MRG4`):** catalogue gates passing in order (unit matrix, admission, orders, the second review's
+  cases, index routes); the first admission run's exit 1 was the agent's own too-short trial ID, kept as evidence,
+  and the rerun with a valid ID printed every mark.
