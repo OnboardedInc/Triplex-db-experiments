@@ -125,3 +125,17 @@ eecd0810d2a4c34f3fc0f4889180dfb4c460300c4f0df71b114d1d6c7e1728fe  sdk-live/wire-
 c45846fa53cb4e5f5d9778fa6a745a78199d4187387470b2174ab9247568c520  sdk-live/wire-history-3/wire/counts.json
 04746d66b4731f9305f9bacd4048eaa5c2efcefdd481952360df341dc69a3142  sdk-live/wire-history-3/wire/latest-health.json
 594a7296539b8d3d3f883df121c3be38457fb431a95d9f1d44e3cea4a3ae9ce4  sdk-live/wire-history-3/wire/history-grouping.test.ts.log
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  sdk-wire-layout-1.exit
+291635e8db710221449032a41c44838180e4f7157a393e1a61f84ed35ecb58fb  sdk-wire-layout-1.log
+976a40f2ca2054208fd6a9a89157b27b7bceedcb70699004667d8e6de9af4285  sdk-wire-verified.json
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  sdk-wire-verified.exit
+d6aaf543f7f4b2a35450a9e51a3394c0815cfac0cbe4b2c13fea32cb7628a3c1  sdk-live/wire-layout-1/source
+67ee9c13be2b3dd8eca4ecf65f99bdad79407c0910e80a295eccef5853336b74  sdk-live/wire-layout-1/container.txt
+efb34dd38691b07b3df593d4e1ada882729e18d7195a881e3805256057ed808a  sdk-live/wire-layout-1/inventory
+592c486f23f44a6d7dad35f36c1cd8c5c3b679b65068d16b69dea25c8cb254ce  sdk-live/wire-layout-1/files
+c485d07b3f4da01ee114afa60c4221a640fe671ee110503a5a7e7ea908af335a  sdk-live/wire-layout-1/down.log
+e28504927b2955d1de04f5e9659161cf9e07c5dc2ca71ff563cafd9175cfe05c  sdk-live/wire-layout-1/terminal-state.json
+2e47293ba520519525a3fdab311aef5c32cd1ef9b965a44f9e305a5448635b8c  sdk-live/wire-layout-1/wire/exits
+2c4f6a9d57c3c8fe644c13f3a9cd81cd30d540f5d9761da402940d31903be051  sdk-live/wire-layout-1/wire/counts.json
+04746d66b4731f9305f9bacd4048eaa5c2efcefdd481952360df341dc69a3142  sdk-live/wire-layout-1/wire/latest-health.json
+8c3a2142a19c883e9e5109d4973dd048b13d59a1ac79f7367ffac672c16db1aa  sdk-live/wire-layout-1/wire/layout-differential.test.ts.log
