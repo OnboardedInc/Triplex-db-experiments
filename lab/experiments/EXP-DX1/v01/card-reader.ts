@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { releaseProfile } from "../../../../profiles/v0.1.mjs";
+import { releaseProfile, resolveReadPermits } from "../../../../profiles/v0.1.mjs";
 
 // [DX-CARD2] Why: the tuned pinned reader measured at 1 billion on 2026-11-23 (rd1/PINNED-1B.md: three reader cores,
 // 6 GiB heap, 3 GiB read cache, both pinned read options with the early filter, client batches of up to eight, the
@@ -11,12 +11,14 @@ export const cardReaders = ["default", "tuned"] as const;
 export type CardReader = { reader: "tuned"; readPermits?: number };
 
 /** `undefined` is the default reader: nothing is recorded for it, so the default card's files stay byte for byte. */
-export function parseReader(reader: string | undefined, permits: string | undefined): CardReader | undefined {
+export function parseReader(reader: string | undefined, permits: string | undefined, useRelease = false): CardReader | undefined {
   assert(reader === undefined || (cardReaders as readonly string[]).includes(reader), "Choose --reader default or tuned");
   assert(permits === undefined || reader === "tuned", "--read-permits applies only with --reader tuned");
-  assert(permits === undefined || /^[1-9][0-9]?$/.test(permits), "--read-permits is 1 to 99");
+  assert(permits === undefined || permits.length > 0, "--read-permits is 1 to 99");
   if (reader !== "tuned") return undefined;
-  return permits === undefined ? { reader: "tuned" } : { reader: "tuned", readPermits: Number(permits) };
+  const effective = useRelease ? resolveReadPermits(permits) : permits;
+  assert(effective === undefined || /^[1-9][0-9]?$/.test(effective), "--read-permits is 1 to 99");
+  return effective === undefined ? { reader: "tuned" } : { reader: "tuned", readPermits: Number(effective) };
 }
 
 /** The process environment that carries the setting from run.ts to adopted-server.ts, as the profile and tape are. */
@@ -24,7 +26,8 @@ export function readerEnvironment(reader: CardReader | undefined): [string, stri
   if (!reader) return [];
   return [["DX_V01_READER", "tuned"], ...(reader.readPermits ? [["DX_V01_READ_PERMITS", String(reader.readPermits)] as [string, string]] : [])];
 }
-export const readerFromEnvironment = (env: NodeJS.ProcessEnv) => parseReader(env.DX_V01_READER, env.DX_V01_READ_PERMITS);
+export const readerFromEnvironment = (env: NodeJS.ProcessEnv) =>
+  parseReader(env.DX_V01_READER, env.DX_V01_READ_PERMITS, !!env.DX_RELEASE_CATALOGUE);
 
 /**
  * The launch options of jvm1/launch.mjs launchProfile for the reader: cores 5, 6, 11, a 3 GiB cache in a 9 GiB heap (a
@@ -45,6 +48,13 @@ export function readerStackOptions(reader: CardReader | undefined): Record<strin
   return { DX_PINNED_SHORTCUT: settings.TX2_PINNED_SHORTCUT!.value, DX_PINNED_CUT_LOOKUP: settings.TX2_PINNED_CUT_LOOKUP!.value,
     DX_RD1_READ_FILTER: settings.TX2_READ_FILTER_EARLY!.value, DX_RD1_READ_PROFILE: "1",
     ...(reader.readPermits ? { DX_READ_PERMITS: String(reader.readPermits) } : {}) };
+}
+
+export function checkReadPermits(reader: CardReader, environment: readonly string[]) {
+  const permits = environment.filter((entry) => entry.startsWith("TX2_READ_PERMITS="));
+  const expected = reader.readPermits ? [`TX2_READ_PERMITS=${reader.readPermits}`] : [];
+  assert.deepEqual(permits, expected, "the reader does not carry the requested read permits");
+  return permits;
 }
 
 // [DX-CARD2] The card's P1 ladder with the tuned reader: the same seats and pin, the client batching of the tuned arm

@@ -34,6 +34,11 @@ export function sdkEnvironment() {
   );
 }
 
+/** @param {string | undefined} override */
+export function resolveReadPermits(override) {
+  return override || releaseProfile.settings.TX2_READ_PERMITS?.value;
+}
+
 // [DX-PRF1] Why: apply the configured read CPU budget to the launcher and the JVM together.
 // Rejected: changing only the container's allocation while the JVM still plans for the old core count.
 /** @param {{cores: number, cpus: string | null, flags: string[]}} policy @param {"server" | "playground"} target */
@@ -53,7 +58,7 @@ export function applyReaderCpu(policy, target) {
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const [, , command, role, copy] = process.argv;
   if (command === "server-permits") {
-    console.log(releaseProfile.settings.TX2_READ_PERMITS?.value);
+    console.log(resolveReadPermits(process.env.CARD_PERMITS) ?? "");
   } else if (command === "sdk-env") {
     for (const [key, value] of Object.entries(sdkEnvironment())) console.log(`${key}=${value}`);
   } else if (

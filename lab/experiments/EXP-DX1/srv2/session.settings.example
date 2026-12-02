@@ -44,8 +44,8 @@ READ_AHEAD_OFF=0
 # [DX-SRV4] Settings with defaults (shown); each is checked when the script starts.
 # STAGE_CARD_DRY=1 runs the card's dry run at the end of stage (also `session.sh carddry`).
 STAGE_CARD_DRY=0
-# The card's read permits and parts (A4b ran 3 permits, parts 1,2 through a private copy of the script).
-CARD_PERMITS=12
+# The card uses the profile's read permits unless explicitly overridden (A4b used 3).
+# CARD_PERMITS=3
 CARD_PARTS=2
 # q1 (b4): sampled subjects per account for the index check, and the rebuild dry run (on|off).
 VERIFY_SAMPLES=1000

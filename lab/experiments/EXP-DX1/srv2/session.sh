@@ -58,12 +58,16 @@ need SESSION MACHINE COMMIT OUT_ROOT PRICE_PER_HOUR SPEND_BEFORE STOP_NEW_STEP D
 for v in STOP_NEW_STEP DELETE_AT PRICE_PER_HOUR SPEND_BEFORE; do [[ ${!v} =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "session.sh: $v is a number" >&2; exit 2; }; done
 [[ $(awk -v a="$STOP_NEW_STEP" -v b="$DELETE_AT" 'BEGIN{print (a<b && b<=50)}') == 1 ]] || { echo "session.sh: need STOP_NEW_STEP < DELETE_AT <= 50" >&2; exit 2; }
 # [DX-SRV4] Settings with a stated default; a bad value stops here, before any step.
-: "${WAL_DEVICE:=none}" "${STAGE_CARD_DRY:=0}" "${CARD_PERMITS:=12}" "${CARD_PARTS:=1,2,3}" "${VERIFY_SAMPLES:=1000}" \
+: "${WAL_DEVICE:=none}" "${STAGE_CARD_DRY:=0}" "${CARD_PARTS:=1,2,3}" "${VERIFY_SAMPLES:=1000}" \
   "${REBUILD_DRY_RUN:=on}" "${DEMO_TRACE:=summary}" "${A1_VARIANTS:=control,off-permits4,cut-only}" "${A1_PINS:=old}" \
   "${A1_SEATS:=1,16,256}" "${PERMITS_LINE:=3,6,12}" "${PUBLISH_BESIDE:=1}" "${DEMO_TRACE_COMPONENTS:=gateway}"
 : "${READ_OPTIONS_REF:=9892d9205bbf09eea03ff8bcf04724787aad4a68}" "${STAGED_ROW_LIMIT:=2200000000}"
 [[ $READ_OPTIONS_REF =~ ^[a-f0-9]{40}$ && $STAGED_ROW_LIMIT =~ ^[1-9][0-9]{0,11}$ ]] || exit 2
-[[ $WAL_DEVICE =~ ^(none|auto)$ && $STAGE_CARD_DRY =~ ^[01]$ && $CARD_PERMITS =~ ^[1-9][0-9]?$ && $CARD_PARTS =~ ^[123](,[123])*$ &&
+# [DX-PRF1] Why: forward the explicit override or the profile's permit count to every tuned card invocation.
+# Rejected: a session default that masks changes in the profile.
+CARD_PERMITS=$(node "$repo/profiles/v0.1.mjs" server-permits)
+export CARD_PERMITS
+[[ $WAL_DEVICE =~ ^(none|auto)$ && $STAGE_CARD_DRY =~ ^[01]$ && ( -z $CARD_PERMITS || $CARD_PERMITS =~ ^[1-9][0-9]?$ ) && $CARD_PARTS =~ ^[123](,[123])*$ &&
    $VERIFY_SAMPLES =~ ^[1-9][0-9]{0,4}$ && $REBUILD_DRY_RUN =~ ^(on|off)$ && $DEMO_TRACE =~ ^(off|summary|full)$ &&
    $A1_PINS =~ ^(old|both)$ && $A1_SEATS =~ ^[0-9]+(,[0-9]+)*$ && $PERMITS_LINE =~ ^[0-9]+(,[0-9]+)*$ && $PUBLISH_BESIDE =~ ^[01]$ &&
    $DEMO_TRACE_COMPONENTS =~ ^(node|gateway|tx-jfr|gw-jfr|postgres)(,(node|gateway|tx-jfr|gw-jfr|postgres))*$ ]] ||
@@ -119,8 +123,6 @@ if [[ $SESSION == srv6 && $step != finish ]]; then
   # Rejected: admitting a restored copy to the new-database catalogue or changing the DC driver's paired arms.
   export DX_RELEASE_CATALOGUE=archived
   if [[ $step == catalogue-pair ]]; then unset DX_RELEASE_CATALOGUE; fi
-  profile_permits=$(node "$repo/profiles/v0.1.mjs" server-permits)
-  export CARD_PERMITS=${CARD_PERMITS:-$profile_permits}
   profile_sdk=$(node "$repo/profiles/v0.1.mjs" sdk-env)
   while IFS= read -r setting; do export "$setting"; done <<< "$profile_sdk"
 fi
@@ -250,7 +252,10 @@ part() {  # $1 part, $2 new copy, $3 campaign, $4 fresh|1B, $5 tape, $6 profile,
   local source aged=() reader=() cross=()
   if [[ $4 == 1B ]]; then source=${PART_SOURCE:-$AGED_PGDATA_SOURCE}; aged=(--aged-bundle "$AGE_HANDOFF_JSON" --aged-bundle-sha256 "$AGE_HANDOFF_SHA256")
   else need FRESH_PGDATA_SOURCE; source=$FRESH_PGDATA_SOURCE; fi
-  [[ $8 == tuned ]] && reader=(--reader tuned --read-permits "${CARD_PERMITS:-12}")   # [DX-SRV4] A4b ran 3 by a wrapper
+  if [[ $8 == tuned ]]; then
+    reader=(--reader tuned)
+    if [[ -n $CARD_PERMITS ]]; then reader+=(--read-permits "$CARD_PERMITS"); fi
+  fi
   [[ -n ${CROSS:-} ]] && cross=(--cross-index "$CROSS")
   env "PATH=$BUILD/tools/bin:$PATH" "DX_V01_BUILD_RECEIPT=$BUILD/BUILD-v0.1.json" ${EXTRA:-} \
     "AGE_JAVA=$AGE_JAVA" "AGE_DATOMIC_HOME=$AGE_DATOMIC_HOME" DX_W1_SERIAL_APPLY=0 PREP1_LOOKUP_EVERY=0 \
@@ -366,7 +371,7 @@ read_opts() { printf 'DX_READ_PREFETCH=1%s DX_V01_SAMPLE_EVERY=1' "$([[ ${READ_A
 dry_card() {  # $1 name, then env assignments for the toy card (v01/mac.ts --fixture)
   need DRY_CHECKOUT
   local name=$1; shift
-  (cd "$repo" && env DX_V01_TAPE=${TOY_TAPE:-production-S-noburst} DX_V01_READER=tuned DX_V01_READ_PERMITS=12 "$@" \
+  (cd "$repo" && env DX_V01_TAPE=${TOY_TAPE:-production-S-noburst} DX_V01_READER=tuned ${CARD_PERMITS:+DX_V01_READ_PERMITS=$CARD_PERMITS} "$@" \
     node "$repo/lab/bin/heavy.mjs" --label "DX-SRV2-dry-$step-$name" -- \
     node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/v01/mac.ts --fixture "$(git -C "$DRY_CHECKOUT/repository" rev-parse HEAD)" "$DRY_CHECKOUT" per-person-ordered rolling6)
   local f; f=$(ls -d "$DRY_CHECKOUT"/repository/runs/DX-V01/fixture-* | tail -1)

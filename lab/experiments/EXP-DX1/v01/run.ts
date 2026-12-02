@@ -77,7 +77,7 @@ const profile = values.profile as ServerProfile;
 const cardTape = newRunTape(values.tape, values.age);
 readQueueOptionsSet(process.env);
 assert(cardTape === "saturday" || values.age !== "realistic", "The realistic card keeps its own tape");
-const reader = parseReader(values.reader, values["read-permits"]);
+const reader = parseReader(values.reader, values["read-permits"], !!process.env.DX_RELEASE_CATALOGUE);
 assert(!reader || values.age !== "realistic", "The tuned reader's random-subject line reads the SCALE1 deep population");
 const headline = launchProfile(profile, { jvm, txJvm, writeJvm, creditMode, ...readerLaunch(reader) });
 if (process.env.DX_RELEASE_CATALOGUE && reader) applyReaderCpu(headline["gw-r"], "server");
