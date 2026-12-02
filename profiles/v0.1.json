@@ -1,0 +1,130 @@
+{
+  "name": "v0.1",
+  "settings": {
+    "TX2_SUBJECT_SAVE": {
+      "value": "1",
+      "reader": "writer",
+      "description": "Use the one-commit writer for eligible subject saves.",
+      "record": "SCORECARD-1B-production-S, Run settings"
+    },
+    "TX2_SUBJECT_NUMERIC_OWNER": {
+      "value": "1",
+      "reader": "writer",
+      "description": "Use numeric owners on the subject writer.",
+      "record": "SCORECARD-1B-production-S, Run settings"
+    },
+    "TX2_SUBJECT_ORDERED_IDS": {
+      "value": "1",
+      "reader": "writer",
+      "description": "Use ordered assertion IDs on the subject writer.",
+      "record": "SCORECARD-1B-production-S, Run settings"
+    },
+    "TX2_PREDECESSOR_LOOKUP": {
+      "value": "1",
+      "reader": "writer",
+      "description": "Look up a save's predecessor directly.",
+      "record": "SCORECARD-1B-production-S, Run settings"
+    },
+    "TX2_GROUP_COMMIT": {
+      "value": "0",
+      "reader": "writer",
+      "description": "Keep separate subject saves in separate commits.",
+      "record": "SCORECARD-1B-production-S, Run settings"
+    },
+    "TX2_LEAN_NATIVE_QUERY": {
+      "value": "1",
+      "reader": "both",
+      "description": "Enable native queries on supported lean databases.",
+      "record": "SCORECARD-1B-production-S, Run settings"
+    },
+    "TX2_LEAN_NATIVE_LOG": {
+      "value": "1",
+      "reader": "both",
+      "description": "Read the lean change feed from native journal rows.",
+      "record": "SCORECARD-1B-production-S, Run settings"
+    },
+    "TX2_PINNED_SHORTCUT": {
+      "value": "1",
+      "reader": "both",
+      "description": "Reuse current rows when they still describe the requested position.",
+      "record": "RD3, pinned reads at one billion"
+    },
+    "TX2_PINNED_CUT_LOOKUP": {
+      "value": "1",
+      "reader": "both",
+      "description": "Resolve a pinned position through the current index with a history check.",
+      "record": "RD3 and RD7, pinned read comparisons"
+    },
+    "TX2_READ_FILTER_EARLY": {
+      "value": "1",
+      "reader": "reader",
+      "description": "Filter attributes before materializing rows.",
+      "record": "CARD-READER, tuned reader"
+    },
+    "TX2_READ_PERMITS": {
+      "value": "12",
+      "reader": "reader",
+      "description": "Admit twelve reads at once on the read gateway.",
+      "record": "RELEASE-0.1, recovered A4; SESSION-PLAN-4, Commit latency"
+    },
+    "TX2_ID_LISTS": {
+      "value": "1",
+      "reader": "reader",
+      "description": "Serve account-scoped ID lists on the reader.",
+      "record": "QUESTIONS-CONNECTED, toy profile; SESSION-PLAN-4, Q2"
+    },
+    "TX2_SWEEP": {
+      "value": "1",
+      "reader": "reader",
+      "description": "Enable pinned sweep questions on the reader.",
+      "record": "QUESTIONS-CONNECTED, toy profile; SESSION-PLAN-4, Q2"
+    },
+    "TX2_CROSS_INDEX": {
+      "value": "1",
+      "reader": "both",
+      "description": "Maintain and query the cross-subject index.",
+      "record": "QUESTIONS-CONNECTED, toy profile; SESSION-PLAN-4, Q3 comparison"
+    },
+    "TX2_QUESTION_ROUTES": {
+      "value": "find,ids,sweep",
+      "reader": "both",
+      "description": "Select the ID list, sweep and find routes for question routing.",
+      "record": "QUESTIONS-CONNECTED; question_reader.clj, ordered by route name"
+    },
+    "TX2_REMOVAL_PER_ACCOUNT": {
+      "value": "1",
+      "reader": "both",
+      "description": "Measure and enforce the removal frontier per account on databases using that policy.",
+      "record": "REMOVAL-PER-ACCOUNT; merge 5 notices gate"
+    },
+    "TX2_ATTRIBUTE_CATALOGUE": {
+      "value": "1",
+      "reader": "both",
+      "description": "Track field names from database creation to support protection declarations.",
+      "record": "CAT2 BUILD, catalogue-on gates; SESSION-PLAN-4, DC"
+    },
+    "TX2_REMOVAL_REPLAY_RULE": {
+      "value": "0",
+      "reader": "both",
+      "description": "Keep the separate permission to enable the replay rule off. Per-account policy still persists and applies its own rule.",
+      "record": "REVIEW-7, F1 and rollout preconditions"
+    },
+    "TX2_REMOVAL_WORKER_DATABASE_WIDE": {
+      "value": "0",
+      "reader": "both",
+      "description": "Keep the separate database-wide completion switch off.",
+      "record": "REVIEW-7, worker cases and acknowledgment record R5"
+    },
+    "TX2_REMOVAL_WORKER_COMPLETE_MS": {
+      "value": "0",
+      "reader": "both",
+      "description": "Disable timed completion explicitly because per-account mode otherwise starts it after 30 seconds and Review 7 leaves the acknowledgment record incomplete.",
+      "record": "REVIEW-7, rollout precondition 2; removal_commit.clj"
+    }
+  },
+  "reader": {
+    "server": { "cores": 3, "cpus": "5,6,11", "cacheMiB": 3072 },
+    "playground": { "cores": 2, "cacheMiB": 32 },
+    "record": "CARD-READER, tuned server placement; portable playground JVM settings"
+  }
+}
