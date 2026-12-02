@@ -60,8 +60,10 @@
         (let [session (locking sessions
                         (when-let [slot (.get sessions conn)]
                           (or @slot
-                              (when-let [ready (catalogue/ready name durable)]
-                                (vreset! slot ready)))))]
+                              ;; [DX-CAT2] Why: a physical peer cut can lag the authority's declaration checkpoint.
+                              ;; Rejected: disabling membership writes while declaration readiness is unproven.
+                              (when-let [covered (catalogue/native-ready name durable)]
+                                (vreset! slot covered)))))]
           (when (and session (= db-id (:database-id session)) (= eid (:eid session)))
             {:conn conn :session session :cut cut
              :db (if (= cut durable-t) durable (d/as-of durable cut))}))))))

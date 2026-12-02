@@ -2076,7 +2076,10 @@
           p0 (stored-policy db0)
           _ (when privacy/catalogue-enabled?
               (when (seq (remove (set (get p0 "attributes")) attrs))
-                ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db0)))
+                ;; [DX-CAT2] Why: a peer can lag a checkpoint from another gateway before acquiring the policy guard.
+                ;; Rejected: deciding that a valid concurrent declaration is a restore from an unlocked older cut.
+                (when-not ((requiring-resolve 'triplex.gateway.attribute-catalogue/native-ready) name db0)
+                  ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db0))))
           scanned (when (and (not privacy/catalogue-enabled?) p0)
                     (into {} (for [a (remove (set (get p0 "attributes")) attrs)] [a (non-string-value db0 a)])))
           ;; a second pass, still before the lock, over what was written during the first, so the lock is held only
@@ -2088,6 +2091,10 @@
           result
           (privacy/guard name
             (fn []
+              (when privacy/catalogue-enabled?
+                (let [current (erase/sync! conn)]
+                  (when (seq (remove (set (get (stored-policy current) "attributes")) attrs))
+                    (catalogue-generation! name current))))
               (rebuild-locked! name conn false)
               (let [db (erase/sync! conn)
                     p (or (stored-policy db)

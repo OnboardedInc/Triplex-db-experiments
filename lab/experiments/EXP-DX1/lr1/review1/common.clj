@@ -15,6 +15,7 @@
     ;; [DX-CAT2] The answer-path hook loads these only in the catalogue profile.
     triplex.gateway.attribute-catalogue/check-declaration! triplex.gateway.attribute-catalogue/check-restore-policy!
     triplex.gateway.attribute-catalogue/open-scope! triplex.gateway.attribute-catalogue/checkpoint!
+    triplex.gateway.attribute-catalogue/native-ready
     triplex.gateway.attribute-catalogue/retire! triplex.gateway.attribute-catalogue/retire-locked!
     triplex.gateway.attribute-catalogue/retirement-ops!
     triplex.gateway.attribute-catalogue/ready triplex.gateway.attribute-catalogue/require-ready!

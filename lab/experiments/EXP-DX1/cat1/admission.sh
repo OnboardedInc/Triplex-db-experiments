@@ -28,9 +28,9 @@ docker cp lab/experiments/EXP-DX1/cat1/peer.sh "$container:/run/catalogue-peer.s
 sha256sum lab/experiments/EXP-DX1/cat1/{admission.clj,admission.sh,peer.sh} lab/experiments/EXP-DX1/wfix1/regression.clj > "$out/source.sha256"
 function start_peer() {
   local phase=$1
-  local switches=()
-  if [[ $mode == contention ]]; then switches=(-e TX2_GROUP_COMMIT=1); fi
-  docker exec -d -w /run "${switches[@]}" "$container" bash /run/catalogue-peer.sh start "$phase"
+  local switches=(-w /run)
+  if [[ $mode == contention ]]; then switches+=(-e TX2_GROUP_COMMIT=1); fi
+  docker exec -d "${switches[@]}" "$container" bash /run/catalogue-peer.sh start "$phase"
   docker exec "$container" bash /run/catalogue-peer.sh wait
 }
 function run_phase() {

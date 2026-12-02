@@ -87,6 +87,15 @@
             (let [late @(d/sync conn)]
               (is (some? (ready late)))
               (is (nil? (ready (d/as-of late (d/basis-t early)))))
+              (let [context (requiring-resolve 'triplex.gateway.catalogue-write/context)
+                    additions (requiring-resolve 'triplex.gateway.catalogue-write/additions)
+                    native-db @#'d/db
+                    rows [{:id "lagged" :attribute ":review/lagged"}]]
+                ((requiring-resolve 'triplex.gateway.catalogue-write/close!) conn)
+                ((requiring-resolve 'triplex.gateway.catalogue-write/open!) conn)
+                (with-redefs [d/db (fn [peer] (if (identical? peer conn) early (native-db peer)))]
+                  (is (= [[:db/add (d/entid early :triplex.catalog/ready) :triplex.catalog/seen ":review/lagged"]]
+                         (additions (context name conn early) rows #{"lagged"} #{})))))
               (is (= [200 nil] (fixture/outcome (fixture/route name "v1" "catalogue-retire" {}))))
               (let [retired @(d/sync conn)]
                 ;; Datomic keeps historical identifier aliases resolvable. The current ident is the mark.
