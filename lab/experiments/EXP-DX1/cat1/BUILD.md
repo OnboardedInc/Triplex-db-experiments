@@ -92,6 +92,8 @@ The identity comparator against the merged base `31853f8d3` exited 0 in all 14 s
 | --- | --- | --- |
 | First native orders setup | Exit 1 before any cases ran. Gateway startup reported an unmatched parenthesis in the recovery function. The fixture stack and volume were removed. | `orders-1/{up,engine,down}.log`, `orders-1.exit` |
 | Corrected gateway load and image | Both exit 0. | `compile.{log,exit}`, `final-image-2.{json,log}` |
+| Native declaration orders | Exit 0 from the runner and all four comparator phases. Printed `DX-CAT2 orders: clear-first, mixed, non-string and retired refusals matched`, `DX-CAT2 orders: pending-first fence, delayed refusal and sealed fresh save matched`, and `DX-CAT2 orders: no pending policy on an unadmitted scope`. | `orders-3.exit`, `orders-3/{orders.log,orders.exit,source,source.sha256,container.txt}` |
+| Surviving worker | Three exit-0 cases. Printed `DX-CAT2 orders: worker recovered stop-clean with unchanged row bytes`, `DX-CAT2 orders: worker recovered stop-mixed with unchanged row bytes`, and `DX-CAT2 orders: worker recovered stop-copy with unchanged row bytes`. | `orders-3/stop-{clean,mixed,copy}.{log,exit}` |
 | Startup recovery | Exit 0, `DX-CAT2 orders: startup recovered the batch without a worker or later request`. | `startup-1.{log,exit}`, `startup-1/{refs,tape.sha256}` |
 | Option-off paired comparison | Exit 0, `DX-CAT2 paired option-off: both native log summaries and reply streams byte-equal` and `DX-CAT2 authority: controlled records byte-equal, seal chains and retained key inventory match`. | `paired-1.{log,exit}`, `paired-1/{refs,tape.sha256}` |
 | Option-off SDK request differential | Exit 0, `DX-CAT2 SDK request differential: 26 equal comparisons and four equal native call totals`. The first launch exited 141 during source preparation, before either gateway ran. | `sdk-differential-{1,2}.{log,exit}`, `sdk-differential-2/{refs,compare.txt}` |
@@ -108,4 +110,4 @@ The acceptance contract and its pins remain unchanged.
 - The identity and paired comparators archive both revisions' gateway sources, record the exact Java runtime and native jar, and fail on a differing required key, reply stream or normalized native-log digest. The SDK differential reuses the standing request and reply comparison with independent fresh gateways.
 - The SDK live inventory comparator requires all 18 unique files, matching source and image, fresh Vitest JSON with the recorded file identity, and health evidence after each counted result. It rejects a result if the runner stopped before post-file health confirmation.
 
-The neutral word check was skipped because `lab/bin/neutral-words.py` is absent from this branch.
+The neutral word check was unavailable for steps 1 and 2 and ran after the step 3 integration merge.
