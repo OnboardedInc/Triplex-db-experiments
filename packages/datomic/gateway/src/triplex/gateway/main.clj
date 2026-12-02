@@ -72,11 +72,8 @@
 (defn connection
   ([uri] (:conn (connection-view uri)))
   ([uri created-here?] (:conn (connection-view uri created-here?))))
-(defn- sync-connection-db [conn]
-  (let [result (trace/span "d/sync" "peer-wait" (deref (d/sync conn) 2000 ::timeout))]
-    (when (= result ::timeout) (throw (ex-info "Sync deadline exceeded" {:status 503 :code "SyncTimeout"})))
-    result))
-(defn sync-db [uri] (sync-connection-db (connection uri)))
+(defn sync-db [uri] (let [result (trace/span "d/sync" "peer-wait" (deref (d/sync (connection uri)) 2000 ::timeout))]
+                     (when (= result ::timeout) (throw (ex-info "Sync deadline exceeded" {:status 503 :code "SyncTimeout"}))) result))
 (def scope-name scope/name-for)
 (defn stored-scope [db] (when (d/entid db :triplex.scope/key) (:v (first (d/datoms db :aevt :triplex.scope/key)))))
 
@@ -167,7 +164,7 @@
         existed (some #{name} (d/get-database-names (db-uri "*")))]
     (when existed
       (let [conn (connection uri)
-            db (sync-connection-db conn)]
+            db (sync-db uri)]
         (assert-scope db scope)
         (when-not privacy/catalogue-enabled?
           ((requiring-resolve 'triplex.gateway.removal-commit/ensure-catalogue-writer!)

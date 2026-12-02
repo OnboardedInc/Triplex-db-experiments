@@ -224,3 +224,11 @@ The first SDK writer run stopped in the new test after the accepted frame becaus
 The SDK inventory comparator matches the 18 required paths to fresh Vitest reports, reconciles their test counts, checks gateway health after each file, and verifies the image and source for each runner. The file and PostgreSQL ordering runners record the actual native order, terminal policy and authority, and persisted row bytes from their own trial. The PostgreSQL receipt binds its image, network, and synchronous commit setting to that trial.
 
 All owned engine slots and test containers were released. The [evidence checksums](SHA256SUMS) index the retained gate outputs. The public branch tip is recorded in `second-review/publication.ref`.
+
+## Connection seam after merge 7
+
+The integration base `e6133a151` merged cleanly at `104fed735`. In the merged handler, acquiring a connection view directly bypassed the feed suite's `main/connection` substitution. It opened the fixture's URI as a real database and returned a string error where the feed test expects UTF-8 bytes.
+
+The routed handler, scope open and delete, and automatic removal recovery all acquire their peer through `main/connection`. Its view still classifies and caches a real peer at open. The request uses a cached classification only for the same connection. Real peers with an unresolved classification check their current database and retain the opening refusal while evidence is incomplete. Non-Peer substitutes carry no native mark and are treated as ordinary. The reach and batch routes already used connection views on the base because they need the generation and recent state.
+
+The first source-only suite run reproduced the feed error but lacked three image fixtures for unrelated tests. The image-backed comparison uses the merge's exact suite forms, those fixtures, and fresh in-memory databases in separate JVMs. The first product revision's raw identity run also found one changed key, `triplex.gateway.layout-replay/c-code`. A new sync wrapper shifted one Clojure reader-generated local in that unchanged form. Keeping the original `sync-db` definition restored the raw name in both diagnostic settings. The comparator and stored form stayed intact.
