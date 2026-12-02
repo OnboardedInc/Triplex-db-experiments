@@ -2171,7 +2171,44 @@ The save case suite printed
 The witnesses are `removal-<suite>-{base,head,incoming}/expected.txt` and `removal-<suite>-compare.out`
 for the eight mismatches.
 
+Under the database-wide rule, a removal can refuse an unrelated save prepared before that removal commits.
+That known behavior is why the v0.1 profile will enable the per-account rule in a later merge.
+
 The independent review's per-account enablement conditions remain separate release work.
+
+## Notices and settlement after removal
+
+ACT11 `db10b8379` merged into `d5f5a7bd4` without conflicts. Gates ran on `c51ae1c09`.
+An affected account's recorded notices, delivery and settlement can resume from a snapshot after a removal.
+Readers of settled pages and recorded packets check the removal frontier before each load and each hand-out.
+The count reader checks the frontier again before returning its result.
+
+Git found two common ancestors, `756bea034` and `690cdda1b`. Their combined base is tree
+`1f6d7aaf5ee611b72f82e925f35efda2162d8205`. Running
+`git diff --stat 1f6d7aaf5ee611b72f82e925f35efda2162d8205 db10b8379 -- packages examples`
+exited 0 with empty stdout. The original ACT11 branch base `7b593a01c` gave the same result.
+The actual merge also left both trees byte-identical to `d5f5a7bd4`
+(`effective-packages-examples.diff`, `merged-packages-examples.diff`, `package-example-trees.txt`).
+
+The stored-function inventory, paired log/reply/key comparisons, and SDK request differential carry forward from the
+preceding ERA10 merge because the package and example trees are identical. Their evidence includes `IDENTS7_VERDICT OK`,
+`IDENTS9_VERDICT OK`, the 80-key comparison under the reader-name ruling, `PAIRED7_VERDICT OK`, the two
+`B2_PAIRED_COMPARE` results, and the SDK equality and call counts under ruling (d)
+(`evidence/DX-MRG1/era10/`). The gates below ran again on ACT11.
+
+Evidence paths below are relative to `evidence/DX-MRG1/act11/` unless an evidence folder is named.
+
+| Gate | Quoted result and evidence |
+| --- | --- |
+| Notices, account and wide | Both exited 0. `ACT11_SETTLED_READ account same-account PASS`, `ACT11_SETTLED_READ account unscoped PASS`, and `ACT11_SETTLED_READ wide same-account PASS`. Both rules printed their `ACT11_LATER_BATCH` mark with `PASS`, followed by `ACT11_RECORDS CLEAN w0=3 records A=3 records B=3 records`, `ACT11_FAULT ABSENT`, `ACT11_WAYON PASS w0=pass A=pass B=pass`, and `ACT11_R3 w0=ok A=ok B=ok` (`notices-{account,wide}-marks.out`, `evidence/DX-ACT11D/mrg5-{account,wide}/driver.log`). |
+| Count reader | Both exited 0. `ACT11_COUNT_READER account PASS` and `ACT11_COUNT_READER wide PASS` each recorded `"result":"ErasureFrontierChanged","pageLoadsAfterMove":0` (`host-evidence-verified.out`, `evidence/DX-ORD7/mrg5-count-{account,wide}/driver.log`). |
+| In-process files | Exit 0 and `files failed: 0`, with 27 files, 137 passed, 0 failed and 5 skipped. The skips were three optional upgrade cases and two diagnostic probes (`inproc/t-summary.log`, `inproc-total.out`). |
+| Storm | Exit 0 and `ACT11_STORM_AFTER completed 12ms restart=24`. The Mac diagnostic run recorded 23 removals and 24 restarts (`storm.out`). |
+| SDK live plain and save-wire | Both exited 0. Each printed `LIVE_SUM OK files 13 expected 13` and `LIVE_TESTS total 53 passed 53 failed 0 skipped 0`. Each mode had a fresh 3.5 GiB stack and per-file gateway and transactor health checks, followed by successful volume removal and slot release (`sdk-live-{plain,save-wire}-total.out`, `sdk-verified.out`). |
+| Default scorecard | Packages, image and fixture exited 0, with `**Per card: pass.**` and `DX_V01_PREP1_MIXED {:test 1, :pass 41, :fail 0, :error 0}`. Both fixture runs released their slot and removed their volume (`card/SCORECARD-v0.1.md:595`, `card/PREP1-MIXED-TEST.log`, `card/card.out`). |
+| Held G4 off | Exit 0, `[act8] PASS` with `"notices":6764`, and `[act10-idscan]` with `"duplicates":[]` and `"intrusions":0`. The fresh receipt binds the case to the merged source, private image and s3 (`held-m5-g4off.log`, `g4off-verified.out`). |
+| Held 200 forms | Exit 0, `"forms":200,"subjects":72` and `"deliveredTwice":[21672,0]`. The fresh receipt binds the case to the merged source, private image and s3 (`held-m5-r3c.log`, `r3c-verified.out`). |
+| Neutral names | Exit 0, `NEUTRAL_WORDS would change 0` (`neutral-final.out`). |
 
 ## Next server session (one driver, in this order; none has run)
 
