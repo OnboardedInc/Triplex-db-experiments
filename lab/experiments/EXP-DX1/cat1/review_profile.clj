@@ -74,11 +74,12 @@
       (check-row! conn db control "control")
       (check! "Control membership shares the row's transaction" control (membership-tx db ":review/control")))
     (let [before (main/sync-db uri)
-          profile @#'main/catalogue-writer-profile
+          profile (requiring-resolve 'triplex.gateway.removal-commit/catalogue-writer-profile)
+          read-profile @profile
           lookups (atom 0)]
       (with-redefs-fn {#'privacy/catalogue-enabled? false
                        #'main/connections (atom {})
-                       #'main/catalogue-writer-profile (fn [db] (swap! lookups inc) (profile db))}
+                       profile (fn [db] (swap! lookups inc) (read-profile db))}
         (fn []
           (check! "Off peer still reads" 200 (first (request! :get (str route "basis") nil)))
           (doseq [[status body] [(submit! name (frame 2 "first-use" ":review/profile"))

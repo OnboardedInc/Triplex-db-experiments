@@ -148,3 +148,5 @@ The toy comparator exited 0 and printed `DX-CAT2 name bound: exactly 256 accepte
 | --- | ---: | ---: | ---: | ---: |
 | Idle | 100 | 21.86 | 40.44 | 0 |
 | Introducing a name per save | 100 | 20.45 | 34.60 | 100 |
+
+The first full identity comparison exited 1. Its only changed key was `triplex.gateway.layout-replay/c-code` in both modes across all settings. The diagnostic showed that Clojure allocated a different local name when reading the existing replay form after the new gateway helpers. Moving the classifier and guards to the already late-loaded removal namespace restored the raw local name without modifying the replay form or the comparator. See `review-fixes/identities-final.{log,exit}` and `review-fixes/identity-text-{1,3}/`.

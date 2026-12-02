@@ -45,7 +45,7 @@
         (is (= [nil nil nil nil]
                (mapv #(d/entid db %) [:triplex.catalog/binding :triplex.catalog/generation
                                      :triplex.catalog/seen :triplex.catalog/ready]))))
-      (let [profile (ns-resolve 'triplex.gateway.main 'catalogue-writer-profile)
+      (let [profile (requiring-resolve 'triplex.gateway.removal-commit/catalogue-writer-profile)
             original @profile
             calls (atom 0)]
         (with-redefs-fn {#'main/connections (atom {})

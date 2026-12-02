@@ -47,17 +47,6 @@
 (defn db-uri [name] (clojure.string/replace uri-template "{db}" name))
 (def connections (atom {}))
 
-(defn- catalogue-writer-profile [db]
-  ;; [DX-CAT2] Why: classify the mark and scope bootstrap in one lookup before caching a writer profile.
-  ;; Rejected: caching a missing mark on a bare native database while another peer is still creating the scope.
-  (let [marks (d/q '[:find [?mark ...]
-                     :where (or-join [?mark]
-                              (and [_ :db/ident :triplex.catalog/ready] [(ground :marked) ?mark])
-                              (and [?a :db/ident :triplex.scope/key] [_ ?a _] [(ground :scope) ?mark]))] db)]
-    (cond (some #{:marked} marks) :marked
-          (some #{:scope} marks) :ordinary
-          :else :opening)))
-
  ;; [EXP-DX1] Why: opening a connection must not introduce a no-argument sync on a read route.
 ;; Rejected: lazy initial sync inside connection (a cold read would contact the transactor).
  ;; [DX-B7-S3] Why: bind every cached read to its connection generation, even when delete/recreate races an old response.
@@ -74,7 +63,9 @@
                              (do ((requiring-resolve 'triplex.gateway.catalogue-write/open!) conn) nil)
                              ;; Only the native creation winner can enroll, so a fresh off birth is already known.
                              created-here? :ordinary
-                             :else (catalogue-writer-profile (d/db conn)))
+                             ;; [DX-CAT2] Why: keep profile helpers in the existing late-loaded removal namespace.
+                             ;; Rejected: compiling new helpers before the reader generates the layout replay function's name.
+                             :else ((requiring-resolve 'triplex.gateway.removal-commit/catalogue-writer-profile) (d/db conn)))
                    watch (feed/subscribe! conn (when recent/enabled #(recent/make-state (d/basis-t (trace/span "d/db" "peer-call" (d/db conn))))))
                    view {:conn conn :generation (Object.) :recent (:recent watch) :catalogue-writer profile}]
                (swap! connections assoc uri view) view))))))
@@ -83,29 +74,6 @@
                      (when (= result ::timeout) (throw (ex-info "Sync deadline exceeded" {:status 503 :code "SyncTimeout"}))) result))
 (def scope-name scope/name-for)
 (defn stored-scope [db] (when (d/entid db :triplex.scope/key) (:v (first (d/datoms db :aevt :triplex.scope/key)))))
-
-(defn- writer-profile! [uri {:keys [conn catalogue-writer]} db]
-  (when-not privacy/catalogue-enabled?
-    (if (#{:marked :ordinary} catalogue-writer)
-      catalogue-writer
-      (let [profile (catalogue-writer-profile (or db (d/db conn)))]
-        (when-not (= :opening profile)
-          (swap! connections (fn [views]
-                               (if (and (identical? conn (get-in views [uri :conn]))
-                                        (not (#{:marked :ordinary} (get-in views [uri :catalogue-writer]))))
-                                 (assoc-in views [uri :catalogue-writer] profile)
-                                 views))))
-        profile))))
-
-(defn- require-catalogue-writer! [profile]
-  (when (= :marked profile)
-    (privacy/failure! 409 "CatalogueWriterRequired"
-                      "Start the gateway with TX2_ATTRIBUTE_CATALOGUE=1 or retire catalogue admission before writing.")))
-
-(defn catalogue-writable? [name]
-  (or privacy/catalogue-enabled?
-      (let [uri (db-uri name)]
-        (= :ordinary (writer-profile! uri (connection-view uri) nil)))))
 
 (defn assert-scope [db scope]
   (when-let [existing (stored-scope db)]
@@ -147,7 +115,9 @@
         conn (if opened (:conn opened) (:conn (connection-view uri created)))
         initial (if opened (:db opened) (sync-db uri))
         _ (when-not opened (assert-scope initial scope))
-        _ (when-not opened (require-catalogue-writer! (writer-profile! uri (connection-view uri) initial)))
+        _ (when-not opened
+            ((requiring-resolve 'triplex.gateway.removal-commit/ensure-catalogue-writer!)
+             connections uri (connection-view uri) initial))
         existing (if opened (:existing opened) (some? (stored-scope initial)))
         _ (trace/attribute! :scopeReopen existing)
         initialized (if opened
@@ -159,7 +129,9 @@
                           (if (stored-scope after-schema)
                             after-schema
                             (initialize-scope! uri scope layout head-v2 strict-clocks)))))
-        _ (when-not opened (require-catalogue-writer! (writer-profile! uri (connection-view uri) initialized)))
+        _ (when-not opened
+            ((requiring-resolve 'triplex.gateway.removal-commit/ensure-catalogue-writer!)
+             connections uri (connection-view uri) initialized))
         schema-ready (if (= schema/schema-hash (:triplex.scope/schema-hash (d/entity initialized [:triplex.scope/key scope])))
                        initialized
                        (do
@@ -191,7 +163,9 @@
     (when existed
       (let [db (sync-db uri)]
         (assert-scope db scope)
-        (require-catalogue-writer! (writer-profile! uri (connection-view uri) db))))
+        (when-not privacy/catalogue-enabled?
+          ((requiring-resolve 'triplex.gateway.removal-commit/ensure-catalogue-writer!)
+           connections uri (connection-view uri) db))))
     ;; [EXP-DA00] Why: releasing the last mem peer may destroy it before delete. Rejected: release-first (selftest-3 returned false).
     (let [deleted (d/delete-database uri)]
       ;; [DX-ERA2 sixth pass, V5] guarded per account (the option on): its removal log and keys leave the authority too.
@@ -646,23 +620,29 @@
                               conn (:conn view)]
                           ;; [DX-S6d] S5 R5-4: every POST to a database closes an older build's window first.
                           (when (= :post request-method)
-                            (let [profile (writer-profile! uri view nil)
+                            (let [known (:catalogue-writer view)
+                                  profile (when-not privacy/catalogue-enabled?
+                                            (if (#{:ordinary :marked} known)
+                                              known
+                                              ((requiring-resolve 'triplex.gateway.removal-commit/writer-profile!)
+                                               connections uri view nil)))
                                   writes? (#{"transact" "fence" "settings" "request-index" "protection" "erase"
                                              "restore-erasure" "removal-per-account" "removal-commit-boundary"
                                              "removal-log-reconcile" "removal-log-rebuild" "removal-replay-rule"
                                              "removal-stamp-required" "removal-policy-copy-drop" "catalogue-retire"} action)]
-                              (when writes?
-                                (require-catalogue-writer! profile)
-                                (when (= :opening profile) (privacy/unavailable!)))
                               ;; POST also serves reads. Skip native window maintenance for a read-only peer.
-                              (when (or (nil? profile) (= :ordinary profile))
+                              (if (#{:marked :opening} profile)
+                                (when writes?
+                                  (if (= :opening profile) (privacy/unavailable!)
+                                    ((requiring-resolve 'triplex.gateway.removal-commit/catalogue-writer-required!))))
                                 ((requiring-resolve 'triplex.gateway.account-claims/close-window!) conn))))
                           [conn (d/db conn)]))
             ;; [DX-ERA2] A database guarded per account (TX2_REMOVAL_PER_ACCOUNT=1 and the database moved): requests use
             ;; the published cut while another removal is prepared, and writes are fenced on their own accounts.
             per-account (removal-scope/per-account? db)]
         (cond
-          (and privacy/catalogue-enabled? (= :post request-method) (= action "catalogue-retire"))
+          (when privacy/catalogue-enabled?
+            (when (= :post request-method) (= action "catalogue-retire")))
           (response 200 ((requiring-resolve 'triplex.gateway.attribute-catalogue/retire!) name conn (request-json body)))
 
           (and (= :post request-method) (= action "protection"))
@@ -909,20 +889,22 @@
           ;; database-wide rule completing a removal without its client is the owner's decision)
           (when (and (:removal-pending info) (or (not (:authority-fault info)) (per-account? name)))
             (let [target (or (:removal-database info) name)]
-              (when (catalogue-writable? target)
+              (when ((requiring-resolve 'triplex.gateway.removal-commit/catalogue-writable?) connections target)
                 ((requiring-resolve 'triplex.gateway.removal-commit/complete-pending!) target (connection (db-uri target))))))
           ;; [DX-ERA2 fifth pass] a delivery refused with an untagged 503 while its source database has a removal pending
           ;; (a source check that does not carry the tag, as the account-ticket line's source-ticket! did): this gateway
           ;; completes the source's removal as the tag would have, so the delivery's next try can pass
           (when (and source (not (:removal-pending info)) (= 503 (:status info)) (= "ErasureFrontierUnavailable" (:code info))
-                     (per-account? source) (some? (privacy/pending source)) (catalogue-writable? source))
-            (try ((requiring-resolve 'triplex.gateway.removal-commit/complete-pending!) source (connection (db-uri source)))
-                 (catch Exception x ((requiring-resolve 'triplex.gateway.failures/note!) "source-completion" source x))))
+                     (per-account? source) (some? (privacy/pending source)))
+            (when ((requiring-resolve 'triplex.gateway.removal-commit/catalogue-writable?) connections source)
+              (try ((requiring-resolve 'triplex.gateway.removal-commit/complete-pending!) source (connection (db-uri source)))
+                   (catch Exception x ((requiring-resolve 'triplex.gateway.failures/note!) "source-completion" source x)))))
           ;; [DX-ERA2 fifth pass, Z2] a missing removal log is rebuilt from the data and the database's policy (locks
           ;; released); this request answers 503 and the next one is served
-          (when (and (:removal-log-missing info) (catalogue-writable? name))
-            (try ((requiring-resolve 'triplex.gateway.removal-commit/rebuild-log!) name (connection (db-uri name)) {})
-                 (catch Exception x ((requiring-resolve 'triplex.gateway.failures/note!) "log-rebuild" name x))))
+          (when (:removal-log-missing info)
+            (when ((requiring-resolve 'triplex.gateway.removal-commit/catalogue-writable?) connections name)
+              (try ((requiring-resolve 'triplex.gateway.removal-commit/rebuild-log!) name (connection (db-uri name)) {})
+                   (catch Exception x ((requiring-resolve 'triplex.gateway.failures/note!) "log-rebuild" name x)))))
           ;; [DX-ERA2 sixth pass, V3] a refusal that carries headers (a declined save carries the current removal stamp)
           ;; [DX-N1, N3] a typed refusal keeps its own message; any other exception answers a fixed text
           ;; [DX-S6] a failure without a status is a refusal only when decided; otherwise 503 OutcomeUnknown, which names

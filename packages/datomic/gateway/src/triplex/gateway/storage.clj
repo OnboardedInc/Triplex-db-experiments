@@ -544,7 +544,7 @@
                        ;; Rejected: counting plans or writes refused before the scheduler granted a turn.
                        _ (when (:catalogue-additions p)
                            ((requiring-resolve 'triplex.gateway.catalogue-write/routed!)
-                            (or account (:account (group/classify (d/db conn) p input)))))
+                            (if (nil? account) (:account (group/classify (d/db conn) p input)) account)))
                        future (try (trace/span "d/transact-async" "peer-call" (apply d/transact-async conn (group/instrument data) options))
                                    ;; [DX-R3-P7] Why: a definitive synchronous clock refusal resolves this turn,
                                    ;; just like a failed transaction future; the retry owns the next sequence.
@@ -558,13 +558,13 @@
                                          clojure.lang.IBlockingDeref (deref [_ _ _] (throw e)))
                                        (throw e))))]
                    (swap! timeline assoc :submitted (System/nanoTime)) future))
-        submit (if-not (group/scheduling?) (fn [] (solo nil))
+        submit (if-not (group/scheduling?) (partial solo nil)
                  (fn [] (try (let [current (d/db conn) work (when (or policy/priority? policy/budget-us) (policy/work p input)) class (group/classify current p input)]
                    (group/submit! conn (merge class work {:id (get input "operationId") :params p :eligible (and (if (:catalogue-additions p) false (not (:bulk p))) (not (and pred/diagnostic (true? (get input "readProfile")))) (group/eligible? current p)
                                                                                      ;; [DX-S6b] A save under the account-ID setting is not grouped.
                                                                                      (not (:triplex/routed (meta input))))
                      :prepare (prepared-for data input p) :data data
-                     :original-data (when group/stage-clock data) :solo (fn [] (solo (:account class)))})))
+                     :original-data (when group/stage-clock data) :solo (partial solo (:account class))})))
                    (catch Exception e (group/outcome-future (deliver (promise) {:error e}))))))]
     (if-let [client (get input "clientId")]
       (order/enqueue! client (get input "sendSequence") (get input "operationId") submit order/gap-ms order/buffer-limit [conn input])

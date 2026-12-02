@@ -1385,6 +1385,46 @@
           worker-database-wide 30000
           :else nil)))
 
+(defn catalogue-writer-profile [db]
+  ;; [DX-CAT2] Why: classify the live mark and scope bootstrap in one lookup before caching a writer profile.
+  ;; Rejected: caching a missing mark on a bare database while another peer is still creating the scope.
+  (let [marks (d/q '[:find [?mark ...]
+                     :where (or-join [?mark]
+                              (and [_ :db/ident :triplex.catalog/ready] [(ground :marked) ?mark])
+                              (and [?a :db/ident :triplex.scope/key] [_ ?a _] [(ground :scope) ?mark]))] db)]
+    (cond (some #{:marked} marks) :marked
+          (some #{:scope} marks) :ordinary
+          :else :opening)))
+
+(defn- remember-writer-profile [views uri conn profile]
+  (let [current (get views uri)]
+    (if (and (identical? conn (:conn current))
+             (not (#{:marked :ordinary} (:catalogue-writer current))))
+      (assoc-in views [uri :catalogue-writer] profile)
+      views)))
+
+(defn writer-profile! [connections uri {:keys [conn catalogue-writer]} db]
+  (if (#{:marked :ordinary} catalogue-writer)
+    catalogue-writer
+    (let [profile (catalogue-writer-profile (or db (d/db conn)))]
+      (when-not (= :opening profile)
+        (swap! connections remember-writer-profile uri conn profile))
+      profile)))
+
+(defn catalogue-writer-required! []
+  (privacy/failure! 409 "CatalogueWriterRequired"
+                    "Start the gateway with TX2_ATTRIBUTE_CATALOGUE=1 or retire catalogue admission before writing."))
+
+(defn ensure-catalogue-writer! [connections uri view db]
+  (when (= :marked (writer-profile! connections uri view db))
+    (catalogue-writer-required!)))
+
+(defn catalogue-writable? [connections name]
+  (or privacy/catalogue-enabled?
+      (let [uri ((requiring-resolve 'triplex.gateway.main/db-uri) name)
+            view ((requiring-resolve 'triplex.gateway.main/connection-view) uri)]
+        (= :ordinary (writer-profile! connections uri view nil)))))
+
 (defn complete-stale!
   "[DX-ERA2 fifth pass] Called by the key-shred worker on every pass (envelope/maintain-keys!). With
   `worker-complete-ms` set, every database whose pending removal is older than it is completed (`complete-pending!`,
@@ -1402,8 +1442,7 @@
               (if-not (contains? @existing name)
                 ((requiring-resolve 'triplex.gateway.failures/note!) "worker-missing-database" name
                  (ex-info "Not in the catalog; skipped (only the delete route retires a log)" {:code "DatabaseNotInCatalog"}))
-                (when (or privacy/catalogue-enabled?
-                          ((requiring-resolve 'triplex.gateway.main/catalogue-writable?) name))
+                (when (catalogue-writable? @(requiring-resolve 'triplex.gateway.main/connections) name)
                     (println (json/write-str {"schema" "triplex.removal-worker-completion.v1" "database" name "seq" (get p "seq")
                                               "ageMs" (- (System/currentTimeMillis) (long (get p "erasedAt" 0)))}))
                     (complete-pending! name ((requiring-resolve 'triplex.gateway.main/connection)

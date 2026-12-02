@@ -39,7 +39,10 @@
     ;; symbols: removal-commit, removal-repair and removal-ack (the hook loads them, last), removal-scope, main and
     ;; account-claims' encode (main loads removal-scope and itself; the hook loads account-claims).
     triplex.gateway.account-claims/encode triplex.gateway.main/connection triplex.gateway.main/db-uri
-    triplex.gateway.main/catalogue-writable?
+    triplex.gateway.main/connection-view triplex.gateway.main/connections
+    triplex.gateway.removal-commit/catalogue-writer-profile triplex.gateway.removal-commit/catalogue-writer-required!
+    triplex.gateway.removal-commit/catalogue-writable? triplex.gateway.removal-commit/ensure-catalogue-writer!
+    triplex.gateway.removal-commit/writer-profile!
     triplex.gateway.removal-ack/acknowledged! triplex.gateway.removal-ack/journal
     triplex.gateway.removal-commit/*frame-input* triplex.gateway.removal-commit/*replay-rule*
     triplex.gateway.removal-commit/adopt-policy! triplex.gateway.removal-commit/after-refusal
