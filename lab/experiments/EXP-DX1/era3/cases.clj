@@ -529,21 +529,32 @@
      :derived (when (and (#{:derived-any :derived-acct} during) p-during) {v0 #{doc}})
      :derived-tx (when (and (#{:derived-any :derived-acct} during) p-during) (str "_tx/" did))}))
 
+(def ^:private policy-counters
+  "[DX-ERA10R] Per database, the highest protection policy counter counters-agree! has read."
+  (atom {}))
 (defn counters-agree!
   "Every native removal counter equals the one derived from the published log (a counter that disagrees refuses that
-  subject's or account's saves forever), when no removal is pending."
+  subject's or account's saves forever), when no removal is pending. [DX-ERA10R, adapted to fix 1 of DX-ERA10] The
+  protection policy's counter (the reserved account \"_triplex/policy\") is moved by policy additions, not derived
+  from the log, so it is left out of that comparison; what this checks for it instead is the property its fence needs:
+  it never goes back (a counter set back lets a save planned before an addition commit after it)."
   [name conn label]
   (when (and per-account? (nil? (privacy/pending name)))
     (let [db (d/db conn) cut (privacy/cut name db true)
           ents (:entities cut) bks (:buckets cut)
           native-e (into {} (d/q '[:find ?k ?s :where [?e :triplex.removal/entity ?k] [?e :triplex.removal/seq ?s]] db))
-          native-b (into {} (d/q '[:find ?k ?s :where [?e :triplex.removal/account ?k] [?e :triplex.removal/seq ?s]] db))
+          native-all (into {} (d/q '[:find ?k ?s :where [?e :triplex.removal/account ?k] [?e :triplex.removal/seq ?s]] db))
+          policy (get native-all "_triplex/policy" 0)
+          native-b (dissoc native-all "_triplex/policy")
+          seen (get @policy-counters name 0)
           bad (concat (for [k (into (set (keys ents)) (keys native-e)) :when (not= (get ents k 0) (get native-e k 0))]
                         [:entity k (get ents k 0) (get native-e k 0)])
                       (for [k (into (set (keys bks)) (keys native-b)) :when (not= (get bks k 0) (get native-b k 0))]
                         [:account k (get bks k 0) (get native-b k 0)]))]
       (oracle! label (empty? bad) "every native removal counter equals the one derived from the published log"
                {:bad (take 5 bad) :entities (count ents) :accounts (count bks)})
+      (oracle! label (<= seen policy) "the protection policy's counter never goes back" {:before seen :now policy})
+      (swap! policy-counters update name (fnil max 0) policy)
       (swap! tally update [:counters-compared] (fnil + 0) (+ (count ents) (count bks))))))
 
 (defn block-checks! [name conn label gone derived-ok derived-txs]
