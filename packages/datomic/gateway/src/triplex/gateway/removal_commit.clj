@@ -1952,7 +1952,7 @@
                 (when (catalogue-copy-needed? name current)
                   (if (privacy/record-text name "head.json")
                     (copy-follows! name after)
-                    (rebuild-locked! name conn false))))))))))
+                    (rebuild-locked! name conn false)))))))))))
 
 (defonce ^:private catalogue-recovery-cursor (atom nil))
 

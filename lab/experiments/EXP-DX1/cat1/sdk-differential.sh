@@ -11,7 +11,7 @@ prepare_sources
 fixtures="$repo/lab/experiments/EXP-DX1/era3"
 sha256sum "$fixtures"/{gwcount.clj,sdkdiff.ts,sdkdiff_cmp.py} > "$out/fixtures.sha256"
 # The SDK directory is shared only after verifying that both refs have identical SDK source bytes.
-git -C "$repo" diff --exit-code a974a12b6 HEAD -- packages/datomic/src packages/core/src > "$out/sdk-source.diff"
+git -C "$repo" diff --exit-code "$base" HEAD -- packages/datomic/src packages/core/src > "$out/sdk-source.diff"
 ports=("one:$one_port" "head:$head_port")
 children=()
 function cleanup() {
