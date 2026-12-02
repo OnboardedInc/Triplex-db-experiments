@@ -82,6 +82,8 @@ This step keeps the SDK's existing pending response and delay. Automatic retry i
 
 The orders comparator binds its two peers and independent native reader to one fresh owned volume, verifies the running image and hashes its driver files. Its order assertions compare the actual native row and policy transaction IDs, the two HTTP refusal codes and delay, and the sealed write's native bytes. Its recovery assertions use a fresh boundary marker from the producer in that same stack, read the stored batch at the marker's native cut, stop the identified fixture JVM, and then poll Datomic and the authority with no later client request. Each arm requires the exact terminal policy and authority, unchanged row-history bytes, and exactly two policy changes. Every mismatch terminates its phase with nonzero status.
 
+The startup case runs the production startup check on a fresh memory database from the archived gateway source. It first witnesses an exact native pending batch, proves the periodic worker was never started, and then requires the same terminal policy, authority, and row bytes as the worker cases.
+
 The acceptance contract and its pins remain unchanged.
 
 ## Evidence checks

@@ -7,6 +7,7 @@
             [clojure.string :as str]
             [datomic.api :as d]
             [triplex.gateway.attribute-catalogue :as catalogue]
+            [triplex.gateway.envelope :as envelope]
             [triplex.gateway.erase :as erase]
             [triplex.gateway.lean :as lean]
             [triplex.gateway.main :as main]
@@ -211,6 +212,28 @@
     (http/expect "recovery never reapplies a completed policy" (+ before-policies 2) (count (policy-history (erase/sync! conn))))
     (println "DX-CAT2 orders: worker recovered" phase "with unchanged row bytes")))
 
+(defn- startup! []
+  (let [name (:db (main/create-scope! nil (http/scope "orders-startup") "lean"))
+        conn (http/connect name)
+        attrs [":startup-one" ":startup-two"]]
+    (erase/declare! name conn (erase/sync! conn) (declaration initial))
+    (removal-scope/per-account! name conn {})
+    (removal/adopt-policy! name conn (erase/sync! conn))
+    (let [before (http/state conn)
+          original @#'removal/pending-add!
+          result (try
+                   (with-redefs-fn {#'removal/pending-add! (fn [& args]
+                                                            (apply original args)
+                                                            (throw (ex-info "Stop after the first comparison" {:test-stop true})))}
+                     (fn [] (removal/protect! name conn (declaration attrs))))
+                   (catch clojure.lang.ExceptionInfo e (:test-stop (ex-data e))))]
+      (http/expect "producer did stop at the fixture boundary" true result)
+      (pending! name (erase/sync! conn) attrs)
+      (http/expect "startup case has no maintenance worker" false (realized? envelope/shred-worker))
+      (main/removal-start-check! (fn [] [name]))
+      (terminal! name conn before (into initial attrs))
+      (println "DX-CAT2 orders: startup recovered the batch without a worker or later request"))))
+
 (main/load-answer-path!)
 (case phase
   "orders" (do (clear-first!)
@@ -221,6 +244,7 @@
         (http/expect "unenrolled scope never marked pending" before (http/state conn)))
       (println "DX-CAT2 orders: no pending policy on an unadmitted scope"))
   ("stop-clean" "stop-mixed" "stop-copy") (recovery!)
+  "startup" (startup!)
   (throw (ex-info "Unknown orders phase" {})))
 (shutdown-agents)
 (System/exit 0)
