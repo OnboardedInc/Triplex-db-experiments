@@ -43,3 +43,16 @@ caches. An interrupted mixed batch cleared via the real daemon. Neither test mad
 client declaration. Both compared native row-history bytes and saw exactly two policy changes.
 The in-process enabled run exited 0 and printed
 `DX-CAT3RA on {:test 4, :pass 50, :fail 0, :error 0}` in evidence `DX-CAT3RA/on-2/cases.log`.
+
+## 4. Removed scans
+
+All call sites of `non-string-value` and `non-string-value-since` are in `protect!`. The switch
+suppresses the initial and catch-up passes before the lock and the in-lock pass
+(`removal_commit.clj:2114–2129,2162–2174`). The enabled tests instrumented both and
+`holding-values` to throw if called. The database-wide declaration has no type-scan call site
+(`main.clj:648–658`, `erase.clj:52–93`). The distinct staged history guard remains in source.
+With the option off on ordinary scopes the branch and scan order match `6b7c423bd:1980–2030`.
+Cold off runs on the base and head each exited 0 with `{:test 1, :pass 9, :fail 0, :error 0}`
+in `DX-CAT3RA/off-base-2/cases.log` and `DX-CAT3RA/off-head-1/cases.log`.
+An off writer on a catalogue-enrolled scope takes the head's earlier writer-profile gate
+(`main.clj:619–637`).
