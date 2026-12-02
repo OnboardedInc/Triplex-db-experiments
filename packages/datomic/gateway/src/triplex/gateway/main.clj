@@ -69,9 +69,14 @@
                    watch (feed/subscribe! conn (when recent/enabled #(recent/make-state (d/basis-t (trace/span "d/db" "peer-call" (d/db conn))))))
                    view {:conn conn :generation (Object.) :recent (:recent watch) :catalogue-writer profile}]
                (swap! connections assoc uri view) view))))))
-(defn connection [uri] (:conn (connection-view uri)))
-(defn sync-db [uri] (let [result (trace/span "d/sync" "peer-wait" (deref (d/sync (connection uri)) 2000 ::timeout))]
-                     (when (= result ::timeout) (throw (ex-info "Sync deadline exceeded" {:status 503 :code "SyncTimeout"}))) result))
+(defn connection
+  ([uri] (:conn (connection-view uri)))
+  ([uri created-here?] (:conn (connection-view uri created-here?))))
+(defn- sync-connection-db [conn]
+  (let [result (trace/span "d/sync" "peer-wait" (deref (d/sync conn) 2000 ::timeout))]
+    (when (= result ::timeout) (throw (ex-info "Sync deadline exceeded" {:status 503 :code "SyncTimeout"})))
+    result))
+(defn sync-db [uri] (sync-connection-db (connection uri)))
 (def scope-name scope/name-for)
 (defn stored-scope [db] (when (d/entid db :triplex.scope/key) (:v (first (d/datoms db :aevt :triplex.scope/key)))))
 
@@ -112,12 +117,12 @@
         opened (when privacy/catalogue-enabled?
                  ((requiring-resolve 'triplex.gateway.attribute-catalogue/open-scope!) name uri scope layout head-v2 strict-clocks))
         created (if opened (:created opened) (d/create-database uri))
-        conn (if opened (:conn opened) (:conn (connection-view uri created)))
+        conn (if opened (:conn opened) (if created (connection uri true) (connection uri)))
         initial (if opened (:db opened) (sync-db uri))
         _ (when-not opened (assert-scope initial scope))
         _ (when-not opened
             ((requiring-resolve 'triplex.gateway.removal-commit/ensure-catalogue-writer!)
-             connections uri (connection-view uri) initial))
+             connections uri conn initial))
         existing (if opened (:existing opened) (some? (stored-scope initial)))
         _ (trace/attribute! :scopeReopen existing)
         initialized (if opened
@@ -131,7 +136,7 @@
                             (initialize-scope! uri scope layout head-v2 strict-clocks)))))
         _ (when-not opened
             ((requiring-resolve 'triplex.gateway.removal-commit/ensure-catalogue-writer!)
-             connections uri (connection-view uri) initialized))
+             connections uri conn initialized))
         schema-ready (if (= schema/schema-hash (:triplex.scope/schema-hash (d/entity initialized [:triplex.scope/key scope])))
                        initialized
                        (do
@@ -161,11 +166,12 @@
   (let [name (scope-name scope) uri (db-uri name)
         existed (some #{name} (d/get-database-names (db-uri "*")))]
     (when existed
-      (let [db (sync-db uri)]
+      (let [conn (connection uri)
+            db (sync-connection-db conn)]
         (assert-scope db scope)
         (when-not privacy/catalogue-enabled?
           ((requiring-resolve 'triplex.gateway.removal-commit/ensure-catalogue-writer!)
-           connections uri (connection-view uri) db))))
+           connections uri conn db))))
     ;; [EXP-DA00] Why: releasing the last mem peer may destroy it before delete. Rejected: release-first (selftest-3 returned false).
     (let [deleted (d/delete-database uri)]
       ;; [DX-ERA2 sixth pass, V5] guarded per account (the option on): its removal log and keys leave the authority too.
@@ -615,17 +621,19 @@
     (let [delivery-source (volatile! nil)]
     (try
       (let [[conn db] (trace/span "privacy/current-data" "gateway"
+                        ;; [DX-CAT2] Why: the connection seam owns peer opening and initial classification.
+                        ;; Rejected: acquiring a view here (it opens a real database when the seam is substituted).
                         (let [uri (db-uri name)
-                              view (connection-view uri)
-                              conn (:conn view)]
+                              conn (connection uri)]
                           ;; [DX-S6d] S5 R5-4: every POST to a database closes an older build's window first.
                           (when (= :post request-method)
-                            (let [known (:catalogue-writer view)
-                                  profile (when-not privacy/catalogue-enabled?
-                                            (if (#{:ordinary :marked} known)
-                                              known
-                                              ((requiring-resolve 'triplex.gateway.removal-commit/writer-profile!)
-                                               connections uri view nil)))
+                            (let [profile (when-not privacy/catalogue-enabled?
+                                            (let [view (@connections uri)
+                                                  known (when (identical? conn (:conn view)) (:catalogue-writer view))]
+                                              (if (#{:ordinary :marked} known)
+                                                known
+                                                ((requiring-resolve 'triplex.gateway.removal-commit/writer-profile!)
+                                                 connections uri conn nil))))
                                   writes? (#{"transact" "fence" "settings" "request-index" "protection" "erase"
                                              "index-declaration" "index-backfill"
                                              "restore-erasure" "removal-per-account" "removal-commit-boundary"

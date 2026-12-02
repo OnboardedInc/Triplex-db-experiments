@@ -1403,27 +1403,33 @@
       (assoc-in views [uri :catalogue-writer] profile)
       views)))
 
-(defn writer-profile! [connections uri {:keys [conn catalogue-writer]} db]
-  (if (#{:marked :ordinary} catalogue-writer)
-    catalogue-writer
-    (let [profile (catalogue-writer-profile (or db (d/db conn)))]
-      (when-not (= :opening profile)
-        (swap! connections remember-writer-profile uri conn profile))
-      profile)))
+(defn writer-profile! [connections uri conn db]
+  (let [view (@connections uri)
+        known (:catalogue-writer view)]
+    (cond
+      (and (identical? conn (:conn view)) (#{:marked :ordinary} known)) known
+      (instance? datomic.Connection conn)
+      (let [profile (catalogue-writer-profile (or db (d/db conn)))]
+        (when-not (= :opening profile)
+          (swap! connections remember-writer-profile uri conn profile))
+        profile)
+      ;; [DX-CAT2] Why: a substitute for the connection seam cannot have native admission metadata.
+      ;; Rejected: re-opening by URI or borrowing a registered profile from a different peer.
+      :else :ordinary)))
 
 (defn catalogue-writer-required! []
   (privacy/failure! 409 "CatalogueWriterRequired"
                     "Start the gateway with TX2_ATTRIBUTE_CATALOGUE=1 or retire catalogue admission before writing."))
 
-(defn ensure-catalogue-writer! [connections uri view db]
-  (when (= :marked (writer-profile! connections uri view db))
+(defn ensure-catalogue-writer! [connections uri conn db]
+  (when (= :marked (writer-profile! connections uri conn db))
     (catalogue-writer-required!)))
 
 (defn catalogue-writable? [connections name]
   (or privacy/catalogue-enabled?
       (let [uri ((requiring-resolve 'triplex.gateway.main/db-uri) name)
-            view ((requiring-resolve 'triplex.gateway.main/connection-view) uri)]
-        (= :ordinary (writer-profile! connections uri view nil)))))
+            conn ((requiring-resolve 'triplex.gateway.main/connection) uri)]
+        (= :ordinary (writer-profile! connections uri conn nil)))))
 
 (defn complete-stale!
   "[DX-ERA2 fifth pass] Called by the key-shred worker on every pass (envelope/maintain-keys!). With
