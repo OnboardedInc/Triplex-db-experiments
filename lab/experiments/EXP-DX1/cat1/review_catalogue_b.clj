@@ -44,7 +44,16 @@
       (let [db @(d/sync conn)]
         (is (= [nil nil nil nil]
                (mapv #(d/entid db %) [:triplex.catalog/binding :triplex.catalog/generation
-                                     :triplex.catalog/seen :triplex.catalog/ready]))))))
+                                     :triplex.catalog/seen :triplex.catalog/ready]))))
+      (let [profile (ns-resolve 'triplex.gateway.main 'catalogue-writer-profile)
+            original @profile
+            calls (atom 0)]
+        (with-redefs-fn {#'main/connections (atom {})
+                         profile (fn [db] (swap! calls inc) (original db))}
+          (fn []
+            (doseq [id ["off-reopen-one" "off-reopen-two"]]
+              (is (= [200 nil] (save! name (frame id "acct/alpha/subject" ":review/off")))))
+            (is (= 1 @calls)))))))
   (is (= [nil nil] (catalogue-loaded))))
 
 (deftest writer-profile-transition
