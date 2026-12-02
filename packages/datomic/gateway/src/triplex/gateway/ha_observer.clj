@@ -43,5 +43,6 @@
       ;; for every other entry): without it a removed value's key was never deleted on option B's gateways
       (if fleet?
         (do (main/start-fleet-removal-work!)
+            (when (System/getenv "TX2_RELEASE_PROFILE") ((requiring-resolve 'triplex.gateway.release-profile/print-settings!)))
             (jetty/run-jetty main/handler {:port 8080 :host "0.0.0.0" :join? true :min-threads 8 :max-threads 512}))
         (main/-main)))))
