@@ -132,9 +132,41 @@
         (check! "Later first use still records membership" tx (membership-tx after field))))
     (println "DX-CAT2RA: trial and native refusal could not suppress the first durable membership")))
 
+(defn lost-reply! [name conn uri]
+  ;; [DX-CAT2RA] Why: exercise the gateway timeout branch after a real native commit, before it can learn from the report.
+  ;; Rejected: losing only the HTTP response (the cache would already have consumed the native report).
+  (let [field ":review/ack-gap"
+        id "lost-peer-reply"
+        submit storage/submit!
+        initial (seen/stats)
+        [status payload] (with-redefs [storage/submit!
+                                       (fn [& args]
+                                         (let [pending (apply submit args)]
+                                           (reify clojure.lang.IBlockingDeref
+                                             (deref [_ _ timeout]
+                                               @pending
+                                               timeout))))]
+                           (submit! name (frame 1 id field)))
+        db (main/sync-db uri)
+        tx (d/entid db [:triplex.tx/operation-id id])
+        before (seen/stats)]
+    (check! "Unknown-outcome reply" [503 "OutcomeUnknown"] [status (get payload "code")])
+    (check-row! conn db tx id)
+    (check! "The unknown outcome persisted row and membership" tx (membership-tx db field))
+    (check! "Timeout never observed the native report" (:facts initial) (:facts before))
+    (let [second-tx (save! name 2 "second-after-ack-gap" field)
+          after (main/sync-db uri)
+          stats (seen/stats)]
+      (check-row! conn after second-tx "second-after-ack-gap")
+      (check! "The subsequent save learned by one exact lookup" (inc (:lookups before)) (:lookups stats))
+      (check! "The subsequent save emitted no additional membership" (:ops before) (:ops stats))
+      (check! "Original membership coordinate was preserved" tx (membership-tx after field)))
+    (println "DX-CAT2RA: a lost native reply was resolved by a durable name lookup")))
+
 (with-redefs [group/enabled true prepared/enabled true]
   (with-scope "prepared-compact" compact-first!)
   (with-scope "transient-results" speculative-and-refused!))
+(with-scope "lost-reply" lost-reply!)
 (with-scope "writer-profile" profile-transition!)
 
 (System/exit 0)

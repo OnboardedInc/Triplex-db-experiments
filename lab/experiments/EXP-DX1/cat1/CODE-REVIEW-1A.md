@@ -1,10 +1,10 @@
-# FIX-FIRST (provisional) · DX-CAT2RA
+# FIX-FIRST · DX-CAT2RA
 
 Reviewed `6b7c423bd` against `a974a12b6`. P2 correctness: the first physical row write and its eligible name must share a commit.
 
 ## 1. Write routes
 
-The common path is `main.clj:416–419` → `storage.clj:732–744` → `tx-data`. The latter normalizes input, extracts declaration-eligible fresh names before envelope preparation, and appends missing membership to `:ops` (`storage.clj:285–304,447–470`, `catalogue_write.clj:101–113`). The serial general writer returns both in one transaction (`commit.clj:271–302`).
+The common path is `main.clj:416–419` → `storage.clj:732–744` → `tx-data`. The latter normalizes input, extracts declaration-eligible fresh names before envelope preparation, and appends missing membership to `:ops` (`storage.clj:285–304,447–470`, `catalogue_write.clj:101–113`). The serial general writer returns both in one transaction (`commit.clj:271–302`). The SDK outer persist is `DatomicStorageAdapter.ts:680,853,1061`, with compact encoding in `DatomicClient.ts:1662–1673`.
 
 | Route | Where the name is handled | Can the first eligible row land alone? |
 | --- | --- | --- |
@@ -28,4 +28,12 @@ No false hit found from abort, refused group member, or lost reply. The group pl
 
 All cache updates share one lock. Opening initializes a connection slot, `context` sets the verified session, `known?` touches LRU order with `.get`, `remember!` inserts or retains the earliest known basis, eviction removes old entries, and close removes that session's entries and slot (`catalogue_write.clj:24–43,57–89`). The shared caps are 4,096 entries and 1,048,576 UTF-8 name bytes. Over-budget inserts evict least-recently-used entries to both caps; a name over the byte cap is never cached. Eviction falls back to exact durable lookup; the byte cap measures encoded name payload rather than whole-JVM allocations.
 
-Independent in-process gate `DX-CAT2RA/cases-1.exit` is `0`. `cases-1.log` prints `DX-CAT2RA: compact first-use frame selected solo and row and name share its physical transaction` and `DX-CAT2RA: trial and native refusal could not suppress the first durable membership`. It also prints `DX-CAT2RA: option-off save left an admitted database missing its first field` and `DX-CAT2RA: membership first appeared on the second physical save`.
+## 3. Verdict
+
+Fit with one change before acceptance. Enforce the writer-profile prerequisite for an enrolled incarnation. The smallest acceptable change is a release-enforced fence that permanently invalidates the previous admission before any writer outside the catalogue profile gains access. Use a fresh, never-reused incarnation for new enrollment. Alternatively, refuse option-off writes to enrolled scopes at the serial writer. F1 is an admission-continuity gap independent of the cache.
+
+Independent in-process gate `DX-CAT2RA/cases-2.exit` is `0`. The log prints `DX-CAT2RA: compact first-use frame selected solo and row and name share its physical transaction`, `DX-CAT2RA: trial and native refusal could not suppress the first durable membership`, and `DX-CAT2RA: a lost native reply was resolved by a durable name lookup`. F1 prints `DX-CAT2RA: option-off save left an admitted database missing its first field` and `DX-CAT2RA: membership first appeared on the second physical save`.
+
+Evidence audit `DX-CAT2RA/sdk-evidence.exit` is `0`. It verifies the builder's 18 live SDK files and 66 passing tests with zero skips in each mode, the result hashes, source equality and native image inputs. The reviewer did not rerun the live suite because `engine.mjs:1103–1107` limits catalogue-mode stacks to the builder's holder. No deployed transition was tested. The fixture toggles the gateway branch in-process and exercises the real native transactions.
+
+Gate audit: compact dispatch binds the scheduler decision, receipt operation, and exact row and name transaction. Trial/refusal binds the candidate to the immutable trial and confirms its absence at the unchanged durable cut before a real first write. Lost reply binds the unknown outcome to that native operation and measures one durable lookup on its successor. F1 binds the missing membership and later membership to two separate row transactions on the same fresh scope. The runner verifies the reviewed gateway tree and records the case and runtime digests in a fresh attempt directory. Neither product nor contract files changed on this review branch.
