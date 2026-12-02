@@ -34,6 +34,22 @@ export function sdkEnvironment() {
   );
 }
 
+// [DX-PRF1] Why: apply the configured read CPU budget to the launcher and the JVM together.
+// Rejected: changing only the container's allocation while the JVM still plans for the old core count.
+/** @param {{cores: number, cpus: string | null, flags: string[]}} policy @param {"server" | "playground"} target */
+export function applyReaderCpu(policy, target) {
+  const { reader } = releaseProfile;
+  const cores = reader[target].cores;
+  policy.cores = cores;
+  if (target === "server") policy.cpus = reader.server.cpus;
+  policy.flags = policy.flags.map((flag) =>
+    flag.replace(
+      /^(-XX:(?:ActiveProcessorCount|ParallelGCThreads)=)\d+$/,
+      (_, prefix) => `${prefix}${cores}`,
+    ),
+  );
+}
+
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const [, , command, role, copy] = process.argv;
   if (command === "server-permits") {

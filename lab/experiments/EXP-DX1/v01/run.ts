@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { applyReaderCpu } from "../../../../profiles/v0.1.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -79,6 +80,7 @@ assert(cardTape === "saturday" || values.age !== "realistic", "The realistic car
 const reader = parseReader(values.reader, values["read-permits"]);
 assert(!reader || values.age !== "realistic", "The tuned reader's random-subject line reads the SCALE1 deep population");
 const headline = launchProfile(profile, { jvm, txJvm, writeJvm, creditMode, ...readerLaunch(reader) });
+if (process.env.DX_RELEASE_CATALOGUE && reader) applyReaderCpu(headline["gw-r"], "server");
 // [DX-XQ4] Why: the save pair S-2 runs the same card with the gateways' TX2_CROSS_INDEX off and on; "on" names the
 // declaration the backfilled copy holds, and xq1/server.ts verify checks the copy against it before the arm.
 // Rejected: declaring or backfilling inside the card (a measured arm must start from the sealed backfilled copy).

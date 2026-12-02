@@ -3,18 +3,21 @@
 // Usage: node demo/server/profile.mjs server|toy  ->  prints NUL-free lines: KEY=VALUE environment, then "--" and up.sh arguments.
 import assert from "node:assert/strict";
 import { launchProfile } from "../../lab/experiments/EXP-DX1/jvm1/launch.mjs";
+import { applyReaderCpu, releaseProfile } from "../../profiles/v0.1.mjs";
 
 const kind = process.argv[2];
 assert(kind === "server" || kind === "toy", "Use server or toy");
 // [DX-API1] DEMO_READER=tuned: the card's tuned reader (three cores, 3 GiB cache in a 9 GiB heap, CARD2's
 // `readHeapThird`) beside the same 32 GiB transactor, for the API-call run at 1 billion. Unset: the profile as before.
-const tunedReader = kind === "server" && process.env.DEMO_READER === "tuned";
+const releaseSession = kind === "server" && !!process.env.DX_RELEASE_CATALOGUE;
+const tunedReader = kind === "server" && (releaseSession || process.env.DEMO_READER === "tuned");
 assert(process.env.DEMO_READER === undefined || process.env.DEMO_READER === "" || tunedReader, "DEMO_READER is tuned (server only) or unset");
 const policy = kind === "server"
   ? tunedReader
-    ? launchProfile("server", { txJvm: "j25-zgc", writeJvm: "j21-g1", creditMode: "rolling6", readTuned: true, readCacheMiB: 3072, readHeapThird: true, txCacheMiB: 32768 })
+    ? launchProfile("server", { txJvm: "j25-zgc", writeJvm: "j21-g1", creditMode: "rolling6", readTuned: true, readCacheMiB: releaseProfile.reader.server.cacheMiB, readHeapThird: true, txCacheMiB: 32768 })
     : launchProfile("server", { txJvm: "j25-zgc", writeJvm: "j21-g1", creditMode: "rolling6" })
   : launchProfile("laptop");
+if (releaseSession) applyReaderCpu(policy["gw-r"], "server");
 if (kind === "server" && !tunedReader) {
   // The 32 GiB transactor cache arm (PREP1 `1-rolling6-cache32-S`, run on the 1 billion cut at cdc72d4d5).
   policy.tx.cacheMiB = 32768;

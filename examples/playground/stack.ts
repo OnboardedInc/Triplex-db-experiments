@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { inflateRawSync } from "node:zlib";
-import { gatewayEnvironment, releaseProfile } from "../../profiles/v0.1.mjs";
+import { applyReaderCpu, gatewayEnvironment, releaseProfile } from "../../profiles/v0.1.mjs";
 import type { Restore } from "./snapshot.ts";
 import {
   checkProfileFlags,
@@ -254,7 +254,7 @@ export class Stack {
       "--memory-swap",
       caps[role] * scale + "m",
       "--cpus",
-      "2",
+      String(role === "read" && this.#opts.releaseProfile ? launch["gw-r"].cores : 2),
       "--ulimit",
       "core=0",
     ];
@@ -794,14 +794,15 @@ export class Stack {
   }
 
   launchProfile() {
-    return this.#opts.reducedServerStartup
-      ? launchProfile("server", { reduced: true })
-      : launchProfile("laptop", {
-          scale: this.#opts.memoryScale ?? 1,
-          ...(this.#opts.releaseProfile
-            ? { readCacheMiB: releaseProfile.reader.playground.cacheMiB }
-            : {}),
-        });
+    if (this.#opts.reducedServerStartup) return launchProfile("server", { reduced: true });
+    const launch = launchProfile("laptop", {
+      scale: this.#opts.memoryScale ?? 1,
+      ...(this.#opts.releaseProfile
+        ? { readCacheMiB: releaseProfile.reader.playground.cacheMiB }
+        : {}),
+    });
+    if (this.#opts.releaseProfile) applyReaderCpu(launch["gw-r"], "playground");
+    return launch;
   }
 
   // [DX-INT1] Why: verify the running JVM and its own startup log inside the admitted stack.
@@ -851,7 +852,8 @@ export class Stack {
         !flags.includes("Version: " + datomicRuntime(policy[role].major).version) ||
         !boot.split("\n").includes("-Ddatomic.objectCacheMax=" + policy[role].cacheMiB + "m") ||
         engine.memory !== policy[role].memoryMiB * 2 ** 20 ||
-        engine.cpuQuota !== 2e9 ||
+        engine.cpuQuota !==
+          (role === "gw-r" && this.#opts.releaseProfile ? policy[role].cores : 2) * 1e9 ||
         boot !== (await process()) ||
         JSON.stringify(engine) !== JSON.stringify(await inspect(engine.id))
       )

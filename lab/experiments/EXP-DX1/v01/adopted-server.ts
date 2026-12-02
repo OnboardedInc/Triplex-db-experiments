@@ -20,6 +20,7 @@ import { parseWindow, parseCredits } from "./server-workload.ts";
 import { realSeed, proveRealistic } from "./realistic.ts";
 import { physicalTelemetry } from "./cell-telemetry.ts";
 import { firstOffer, FirstOfferReached } from "../ha1/first-offer.ts";
+import { applyReaderCpu } from "../../../../profiles/v0.1.mjs";
 import { p1Reader, randomLineMinutes, readerFromEnvironment, readerLaunch, readerStackOptions } from "./card-reader.ts";
 
 const [source, campaign, deadlineText, seedDir, imagePin, transferPin, age, requestedWriter, jvm, agedFile, agedPin,
@@ -38,6 +39,7 @@ const { budget, comparisonMinutes } = timeBudget(windowSeconds, age === "realist
 const profile = (process.env.DX_V01_PROFILE ?? defaultServerProfile) as ServerProfile;
 assert(serverProfiles.includes(profile), "Unknown server profile");
 const policy = launchProfile(profile, { jvm: jvm as JvmProfile, txJvm: txJvm as JvmProfile, writeJvm: writeJvm as JvmProfile, creditMode, ...readerLaunch(reader) });
+if (process.env.DX_RELEASE_CATALOGUE && reader) applyReaderCpu(policy["gw-r"], "server");
 const diagnostics = writeDiagnostics(requestedWriter, process.env);
 // [DX-INT1] Why: run.ts passes the save tape in the environment, as it does the profile (v01/production-card.ts).
 const cardTape = parseCardTape(process.env.DX_V01_TAPE);
