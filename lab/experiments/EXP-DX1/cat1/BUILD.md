@@ -166,6 +166,7 @@ The final SDK request differential recorded 26 byte-equal comparisons. The Datom
 | Lazy lookup inventory | Printed `LR2C_INVENTORY OK`. | `static.log` |
 | Plain SDK live first batch | Exit 0. Sixteen files and 61 tests passed with zero skips. | `sdk-plain-core-1.{log,exit}`, `sdk-live/plain-core-1/plain/{counts.json,exits}` |
 | Complete plain SDK live suite | History grouping, all 300 layout scenarios, and the full inventory comparator each exited 0. All 18 files and 66 tests passed with zero skips. | `sdk-plain-{history-1,layout-1}.exit`, `sdk-plain-verified.{json,exit}` |
+| Save-wire SDK live first batch | Exit 0. Sixteen files and 61 tests passed with zero skips. | `sdk-wire-core-1.{log,exit}`, `sdk-live/wire-core-1/wire/{counts.json,exits}` |
 
 The first post-review disk setup ended before the admission comparator ran. Its Bash options array was empty under the host shell's unset-variable rule. The runner now passes its existing working-directory option through that array in all modes. See `review-fixes/admission-writers-1.log` and `review-fixes/admission-writers-1/down.log`.
 
