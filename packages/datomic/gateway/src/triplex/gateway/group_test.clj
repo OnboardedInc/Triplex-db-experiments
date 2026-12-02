@@ -233,6 +233,43 @@
           (is (apply = (txs later)))
           (is (= [1 1 1] (members (d/db conn)))))
         (finally (main/delete-scope! nil key))))))
+(deftest catalogue-shared-first-use-then-group
+  (with-redefs [privacy/catalogue-enabled? true catalogue/incarnation "group-shared-first-use" group/enabled true
+                main/uri-template (or (System/getenv "W1_PROOF_URI") "datomic:mem://{db}")]
+    (let [key (json/write-str ["triplex-scope-v1" "test" "test" (str (java.util.UUID/randomUUID)) 0])
+          name (:db (main/create-scope! nil key "lean" true true))
+          conn (main/connection (main/db-uri name))
+          field ":first-use/shared"
+          fields [field field field]
+          submit #(storage/commit! name conn (d/db conn) (input %))
+          tx #(get-in % [:t "v"])
+          receipt #(select-keys % [:operationId :position :recordedAt :t])
+          additions (fn [db]
+                      (let [eid (:eid (catalogue/native-ready name db))]
+                        (->> (d/datoms (d/history db) :eavt eid :triplex.catalog/seen field)
+                             (filter :added)
+                             (mapv #(str (d/tx->t (:tx %)))))))]
+      (try
+        (seed-catalogue! name conn)
+        (is (empty? (additions (d/db conn))))
+        (let [first-use (queued-round! conn submit "shared" fields)
+              db (d/db conn)
+              ids ["shared-0" "shared-1" "shared-2"]
+              saved (mapv #(storage/operation db %) ids)
+              first-t (tx (first first-use))]
+          (is (= [1 1 1] (mapv :groupSize first-use)))
+          (is (= 3 (count (distinct (map tx first-use)))))
+          (is (= ids (mapv :operationId first-use)))
+          (is (= ["2" "3" "4"] (mapv #(get-in % [:position "v"]) first-use)))
+          (is (= (mapv receipt saved) (mapv receipt first-use)))
+          ;; [DX-PRF1] Why: prove the first committed save records the shared field exactly once.
+          ;; Rejected: reading current membership, which cannot show when it was recorded.
+          (is (= [first-t] (additions db)))
+          (let [later (queued-round! conn submit "shared-repeat" fields)]
+            (is (= [3 3 3] (mapv :groupSize later)))
+            (is (and (some? (tx (first later))) (apply = (map tx later))))
+            (is (= [first-t] (additions (d/db conn))))))
+        (finally (main/delete-scope! nil key))))))
 (deftest fair-with-causality
   (let [e (fn [a id predecessors] {:account a :id id :eligible true :keys #{} :predecessors predecessors :token (promise)})
         a (e "a" "a0" []) b (e "b" "b0" [(:token a)])
