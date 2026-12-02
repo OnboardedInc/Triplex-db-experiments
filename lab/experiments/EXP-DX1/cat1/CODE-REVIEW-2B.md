@@ -19,4 +19,14 @@ On a fresh admitted lean scope with the cross-subject index enabled, the normal 
 
 ## 2. Unmarked scope, option off
 
-An established scope gets one `d/q` classification on its new connection. Winning option-off creation skips that query. A bare scope remains `:opening`; later checks can query again until bootstrap resolves and a final profile is cached (`main.clj:60–70,623–638`, `removal_commit.clj:1388–1412`). On an established ordinary save the new work is the in-memory profile and action check, the disabled catalogue context, and nil/flag branches in storage. There is no new native catalogue lookup or catalogue operation per save (`storage.clj:298–300,511–513,738–750`). The paired comparison is running.
+An established scope gets one `d/q` classification on its new connection. Winning option-off creation skips that query. A bare scope remains `:opening` and can be queried again until bootstrap resolves (`main.clj:60–70,623–638`, `removal_commit.clj:1388–1412`). Ordinary saves add in-memory branches but no native catalogue lookup or operation (`storage.clj:298–300,511–513,738–750`).
+
+Builder's paired comparison rerun against the range base exited `0` in `evidence/DX-CAT3RB/option-off.{log,exit}`. It printed `DX-CAT2 paired option-off: both native log summaries and reply streams byte-equal` and `DX-CAT2 authority: controlled records byte-equal, seal chains and retained key inventory match`. `option-off/refs` and `tape.sha256` bind the revision pair and the inputs.
+
+## 3. Retirement
+
+Any caller reaching the catalogue-on gateway's `POST catalogue-retire` with `{}` can call it (`main.clj:644–646`). `privacy/guard` is the per-database SQL or file writer lock, with no caller-identity check. Retirement first persists an external tombstone, renames `ready` to `retired`, and atomically clears `pending` and `pendingBatch`, retaining existing protections (`attribute_catalogue.clj:108–136`).
+
+New declarations under the catalogue-on profile return `409 ProtectionCatalogueNotReady`. An exact existing policy repeat can succeed (`attribute_catalogue.clj:146–155`). Catalogue-on saves continue subject to ordinary policy. An off peer already cached as `:marked` stays read-only until reconnect. An off peer reconnecting to the retired scope uses the legacy policy path. Restart or another on peer cannot create a birth on an existing scope (`attribute_catalogue.clj:47–64,82–90`).
+
+`erase.clj:295–308` retires before restore replay. With the catalogue on, `removal_commit.clj:2327` (`rebuild!`) refuses live admission and enlargement beyond the stored policy. `add-attributes!` at 1697 requires readiness. `adopt-policy!` at 1482 requires readiness before initializing a missing native policy from the verified authority. These helpers do not retire admission themselves.
