@@ -271,7 +271,9 @@ const makeTriplesServices = Effect.gen(function* () {
             // [DX-S2] Why: an adapter may give one save one ordered block of identities, asked afresh on every attempt
             // (a replay after a refusal never reuses a block). Rejected: asking once per command (a refused attempt's
             // block is unwritten, but a lost reply's is not, and only the attempt knows which it is).
-            const block = adapter.saveIdentity ? yield* adapter.saveIdentity(operations, meta) : undefined;
+            const block = adapter.saveIdentity
+              ? yield* adapter.saveIdentity(operations, meta)
+              : undefined;
             const txId = block ? unsafe.transactionId(block.txId) : yield* nextTxId;
             const mintTripleId = block
               ? Effect.sync(() => unsafe.tripleId(block.tripleId()))
@@ -853,27 +855,33 @@ const makeTriplesServices = Effect.gen(function* () {
     Effect.gen(function* () {
       const query = yield* validateWrappedQuery(q);
       const currentTime = yield* now;
-      const prepare = (recordedPosition: number) => Effect.try({
-        try: () =>
-          preparePagination({
-            query,
-            ...(options?.basis === undefined ? {} : { basis: options.basis }),
-            now: currentTime,
-            recordedPosition,
-            scope: runtime.scope,
-          }),
-        catch: (cause) =>
-          cause instanceof PaginationCursorError
-            ? cause
-            : new PaginationCursorError({
-                reason: "malformed",
-                message: `Failed to prepare pagination: ${String(cause)}`,
-                cause,
-              }),
-      });
-      const finish = (prepared: ReturnType<typeof preparePagination>, result: WrappedQueryResult) => {
+      const prepare = (recordedPosition: number) =>
+        Effect.try({
+          try: () =>
+            preparePagination({
+              query,
+              ...(options?.basis === undefined ? {} : { basis: options.basis }),
+              now: currentTime,
+              recordedPosition,
+              scope: runtime.scope,
+            }),
+          catch: (cause) =>
+            cause instanceof PaginationCursorError
+              ? cause
+              : new PaginationCursorError({
+                  reason: "malformed",
+                  message: `Failed to prepare pagination: ${String(cause)}`,
+                  cause,
+                }),
+        });
+      const finish = (
+        prepared: ReturnType<typeof preparePagination>,
+        result: WrappedQueryResult,
+      ) => {
         const answer = finishPagination(prepared, result);
-        return options?.includeBasis ? { ...answer, basis: { ...prepared.basis, scope: runtime.scope } } : answer;
+        return options?.includeBasis
+          ? { ...answer, basis: { ...prepared.basis, scope: runtime.scope } }
+          : answer;
       };
       const debug = options?.debug ?? false;
       if (query.cursor === undefined && executor.executePageAtHead) {
@@ -882,10 +890,16 @@ const makeTriplesServices = Effect.gen(function* () {
         const shape = yield* prepare(0);
         const { recordedPosition: _planningPosition, ...requested } = shape.basis;
         const selected = yield* executor.executePageAtHead(shape.query, debug, requested);
-        if (selected !== undefined) return finish(yield* prepare(selected.position), selected.result);
+        if (selected !== undefined)
+          return finish(yield* prepare(selected.position), selected.result);
       }
-      const prepared = yield* prepare(query.cursor === undefined ? yield* adapter.currentCommitPosition() : 0);
-      return finish(prepared, yield* executor.executePage(prepared.query, debug, prepared.basis, prepared.cursorValues));
+      const prepared = yield* prepare(
+        query.cursor === undefined ? yield* adapter.currentCommitPosition() : 0,
+      );
+      return finish(
+        prepared,
+        yield* executor.executePage(prepared.query, debug, prepared.basis, prepared.cursorValues),
+      );
     }).pipe(Effect.withSpan("triples.queryPage"));
 
   const query = (q: DatalogQuery, options?: PagedQueryOptions) =>

@@ -17,14 +17,32 @@ const timeoutFor = (waitMs: number) => Math.max(30_000, waitMs + 5000);
 
 /** One request for a journal page; refused as too large, asked again for the `maximum` that fitted. `asked` is the limit
  * the answered request carried. */
-export async function journalRequest<R extends JournalReply>(client: Client, db: string, body: Body) {
+export async function journalRequest<R extends JournalReply>(
+  client: Client,
+  db: string,
+  body: Body,
+) {
   for (;;)
     try {
-      const reply = await client.request<R>("POST", `/v2/db/${db}/transactions`, body, timeoutFor(body.waitMs));
+      const reply = await client.request<R>(
+        "POST",
+        `/v2/db/${db}/transactions`,
+        body,
+        timeoutFor(body.waitMs),
+      );
       return { reply, asked: body.limit };
     } catch (error) {
-      const maximum = error instanceof DatomicHttpError && error.code === "JournalPageTooLarge" ? error.maximum : undefined;
-      if (maximum === undefined || !Number.isSafeInteger(maximum) || maximum < 1 || maximum >= body.limit) throw error;
+      const maximum =
+        error instanceof DatomicHttpError && error.code === "JournalPageTooLarge"
+          ? error.maximum
+          : undefined;
+      if (
+        maximum === undefined ||
+        !Number.isSafeInteger(maximum) ||
+        maximum < 1 ||
+        maximum >= body.limit
+      )
+        throw error;
       body = { ...body, limit: maximum };
     }
 }
@@ -36,7 +54,11 @@ export async function journalRequest<R extends JournalReply>(client: Client, db:
  * refused) until the caller's limit is held or a reply comes back short of what it asked (the end). The reply returned
  * is the last one's, with every transaction held. A declined reply declines the page.
  */
-export async function journalPage<R extends JournalReply>(client: Client, db: string, body: Body): Promise<R> {
+export async function journalPage<R extends JournalReply>(
+  client: Client,
+  db: string,
+  body: Body,
+): Promise<R> {
   let last = await journalRequest<R>(client, db, body);
   if (last.reply.declined !== undefined || last.asked === body.limit) return last.reply;
   const transactions = [...last.reply.transactions];

@@ -43,8 +43,12 @@ import type { Demo } from "./store.ts";
  */
 export function questionReaderUrl(demo: Demo): string | undefined {
   const fromFile = (demo.connection as { questionReaderUrl?: unknown }).questionReaderUrl;
-  const url = process.env["TRIPLEX_QUESTION_READER_URL"] ?? (typeof fromFile === "string" ? fromFile : undefined);
-  return url && /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/?$/.test(url) ? url.replace(/\/$/, "") : undefined;
+  const url =
+    process.env["TRIPLEX_QUESTION_READER_URL"] ??
+    (typeof fromFile === "string" ? fromFile : undefined);
+  return url && /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/?$/.test(url)
+    ? url.replace(/\/$/, "")
+    : undefined;
 }
 const questionClients = new WeakMap<Demo, GuardedClient>();
 export function questionClient(demo: Demo): GuardedClient {
@@ -74,37 +78,46 @@ export const refusalSentences: Record<string, string> = {
   AccountRequired: "Name one account. Every question across subjects is asked inside one account.",
   InvalidValue: "One of the values is not in the form the store takes (see the message).",
   UnsupportedOperation:
-    "The slow exact route answers: is, is not, is one of, between, starts with, contains, has a value, has no value, and \"has related\" (one level); all conditions together or up to 4 \"any of\" groups, at most 8 conditions in all; values of text, reference, integer, number, date or yes/no.",
+    'The slow exact route answers: is, is not, is one of, between, starts with, contains, has a value, has no value, and "has related" (one level); all conditions together or up to 4 "any of" groups, at most 8 conditions in all; values of text, reference, integer, number, date or yes/no.',
   NestedRelatedUnsupported:
     "A condition on related entities cannot itself ask about their related entities: one level only. Ask the inner question first, or ask it from the other kind.",
   ReverseLinkUnsupported:
-    "Finding the entities that point at each subject needs an index. Ask the reverse question instead: sweep the kind that holds the reference, with a \"has related\" condition through that reference.",
+    'Finding the entities that point at each subject needs an index. Ask the reverse question instead: sweep the kind that holds the reference, with a "has related" condition through that reference.',
   OrderedPagingNeedsIndex:
     "The slow route reads every entity once, so it can give the top N (up to 1,000) in an order, but not pages in that order beyond them; pages in value order are the index route's (find), which is a separate branch.",
-  RelatedLimitExceeded: "One entity has more than 1,000 related entities of that kind; the store refuses rather than count part of them.",
-  ContainsValueTooLong: "A value of that attribute is longer than 65,536 characters; \"contains\" searches whole values only, so the store refuses rather than search part of one.",
+  RelatedLimitExceeded:
+    "One entity has more than 1,000 related entities of that kind; the store refuses rather than count part of them.",
+  ContainsValueTooLong:
+    'A value of that attribute is longer than 65,536 characters; "contains" searches whole values only, so the store refuses rather than search part of one.',
   InteriorPosition:
     "That position is inside a group of commits written together. Ask at the group's own position (the store names it as the maximum).",
-  IrregularScope: "The store cannot resolve a record time on this scope. Ask at a position instead.",
+  IrregularScope:
+    "The store cannot resolve a record time on this scope. Ask at a position instead.",
   LayoutUnsupported: "This database's layout is not one the question routes read.",
   BasisNotAvailable:
     "The read gateway has not reached that position yet. Ask again in a moment, or ask at the latest position.",
-  AtLeastTimeout: "The read gateway did not reach the position of your last change in time. Ask again in a moment.",
-  GroupLimitExceeded: "There are more than 1,000 different values; a count per value stops there. Add a condition to narrow it.",
+  AtLeastTimeout:
+    "The read gateway did not reach the position of your last change in time. Ask again in a moment.",
+  GroupLimitExceeded:
+    "There are more than 1,000 different values; a count per value stops there. Add a condition to narrow it.",
   SweepBusy:
     "Busy, retrying: another question of this account is being answered, and the store answers one at a time per account.",
   IndexBusy: "Busy, retrying: another ID list of this account is being read.",
   AccountMismatch: "That starting ID belongs to another account.",
   // [DX-XQ10] The index route's refusals (find, exp/DX-XQ4); with route "auto" each one marked fallback "sweep" is answered
   // by the slow exact route instead, and the answer says which refusal sent it there.
-  AttributeNotIndexed: "That attribute (or every attribute, on a database without a declaration) is not declared for the index, so the fast route cannot answer it.",
-  IndexNotAvailableAtPosition: "The index was built at a later position than the one asked; before it, only the slow exact route answers.",
+  AttributeNotIndexed:
+    "That attribute (or every attribute, on a database without a declaration) is not declared for the index, so the fast route cannot answer it.",
+  IndexNotAvailableAtPosition:
+    "The index was built at a later position than the one asked; before it, only the slow exact route answers.",
   IndexOff: "The read gateway runs without the index option (TX2_CROSS_INDEX).",
   BoundTooSmall: "One page of the index could not pass a single candidate inside its entry bound.",
-  ValueFamilyMismatch: "The value's type is not the type the attribute was declared with; the slow exact route compares by each value's own type.",
-  ReleaseWrittenAttribute: "A release writes that attribute, so its values settle in the background; it is not declared for the index.",
+  ValueFamilyMismatch:
+    "The value's type is not the type the attribute was declared with; the slow exact route compares by each value's own type.",
+  ReleaseWrittenAttribute:
+    "A release writes that attribute, so its values settle in the background; it is not declared for the index.",
   RouteOff:
-    "The read gateway was started without the questions-across-subjects options (TX2_ID_LISTS and TX2_SWEEP). Restart the stack with them on (demo/toy/README-FOR-CONSOLE.md, \"Switch the console\").",
+    'The read gateway was started without the questions-across-subjects options (TX2_ID_LISTS and TX2_SWEEP). Restart the stack with them on (demo/toy/README-FOR-CONSOLE.md, "Switch the console").',
 };
 
 /** A store refusal or error as a DemoError: the store's code, one plain sentence, the store's own message beside it. */
@@ -113,27 +126,34 @@ export function storeError(error: unknown, route: "ids" | "sweep" | "index"): un
   const code = error.status === 404 && error.code === "NotFound" ? "RouteOff" : error.code;
   // [DX-XQ10] A value of another type than the declared one, in a condition the slow exact route refuses too (fallback
   // "none": a range on yes/no, a json value): neither route answers, so the sentence does not point to the slow route.
-  const sentence = code === "ValueFamilyMismatch" && error.fallback === "none"
-    ? "The value's type is not the type the attribute was declared with, and the slow exact route does not take this condition with a value of that type either, so neither route answers it."
-    : refusalSentences[code];
+  const sentence =
+    code === "ValueFamilyMismatch" && error.fallback === "none"
+      ? "The value's type is not the type the attribute was declared with, and the slow exact route does not take this condition with a value of that type either, so neither route answers it."
+      : refusalSentences[code];
   if (!sentence) return error;
   const busy = code === "SweepBusy" || code === "IndexBusy";
-  return new DemoError(code, `${sentence} (store: ${error.code}${error.message ? ", " + error.message : ""})`, {
-    refused: !busy,
-    busy,
-    explanation: sentence,
-    storeCode: error.code,
-    storeMessage: error.message,
-    status: error.status,
-    route,
-    ...(error.maximum !== undefined ? { maximum: error.maximum } : {}),
-    ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}),
-  });
+  return new DemoError(
+    code,
+    `${sentence} (store: ${error.code}${error.message ? ", " + error.message : ""})`,
+    {
+      refused: !busy,
+      busy,
+      explanation: sentence,
+      storeCode: error.code,
+      storeMessage: error.message,
+      status: error.status,
+      route,
+      ...(error.maximum !== undefined ? { maximum: error.maximum } : {}),
+      ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}),
+    },
+  );
 }
 
-const rethrow = (route: "ids" | "sweep") => (error: unknown): never => {
-  throw storeError(error, route);
-};
+const rethrow =
+  (route: "ids" | "sweep") =>
+  (error: unknown): never => {
+    throw storeError(error, route);
+  };
 
 // ---- the fast answer from the index (not built here) ------------------------------------------------------------------
 
@@ -144,7 +164,12 @@ const rethrow = (route: "ids" | "sweep") => (error: unknown): never => {
  * otherwise the slow exact route at the same position and valid time, with the index's typed refusal shown. This is
  * what the database declares, read from the store (GET index-declaration), cached for 30 s.
  */
-type Declaration = { declared: boolean; attributes: { attribute: string; code: string; family: string; since: number | null }[]; seq: number; error?: string };
+type Declaration = {
+  declared: boolean;
+  attributes: { attribute: string; code: string; family: string; since: number | null }[];
+  seq: number;
+  error?: string;
+};
 const declarations = new WeakMap<Demo, { at: number; value: Declaration }>();
 export async function declaration(demo: Demo): Promise<Declaration> {
   const hit = declarations.get(demo);
@@ -156,10 +181,20 @@ export async function declaration(demo: Demo): Promise<Declaration> {
     value = {
       declared: (state.declaration?.attributes?.length ?? 0) > 0,
       seq: state.seq,
-      attributes: (state.declaration?.attributes ?? []).map((a) => ({ attribute: a.attribute, code: a.code, family: a.family, since: epochs[a.code]?.position ?? null })),
+      attributes: (state.declaration?.attributes ?? []).map((a) => ({
+        attribute: a.attribute,
+        code: a.code,
+        family: a.family,
+        since: epochs[a.code]?.position ?? null,
+      })),
     };
   } catch (error) {
-    value = { declared: false, seq: 0, attributes: [], error: error instanceof DatomicHttpError ? error.code : String(error) };
+    value = {
+      declared: false,
+      seq: 0,
+      attributes: [],
+      error: error instanceof DatomicHttpError ? error.code : String(error),
+    };
   }
   declarations.set(demo, { at: performance.now(), value });
   return value;
@@ -183,27 +218,65 @@ export function fastIndex(d: Declaration) {
  * them, and the declare call that would add the others. The call is shown, never run here: a declaration is followed
  * by a backfill, which needs a quiet window (lab/experiments/EXP-DX1/xq4/COMMIT-INDEX.md).
  */
-const DECLARABLE: Record<string, string> = { string: "string", ref: "ref", integer: "integer", number: "number", datetime: "datetime", boolean: "boolean" };
-export function indexedAttributes(demo: Demo, input: { account: string | number; kind?: Kind | undefined }) {
+const DECLARABLE: Record<string, string> = {
+  string: "string",
+  ref: "ref",
+  integer: "integer",
+  number: "number",
+  datetime: "datetime",
+  boolean: "boolean",
+};
+export function indexedAttributes(
+  demo: Demo,
+  input: { account: string | number; kind?: Kind | undefined },
+) {
   return demo.measure(async () => {
     const account = checkAccount(demo, input.account);
     const d = await declaration(demo);
     const kind = input.kind ? checkKind(input.kind) : undefined;
-    const seen = kind ? await describeKind(demo, { account, prefix: kind.prefix, shape: kind.shape, sample: 24 }) : undefined;
+    const seen = kind
+      ? await describeKind(demo, { account, prefix: kind.prefix, shape: kind.shape, sample: 24 })
+      : undefined;
     const declaredSet = new Map(d.attributes.map((a) => [a.attribute, a]));
     const rows = seen?.attributes.map((a) => ({
       attribute: a.attribute,
       valueTypes: a.valueTypes,
       declared: declaredSet.has(a.attribute),
       since: declaredSet.get(a.attribute)?.since ?? null,
-      declarable: !a.protected && a.valueTypes.length === 1 && a.valueTypes[0]! in DECLARABLE && !declaredSet.has(a.attribute),
-      reason: a.protected ? "Protected: never declared (a protected value is never looked up)." : a.valueTypes.length !== 1 ? "Values of more than one type." : a.valueTypes[0] === "json" ? "json values are not indexed." : undefined,
+      declarable:
+        !a.protected &&
+        a.valueTypes.length === 1 &&
+        a.valueTypes[0]! in DECLARABLE &&
+        !declaredSet.has(a.attribute),
+      reason: a.protected
+        ? "Protected: never declared (a protected value is never looked up)."
+        : a.valueTypes.length !== 1
+          ? "Values of more than one type."
+          : a.valueTypes[0] === "json"
+            ? "json values are not indexed."
+            : undefined,
     }));
     const codes = new Set(d.attributes.map((a) => a.code));
     let next = 1;
-    const code = () => { while (codes.has(`c${next}`)) next++; codes.add(`c${next}`); return `c${next}`; };
-    const toAdd = (rows ?? []).filter((r) => r.declarable).map((r) => ({ attribute: r.attribute, code: code(), family: DECLARABLE[r.valueTypes[0]!]! }));
-    const body = { version: 1, attributes: [...d.attributes.map(({ attribute, code, family }) => ({ attribute, code, family })), ...toAdd] };
+    const code = () => {
+      while (codes.has(`c${next}`)) next++;
+      codes.add(`c${next}`);
+      return `c${next}`;
+    };
+    const toAdd = (rows ?? [])
+      .filter((r) => r.declarable)
+      .map((r) => ({
+        attribute: r.attribute,
+        code: code(),
+        family: DECLARABLE[r.valueTypes[0]!]!,
+      }));
+    const body = {
+      version: 1,
+      attributes: [
+        ...d.attributes.map(({ attribute, code, family }) => ({ attribute, code, family })),
+        ...toAdd,
+      ],
+    };
     return {
       account,
       ...(kind ? { kind: { ...kind, label: kindLabel(kind) } } : {}),
@@ -230,7 +303,8 @@ export function indexedAttributes(demo: Demo, input: { account: string | number;
 
 export type Kind = { prefix: string; shape?: string | undefined };
 /** The kind in the routes' form (no undefined fields). */
-const wireKind = (k: Kind): { prefix: string; shape?: string } => (k.shape ? { prefix: k.prefix, shape: k.shape } : { prefix: k.prefix });
+const wireKind = (k: Kind): { prefix: string; shape?: string } =>
+  k.shape ? { prefix: k.prefix, shape: k.shape } : { prefix: k.prefix };
 
 const knownKinds: Record<string, string> = {
   "pl:": "Subject root records and placements",
@@ -249,9 +323,13 @@ export function kindLabel(kind: Kind): string {
   const known = knownKinds[kind.prefix];
   if (known) return kind.shape ? `${known} (${kind.shape})` : known;
   const word = kind.prefix.replace(/[:/]$/, "");
-  const name = word.length >= 3
-    ? word.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ")
-    : `IDs starting ${kind.prefix}`;
+  const name =
+    word.length >= 3
+      ? word
+          .split("-")
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(" ")
+      : `IDs starting ${kind.prefix}`;
   return kind.shape ? `${name} (${kind.shape})` : name;
 }
 
@@ -261,9 +339,18 @@ function checkAccount(demo: Demo, account: string | number) {
 }
 
 function checkKind(kind: Kind): Kind {
-  if (typeof kind.prefix !== "string" || kind.prefix.length > 512 || /[\u0000-\u001f]/.test(kind.prefix))
-    throw new DemoError("InvalidInput", "kind.prefix is the text after acct/<account>/ that the IDs of this kind start with, e.g. i9: or pl:");
-  return kind.shape === undefined || kind.shape === "" ? { prefix: kind.prefix } : { prefix: kind.prefix, shape: kind.shape };
+  if (
+    typeof kind.prefix !== "string" ||
+    kind.prefix.length > 512 ||
+    /[\u0000-\u001f]/.test(kind.prefix)
+  )
+    throw new DemoError(
+      "InvalidInput",
+      "kind.prefix is the text after acct/<account>/ that the IDs of this kind start with, e.g. i9: or pl:",
+    );
+  return kind.shape === undefined || kind.shape === ""
+    ? { prefix: kind.prefix }
+    : { prefix: kind.prefix, shape: kind.shape };
 }
 
 type IdListBasis = { recordedPosition?: number; recordedAt?: number; validAt?: number };
@@ -315,7 +402,8 @@ export function listIds(demo: Demo, input: ListIdsInput) {
         ...base,
         ...(cursor ? { cursor } : basis ? { basis: basis.wire } : {}),
       }).catch(rethrow("ids"));
-      if (pages.length && page.position !== pages[0]!.position) throw new DemoError("Inconsistent", "An ID list page moved position");
+      if (pages.length && page.position !== pages[0]!.position)
+        throw new DemoError("Inconsistent", "An ID list page moved position");
       pages.push(page);
       if (result === "ids" || page.next === null || performance.now() - started > ceilingMs) break;
       cursor = page.next;
@@ -326,23 +414,33 @@ export function listIds(demo: Demo, input: ListIdsInput) {
       account,
       kind: { ...kind, label: kindLabel(kind) },
       result,
-      ...(result === "ids" ? { ids: last.ids ?? [], returned: (last.ids ?? []).length } : { count: last.count ?? 0, countExact: complete && last.countExact !== false }),
+      ...(result === "ids"
+        ? { ids: last.ids ?? [], returned: (last.ids ?? []).length }
+        : { count: last.count ?? 0, countExact: complete && last.countExact !== false }),
       complete,
       stopped: last.stopped,
       next: last.next,
-      ...(result === "count" && !complete ? { note: `Stopped at the ${ceilingMs} ms ceiling; the count so far is a lower bound. Pass next as cursor to continue at the same position.` } : {}),
+      ...(result === "count" && !complete
+        ? {
+            note: `Stopped at the ${ceilingMs} ms ceiling; the count so far is a lower bound. Pass next as cursor to continue at the same position.`,
+          }
+        : {}),
       holdsFor: {
         position: last.position,
         validAt: null,
         asked: basis?.words.replace(/, valid .*$/, "") ?? "the position of the cursor's first page",
-        meaning: "IDs of entities that had a fact recorded at or before this position, live or retired. An ID list has no valid-time axis and reads no values; ask_across_subjects reads values at a valid time.",
+        meaning:
+          "IDs of entities that had a fact recorded at or before this position, live or retired. An ID list has no valid-time axis and reads no values; ask_across_subjects reads values at a valid time.",
       },
       route: {
         used: "ID list" as const,
         how: "One ordered range read of the store's ID index inside acct/<account>/<prefix>, nothing read per subject.",
         pages: pages.length,
         entriesExamined: pages.reduce((n, p) => n + p.examined, 0),
-        storage: { segmentsLoaded: pages.reduce((n, p) => n + (p.segmentsLoaded ?? 0), 0), scanMs: round(pages.reduce((n, p) => n + p.scanMicros, 0) / 1000) },
+        storage: {
+          segmentsLoaded: pages.reduce((n, p) => n + (p.segmentsLoaded ?? 0), 0),
+          scanMs: round(pages.reduce((n, p) => n + p.scanMicros, 0) / 1000),
+        },
       },
       facts: "stored" as const,
       position: last.position,
@@ -357,16 +455,29 @@ export function listIds(demo: Demo, input: ListIdsInput) {
  * IDs, so an account with K kinds costs K reads of one ID), then counting each kind's IDs with the ID list. Counts stop
  * at a ceiling per kind and say so.
  */
-export function listKinds(demo: Demo, input: { account: string | number; basis?: Basis | undefined; ceilingMs?: number | undefined }) {
+export function listKinds(
+  demo: Demo,
+  input: { account: string | number; basis?: Basis | undefined; ceilingMs?: number | undefined },
+) {
   return demo.measure(async () => {
     const account = checkAccount(demo, input.account);
     const base = `acct/${account}/`;
     const basis = await idListBasis(demo, input.basis);
     const perKindMs = Math.min(Math.max(input.ceilingMs ?? 3000, 100), 20_000);
     let position: number | undefined;
-    const pinned = (): IdListBasis => (position === undefined ? basis.wire : { recordedPosition: position, ...(basis.wire.validAt === undefined ? {} : { validAt: basis.wire.validAt }) });
+    const pinned = (): IdListBasis =>
+      position === undefined
+        ? basis.wire
+        : {
+            recordedPosition: position,
+            ...(basis.wire.validAt === undefined ? {} : { validAt: basis.wire.validAt }),
+          };
     const one = async (request: Omit<DatomicIdListRequest, "account">) => {
-      const page = await listIdsPage(questionClient(demo), demo.db, { ...request, account, basis: pinned() }).catch(rethrow("ids"));
+      const page = await listIdsPage(questionClient(demo), demo.db, {
+        ...request,
+        account,
+        basis: pinned(),
+      }).catch(rethrow("ids"));
       position ??= page.position;
       return page;
     };
@@ -374,7 +485,12 @@ export function listKinds(demo: Demo, input: { account: string | number; basis?:
     let after: string | undefined;
     let reads = 0;
     while (found.length < 64) {
-      const page = await one({ prefix: "", limit: 1, ...(after ? { after } : {}), bounds: { entries: 100_000, ms: 1000 } });
+      const page = await one({
+        prefix: "",
+        limit: 1,
+        ...(after ? { after } : {}),
+        bounds: { entries: 100_000, ms: 1000 },
+      });
       reads++;
       const id = page.ids?.[0];
       if (!id) break;
@@ -386,11 +502,25 @@ export function listKinds(demo: Demo, input: { account: string | number; basis?:
     }
     const count = async (kind: Kind) => {
       const started = performance.now();
-      let n = 0, pages = 0, cursor: string | undefined;
+      let n = 0,
+        pages = 0,
+        cursor: string | undefined;
       for (;;) {
         const page = cursor
-          ? await listIdsPage(questionClient(demo), demo.db, { account, prefix: kind.prefix, ...(kind.shape ? { shape: kind.shape } : {}), result: "count", cursor, bounds: { entries: 100_000, ms: 1000 } }).catch(rethrow("ids"))
-          : await one({ prefix: kind.prefix, ...(kind.shape ? { shape: kind.shape } : {}), result: "count", bounds: { entries: 100_000, ms: 1000 } });
+          ? await listIdsPage(questionClient(demo), demo.db, {
+              account,
+              prefix: kind.prefix,
+              ...(kind.shape ? { shape: kind.shape } : {}),
+              result: "count",
+              cursor,
+              bounds: { entries: 100_000, ms: 1000 },
+            }).catch(rethrow("ids"))
+          : await one({
+              prefix: kind.prefix,
+              ...(kind.shape ? { shape: kind.shape } : {}),
+              result: "count",
+              bounds: { entries: 100_000, ms: 1000 },
+            });
         pages++;
         n = page.count ?? 0;
         if (page.next === null) return { ids: n, countExact: true, pages };
@@ -408,10 +538,21 @@ export function listKinds(demo: Demo, input: { account: string | number; basis?:
         const shape = `${f.prefix}{${rest.length} digits}`;
         const roots = await count({ prefix: f.prefix, shape });
         if (roots.ids < all.ids || !all.countExact) {
-          kinds.push({ prefix: f.prefix, shape, label: kindLabel({ prefix: f.prefix, shape }), ...roots, example: base + f.first });
+          kinds.push({
+            prefix: f.prefix,
+            shape,
+            label: kindLabel({ prefix: f.prefix, shape }),
+            ...roots,
+            example: base + f.first,
+          });
         }
       }
-      kinds.push({ prefix: f.prefix, label: kindLabel({ prefix: f.prefix }), ...all, example: base + f.first });
+      kinds.push({
+        prefix: f.prefix,
+        label: kindLabel({ prefix: f.prefix }),
+        ...all,
+        example: base + f.first,
+      });
     }
     return {
       account,
@@ -420,7 +561,8 @@ export function listKinds(demo: Demo, input: { account: string | number; basis?:
         position: position ?? null,
         validAt: null,
         asked: basis.words.replace(/, valid .*$/, ""),
-        meaning: "Kinds are the ID prefixes after acct/<account>/. Counts are IDs with a fact recorded at or before the position (ID list counts).",
+        meaning:
+          "Kinds are the ID prefixes after acct/<account>/. Counts are IDs with a fact recorded at or before the position (ID list counts).",
       },
       route: { used: "ID list" as const, kindReads: reads, countCeilingMsPerKind: perKindMs },
       facts: "stored" as const,
@@ -432,7 +574,13 @@ export function listKinds(demo: Demo, input: { account: string | number; basis?:
 // ---- 3. the attributes of a kind -----------------------------------------------------------------------------------
 
 const FAMILY_WORDS: Record<string, string> = {
-  string: "text", ref: "reference", integer: "integer", number: "number", datetime: "date and time", boolean: "yes or no", json: "JSON",
+  string: "text",
+  ref: "reference",
+  integer: "integer",
+  number: "number",
+  datetime: "date and time",
+  boolean: "yes or no",
+  json: "JSON",
 };
 
 /**
@@ -441,28 +589,58 @@ const FAMILY_WORDS: Record<string, string> = {
  * protected attributes, each one is found from the store's own refusal (a question naming it is refused before any
  * subject is read), marked not filterable with the reason, and its values are never returned.
  */
-export function describeKind(demo: Demo, input: { account: string | number; prefix: string; shape?: string | undefined; basis?: Basis | undefined; sample?: number | undefined }) {
+export function describeKind(
+  demo: Demo,
+  input: {
+    account: string | number;
+    prefix: string;
+    shape?: string | undefined;
+    basis?: Basis | undefined;
+    sample?: number | undefined;
+  },
+) {
   return demo.measure(async () => {
     const account = checkAccount(demo, input.account);
     const kind = checkKind({ prefix: input.prefix, shape: input.shape });
     const sample = Math.min(Math.max(input.sample ?? 24, 1), 200);
     const basis = await resolveBasis(demo, input.basis ?? {});
     const page = await listIdsPage(questionClient(demo), demo.db, {
-      account, prefix: kind.prefix, ...(kind.shape ? { shape: kind.shape } : {}), limit: sample, basis: basis.wire, bounds: { entries: 100_000, ms: 1000 },
+      account,
+      prefix: kind.prefix,
+      ...(kind.shape ? { shape: kind.shape } : {}),
+      limit: sample,
+      basis: basis.wire,
+      bounds: { entries: 100_000, ms: 1000 },
     }).catch(rethrow("ids"));
     const ids = page.ids ?? [];
     const validAt = basis.wire.validAt;
     const rows = ids.length
-      ? await demo.reader.rows(demo.db, { entityIds: [...ids], basis: { recordedPosition: page.position, validAt } })
+      ? await demo.reader.rows(demo.db, {
+          entityIds: [...ids],
+          basis: { recordedPosition: page.position, validAt },
+        })
       : [];
-    const seen = new Map<string, { families: Set<string>; entities: Set<string>; examples: string[] }>();
+    const seen = new Map<
+      string,
+      { families: Set<string>; entities: Set<string>; examples: string[] }
+    >();
     for (const r of rows) {
-      const a = seen.get(r.attribute) ?? { families: new Set<string>(), entities: new Set<string>(), examples: [] };
+      const a = seen.get(r.attribute) ?? {
+        families: new Set<string>(),
+        entities: new Set<string>(),
+        examples: [],
+      };
       a.entities.add(r.entity_id);
       if (r.value_type !== "erased") {
         a.families.add(r.value_type);
-        const v = r.value_type === "boolean" ? String(r.value_boolean === 1) : r.value_type === "datetime" ? iso(r.value_datetime) : String(r.value_string ?? r.value_number ?? "");
-        if (v && a.examples.length < 4 && !a.examples.includes(v)) a.examples.push(v.length > 60 ? v.slice(0, 57) + "..." : v);
+        const v =
+          r.value_type === "boolean"
+            ? String(r.value_boolean === 1)
+            : r.value_type === "datetime"
+              ? iso(r.value_datetime)
+              : String(r.value_string ?? r.value_number ?? "");
+        if (v && a.examples.length < 4 && !a.examples.includes(v))
+          a.examples.push(v.length > 60 ? v.slice(0, 57) + "..." : v);
       }
       seen.set(r.attribute, a);
     }
@@ -479,14 +657,26 @@ export function describeKind(demo: Demo, input: { account: string | number; pref
         probes++;
         try {
           await sweepPageWaiting(questionClient(demo), demo.db, {
-            account, from: wireKind(kind), result: "ids", limit: 1, project: batch,
-            basis: { recordedPosition: page.position, validAt }, bounds: { subjects: 1, ms: 200 },
+            account,
+            from: wireKind(kind),
+            result: "ids",
+            limit: 1,
+            project: batch,
+            basis: { recordedPosition: page.position, validAt },
+            bounds: { subjects: 1, ms: 200 },
           });
           pending.splice(0, batch.length);
         } catch (error) {
-          if (!(error instanceof DatomicHttpError) || error.code !== "ProtectedValueLookup") throw storeError(error, "sweep");
-          const named = batch.find((a) => error.message.startsWith(a + " ")) ?? (batch.length === 1 ? batch[0] : undefined);
-          if (!named) throw new DemoError("ProtectedValueLookup", `The store refused one of ${batch.join(", ")} as protected without naming it`);
+          if (!(error instanceof DatomicHttpError) || error.code !== "ProtectedValueLookup")
+            throw storeError(error, "sweep");
+          const named =
+            batch.find((a) => error.message.startsWith(a + " ")) ??
+            (batch.length === 1 ? batch[0] : undefined);
+          if (!named)
+            throw new DemoError(
+              "ProtectedValueLookup",
+              `The store refused one of ${batch.join(", ")} as protected without naming it`,
+            );
           protectedSet.add(named);
           pending.splice(pending.indexOf(named), 1);
         }
@@ -508,8 +698,17 @@ export function describeKind(demo: Demo, input: { account: string | number; pref
           valueTypeWords: families.map((f) => FAMILY_WORDS[f] ?? f),
           seenOn: s.entities.size,
           ...(isProtected
-            ? { protected: true, filterable: false, reason: "Protected value: the store never filters, groups or lists by it.", examples: [] as string[] }
-            : { protected: false, filterable: !families.every((f) => f === "json"), examples: s.examples }),
+            ? {
+                protected: true,
+                filterable: false,
+                reason: "Protected value: the store never filters, groups or lists by it.",
+                examples: [] as string[],
+              }
+            : {
+                protected: false,
+                filterable: !families.every((f) => f === "json"),
+                examples: s.examples,
+              }),
         };
       }),
       probes: { protectedChecks: probes },
@@ -524,12 +723,26 @@ export function describeKind(demo: Demo, input: { account: string | number; pref
 
 export type ValueType = "string" | "ref" | "integer" | "number" | "datetime" | "boolean";
 const TYPE_ALIASES: Record<string, ValueType> = {
-  string: "string", text: "string", ref: "ref", reference: "ref", integer: "integer", int: "integer",
-  number: "number", datetime: "datetime", date: "datetime", instant: "datetime", boolean: "boolean", bool: "boolean",
+  string: "string",
+  text: "string",
+  ref: "ref",
+  reference: "ref",
+  integer: "integer",
+  int: "integer",
+  number: "number",
+  datetime: "datetime",
+  date: "datetime",
+  instant: "datetime",
+  boolean: "boolean",
+  bool: "boolean",
 };
 export type Scalar = string | number | boolean;
 export type TypedValue = { type: string; value: Scalar };
-export type RelatedInput = { prefix: string; shape?: string | undefined; link?: "key" | { ref: string } | undefined };
+export type RelatedInput = {
+  prefix: string;
+  shape?: string | undefined;
+  link?: "key" | { ref: string } | undefined;
+};
 export type ConditionInput = {
   attribute?: string | undefined;
   op: "eq" | "ne" | "in" | "range" | "prefix" | "contains" | "exists" | "missing" | "has";
@@ -537,7 +750,11 @@ export type ConditionInput = {
   /** [DX-XQ9] For has: the related kind and how it is tied, its own conditions, and the quantifier. */
   related?: RelatedInput | undefined;
   where?: ConditionInput[] | undefined;
-  quantifier?: "some" | "none" | { op: "gte" | "gt" | "lte" | "lt" | "eq"; value: number } | undefined;
+  quantifier?:
+    | "some"
+    | "none"
+    | { op: "gte" | "gt" | "lte" | "lt" | "eq"; value: number }
+    | undefined;
   value?: Scalar | TypedValue | undefined;
   values?: (Scalar | TypedValue)[] | undefined;
   from?: Scalar | TypedValue | undefined;
@@ -547,7 +764,8 @@ export type ConditionInput = {
   type?: string | undefined;
 };
 
-const isTyped = (v: unknown): v is TypedValue => typeof v === "object" && v !== null && "type" in v && "value" in v;
+const isTyped = (v: unknown): v is TypedValue =>
+  typeof v === "object" && v !== null && "type" in v && "value" in v;
 
 /** A value in the store's form. Without a type: yes/no, integer, number, a reference when it is an entity ID, else text. */
 export function storeValue(input: Scalar | TypedValue, typeName?: string): SweepValue {
@@ -555,12 +773,25 @@ export function storeValue(input: Scalar | TypedValue, typeName?: string): Sweep
   const given = isTyped(input) ? input.type : typeName;
   const type: ValueType | undefined = given === undefined ? undefined : TYPE_ALIASES[given];
   if (given !== undefined && !type)
-    throw new DemoError("InvalidInput", `type is one of text, reference, integer, number, date, boolean (not ${given})`);
-  const inferred: ValueType = type ?? (typeof raw === "boolean" ? "boolean"
-    : typeof raw === "number" ? (Number.isInteger(raw) ? "integer" : "number")
-    : /^acct\/[A-Za-z0-9_-]+\/\S+$/.test(raw) ? "ref" : "string");
+    throw new DemoError(
+      "InvalidInput",
+      `type is one of text, reference, integer, number, date, boolean (not ${given})`,
+    );
+  const inferred: ValueType =
+    type ??
+    (typeof raw === "boolean"
+      ? "boolean"
+      : typeof raw === "number"
+        ? Number.isInteger(raw)
+          ? "integer"
+          : "number"
+        : /^acct\/[A-Za-z0-9_-]+\/\S+$/.test(raw)
+          ? "ref"
+          : "string");
   switch (inferred) {
-    case "string": case "ref": return { type: inferred, value: String(raw) };
+    case "string":
+    case "ref":
+      return { type: inferred, value: String(raw) };
     case "integer": {
       const text = String(raw).trim();
       if (!/^-?\d+$/.test(text)) throw new DemoError("InvalidInput", `${raw} is not an integer`);
@@ -572,13 +803,23 @@ export function storeValue(input: Scalar | TypedValue, typeName?: string): Sweep
       return { type: "number", value: n };
     }
     case "datetime": {
-      const ms = typeof raw === "number" ? raw : /^\d+$/.test(String(raw)) ? Number(raw) : Date.parse(String(raw));
-      if (!Number.isFinite(ms)) throw new DemoError("InvalidInput", `${raw} is not a date (ISO text or epoch milliseconds)`);
+      const ms =
+        typeof raw === "number"
+          ? raw
+          : /^\d+$/.test(String(raw))
+            ? Number(raw)
+            : Date.parse(String(raw));
+      if (!Number.isFinite(ms))
+        throw new DemoError(
+          "InvalidInput",
+          `${raw} is not a date (ISO text or epoch milliseconds)`,
+        );
       return { type: "datetime", value: ms };
     }
     case "boolean": {
       if (raw === true || raw === "true" || raw === "yes") return { type: "boolean", value: true };
-      if (raw === false || raw === "false" || raw === "no") return { type: "boolean", value: false };
+      if (raw === false || raw === "false" || raw === "no")
+        return { type: "boolean", value: false };
       throw new DemoError("InvalidInput", `${raw} is not yes or no`);
     }
   }
@@ -587,7 +828,11 @@ export function storeValue(input: Scalar | TypedValue, typeName?: string): Sweep
 /** A condition in the store's grammar (the find route's, which the sweep takes unchanged). */
 export function storeCondition(c: ConditionInput): SweepCondition {
   if (c.op === "has") {
-    if (!c.related?.prefix) throw new DemoError("InvalidInput", `"has related" needs related.prefix, the related kind (e.g. i9:)`);
+    if (!c.related?.prefix)
+      throw new DemoError(
+        "InvalidInput",
+        `"has related" needs related.prefix, the related kind (e.g. i9:)`,
+      );
     const related = {
       prefix: c.related.prefix,
       ...(c.related.shape ? { shape: c.related.shape } : {}),
@@ -596,7 +841,9 @@ export function storeCondition(c: ConditionInput): SweepCondition {
     return {
       op: "has",
       related,
-      ...(c.where?.length ? { where: c.where.map((x) => storeCondition(x) as Exclude<SweepCondition, { op: "has" }>) } : {}),
+      ...(c.where?.length
+        ? { where: c.where.map((x) => storeCondition(x) as Exclude<SweepCondition, { op: "has" }>) }
+        : {}),
       ...(c.quantifier !== undefined ? { quantifier: c.quantifier } : {}),
     };
   }
@@ -604,39 +851,56 @@ export function storeCondition(c: ConditionInput): SweepCondition {
   const attribute = c.attribute;
   switch (c.op) {
     case "ne":
-      if (c.value === undefined) throw new DemoError("InvalidInput", `${attribute}: "is not" needs a value`);
+      if (c.value === undefined)
+        throw new DemoError("InvalidInput", `${attribute}: "is not" needs a value`);
       return { attribute, op: "ne", value: storeValue(c.value, c.type) };
     case "contains":
-      if (c.value === undefined) throw new DemoError("InvalidInput", `${attribute}: "contains" needs a text value`);
+      if (c.value === undefined)
+        throw new DemoError("InvalidInput", `${attribute}: "contains" needs a text value`);
       return {
-        attribute, op: "contains", value: { type: "string", value: String(isTyped(c.value) ? c.value.value : c.value) },
+        attribute,
+        op: "contains",
+        value: { type: "string", value: String(isTyped(c.value) ? c.value.value : c.value) },
         ...(c.caseInsensitive ? { caseInsensitive: true } : {}),
       };
     case "eq":
-      if (c.value === undefined) throw new DemoError("InvalidInput", `${attribute}: "is" needs a value`);
+      if (c.value === undefined)
+        throw new DemoError("InvalidInput", `${attribute}: "is" needs a value`);
       return { attribute, op: "eq", value: storeValue(c.value, c.type) };
     case "in":
-      if (!c.values?.length) throw new DemoError("InvalidInput", `${attribute}: "is one of" needs 1 to 64 values`);
+      if (!c.values?.length)
+        throw new DemoError("InvalidInput", `${attribute}: "is one of" needs 1 to 64 values`);
       return { attribute, op: "in", values: c.values.map((v) => storeValue(v, c.type)) };
     case "range": {
-      if (c.from === undefined && c.to === undefined) throw new DemoError("InvalidInput", `${attribute}: "between" needs from, to or both`);
+      if (c.from === undefined && c.to === undefined)
+        throw new DemoError("InvalidInput", `${attribute}: "between" needs from, to or both`);
       // Both ends take the same type: the one given, else the one inferred from the first end given.
       const first = storeValue((c.from ?? c.to)!, c.type);
       const lo = c.from === undefined ? undefined : storeValue(c.from, c.type ?? first.type);
       const hi = c.to === undefined ? undefined : storeValue(c.to, c.type ?? first.type);
       return {
-        attribute, op: "range",
+        attribute,
+        op: "range",
         ...(lo ? (c.fromExclusive ? { fromExclusive: lo } : { from: lo }) : {}),
         ...(hi ? (c.toExclusive ? { toExclusive: hi } : { to: hi }) : {}),
       };
     }
     case "prefix":
-      if (c.value === undefined) throw new DemoError("InvalidInput", `${attribute}: "starts with" needs a text value`);
-      return { attribute, op: "prefix", value: { type: "string", value: String(isTyped(c.value) ? c.value.value : c.value) } };
-    case "exists": case "missing":
+      if (c.value === undefined)
+        throw new DemoError("InvalidInput", `${attribute}: "starts with" needs a text value`);
+      return {
+        attribute,
+        op: "prefix",
+        value: { type: "string", value: String(isTyped(c.value) ? c.value.value : c.value) },
+      };
+    case "exists":
+    case "missing":
       return { attribute, op: c.op };
   }
-  throw new DemoError("InvalidInput", `op is one of eq, ne, in, range, prefix, contains, exists, missing, has (not ${String((c as { op: unknown }).op)})`);
+  throw new DemoError(
+    "InvalidInput",
+    `op is one of eq, ne, in, range, prefix, contains, exists, missing, has (not ${String((c as { op: unknown }).op)})`,
+  );
 }
 
 const plainOf = (v: { type: string; value: unknown } | null) =>
@@ -685,14 +949,23 @@ export function askAcross(demo: Demo, input: AskInput) {
     const defaultCeiling = mode === "toEnd" ? 60_000 : 5_000;
     const ceilingMs = Math.min(Math.max(input.ceilingMs ?? defaultCeiling, 100), 300_000);
     const limit = Math.min(Math.max(input.limit ?? 50, 1), 1000);
-    if (input.cursor && input.basis) throw new DemoError("InvalidInput", "A cursor keeps its first page's position and valid time; leave basis out when you pass cursor");
+    if (input.cursor && input.basis)
+      throw new DemoError(
+        "InvalidInput",
+        "A cursor keeps its first page's position and valid time; leave basis out when you pass cursor",
+      );
     const where = (input.where ?? []).map(storeCondition);
     const anyOf = input.anyOf?.map((g) => g.map(storeCondition));
     const basis = input.cursor ? undefined : await resolveBasis(demo, input.basis ?? {});
-    if (result === "top" && !input.order) throw new DemoError("InvalidInput", "top needs order: { by, type, direction }");
-    if (result === "sum" && !input.of) throw new DemoError("InvalidInput", "A sum needs of: the integer attribute to add");
-    if (result === "countByValue" && !input.of) throw new DemoError("InvalidInput", "A count per value needs of: the attribute to count by");
-    const orderType = input.order ? (TYPE_ALIASES[input.order.type] ?? input.order.type) : undefined;
+    if (result === "top" && !input.order)
+      throw new DemoError("InvalidInput", "top needs order: { by, type, direction }");
+    if (result === "sum" && !input.of)
+      throw new DemoError("InvalidInput", "A sum needs of: the integer attribute to add");
+    if (result === "countByValue" && !input.of)
+      throw new DemoError("InvalidInput", "A count per value needs of: the attribute to count by");
+    const orderType = input.order
+      ? (TYPE_ALIASES[input.order.type] ?? input.order.type)
+      : undefined;
     const decl = await declaration(demo);
     const question = {
       account,
@@ -701,14 +974,24 @@ export function askAcross(demo: Demo, input: AskInput) {
       ...(anyOf ? { anyOf } : {}),
       result: result === "list" ? "ids" : result,
       ...(result === "top" && input.order
-        ? { order: { by: input.order.by, type: orderType as "string", direction: input.order.direction ?? "asc" }, limit }
+        ? {
+            order: {
+              by: input.order.by,
+              type: orderType as "string",
+              direction: input.order.direction ?? "asc",
+            },
+            limit,
+          }
         : {}),
       ...((result === "countByValue" || result === "sum") && input.of ? { of: input.of } : {}),
       ...(result === "list" && input.columns?.length ? { project: input.columns } : {}),
       route,
       bounds: {
         index: { entries: 100_000, ms: Math.min(Math.max(input.pageMs ?? 200, 1), 1000) },
-        sweep: { subjects: Math.min(Math.max(input.pageSubjects ?? 256, 1), 10_000), ms: Math.min(Math.max(input.pageMs ?? 200, 1), 2000) },
+        sweep: {
+          subjects: Math.min(Math.max(input.pageSubjects ?? 256, 1), 10_000),
+          ms: Math.min(Math.max(input.pageMs ?? 200, 1), 2000),
+        },
       },
     } as const;
     const started = performance.now();
@@ -717,56 +1000,126 @@ export function askAcross(demo: Demo, input: AskInput) {
     let cursor = input.cursor;
     let restarted = false;
     for (;;) {
-      const want = result === "list" ? (mode === "toEnd" ? Math.min(1000, MAX_ROWS_TO_END - rows.length) : limit - rows.length) : undefined;
+      const want =
+        result === "list"
+          ? mode === "toEnd"
+            ? Math.min(1000, MAX_ROWS_TO_END - rows.length)
+            : limit - rows.length
+          : undefined;
       const page = await askPage(questionClient(demo), demo.db, {
         ...question,
         ...(want !== undefined ? { limit: Math.max(1, want) } : {}),
         ...(cursor ? { cursor } : basis ? { basis: basis.wire } : {}),
-      } as Parameters<typeof askPage>[2]).catch((error: unknown) => { throw storeError(error, error instanceof AskRefused && error.refusedBy === "index" ? "index" : "sweep"); });
-      if (page.restarted) { restarted = true; pages.length = 0; rows.length = 0; }
-      if (pages.length && (page.position !== pages[0]!.position || page.validAt !== pages[0]!.validAt))
+      } as Parameters<typeof askPage>[2]).catch((error: unknown) => {
+        throw storeError(
+          error,
+          error instanceof AskRefused && error.refusedBy === "index" ? "index" : "sweep",
+        );
+      });
+      if (page.restarted) {
+        restarted = true;
+        pages.length = 0;
+        rows.length = 0;
+      }
+      if (
+        pages.length &&
+        (page.position !== pages[0]!.position || page.validAt !== pages[0]!.validAt)
+      )
         throw new DemoError("Inconsistent", "A page of the question moved position or valid time");
       pages.push(page);
-      if (result !== "top") for (const [i, id] of (page.ids ?? []).entries())
-        rows.push({ id, columns: Object.fromEntries(Object.entries(page.projected?.[i] ?? {}).map(([a, vs]) => [a, vs.map((v) => plainOf(v as { type: string; value: unknown } | null))])) });
+      if (result !== "top")
+        for (const [i, id] of (page.ids ?? []).entries())
+          rows.push({
+            id,
+            columns: Object.fromEntries(
+              Object.entries(page.projected?.[i] ?? {}).map(([a, vs]) => [
+                a,
+                vs.map((v) => plainOf(v as { type: string; value: unknown } | null)),
+              ]),
+            ),
+          });
       if (page.next === null || mode === "page") break;
       if (result === "list" && mode === "fill" && rows.length >= limit) break;
       if (result === "list" && mode === "toEnd" && rows.length >= MAX_ROWS_TO_END) break;
       if (performance.now() - started > ceilingMs) break;
       cursor = page.next;
     }
-    const first = pages[0]!, last = pages[pages.length - 1]!;
-    const sweepRaw = (p: StoreAskAnswer) => (p.route === "sweep" ? (p.raw as SweepPage) : undefined);
-    const indexRaw = (p: StoreAskAnswer) => (p.route === "index" ? (p.raw as unknown as { queryMicros?: number; queryCpuMicros?: number }) : undefined);
-    const sum = (f: (p: StoreAskAnswer) => number | undefined) => pages.reduce((n, p) => n + (f(p) ?? 0), 0);
+    const first = pages[0]!,
+      last = pages[pages.length - 1]!;
+    const sweepRaw = (p: StoreAskAnswer) =>
+      p.route === "sweep" ? (p.raw as SweepPage) : undefined;
+    const indexRaw = (p: StoreAskAnswer) =>
+      p.route === "index"
+        ? (p.raw as unknown as { queryMicros?: number; queryCpuMicros?: number })
+        : undefined;
+    const sum = (f: (p: StoreAskAnswer) => number | undefined) =>
+      pages.reduce((n, p) => n + (f(p) ?? 0), 0);
     const complete = last.next === null;
-    const stoppedBy = complete ? "end" : mode === "page" ? "one page asked"
-      : result === "list" && rows.length >= (mode === "toEnd" ? MAX_ROWS_TO_END : limit) ? "rows" : "ceiling";
-    const asked = input.cursor ? "the position and valid time of the cursor's first page" : basis!.words;
+    const stoppedBy = complete
+      ? "end"
+      : mode === "page"
+        ? "one page asked"
+        : result === "list" && rows.length >= (mode === "toEnd" ? MAX_ROWS_TO_END : limit)
+          ? "rows"
+          : "ceiling";
+    const asked = input.cursor
+      ? "the position and valid time of the cursor's first page"
+      : basis!.words;
     const lastSweep = sweepRaw(last);
     if (result === "top" && complete && last.top)
-      for (const [i, id] of last.top.ids.entries()) rows.push({ id, columns: { [input.order!.by]: [plainOf(last.top.values[i] ?? null)] } });
+      for (const [i, id] of last.top.ids.entries())
+        rows.push({ id, columns: { [input.order!.by]: [plainOf(last.top.values[i] ?? null)] } });
     const relatedRead = sum((p) => sweepRaw(p)?.related);
     const onIndex = last.route === "index";
     const refusal = first.indexRefusal ?? last.indexRefusal;
-    const matched = sum((p) => (p.route === "sweep" ? sweepRaw(p)!.matched : p.result === "ids" ? p.ids?.length : undefined));
+    const matched = sum((p) =>
+      p.route === "sweep" ? sweepRaw(p)!.matched : p.result === "ids" ? p.ids?.length : undefined,
+    );
     return {
       account,
       kind: { ...kind, label: kindLabel(kind) },
       question: {
-        where: input.where ?? [], ...(input.anyOf ? { anyOf: input.anyOf } : {}), result, ...(input.of ? { of: input.of } : {}),
-        ...(input.order ? { order: input.order } : {}), ...(input.columns?.length ? { columns: input.columns } : {}), route,
+        where: input.where ?? [],
+        ...(input.anyOf ? { anyOf: input.anyOf } : {}),
+        result,
+        ...(input.of ? { of: input.of } : {}),
+        ...(input.order ? { order: input.order } : {}),
+        ...(input.columns?.length ? { columns: input.columns } : {}),
+        route,
       },
       ...(result === "list" || result === "top" ? { rows, returned: rows.length } : {}),
       ...(result === "top"
-        ? { top: { n: limit, order: lastSweep?.order ?? null, kept: lastSweep?.kept ?? 0, meaning: "The N best by the order after reading every entity of the kind once; ties by ID; entities without a value of the order's type last. Known only when complete." } }
+        ? {
+            top: {
+              n: limit,
+              order: lastSweep?.order ?? null,
+              kept: lastSweep?.kept ?? 0,
+              meaning:
+                "The N best by the order after reading every entity of the kind once; ties by ID; entities without a value of the order's type last. Known only when complete.",
+            },
+          }
         : {}),
       ...(result === "sum" && last.sum
-        ? { sum: { of: input.of, ...last.sum, countComplete: complete, meaning: "Exact: every visible integer value of the attribute on every matching entity, added without overflow; values of other types are skipped and counted. The average is sum / values." } }
+        ? {
+            sum: {
+              of: input.of,
+              ...last.sum,
+              countComplete: complete,
+              meaning:
+                "Exact: every visible integer value of the attribute on every matching entity, added without overflow; values of other types are skipped and counted. The average is sum / values.",
+            },
+          }
         : {}),
       ...(result === "count" ? { count: last.count ?? 0, countComplete: complete } : {}),
       ...(result === "countByValue"
-        ? { groups: (last.counts ?? []).map((g) => ({ value: plainOf(g.value), type: g.value?.type ?? null, subjects: g.count })), countComplete: complete }
+        ? {
+            groups: (last.counts ?? []).map((g) => ({
+              value: plainOf(g.value),
+              type: g.value?.type ?? null,
+              subjects: g.count,
+            })),
+            countComplete: complete,
+          }
         : {}),
       complete,
       stoppedBy,
@@ -777,11 +1130,14 @@ export function askAcross(demo: Demo, input: AskInput) {
         validAtMs: first.validAt,
         asked,
         headWhenAnswered: last.head,
-        meaning: "Exact for the facts recorded at or before this position and valid at this instant. A subject is an ID of the kind with at least one such fact.",
+        meaning:
+          "Exact for the facts recorded at or before this position and valid at this instant. A subject is an ID of the kind with at least one such fact.",
       },
       progress: {
         subjectsExamined: sum((p) => p.examined.subjectsRead),
-        ...(relatedRead || pages.some((p) => sweepRaw(p)?.related !== undefined) ? { relatedRead, relatedRows: sum((p) => sweepRaw(p)?.relatedRows) } : {}),
+        ...(relatedRead || pages.some((p) => sweepRaw(p)?.related !== undefined)
+          ? { relatedRead, relatedRows: sum((p) => sweepRaw(p)?.relatedRows) }
+          : {}),
         subjectsWithFacts: sum((p) => sweepRaw(p)?.subjects),
         matched,
         idsListed: sum((p) => p.examined.idsListed),
@@ -792,32 +1148,45 @@ export function askAcross(demo: Demo, input: AskInput) {
         elapsedMs: round(performance.now() - started),
       },
       facts: "stored" as const,
-      factsMeaning: "Stored facts only: a value a release computes but has not written yet is not seen.",
+      factsMeaning:
+        "Stored facts only: a value a release computes but has not written yet is not seen.",
       route: {
-        used: onIndex ? ("fast answer from the index" as const) : ("slow exact read of each subject" as const),
+        used: onIndex
+          ? ("fast answer from the index" as const)
+          : ("slow exact read of each subject" as const),
         code: last.route,
         asked: route,
         forced: route !== "auto",
         restarted,
         ...(refusal
-          ? { indexRefusal: { code: refusal.code, fallback: refusal.fallback ?? null, explanation: refusalSentences[refusal.code] ?? refusal.message, storeMessage: refusal.message } }
+          ? {
+              indexRefusal: {
+                code: refusal.code,
+                fallback: refusal.fallback ?? null,
+                explanation: refusalSentences[refusal.code] ?? refusal.message,
+                storeMessage: refusal.message,
+              },
+            }
           : {}),
         reader: questionReaderUrl(demo) ? "a separate question reader" : "the read gateway",
         how: onIndex
           ? "The store read the index kept at each commit for the declared attributes, at the position and valid time, and confirmed each candidate's entries; no subject was read beyond those entries."
           : "The store listed the kind's IDs in order, read each subject's facts at the position and valid time with the pinned read's own code, and tested every condition there.",
-        pages: pages.map((p) => {
-          const w = sweepRaw(p), x = indexRaw(p);
-          return {
-            route: p.route,
-            examined: w ? w.examined : p.examined.indexEntries ?? 0,
-            matched: w ? w.matched : p.ids?.length ?? 0,
-            rows: w ? w.rows : p.examined.entityReads ?? 0,
-            stopped: w ? w.stopped : ((p.raw as { stopped?: string }).stopped ?? ""),
-            storeMs: round((w ? w.micros.total : x?.queryMicros ?? 0) / 1000),
-            busyRetries: 0,
-          };
-        }).slice(0, 100),
+        pages: pages
+          .map((p) => {
+            const w = sweepRaw(p),
+              x = indexRaw(p);
+            return {
+              route: p.route,
+              examined: w ? w.examined : (p.examined.indexEntries ?? 0),
+              matched: w ? w.matched : (p.ids?.length ?? 0),
+              rows: w ? w.rows : (p.examined.entityReads ?? 0),
+              stopped: w ? w.stopped : ((p.raw as { stopped?: string }).stopped ?? ""),
+              storeMs: round((w ? w.micros.total : (x?.queryMicros ?? 0)) / 1000),
+              busyRetries: 0,
+            };
+          })
+          .slice(0, 100),
         rowsRead: sum((p) => sweepRaw(p)?.rows),
         storage: {
           segmentsLoaded: sum((p) => p.examined.segmentsLoaded),
@@ -825,7 +1194,7 @@ export function askAcross(demo: Demo, input: AskInput) {
           readMs: round(sum((p) => sweepRaw(p)?.micros.read) / 1000),
           evaluateMs: round(sum((p) => sweepRaw(p)?.micros.evaluate) / 1000),
           queueMs: round(sum((p) => sweepRaw(p)?.micros.queue) / 1000),
-          cpuMs: round(sum((p) => (sweepRaw(p)?.cpuMicros ?? indexRaw(p)?.queryCpuMicros)) / 1000),
+          cpuMs: round(sum((p) => sweepRaw(p)?.cpuMicros ?? indexRaw(p)?.queryCpuMicros) / 1000),
           indexMs: round(sum((p) => indexRaw(p)?.queryMicros) / 1000),
           note: "segmentsLoaded is the store's own count of index segments loaded from storage (0 when everything was cached).",
         },

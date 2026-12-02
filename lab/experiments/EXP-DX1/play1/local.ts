@@ -30,7 +30,7 @@ import {
   withPool,
 } from "../../../bin/lib.mjs";
 
-import { roundTrip } from "./roundtrip.ts";
+import { fromClone, roundTrip } from "./roundtrip.ts";
 
 const run = promisify(execFile);
 type Config = Parameters<typeof slotInfo>[0];
@@ -279,6 +279,9 @@ export async function local(
     collect?: boolean;
     "keep-bundle"?: boolean;
     roundtrip?: string;
+    "clean-clone"?: string;
+    "release-console"?: boolean;
+    "capture-hosted"?: boolean;
     data?: string;
     sha256?: string;
     store?: string;
@@ -293,13 +296,34 @@ export async function local(
   // Rejected: using another builder's holder identity or cached image.
   assert(
     process.platform === "darwin" &&
-      (holder === "DX-PLAY1" || (holder === "DX-THIN1" && options.portable)),
+      (holder === "DX-PLAY1" ||
+        (holder === "DX-THIN1" && options.portable) ||
+        (holder === "DX-BLD1" && options.portable && (options["clean-clone"] || options.snapshot))),
   );
   assert(
     (process.env.TX2_DOCKER_HOST ?? DOCKER_HOST) === DOCKER_HOST,
     "Use the private lab Docker endpoint",
   );
   assert(options.out, "Pass a fresh evidence directory");
+  const checkout = options["clean-clone"];
+  // [DX-BLD1] Why: run the published small fixture on the real CLI inside a private slot.
+  // Rejected: an unreserved portable run on the lab daemon.
+  if (checkout)
+    assert(
+      options.portable &&
+        options.store &&
+        !options.roundtrip &&
+        !options.snapshot &&
+        !options.browser &&
+        !options.deep &&
+        !options.writer &&
+        !options["server-startup"],
+    );
+  assert(!options["release-console"] || checkout, "Use --release-console with --clean-clone");
+  assert(
+    !options["capture-hosted"] || options["release-console"],
+    "Use --capture-hosted with --release-console",
+  );
   assert(
     options.writer === undefined ||
       (options.portable &&
@@ -362,16 +386,21 @@ export async function local(
     "package.json",
     "pnpm-lock.yaml",
     "lab/bin/engine.mjs",
-    "lab/config/datomic/Dockerfile",
+    "examples/playground/runtime/Dockerfile",
+    "examples/playground/runtime/entrypoint.sh",
+    "examples/playground/runtime/transactor.properties",
+    "examples/playground/runtime/SHA256SUMS",
     "examples/playground/service.ts",
     "examples/playground/stack.ts",
-    "lab/experiments/EXP-DX1/jvm1/launch.mjs",
-    "lab/config/datomic/runtime.mjs",
+    "examples/playground/runtime/launch.mjs",
+    "examples/playground/runtime/runtime.mjs",
     "examples/playground/live-gate.ts",
     "examples/playground/people.json.gz",
     "examples/playground/fixture.ts",
     "lab/experiments/EXP-DX1/play1/local.ts",
-    "packages/dashboard/playground/ui.ts",
+    "examples/playground/ui/index.html",
+    "examples/playground/ui/ui.css",
+    "examples/playground/ui/ui.ts",
     "e2e/playground-datomic.spec.ts",
   ];
   const sourceHashes = Object.fromEntries(
@@ -454,10 +483,11 @@ export async function local(
       network: [],
       image: [],
     });
-    if (options.roundtrip) {
+    if (options.roundtrip || checkout) {
       const head = git(["rev-parse", "HEAD"]);
+      assert(head, "Round trip needs an exact source head");
       assert.equal(git(["status", "--porcelain"]), "", "Round trip needs committed source");
-      await roundTrip({
+      const clone = {
         out,
         stack: new Stack(stackOptions),
         prefix,
@@ -465,16 +495,64 @@ export async function local(
         head,
         slot: slot.slot,
         host: DOCKER_HOST,
-        tier: options.roundtrip,
-        source: options.data!,
-        sha256: options.sha256!,
         store: options.store!,
         signal: shutdown.signal,
-        chromium: async (url, cwd) => {
-          const error = await browserGate(out, url, cwd);
-          if (error) throw error;
-        },
-      });
+      };
+      let consoleFailure: unknown;
+      if (checkout)
+        await fromClone(
+          clone,
+          resolve(checkout),
+          undefined,
+          Boolean(options["release-console"]),
+        ).catch(async (error) => {
+          if (!options["capture-hosted"]) throw error;
+          consoleFailure = error;
+          await writeFile(join(out, "console-failure.txt"), String(error) + "\n", { flag: "wx" });
+        });
+      else
+        await roundTrip({
+          ...clone,
+          tier: options.roundtrip!,
+          source: options.data!,
+          sha256: options.sha256!,
+          chromium: async (url, cwd) => {
+            const error = await browserGate(out, url, cwd);
+            if (error) throw error;
+          },
+        });
+      if (options["capture-hosted"]) {
+        // [DX-BLD1] Why: capture a fresh remapped copy after the interactive stack has been removed.
+        // Rejected: carrying the proof's writes into the hosted fixture or taking a second reservation.
+        const hosted = join(out, "snapshot");
+        assert.deepEqual(await clone.stack.inventory(), {
+          ps: [],
+          volume: [],
+          network: [],
+          image: [],
+        });
+        await mkdir(hosted);
+        await runSnapshot({
+          ...stackOptions,
+          plan: { deep: 72, daily: 12 },
+          out: hosted,
+          tier: "r2-smoke-v2",
+          sourceHead: head,
+          slot: slot.slot,
+          timingClass: "laptop diagnostic",
+          collection: { compare: true, timeoutMs: 90_000 },
+          keepBundle: true,
+          verifyQuestions: true,
+          beforeSeal: () => {
+            assert.equal(git(["rev-parse", "HEAD"]), head);
+            assert.equal(git(["status", "--porcelain"]), "");
+            const owner = readOwner(slot!);
+            assert.equal(owner?.holder, holder);
+            assert.equal(owner?.pid, process.pid);
+          },
+        });
+      }
+      if (consoleFailure) throw consoleFailure;
       return;
     }
     if (serverStartup) {

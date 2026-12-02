@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { gzipSync, gunzipSync } from "node:zlib";
 import {
   accountSeed,
+  accountEntity,
   catalogs,
   ownedSubjects,
   personId,
@@ -52,7 +53,7 @@ export function personAt(account: Profile, n: number, smallHistory = false): Per
   const name = personName(account, n);
   const changes: Record<string, string> = {
     [attrs.name]: name,
-    [attrs.account]: account.id,
+    [attrs.account]: accountEntity(account),
     [attrs.note]: "Log-" + token(key + 2),
     [attrs.status]: n % 3 ? "Active" : "Review",
     ...(account.shape === "wide"

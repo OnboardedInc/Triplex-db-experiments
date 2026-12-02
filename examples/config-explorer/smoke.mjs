@@ -81,7 +81,9 @@ const fire = (id, event = "click") => {
 
 const text = (node) => [node.textContent ?? "", ...(node.children ?? []).map(text)].join("");
 
-await import("./build/app.js");
+// [DX-BLD1] Why: import the generated bundle at runtime while checkjs checks the authored harness.
+// Rejected: checking the generated, bundled dependencies, which can exhaust TypeScript's stack.
+await import(new URL("./build/app.js", import.meta.url).href);
 
 // Walk the same path a person would.
 const trace = [];

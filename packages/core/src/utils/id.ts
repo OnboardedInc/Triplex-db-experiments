@@ -16,8 +16,7 @@ export const generateId = (): TripleId => TripleId.make(nextUlid());
 /**
  * Generate a transaction ID.
  */
-export const generateTransactionId = (): TransactionId =>
-  TransactionId.make(`_tx/${nextUlid()}`);
+export const generateTransactionId = (): TransactionId => TransactionId.make(`_tx/${nextUlid()}`);
 
 /**
  * [DX-ACT8, third review U1] Reserve every 26-character ID that starts with the returned prefix of `length` characters
@@ -31,7 +30,8 @@ export const generateTransactionId = (): TransactionId =>
 export function reserveIdPrefix(length: number): string {
   // Only the two block widths in use: a shorter prefix leaves so few random characters that, within one millisecond,
   // the successor carries into the time characters and later IDs read a later time than the clock's (review V3).
-  if (length !== 23 && length !== 24) throw new RangeError("Reserved ID prefix length must be 23 or 24");
+  if (length !== 23 && length !== 24)
+    throw new RangeError("Reserved ID prefix length must be 23 or 24");
   const floor = greatest.slice(0, length);
   let prefix = monotonicUlid().slice(0, length);
   if (prefix <= floor) prefix = successor(floor);

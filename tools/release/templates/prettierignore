@@ -1,0 +1,12 @@
+# [DX-REL3] The playground copies must match the lab runtime bytes.
+/examples/playground/runtime/launch.mjs
+/examples/playground/runtime/runtime.mjs
+
+# [DX-REL3] Preserve the gateway's reviewed fixture bytes.
+/packages/datomic/gateway/codec-cases.json
+/packages/datomic/gateway/codec-vectors.json
+/packages/datomic/gateway/history-range-case.json
+
+# [DX-REL3] The release manifest pins the exact workflow template bytes.
+/.github/workflows/ci.yml
+/.github/workflows/playground-clean-clone.yml

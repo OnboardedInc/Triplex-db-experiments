@@ -54,8 +54,17 @@ export const requireDatomicSourcePosition = (scope: string, position: number) =>
   Effect.gen(function* () {
     const active = [...(yield* CurrentTransactions).values()].filter((s) => s.scopeKey === scope);
     const state = active[0];
-    if (active.length !== 1 || !state || state.optimistic || !Number.isSafeInteger(position) || position < 0 || state.sourceK !== position)
-      return yield* Effect.fail(new WriteError({ message: "Original Datomic source position is no longer current" }));
+    if (
+      active.length !== 1 ||
+      !state ||
+      state.optimistic ||
+      !Number.isSafeInteger(position) ||
+      position < 0 ||
+      state.sourceK !== position
+    )
+      return yield* Effect.fail(
+        new WriteError({ message: "Original Datomic source position is no longer current" }),
+      );
     state.scopeWide = true;
   });
 

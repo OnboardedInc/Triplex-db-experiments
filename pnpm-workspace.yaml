@@ -54,6 +54,9 @@ catalog:
   vitest: 5.0.4
   vue: 3.5.40
   tailwindcss: 4.3.3
+  # [DX-BLD1] Why: both demo entry points share the Console resolver's Zod type version.
+  # Rejected: relying on a full install's hoist order to resolve the schema types.
+  zod: 4.6.5
 
 # Exact exceptions for Foldkit's 4.0.0 peers, validated by check and test:e2e.
 peerDependencyRules:

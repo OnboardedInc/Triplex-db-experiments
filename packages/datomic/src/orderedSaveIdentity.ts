@@ -53,7 +53,8 @@ export function orderedSaveIdentity(token: string = nextToken()): OrderedSaveIde
  * The gateway takes it on the per-subject writer only with `TX2_SUBJECT_WIDE=1`.
  */
 export function wideOrderedSaveIdentity(token: string = nextWideToken()): OrderedSaveIdentity {
-  if (!wideToken.test(token)) throw new TypeError("Expected a canonical 23-character wide save token");
+  if (!wideToken.test(token))
+    throw new TypeError("Expected a canonical 23-character wide save token");
   return {
     token,
     transactionId: `_tx/${token}W00`,

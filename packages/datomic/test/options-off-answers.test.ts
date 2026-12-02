@@ -44,14 +44,20 @@ const row = (id = "old"): TripleRow => ({
 });
 type Sent = { method: string; path: string; body: any };
 type Answer = { status?: number; body: unknown };
-async function gateway(answer: (sent: Sent, n: number) => Answer): Promise<{ server: Server; url: string; sent: Sent[] }> {
+async function gateway(
+  answer: (sent: Sent, n: number) => Answer,
+): Promise<{ server: Server; url: string; sent: Sent[] }> {
   const sent: Sent[] = [];
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
     req.on("end", () => {
       const text = Buffer.concat(chunks).toString("utf8");
-      const s = { method: req.method ?? "", path: req.url ?? "", body: text ? JSON.parse(text) : undefined };
+      const s = {
+        method: req.method ?? "",
+        path: req.url ?? "",
+        body: text ? JSON.parse(text) : undefined,
+      };
       sent.push(s);
       const a = answer(s, sent.length);
       res.writeHead(a.status ?? 200, { "content-type": "application/json" });
@@ -60,10 +66,18 @@ async function gateway(answer: (sent: Sent, n: number) => Answer): Promise<{ ser
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", () => done()));
   const address = server.address();
-  return { server, url: `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`, sent };
+  return {
+    server,
+    url: `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`,
+    sent,
+  };
 }
-const routes = (sent: Sent[]) => sent.map((s) => s.path.split("?")[0]!.split("/").slice(4).join("/"));
-const refused = (status: number, code: string, message: string): Answer => ({ status, body: { code, message } });
+const routes = (sent: Sent[]) =>
+  sent.map((s) => s.path.split("?")[0]!.split("/").slice(4).join("/"));
+const refused = (status: number, code: string, message: string): Answer => ({
+  status,
+  body: { code, message },
+});
 
 function save(url: string) {
   const client = new DatomicClient(url, 5000, 64 * 1024 ** 2, { rowCacheBytes: 1024 });
@@ -76,18 +90,31 @@ function save(url: string) {
       expect(yield* adapter.getById("old")).toEqual(row());
       const p = yield* adapter.nextCommitPosition();
       expect(yield* adapter.retract("old", 20, "retire", p)).toBe(true);
-      yield* adapter.insert({ entityId: "subject", attribute: ":stamp", value: { type: "number", value: 1 } }, "retire", 20, "next-old", p);
+      yield* adapter.insert(
+        { entityId: "subject", attribute: ":stamp", value: { type: "number", value: 1 } },
+        "retire",
+        20,
+        "next-old",
+        p,
+      );
     }),
     { replaySafe: true, hint: { tripleIds: ["old"] } },
   );
   return { client, run };
 }
-const failureText = (exit: Exit.Exit<unknown, unknown>) => (Exit.isFailure(exit) ? String(Cause.squash(exit.cause)) + JSON.stringify(Cause.squash(exit.cause)) : "");
+const failureText = (exit: Exit.Exit<unknown, unknown>) =>
+  Exit.isFailure(exit)
+    ? String(Cause.squash(exit.cause)) + JSON.stringify(Cause.squash(exit.cause))
+    : "";
 
 it("every removal option off, answer 1-2: a save answered 503 ErasureFrontierUnavailable is looked up and fenced, never resent", async () => {
   const g = await gateway((s) =>
     s.path.endsWith("/transact")
-      ? refused(503, "ErasureFrontierUnavailable", "The removal authority failed mid-way; send the request again")
+      ? refused(
+          503,
+          "ErasureFrontierUnavailable",
+          "The removal authority failed mid-way; send the request again",
+        )
       : s.path.includes("/operation/")
         ? { body: { status: "absent" } }
         : s.path.endsWith("/fence")
@@ -99,7 +126,11 @@ it("every removal option off, answer 1-2: a save answered 503 ErasureFrontierUna
     const exit = await Effect.runPromiseExit(a.run);
     expect(Exit.isFailure(exit)).toBe(true);
     expect(failureText(exit)).toMatch(/fenced and never committed/);
-    expect(routes(g.sent)).toEqual(["transact", `operation/${encodeURIComponent(g.sent[0]!.body.operationId)}`, "fence"]);
+    expect(routes(g.sent)).toEqual([
+      "transact",
+      `operation/${encodeURIComponent(g.sent[0]!.body.operationId)}`,
+      "fence",
+    ]);
   } finally {
     a.client.close();
     g.server.close();
@@ -111,10 +142,21 @@ it("every removal option off, answer 1-2: a save answered 503 ErasureFrontierUna
   const g = await gateway((s) => {
     if (s.path.endsWith("/transact")) {
       body = s.body;
-      return refused(503, "ErasureFrontierUnavailable", "The removal authority failed mid-way; send the request again");
+      return refused(
+        503,
+        "ErasureFrontierUnavailable",
+        "The removal authority failed mid-way; send the request again",
+      );
     }
     if (s.path.includes("/operation/"))
-      return { body: { status: "committed", operationId: body.operationId, position: { t: "long", v: String(body.position) }, t: { t: "long", v: "42" } } };
+      return {
+        body: {
+          status: "committed",
+          operationId: body.operationId,
+          position: { t: "long", v: String(body.position) },
+          t: { t: "long", v: "42" },
+        },
+      };
     return refused(500, "Unexpected", s.path);
   });
   const a = save(g.url);
@@ -130,7 +172,9 @@ it("every removal option off, answer 1-2: a save answered 503 ErasureFrontierUna
 
 it("every removal option off, answer 3: a save answered 409 ErasureFrontierChanged is a decided refusal: no lookup, no resend", async () => {
   const g = await gateway((s) =>
-    s.path.endsWith("/transact") ? refused(409, "ErasureFrontierChanged", "The erasure frontier changed") : refused(500, "Unexpected", s.path),
+    s.path.endsWith("/transact")
+      ? refused(409, "ErasureFrontierChanged", "The erasure frontier changed")
+      : refused(500, "Unexpected", s.path),
   );
   const a = save(g.url);
   try {
@@ -147,14 +191,26 @@ it("every removal option off, answer 3: a save answered 409 ErasureFrontierChang
 it("every removal option off, answer 4: a removal answered 503 ErasureFrontierUnavailable is resent under its command", async () => {
   const receipt = { seq: 1, txId: "_tx/erase-x", position: 2 };
   const g = await gateway((s, n) =>
-    s.path.endsWith("/erase") ? (n === 1 ? refused(503, "ErasureFrontierUnavailable", "The removal authority is unavailable") : { body: receipt }) : refused(500, "Unexpected", s.path),
+    s.path.endsWith("/erase")
+      ? n === 1
+        ? refused(503, "ErasureFrontierUnavailable", "The removal authority is unavailable")
+        : { body: receipt }
+      : refused(500, "Unexpected", s.path),
   );
   const client = new DatomicClient(g.url);
   try {
-    await expect(client.erase("s2-x", "rm-1", [{ entityId: "acct/a/one", attribute: ":p/secret" }] as never)).resolves.toEqual(receipt);
+    await expect(
+      client.erase("s2-x", "rm-1", [{ entityId: "acct/a/one", attribute: ":p/secret" }] as never),
+    ).resolves.toEqual(receipt);
     expect(g.sent.map((s) => [s.path, s.body])).toEqual([
-      ["/v2/db/s2-x/erase", { commandId: "rm-1", selectors: [{ entityId: "acct/a/one", attribute: ":p/secret" }] }],
-      ["/v2/db/s2-x/erase", { commandId: "rm-1", selectors: [{ entityId: "acct/a/one", attribute: ":p/secret" }] }],
+      [
+        "/v2/db/s2-x/erase",
+        { commandId: "rm-1", selectors: [{ entityId: "acct/a/one", attribute: ":p/secret" }] },
+      ],
+      [
+        "/v2/db/s2-x/erase",
+        { commandId: "rm-1", selectors: [{ entityId: "acct/a/one", attribute: ":p/secret" }] },
+      ],
     ]);
   } finally {
     client.close();
@@ -164,13 +220,24 @@ it("every removal option off, answer 4: a removal answered 503 ErasureFrontierUn
 
 it("every removal option off, answer 5: a refusal's text is not read: two texts, the same outcome and requests", async () => {
   const outcomes: string[] = [];
-  for (const message of ["java.lang.IllegalStateException: details of the failure", "The save was declined"]) {
-    const g = await gateway((s) => (s.path.endsWith("/transact") ? refused(409, "ErasureReplayDeclined", message) : s.path.endsWith("/basis") ? { body: { t: { t: "long", v: "5" }, position: { t: "long", v: "9" } } } : refused(500, "Unexpected", s.path)));
+  for (const message of [
+    "java.lang.IllegalStateException: details of the failure",
+    "The save was declined",
+  ]) {
+    const g = await gateway((s) =>
+      s.path.endsWith("/transact")
+        ? refused(409, "ErasureReplayDeclined", message)
+        : s.path.endsWith("/basis")
+          ? { body: { t: { t: "long", v: "5" }, position: { t: "long", v: "9" } } }
+          : refused(500, "Unexpected", s.path),
+    );
     const a = save(g.url);
     try {
       const exit = await Effect.runPromiseExit(a.run);
       expect(Exit.isFailure(exit)).toBe(true);
-      outcomes.push(`${/\(ErasureReplayDeclined, 409\)/.test(failureText(exit))} ${routes(g.sent).join(",")}`);
+      outcomes.push(
+        `${/\(ErasureReplayDeclined, 409\)/.test(failureText(exit))} ${routes(g.sent).join(",")}`,
+      );
     } finally {
       a.client.close();
       g.server.close();
@@ -184,15 +251,41 @@ it("every removal option off, answer 1-2, claimed command: a committed save answ
   let n = 0;
   const g = await gateway((s) => {
     n++;
-    if (s.path.endsWith("/transact")) return refused(503, "OutcomeUnknown", "The save's outcome is unknown");
+    if (s.path.endsWith("/transact"))
+      return refused(503, "OutcomeUnknown", "The save's outcome is unknown");
     if (s.path.endsWith("/claim"))
-      return { body: { commandId: "edit", txId: "_tx/original", receipt: { status: "committed", operationId: "op-1", position: { t: "long", v: "2" }, t: { t: "long", v: "1012" }, recordedAt: { t: "double", v: 1001 } } } };
+      return {
+        body: {
+          commandId: "edit",
+          txId: "_tx/original",
+          receipt: {
+            status: "committed",
+            operationId: "op-1",
+            position: { t: "long", v: "2" },
+            t: { t: "long", v: "1012" },
+            recordedAt: { t: "double", v: 1001 },
+          },
+        },
+      };
     return refused(500, "Unexpected", s.path);
   });
   const client = new DatomicClient(g.url);
   try {
-    const input = { operationId: "op-1", attemptId: "a-1", sourceK: null, claims: [{ commandId: "edit", txId: "_tx/original", timestamp: 1000 }], position: 2, newIds: [], rows: [] };
-    await expect(client.transactCommand("s2-test", input as never)).resolves.toMatchObject({ commandId: "edit", txId: "_tx/original", operationId: "op-1", position: 2 });
+    const input = {
+      operationId: "op-1",
+      attemptId: "a-1",
+      sourceK: null,
+      claims: [{ commandId: "edit", txId: "_tx/original", timestamp: 1000 }],
+      position: 2,
+      newIds: [],
+      rows: [],
+    };
+    await expect(client.transactCommand("s2-test", input as never)).resolves.toMatchObject({
+      commandId: "edit",
+      txId: "_tx/original",
+      operationId: "op-1",
+      position: 2,
+    });
     expect(routes(g.sent)).toEqual(["transact", "claim"]);
     expect(n).toBe(2);
   } finally {
@@ -200,4 +293,3 @@ it("every removal option off, answer 1-2, claimed command: a committed save answ
     g.server.close();
   }
 });
-

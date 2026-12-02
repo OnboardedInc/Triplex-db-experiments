@@ -1,203 +1,88 @@
 ---
-description: A prescriptive guide for coding agents modeling a back-office domain with Triplex. It maps domain concepts to primitives and lists the rules every command should follow.
+description: Connect a local MCP client, discover its tools, and confirm a playground or Console save.
 ---
 
-# Modeling a back-office domain
+# Connect an MCP client
 
-This guide is for coding agents, and the people directing them, who are deciding whether and how
-to model a back-office domain in Triplex. It is prescriptive on purpose: follow the rules unless
-you have a specific reason not to, and each section links to the reference behind it.
+Model Context Protocol (MCP) lets a client discover named tools and call them with JSON inputs.
+Start the playground before connecting. The playground exposes actions such as `current`. The
+Console exposes tools such as `read_subject`. [Start the playground](/getting-started)
 
-Every code block on this page comes from the
-[site-safety scenario](https://github.com/bjacobso/triplex/tree/main/docs/snippets[LOCAL_PATH_0016]).
-CI type-checks and runs that scenario on every change. This page is also available as
-[Markdown](/agents.md), and the full documentation is available as [`/llms-full.txt`](/llms-full.txt).
+| Tools you want                | What to configure                                                                            |
+| ----------------------------- | -------------------------------------------------------------------------------------------- |
+| Playground actions over HTTP  | Use the full address labeled **MCP**. It ends in `/mcp`.                                     |
+| Playground actions over stdio | Run `node` with arguments `["examples/playground/cli.ts", "mcp"]` from the checkout.         |
+| Console tools over stdio      | Run `node` with arguments `["examples/playground/cli.ts", "console-mcp"]` from the checkout. |
 
-## Decide whether Triplex fits
+Stdio means standard input and output. For example, the client starts the Console child process
+and uses its input and output to exchange calls and replies. A [gateway](/console) sends each
+database request to Datomic.
 
-Use Triplex when the domain has one or more of these properties:
-
-- People ask what was true, or what the system believed, at an earlier date.
-- Policies, schemas, or forms change, and earlier decisions must still be explained under the
-  rules that applied then.
-- Work follows from the data: missing evidence, expiring certifications, cases waiting for review.
-- Several actors write, whether people, services, or agents, and every change must be attributed
-  and safe to retry.
-
-Do not use it for high-volume telemetry, blobs, caches, queues, or tables that never need history
-or provenance. Those belong in your existing database, and Triplex can live
-[beside it](/host-integration).
-
-Check these constraints with the people you work for before adopting it:
-
-| Constraint     | Current contract                                                             |
-| -------------- | ---------------------------------------------------------------------------- |
-| Maturity       | Pre-1.0. See [Current state](/current-state)                                 |
-| Effect         | Requires `effect@4.0.3`. Effect 3 is not compatible                          |
-| Runtime        | ESM-only, Node.js 22+, modern browsers and edge runtimes for the core        |
-| Durable stores | SQLite is supported. PostgreSQL is a production candidate                    |
-| Host duties    | Authentication, authorization, task lifecycle, timers, and retries are yours |
-
-## Map the domain
-
-| In your domain                          | In Triplex                                                           |
-| --------------------------------------- | -------------------------------------------------------------------- |
-| Things: workers, sites, cases, accounts | Stable `EntityId`s and an `EntityType` per kind                      |
-| Properties and relationships            | Global `Attribute` keys, with `Attribute.ref` for relationships      |
-| Schemas, policies, forms                | Config nodes committed as an immutable release, pointed to by `live` |
-| User and system actions                 | One `transact` call per command                                      |
-| Evidence that starts or expires         | `validFrom` and `validTo` on the assertion                           |
-| Corrections                             | Retract and assert in one transaction                                |
-| Obligations and to-dos                  | A `Derivation` whose candidates you reconcile                        |
-| Tickets, notifications, SLAs            | Your code, driven by reconciliation diffs                            |
-| Audit questions                         | A temporal basis, command receipts, and the journal                  |
-
-## 1. Name entities and attributes
-
-- Give every entity a stable, typed ID such as `worker:maria` or `case:01J9…`. Construct IDs once
-  at the application boundary with `EntityId.make`. Don't cast strings deep inside domain code.
-- Attribute keys are global keywords of the form `:namespace/name`, matching
-  `^:[a-z][a-z0-9_-]*/[a-z][a-z0-9_-]*$`. An attribute owns its identity and value type.
-- An entity type owns how it uses an attribute: `required`, `cardinality` (`"one"` or `"many"`),
-  and `unique`. The same attribute can be required in one type and optional in another.
-- Model relationships as `Attribute.ref(key, TargetType)`. There are no join tables. Datalog joins
-  on shared values.
-- Available value types: `text`, `number`, `integer`, `boolean`, `date`, `instant`, `enumOf`,
-  and `ref`.
-- Set `entityType` on every assertion so type-level reads and constraints can find the entity.
-
-<<< @/snippets[LOCAL_PATH_0003]
-
-Read more in [Typed configuration](/configuration#ontology-dsl).
-
-## 2. Publish rules as releases
-
-- Commit schemas, policies, and forms together with `config.commit({ label, objects, ref: "live" })`.
-  Each release is immutable and content-addressed.
-- To change the rules, publish a new release. Never edit an old one. Moving `live` back
-  to an earlier release doesn't roll back data.
-- At command time, resolve the release you intend to enforce and keep its snapshot for the whole
-  command.
-
-<<< @/snippets[LOCAL_PATH_0004]
-
-Read more in [Releases, refs, and rollback](/configuration-versioning).
-
-## 3. Write each command as one transaction
-
-Follow these rules for every write:
-
-1. **One application command is one `transact` call.** Everything the command changes commits or
-   rolls back together.
-2. **Always set `actor` and a deterministic `commandId`.** Derive the command ID from the request
-   so that a retry reuses it. Command IDs are atomically unique per database, and a duplicate fails
-   with `CommandAlreadyCommittedError` instead of applying twice.
-3. **Set `correlationId` and `causationId`.** Use the request or case for correlation and the
-   triggering command or event for causation.
-4. **Pin `configSnapshot` and pass `enforce` from the same release.** Pinning alone only records
-   which rules applied. Constraints are checked only when you also pass them with `enforce`.
-5. **Put business time on the assertion.** Use `validFrom` and `validTo` when the dates define when
-   the fact holds. Intervals are half-open: `[validFrom, validTo)`.
-6. **Correct facts; don't delete them.** Retract the wrong assertion and assert the correct one in
-   the same transaction. For facts that other writers may also change, add a
-   `{ _tag: "TripleLive", id }` precondition so a concurrent change fails with a conflict instead
-   of being lost.
-
-<<< @/snippets[LOCAL_PATH_0005]
-
-A retry with the same command ID returns the original receipt, and the journal gains no entry:
-
-<<< @/snippets[LOCAL_PATH_0017]
-
-Read more in [Operational primitives](/operational-primitives) and
-[Troubleshooting](/troubleshooting#what-should-happen-on-a-duplicate-command-id).
-
-## 4. Model obligations as derivations
-
-- Write the obligation as a Datalog query. Positive patterns describe the situation, and a `not`
-  clause describes the missing evidence. Every variable in `not` must be bound outside it.
-- Set `identity` to the variables that name one obligation, such as worker and site. Candidate IDs
-  are then stable across re-evaluations.
-- Use `Derivation.evaluate` for reads and previews, and
-  `Derivation.Materialization.materialize` for durable, freshness-tracked runs.
-- Pass the difference from `Derivation.reconcile` (`added`, `removed`, `changed`) to your own task
-  system. Triplex decides what should be open; your code decides what "open" means.
-- Wake up at `nextTemporalBoundary` to catch expiring or future-effective evidence. Don't poll.
-- Follow the journal with `triples.transactions({ after })` and a `ConsumerCheckpoint`. Advance
-  the checkpoint only after downstream effects succeed.
-- A `stale` or `unmaterialized` result doesn't mean there is no work. Rematerialize before
-  treating an empty result as current.
-
-<<< @/snippets[LOCAL_PATH_0011]
-
-The
-[compliance host example](https://github.com/bjacobso/triplex/tree/main/examples/compliance-host)
-adds the complete loop: journal consumer, durable task occurrences, a hypothetical preview, and a
-scheduler that reopens work at expiry. Read more in [Derivations](/derivations).
-
-## 5. Answer audit questions
-
-- **What did we believe then about what was true then?** Set both `recordedAt` and `validAt`.
-  Setting only one leaves the other at "now".
-- **What did we know when we made a decision?** Use the decision's receipt `instant` as
-  `recordedAt`. Find the receipt with `transactionByCommand`.
-- **Who changed this entity, and why?** Page `transactionsForEntity(entityId)`, newest first.
-  Each record carries its actor, command, correlation, causation, release, and typed changes.
-- **What was retracted?** `history(entityId)` includes retracted assertions. `entity` and `match`
-  show only facts visible at the basis you ask for.
-
-<<< @/snippets[LOCAL_PATH_0009]
-
-## 6. Choose a runtime
-
-Construct one layer per database lifetime, at the application boundary. Building an in-memory
-layer again creates a new empty database, and building a SQL layer per request defeats connection
-sharing.
-
-<<< @/snippets[LOCAL_PATH_0013]
-
-On PostgreSQL, Triplex can join your application's own Effect SQL transaction, so your rows,
-Triplex facts, the journal, and an outbox row commit together. See
-[Host integration](/host-integration#choose-a-runtime).
-
-## Anti-patterns
-
-| Don't                                                               | Do instead                                                         |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Generate a new random `commandId` on every retry                    | Derive it from the request; handle `CommandAlreadyCommittedError`  |
-| Pin `configSnapshot` and assume constraints were checked            | Also pass `enforce` built from that snapshot                       |
-| Retract a fact in one command and assert its replacement in another | Do both in one transaction                                         |
-| Store a date attribute when the date says when the fact holds       | Use `validFrom` and `validTo`                                      |
-| Re-run derivations on a fixed timer                                 | Follow the journal and wake up at `nextTemporalBoundary`           |
-| Treat an empty `stale` or `unmaterialized` result as "no work"      | Check freshness and rematerialize                                  |
-| Put task status, assignees, or SLAs in the derivation               | Keep the task lifecycle in host code, driven by reconciliation     |
-| Call `queryAll` on request paths                                    | Use `query` and follow `nextCursor` (100 rows per page by default) |
-| Encode authorization as Datalog over the same store                 | Authorize in the host before providing `Triples`                   |
-
-## Inspect with the CLI
-
-The CLI is non-interactive and prints one JSON envelope per command:
-`{ "ok": true, "command": ..., "data": ... }` on success, and `{ "ok": false, "error": ... }` on
-stderr with a nonzero exit on failure. Writes require `meta.actor` and `meta.commandId`.
-
-```sh
-npm install --global @triplex-build/triplex-cli
-triplex --sqlite ./app.db describe                  # capability manifest
-triplex --sqlite ./app.db entity types
-triplex --sqlite ./app.db entity facts worker:maria
-triplex --sqlite ./app.db entity history worker:maria --limit 25
-triplex --sqlite ./app.db query explain --input query.json
-triplex --sqlite ./app.db journal receipt placement:create:maria-harbor
-triplex --sqlite ./app.db config release --ref live
+```text
+MCP client → playground HTTP                   → Datomic gateway
+MCP client → playground stdio → playground HTTP → Datomic gateway
+MCP client → Console stdio                      → Datomic gateway
 ```
 
-The unscoped `triplex` package on npm is an unrelated project. See [CLI and dashboard](/tools) for
-the full command set.
+## Register the Console tools in Claude Code
 
-## Next
+1. Run the setup line printed by the launcher from the checkout root.
 
-- [Getting started](/getting-started) to run a first program with expected output
-- [Core concepts](/concepts) for facts, retractions, and the two clocks
-- [Datalog](/datalog) for joins, negation, aggregation, recursion, and pagination
-- [Host integration](/host-integration) for the full responsibility boundary
-- [Troubleshooting](/troubleshooting) for empty queries, missing services, and stale projections
+   ```sh
+   claude mcp add --scope local triplex-playground-console -- node "$PWD/examples/playground/cli.ts" console-mcp
+   ```
+
+2. Run `claude mcp get triplex-playground-console`. The lab run reported `Status: ✔ Connected`.
+   The local setting registers this child process for the current project.
+
+## Discover the tools and read a subject's note
+
+1. List the tools with `tools/list`. The input schema in the reply tells you which fields each
+   tool accepts. The live playground returned 13 actions and the Console returned 27 tools.
+2. Call `current` on either playground connection with these arguments. The fixture keeps the
+   historical field name `personId` for the subject ID.
+
+   ```json
+   { "accountId": "deep-1", "personId": "acct/deep-1/pl:00000001" }
+   ```
+
+3. Look at `structuredContent.ok`, `structuredContent.position` and the `:person/note` row in
+   `structuredContent.records`. A refused call sets `isError` and includes an error code.
+4. Call `read_subject` on Console MCP to read the same note by its root record ID.
+
+   ```json
+   { "root": "acct/deep-1/pl:00000001", "attribute": ":person/note" }
+   ```
+
+5. Find the note in `facts` in the Console's JSON text reply. Keep the returned `position` and
+   use `consoleUrl` to open the subject's direct route.
+
+## Save through playground MCP and recover the receipt
+
+1. Read `current`. Send its `position` as `expectedPosition` to `save` with a new `commandId`
+   and your `changes`. The lab run saved `{":person/note":"MCP docs note"}`.
+2. Check `structuredContent.ok` and the saved note in `structuredContent.records`. Keep
+   `structuredContent.receipt`. Its `txId` identifies the save and its `position` locates it
+   in the commit sequence.
+3. If the reply was lost, resend the same inputs with the same `commandId` in the same playground
+   run. If the first call committed, the repeat returns its receipt. If you get `StaleSave`, read
+   again and prepare a new save. [Local API retry rules](/local-api#retry-a-save-using-its-error-code)
+
+## Save through Console MCP and check the readback
+
+1. Call `save_facts` with the example below.
+2. Check `receipt`, the note in `readback` and `readbackMatches: true`. The lab run returned
+   that flag and the new value at position `96`.
+3. After a lost reply, check the record's facts and journal before deciding whether to send another
+   change. Console MCP generates a new command ID when it commits. [Find the save in the Console](/console)
+
+```json
+{
+  "entity": "acct/deep-1/pl:00000001",
+  "changes": { ":person/note": "Console MCP docs note" }
+}
+```
+
+The live check registered the configuration and called the same Console child directly over stdio.
+It also read through playground HTTP and read and saved through playground stdio. Tool selection
+inside a Claude Code conversation still needs a client walkthrough. [Tool catalogue](/tools)

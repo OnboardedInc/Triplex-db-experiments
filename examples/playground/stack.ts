@@ -12,8 +12,8 @@ import {
   launchProfile,
   roles,
   startupFlags,
-} from "../../lab/experiments/EXP-DX1/jvm1/launch.mjs";
-import { datomicRuntime } from "../../lab/config/datomic/runtime.mjs";
+} from "./runtime/launch.mjs";
+import { datomicRuntime } from "./runtime/runtime.mjs";
 
 export const repo = resolve(import.meta.dirname, "../..");
 export const loopback = "127.0.0.1";
@@ -22,7 +22,7 @@ export function memoryScale(value: string): 1 | 2 | 4 {
   if (value === "1" || value === "2" || value === "4") return Number(value) as 1 | 2 | 4;
   throw new Error("Choose a memory scale of 1, 2 or 4");
 }
-const config = join(repo, "lab/config/datomic");
+const config = join(import.meta.dirname, "runtime");
 export const datomicVersion = "1.0.7745";
 const packageName = "datomic-pro-" + datomicVersion;
 const ownership = "triplex.playground";
@@ -36,7 +36,7 @@ export function port(value: string): number {
     !/^\d+$/.test(value) ||
     n > 65535 ||
     (n !== 0 && n < 1024) ||
-    [5432, 6379, 4222, 4566, 16686, 15442, 17019].includes(n)
+    [5432, 6379, 4222, 4566, 16686, 15442, 17019, 28492, 28580].includes(n)
   )
     throw new Error("Choose port 0 or an unreserved port between 1024 and 65535");
   return n;
@@ -122,7 +122,11 @@ async function buildImage(docker: Docker, dir: string, prefix: string) {
     const zip = Buffer.from(await response.arrayBuffer());
     if (hash(zip) !== expected) throw new Error("Datomic distribution checksum mismatch");
     await unpackVendor(zip, join(build, "datomic"));
-    await cp(config, join(build, "config"), { recursive: true });
+    // [DX-BLD1] Why: include only the container's portable configuration.
+    // Rejected: copying lab signatures, receipts or developer templates into the image.
+    await mkdir(join(build, "config"), { recursive: true });
+    for (const file of ["entrypoint.sh", "transactor.properties"])
+      await cp(join(config, file), join(build, "config", file));
     await cp(join(repo, "packages/datomic/gateway"), join(build, "gateway"), { recursive: true });
     await cp(
       join(repo, "packages/datomic/src/codec-spec.json"),
@@ -151,6 +155,8 @@ export interface StackOptions {
   signal?: AbortSignal;
   cachedImage?: string;
   memoryScale?: 1 | 2 | 4;
+  removal?: boolean;
+  consoleQuestions?: boolean;
   reducedServerStartup?: boolean;
   writerProbe?: { ordered: boolean; attempt: string };
 }
@@ -202,6 +208,7 @@ export class Stack {
     const tx = prefix + "-tx";
     const network = prefix + "-net";
     const volume = prefix + "-data";
+    const keyVolume = prefix + "-keys";
     const extract = prefix + "-extract";
     const gateway = join(repo, "packages/datomic/gateway");
     const codecFile = join(repo, "packages/datomic/src/codec-spec.json");
@@ -230,6 +237,9 @@ export class Stack {
     console.log(JSON.stringify({ stack: prefix, image, dockerCpuQuota: 2, ...launch }));
     await docker(["network", "create", "--label", this.label, network]);
     await docker(["volume", "create", "--label", this.label, volume]);
+    // [DX-BLD1] Why: both gateways need the same removal authority for this disposable stack.
+    // Rejected: a host key directory that outlives the labelled Docker resources.
+    if (this.#opts.removal) await docker(["volume", "create", "--label", this.label, keyVolume]);
     const runnable = (role: keyof typeof caps, name: string) => [
       "--name",
       name,
@@ -393,6 +403,16 @@ export class Stack {
         "on-failure:3",
         ...runnable(role, name),
         ...sources,
+        ...(this.#opts.removal
+          ? [
+              "-v",
+              `${keyVolume}:/playground-keys`,
+              "-e",
+              "TRIPLEX_ERASURE_DIRECTORY=/playground-keys",
+              "-e",
+              "TRIPLEX_ERASURE_SHRED_GRACE_MS=0",
+            ]
+          : []),
         "-p",
         `${loopback}:${ports[role] || ""}:8080`,
         ...(gatewaySpans
@@ -405,12 +425,21 @@ export class Stack {
         `DATOMIC_URI_TEMPLATE=${uriTemplate}`,
         "-e",
         `GATEWAY_SOURCE_SHA256=${source}`,
-        ...(probe
+        // [DX-BLD1] Why: the lean scope keeps the native action and feed available.
+        // Rejected: switching layout without enabling its native read paths.
+        "-e",
+        "TX2_LEAN_NATIVE_LOG=1",
+        "-e",
+        "TX2_LEAN_NATIVE_QUERY=1",
+        ...(this.#opts.consoleQuestions
           ? [
               "-e",
-              "TX2_LEAN_NATIVE_LOG=1",
-              "-e",
-              "TX2_LEAN_NATIVE_QUERY=1",
+              "TX2_CROSS_INDEX=1",
+              ...(role === "read" ? ["-e", "TX2_ID_LISTS=1", "-e", "TX2_SWEEP=1"] : []),
+            ]
+          : []),
+        ...(probe
+          ? [
               ...(role === "write"
                 ? [
                     "-e",

@@ -67,7 +67,9 @@ export function AppSidebar() {
         <div className="font-semibold">Triplex Console</div>
         {c ? (
           <div className="text-muted-foreground text-xs leading-relaxed">
-            {c.kind === "toy" ? (
+            {c.playground ? (
+              <>Playground, {n(records)} initial facts seeded</>
+            ) : c.kind === "toy" ? (
               <>Small database on this Mac, {n(records)} records</>
             ) : (
               <>{n(records)} records</>

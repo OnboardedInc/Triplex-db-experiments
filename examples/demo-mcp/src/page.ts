@@ -14,23 +14,46 @@ import { extname, join, normalize } from "node:path";
 import { loadConnection, stateFile } from "./store.ts";
 import { byName, catalogue, errorOf, runTool, toJson } from "./tools.ts";
 
-const port = Number(process.argv[2] ?? 28580);
-if (!Number.isSafeInteger(port) || port < 1024 || [15442, 17019, 5432, 6379, 4222, 4566, 16686].includes(port))
+let port = Number(process.argv[2] ?? 28580);
+if (
+  !Number.isSafeInteger(port) ||
+  port > 65535 ||
+  (port !== 0 && port < 1024) ||
+  [15442, 17019, 5432, 6379, 4222, 4566, 16686].includes(port)
+)
   throw new Error("Choose a free port above 1023 that is not one of the lab's reserved ports");
-process.env["TRIPLEX_CONSOLE_URL"] ??= `http://127.0.0.1:${port}`;
 
 const dist = normalize(join(import.meta.dirname, "../../console/dist"));
+const managedPlayground = process.env["PLAYGROUND_MANAGED_CONSOLE"] === "1";
+if (managedPlayground) {
+  // [DX-BLD1] Why: acknowledge readiness only when this server can serve its own build.
+  // Rejected: a second check for the server's compiled assets in the parent launcher.
+  if (!process.connected) throw new Error("The playground console has lost its launcher");
+  if (!existsSync(join(dist, "index.html")))
+    throw new Error("The Triplex Console build is missing");
+}
 const loopback = new Set(["127.0.0.1", "localhost", "[::1]"]);
 // The console's own origin, plus the Vite dev server (28581), which proxies /api here.
-const devPorts = (process.env["TRIPLEX_CONSOLE_DEV_PORTS"] ?? "28581").split(",").map((p) => p.trim()).filter(Boolean);
-const allowedPorts = new Set([String(port), ...devPorts]);
+const devPorts = (process.env["TRIPLEX_CONSOLE_DEV_PORTS"] ?? "28581")
+  .split(",")
+  .map((p) => p.trim())
+  .filter(Boolean);
+const allowedPorts = new Set(devPorts);
 
 function originAllowed(origin: string | undefined) {
   if (origin === undefined) return undefined;
   try {
     const u = new URL(origin);
-    return u.protocol === "http:" && loopback.has(u.hostname) && allowedPorts.has(u.port) && !u.username && !u.password &&
-      u.pathname === "/" && !u.search && !u.hash;
+    return (
+      u.protocol === "http:" &&
+      loopback.has(u.hostname) &&
+      allowedPorts.has(u.port) &&
+      !u.username &&
+      !u.password &&
+      u.pathname === "/" &&
+      !u.search &&
+      !u.hash
+    );
   } catch {
     return false;
   }
@@ -46,9 +69,16 @@ function hostAllowed(host: string | undefined) {
 }
 
 const types: Record<string, string> = {
-  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-  ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
-  ".woff2": "font/woff2", ".map": "application/json", ".txt": "text/plain; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".map": "application/json",
+  ".txt": "text/plain; charset=utf-8",
 };
 
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -59,11 +89,18 @@ function send(res: ServerResponse, status: number, body: unknown) {
 /** The connection in words. Endpoints (the local forward ports) are left out. */
 function connectionView() {
   const c = loadConnection();
-  const { writeUrl: _w, readUrl: _r, ...rest } = c;
+  const { writeUrl: _w, readUrl: _r, playground, ...rest } = c;
   return {
     ...rest,
+    ...(playground
+      ? { playground: { validAt: playground.validAt, removalExample: playground.removalExample } }
+      : {}),
     file: stateFile(),
-    label: c.kind === "1b" ? "The 1 billion record database (working copy)" : "Small database on this Mac (working copy)",
+    label: c.playground
+      ? "Playground (working copy)"
+      : c.kind === "1b"
+        ? "The 1 billion record database (working copy)"
+        : "Small database on this Mac (working copy)",
     subjects: c.roster.reduce((n, r) => n + r.people, 0),
     recordTimeRange: {
       first: iso(Number(c.clocks?.["seedRecordedAt"] ?? NaN)),
@@ -79,7 +116,8 @@ async function readBody(req: IncomingMessage) {
   let text = "";
   for await (const chunk of req) {
     text += chunk;
-    if (text.length > 1 << 20) throw Object.assign(new Error("Request body over 1 MiB"), { code: "InvalidInput" });
+    if (text.length > 1 << 20)
+      throw Object.assign(new Error("Request body over 1 MiB"), { code: "InvalidInput" });
   }
   return text ? JSON.parse(text) : {};
 }
@@ -92,7 +130,9 @@ function serveStatic(req: IncomingMessage, res: ServerResponse) {
     const chosen = inside ? file : join(dist, "index.html"); // every app route falls back to the app
     res.writeHead(200, {
       "content-type": types[extname(chosen)] ?? "application/octet-stream",
-      "cache-control": chosen.includes("/assets/") ? "public, max-age=31536000, immutable" : "no-store",
+      "cache-control": chosen.includes("/assets/")
+        ? "public, max-age=31536000, immutable"
+        : "no-store",
     });
     res.end(readFileSync(chosen));
     return;
@@ -103,28 +143,53 @@ function serveStatic(req: IncomingMessage, res: ServerResponse) {
 <a href="/api/catalogue">/api/catalogue</a>, <a href="/api/connection">/api/connection</a>, POST /api/tools/:name.</p>`);
 }
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   try {
-    if (!hostAllowed(req.headers.host)) return send(res, 403, { error: { code: "HostRefused", message: "Use http://127.0.0.1:" + port } });
+    if (!hostAllowed(req.headers.host))
+      return send(res, 403, {
+        error: { code: "HostRefused", message: "Use http://127.0.0.1:" + port },
+      });
     const origin = originAllowed(req.headers.origin);
-    if (origin === false) return send(res, 403, { error: { code: "OriginRefused", message: "Requests come only from the console's own page" } });
+    if (origin === false)
+      return send(res, 403, {
+        error: { code: "OriginRefused", message: "Requests come only from the console's own page" },
+      });
     const path = (req.url ?? "/").split("?")[0]!;
-    if (req.method === "GET" && path === "/api/catalogue") return send(res, 200, catalogue());
+    if (req.method === "GET" && path === "/api/catalogue")
+      return send(
+        res,
+        200,
+        catalogue(managedPlayground ? loadConnection().unavailableTools : undefined),
+      );
     if (req.method === "GET" && path === "/api/connection") {
       try {
         return send(res, 200, connectionView());
       } catch (error) {
-        return send(res, 503, { error: { code: "NotConnected", message: `Run bash demo/connect.sh. ${(error as Error).message}`, file: stateFile() } });
+        return send(res, 503, {
+          error: {
+            code: "NotConnected",
+            message: `Run bash demo/connect.sh. ${(error as Error).message}`,
+            file: stateFile(),
+          },
+        });
       }
     }
     if (req.method === "GET" && path === "/api/health") return send(res, 200, { ok: true });
     if (path.startsWith("/api/tools/")) {
-      if (req.method !== "POST") return send(res, 405, { error: { code: "MethodNotAllowed", message: "POST a JSON body" } });
+      if (req.method !== "POST")
+        return send(res, 405, { error: { code: "MethodNotAllowed", message: "POST a JSON body" } });
       const name = decodeURIComponent(path.slice("/api/tools/".length));
       const tool = byName.get(name);
-      if (!tool) return send(res, 404, { error: { code: "UnknownTool", message: `No tool named ${name}` } });
+      if (!tool)
+        return send(res, 404, { error: { code: "UnknownTool", message: `No tool named ${name}` } });
       if (tool.changes && origin !== true)
-        return send(res, 403, { error: { code: "OriginRequired", message: "A tool that changes data runs only from the console's own page (Origin header)" } });
+        return send(res, 403, {
+          error: {
+            code: "OriginRequired",
+            message:
+              "A tool that changes data runs only from the console's own page (Origin header)",
+          },
+        });
       try {
         const body = await readBody(req);
         return send(res, 200, await runTool(name, body, "console"));
@@ -132,12 +197,31 @@ createServer(async (req, res) => {
         return send(res, 400, errorOf(error));
       }
     }
-    if (path.startsWith("/api/")) return send(res, 404, { error: { code: "NotFound", message: path } });
-    if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: { code: "MethodNotAllowed", message: req.method ?? "" } });
+    if (path.startsWith("/api/"))
+      return send(res, 404, { error: { code: "NotFound", message: path } });
+    if (req.method !== "GET" && req.method !== "HEAD")
+      return send(res, 405, { error: { code: "MethodNotAllowed", message: req.method ?? "" } });
     serveStatic(req, res);
   } catch (error) {
     send(res, 500, errorOf(error));
   }
-}).listen(port, "127.0.0.1", () =>
-  console.log(`Triplex Console server on http://127.0.0.1:${port}/ (connection file ${stateFile()}; app ${existsSync(join(dist, "index.html")) ? "built" : "not built"})`),
-);
+}).listen(port, "127.0.0.1", () => {
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Console listener has no TCP port");
+  port = address.port;
+  allowedPorts.add(String(port));
+  process.env["TRIPLEX_CONSOLE_URL"] ??= `http://127.0.0.1:${port}`;
+  console.log(
+    `Triplex Console server on http://127.0.0.1:${port}/ (connection file ${stateFile()}; app ${existsSync(join(dist, "index.html")) ? "built" : "not built"})`,
+  );
+  process.send?.({ port });
+});
+
+// [DX-BLD1] Why: a managed playground console closes if its launcher goes away.
+// Rejected: leaving an orphan listener holding the stopped database's connection.
+if (managedPlayground) {
+  process.once("disconnect", () => {
+    server.close();
+    server.closeAllConnections();
+  });
+}

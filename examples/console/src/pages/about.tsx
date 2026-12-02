@@ -64,15 +64,21 @@ function Identity() {
             <Row label="Database ID">
               <Mono>{c.database}</Mono>
             </Row>
-            <Row label="Records">
-              <span className="tabular-nums">{n(c.recordsAtBringUp)}</span>, counted by a fresh peer
-              at bring-up
-              {c["readyAt"] ? ` (${time(c["readyAt"] as string, false)})` : ""}, plus{" "}
-              {s ? n(s.transactionsSinceSeal) : "..."} transactions since the seal. {s?.note}
-            </Row>
-            <Row label="Records at the seal">
-              <span className="tabular-nums">{n(c.sealed.records)}</span>
-            </Row>
+            {c.playground ? (
+              <Row label="Initial facts seeded">{n(c.recordsAtBringUp)}</Row>
+            ) : (
+              <>
+                <Row label="Records">
+                  <span className="tabular-nums">{n(c.recordsAtBringUp)}</span>, counted by a fresh
+                  peer at bring-up
+                  {c["readyAt"] ? ` (${time(c["readyAt"] as string, false)})` : ""}, plus{" "}
+                  {s ? n(s.transactionsSinceSeal) : "..."} transactions since the seal. {s?.note}
+                </Row>
+                <Row label="Records at the seal">
+                  <span className="tabular-nums">{n(c.sealed.records)}</span>
+                </Row>
+              </>
+            )}
             <Row label="Subjects and accounts">
               {n(c.subjects ?? c.roster.reduce((a, r) => a + r.people, 0))} subjects in{" "}
               {c.roster.length} accounts
@@ -135,8 +141,9 @@ function Identity() {
                 </div>
               </Row>
             )}
-            <Row label="Connection file">
-              <Mono>{c.file ?? "~/.triplex-demo/connection.json"}</Mono>
+            <Row label="Active instance">
+              {c.label ?? c.kind}
+              {c.connectedAt ? ` · connected ${time(c.connectedAt, false)}` : ""}
             </Row>
           </TableBody>
         </Table>

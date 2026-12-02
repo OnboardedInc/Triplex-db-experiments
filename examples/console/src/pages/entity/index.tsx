@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AnswerLine } from "@/components/console/answer-line";
 import { Mono } from "@/components/console/data-table";
 import { PageTitle } from "@/components/console/layout";
+import { useTool } from "@/hooks/use-tool";
 import {
   EmptyState,
   ErrorAlert,
@@ -29,8 +30,25 @@ import { DerivationsTab } from "./derivations-tab";
 export function EntityPage() {
   const params = useParams();
   const [search, setSearch] = useSearchParams();
-  const target = targetOf(params);
   const tools = useTools();
+  const requested = targetOf(params);
+  // [DX-BLD1] Why: both numbered tools use the connection's subject resolver.
+  // Rejected: deriving the ID from the URL, since the playground and imported accounts use different IDs.
+  const needsLookup =
+    !params.entityId && requested?.subject !== undefined && tools.has("find_subjects");
+  const lookup = useTool<{ subjects: { subject: number; subjectId: string }[] }>(
+    "find_subjects",
+    { account: requested?.account, from: requested?.subject, count: 1 },
+    { enabled: needsLookup },
+  );
+  const resolvedId = lookup.data?.subjects.find((s) => s.subject === requested?.subject)?.subjectId;
+  const target = needsLookup
+    ? resolvedId && requested
+      ? { ...requested, entity: resolvedId }
+      : null
+    : tools.isSuccess || params.entityId
+      ? requested
+      : null;
   const { basis, reset } = useBasis();
   const asSubjectParam = search.get("subject") ?? search.get("asSubject");
   const asSubject = asSubjectParam === null ? Boolean(target?.isRoot) : asSubjectParam === "1";
@@ -49,7 +67,16 @@ export function EntityPage() {
       { replace: true },
     );
 
-  if (!target) return <EmptyState title="No entity named." />;
+  if (needsLookup && lookup.isError)
+    return <ErrorAlert error={lookup.error} onRetry={() => lookup.refetch()} />;
+  if ((!tools.isSuccess && !params.entityId) || (needsLookup && lookup.isPending))
+    return tools.isError ? (
+      <ErrorAlert error={tools.error} />
+    ) : (
+      <TableSkeleton rows={10} columns={5} />
+    );
+  if (!target)
+    return <EmptyState title={needsLookup ? "No subject with that number." : "No entity named."} />;
   const ns = target.account ? `acct/${target.account}/` : "";
   const entityCount =
     (asSubject ? read.entities : undefined) ?? new Set(read.facts.map((f) => f.entity)).size;

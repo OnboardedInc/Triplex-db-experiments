@@ -214,7 +214,11 @@ function TryIt({
         {tool.changes && (
           <Refused
             title="This changes data"
-            reason="It commits a real change on the working copy, with actor console. It appears in the Journal."
+            reason={
+              tool.name === "remove_on_request"
+                ? "It removes the value from the separate protected example and returns a receipt."
+                : "It commits a real change on the working copy, with actor console. It appears in the Journal."
+            }
           />
         )}
         <FieldGroup>
@@ -293,6 +297,9 @@ function TryIt({
         ) : answer ? (
           <div className="space-y-2" data-testid="try-answer">
             {answerRefusal && <Refused reason={answerRefusal} />}
+            {tool.name === "remove_on_request" && answer["done"] === true && (
+              <p role="status">{String(answer["message"])}</p>
+            )}
             <AnswerLine answer={answer} />
             <JsonView value={answer} />
           </div>
@@ -329,7 +336,9 @@ function ToolRow({
         <TableCell className="align-top whitespace-normal">"{tool.sentences[0]}"</TableCell>
         <TableCell className="align-top font-mono text-xs">{tool.name}</TableCell>
         <TableCell className="align-top">
-          {tool.changes ? (
+          {tool.unavailable ? (
+            <Badge variant="secondary">Unavailable</Badge>
+          ) : tool.changes ? (
             <Badge>Changes data</Badge>
           ) : (
             <Badge variant="secondary">Reads only</Badge>
@@ -352,6 +361,7 @@ function ToolRow({
               <div>
                 <div className="text-muted-foreground text-xs">What it does</div>
                 <p>{tool.description}</p>
+                {tool.unavailable && <p>{tool.unavailable}</p>}
               </div>
               <div>
                 <div className="text-muted-foreground text-xs">Inputs</div>
@@ -379,6 +389,7 @@ function ToolRow({
               <div className="flex items-center gap-2">
                 <Button
                   size="sm"
+                  disabled={Boolean(tool.unavailable)}
                   onClick={(e) => {
                     e.stopPropagation();
                     onTry();

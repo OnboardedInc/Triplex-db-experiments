@@ -27,6 +27,7 @@ type Options = Omit<StackOptions, "directory"> & {
   minBytes?: number;
   collection?: { compare: boolean; timeoutMs: number };
   verifyBrowser?: (url: string) => Promise<void>;
+  verifyQuestions?: boolean;
 };
 
 export async function runSnapshot(options: Options) {
@@ -89,6 +90,7 @@ export async function runSnapshot(options: Options) {
     assert.equal(snapshot.checksum, published.checksum);
     restored = await openInstance({
       ...settings,
+      ...(options.verifyQuestions ? { consoleQuestions: true } : {}),
       prefix,
       apiPort: 0,
       directory: join(out, "restore"),
@@ -153,6 +155,7 @@ export async function runSnapshot(options: Options) {
       restoreBootMs: ready.stackMs,
       restoreMs: ready.urls.restoreMs,
       firstReadMs,
+      restoredQuestionIndex: ready.questionIndex,
       buildPeaks,
       restorePeaks,
       browser: options.verifyBrowser !== undefined,

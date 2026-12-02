@@ -1,6 +1,7 @@
 {
   "name": "@triplex-build/triplex-http",
   "version": "0.1.1",
+  "private": true,
   "description": "Configuration-derived HTTP APIs for Triplex",
   "keywords": [
     "effect",
@@ -35,9 +36,6 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     }
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "scripts": {
     "build": "tsdown && tsc --declaration --emitDeclarationOnly --rootDir src --outDir dist",

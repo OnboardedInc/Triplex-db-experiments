@@ -11,7 +11,8 @@ export interface ReadAtLeastRequest {
 }
 
 const checkPosition = (position: number) => {
-  if (!Number.isSafeInteger(position) || position < 0) throw new RangeError("Invalid at-least position");
+  if (!Number.isSafeInteger(position) || position < 0)
+    throw new RangeError("Invalid at-least position");
   return position;
 };
 export const checkAtLeastRequest = (request: ReadAtLeastRequest): ReadAtLeastRequest => {
@@ -31,9 +32,15 @@ export class ReadAtLeast {
   constructor(position = 0, options: { readonly waitMs?: number } = {}) {
     this.#position = checkPosition(position);
     this.waitMs = options.waitMs;
-    checkAtLeastRequest({ position, ...(options.waitMs === undefined ? {} : { waitMs: options.waitMs }) });
+    checkAtLeastRequest({
+      position,
+      ...(options.waitMs === undefined ? {} : { waitMs: options.waitMs }),
+    });
   }
-  static fromReceipt(receipt: { readonly position: number }, options?: { readonly waitMs?: number }) {
+  static fromReceipt(
+    receipt: { readonly position: number },
+    options?: { readonly waitMs?: number },
+  ) {
     return new ReadAtLeast(receipt.position, options);
   }
   get position() {
@@ -41,7 +48,10 @@ export class ReadAtLeast {
   }
   /** Raise the floor to a later receipt or position; a lower one leaves it unchanged. */
   raise(to: number | { readonly position: number }): this {
-    this.#position = Math.max(this.#position, checkPosition(typeof to === "number" ? to : to.position));
+    this.#position = Math.max(
+      this.#position,
+      checkPosition(typeof to === "number" ? to : to.position),
+    );
     return this;
   }
   /** The request for one unpinned read, or undefined while the floor is 0 (every head satisfies it). */

@@ -7,6 +7,7 @@
  */
 
 import { Context, Effect, Layer } from "effect";
+import type { TransactionChange } from "./Triples.js";
 
 // =============================================================================
 // Change Event Types
@@ -17,7 +18,9 @@ import { Context, Effect, Layer } from "effect";
  * Values are intentionally omitted to reduce bandwidth.
  */
 export interface TripleChange {
-  readonly operation: "assert" | "retract";
+  // [DX-REL3] Why: the emitter already forwards every committed operation, including erase.
+  // Rejected: filtering erase (subscribers already receive and invalidate on it).
+  readonly operation: TransactionChange["op"];
   readonly entityId: string;
   readonly attribute: string;
 }
