@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { applyReaderCpu, serverWriterEnvironment } from "../../../../profiles/v0.1.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -76,9 +77,11 @@ const profile = values.profile as ServerProfile;
 const cardTape = newRunTape(values.tape, values.age);
 readQueueOptionsSet(process.env);
 assert(cardTape === "saturday" || values.age !== "realistic", "The realistic card keeps its own tape");
-const reader = parseReader(values.reader, values["read-permits"]);
+const reader = parseReader(values.reader, values["read-permits"], !!process.env.DX_RELEASE_CATALOGUE);
+const releaseWriter = process.env.DX_RELEASE_CATALOGUE ? serverWriterEnvironment() : undefined;
 assert(!reader || values.age !== "realistic", "The tuned reader's random-subject line reads the SCALE1 deep population");
 const headline = launchProfile(profile, { jvm, txJvm, writeJvm, creditMode, ...readerLaunch(reader) });
+if (process.env.DX_RELEASE_CATALOGUE && reader) applyReaderCpu(headline["gw-r"], "server");
 // [DX-XQ4] Why: the save pair S-2 runs the same card with the gateways' TX2_CROSS_INDEX off and on; "on" names the
 // declaration the backfilled copy holds, and xq1/server.ts verify checks the copy against it before the arm.
 // Rejected: declaring or backfilling inside the card (a measured arm must start from the sealed backfilled copy).
@@ -100,6 +103,7 @@ const forecast = `Budget ${minutes} minutes including cleanup, up to USD ${(minu
 if (values.plan) {
   console.log(forecast);
   console.log("Writer admission and diagnostics " + JSON.stringify({ admission: writerAdmission(creditMode), diagnostics }));
+  if (releaseWriter) console.log("Release writer settings " + JSON.stringify(releaseWriter));
   console.log(JSON.stringify(serverStages(headline, !!wal), null, 2));
   process.exit(0);
 }
@@ -144,14 +148,17 @@ const child = spawn("timeout", ["--kill-after=" + budget.cleanup + "m", String(a
   ...aged.map((v) => v ?? ""), txJvm, wal, values.arm ?? "", String(startedAt), forecast, String(windowSeconds), creditMode, writeJvm, ...pgdata], {
   stdio: ["ignore", fd, fd],
   env: Object.fromEntries([...["PATH", "LANG", "LC_ALL", "HOME", "DX_V01_BUILD_RECEIPT", "AGE_JAVA", "AGE_DATOMIC_HOME", "DX_W1_SERIAL_APPLY", "PREP1_LOOKUP_EVERY", "DX_DRY_RUN_FIRST_OFFER",
+    "DX_RELEASE_CATALOGUE", "TRIPLEX_DATOMIC_ORDERED_SAVES",
     // [DX-S1] Writer options (default off) for the card's server arms; before this they were dropped here, so a card
     // launched with them set ran without them. The card records them and checks the writers' readback.
     ...writerOptionNames,
     // [DX-INT3] The read gateway's waiting-read bound and thread counters (W3), recorded by the arm like the writer options.
     ...readQueueOptionNames]
-    .flatMap((name) => process.env[name] ? [[name, process.env[name]]] : []), ["DX_V01_PROFILE", profile], ["DX_V01_TAPE", cardTape],
+    .flatMap((name) => process.env[name] ? [[name, process.env[name]]] : []), ...Object.entries(releaseWriter ?? {}),
+    ["DX_V01_PROFILE", profile], ["DX_V01_TAPE", cardTape],
     ...readerEnvironment(reader),
-    ...(crossIndex === "off" ? [] : [["DX_CROSS_INDEX", "1"], ["DX_CROSS_INDEX_DECLARATION_SHA256", crossIndexSha256]])]),
+    ...(crossIndex === "off" ? (process.env.DX_RELEASE_CATALOGUE ? [["DX_CROSS_INDEX", "0"]] : [])
+      : [["DX_CROSS_INDEX", "1"], ["DX_CROSS_INDEX_DECLARATION_SHA256", crossIndexSha256]])]),
 });
 fs.closeSync(fd);
 const stop = () => child.kill("SIGTERM");

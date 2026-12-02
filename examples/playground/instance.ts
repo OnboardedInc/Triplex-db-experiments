@@ -26,7 +26,7 @@ export async function openInstance(options: InstanceOptions) {
     token,
     stop: () => shutdown.abort(),
   });
-  const stack = new Stack({ ...options, signal });
+  const stack = new Stack({ ...options, signal, removal: options.serveActions !== false });
   let playground: import("./service.ts").Playground | undefined;
   let attemptedStack = false;
   const ready = (async () => {
@@ -50,19 +50,39 @@ export async function openInstance(options: InstanceOptions) {
     const { Timings } = await import("./timings.ts");
     playground = new Playground(fixture, urls, options.prefix);
     await playground.seed(signal);
+    const questionIndex = options.consoleQuestions
+      ? await playground.buildQuestionIndex()
+      : undefined;
     signal.throwIfAborted();
-    if (options.serveActions !== false)
+    if (options.serveActions !== false) {
+      await playground.seedRemovalExample(options.releaseProfile);
+      signal.throwIfAborted();
       invoke = actionService(
         playground,
         new Timings(gatewaySpans ? stack.traceDir : undefined, options.prefix, urls.source),
         options.onFault,
       );
+    }
     return {
       stackMs,
       seedMs: performance.now() - seedStart,
       gatewaySource: urls.source,
       urls,
       seedCounts: playground.seedCounts,
+      questionIndex,
+      consoleConnection: async () => {
+        const current = playground!;
+        const basis = await current.writer.basis(current.db);
+        return {
+          database: current.db,
+          scope: current.scope,
+          head: Number(basis.position.v),
+          physicalT: Number(basis.t.v),
+          fixture: current.fixture,
+          initialFacts: current.seedCounts.initialFacts,
+          removalExample: current.consoleRemovalExample(),
+        };
+      },
       snapshotCheckpoint: playground.snapshotCheckpoint.bind(playground),
       settleSnapshot: playground.settleSnapshot.bind(playground),
     };

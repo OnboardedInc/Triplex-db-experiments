@@ -65,6 +65,7 @@ export function HomePage() {
   const [picked, setChosenAccount] = useState<string | undefined>();
   const chosenAccount = picked ?? firstAccount;
   const s = summary.data;
+  const playground = connection.data?.playground;
 
   if (connection.isError)
     return (
@@ -96,10 +97,11 @@ export function HomePage() {
 
   const figures: [string, string | undefined, string | undefined][] = [
     [
-      "Records",
+      playground ? "Initial facts seeded" : "Records",
       s && n(s.recordsAtBringUp),
-      s &&
-        `counted at bring-up${s.serverReadyAt ? " " + time(s.serverReadyAt, false).slice(11) : ""}, not live`,
+      playground || !s
+        ? undefined
+        : `counted at bring-up${s.serverReadyAt ? " " + time(s.serverReadyAt, false).slice(11) : ""}, not live`,
     ],
     ["Subjects", s && n(s.subjects), undefined],
     ["Accounts", s && n(s.accounts), undefined],

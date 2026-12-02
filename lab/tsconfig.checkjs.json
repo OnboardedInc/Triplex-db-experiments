@@ -13,11 +13,14 @@
     "lib": ["ESNext"]
   },
   "files": [
+    "../examples/playground/runtime/launch.mjs",
+    "../examples/playground/runtime/runtime.mjs",
     "../lab/config/datomic/runtime.mjs",
     "../lab/experiments/EXP-DX1/jvm1/check-readback.mjs",
     "../lab/experiments/EXP-DX1/jvm1/inventory.mjs",
     "../lab/experiments/EXP-DX1/jvm1/launch.mjs",
     "../lab/experiments/EXP-DX1/jvm1/policy.mjs",
+    "../lab/experiments/EXP-DX1/play1/console-release.mjs",
     "../lab/experiments/EXP-DX1/tail1/arms.mjs",
     "../lab/experiments/EXP-DX1/tail1/event-joins.mjs",
     "../lab/experiments/EXP-DX1/tail1/replay-input.mjs",

@@ -325,7 +325,7 @@ export async function play(
     for (const [a, s] of scopes.entries()) {
       const scopeJson = Buffer.from(s.scope.db.replace(/^s2-/, ""), "base64url").toString("utf8");
       products.push(await productSaver([(s.client as unknown as { endpoint: URL }).endpoint.href], scopeJson,
-        { ...(productMode === "1" ? { orderedSaves: true, saveSizeRule: true } : {}), ...(severalOwners ? { severalOwners: true } : {}),
+        { orderedSaves: productMode === "1", ...(productMode === "1" ? { saveSizeRule: true } : {}), ...(severalOwners ? { severalOwners: true } : {}),
           ...(creation ? { creationSaves: true } : {}), groupAccount: keyFor(a), writeClass: "live" }));
     }
   }

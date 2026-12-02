@@ -5,8 +5,7 @@
  * - `/llms-full.txt` concatenates every guide into one Markdown document.
  * - `/<page>.md` serves each page as plain Markdown, with code includes resolved.
  *
- * The same renderer backs the production build and the dev server, so links on
- * the homepage work in both.
+ * The same renderer backs the production build and the dev server.
  */
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, extname, join, resolve } from "node:path";
@@ -14,22 +13,28 @@ import { dirname, extname, join, resolve } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { DefaultTheme } from "vitepress";
+import { renderReleaseSettings } from "../../profiles/v0.1.mjs";
 
-export const siteUrl = "https://triplex.build";
+// [DX-DOC2] Why: use the approved private origin for each deployment.
+// Rejected: retaining the upstream domain or assigning a public host before deployment.
+const configuredOrigin = new URL(process.env["TRIPLEX_DOCS_ORIGIN"] ?? "https://triplex.invalid");
+if (
+  configuredOrigin.protocol !== "https:" ||
+  configuredOrigin.href !== configuredOrigin.origin + "/"
+)
+  throw new Error("TRIPLEX_DOCS_ORIGIN must be an HTTPS origin without a path");
+export const siteUrl = configuredOrigin.origin;
 
 const summary =
-  "The database that remembers why: an embedded fact database for TypeScript back-office " +
-  "systems. Every write records who made it, which versioned rules governed it, and when it was " +
-  "true, so audit questions and open work become queries. Triplex is pre-1.0; install with " +
-  "`npm install @triplex-build/triplex effect@4.0.0-rc.112`.";
+  "Triplex 0.1 is an internal fact store release distributed as a private source checkout.";
 
-const keyFacts = `Triplex requires Effect 4 (\`effect@4.0.0-rc.112\`; Effect 3 is not compatible), is ESM-only, and targets
-Node.js 22+ plus modern browsers and edge runtimes for the core. In-memory and SQLite storage are
-supported, PostgreSQL is a production candidate, and Cloudflare and FoundationDB are experimental.
+const keyFacts = `The playground needs Git, Node.js 22.18 or newer, pnpm 10.11.0 and local Docker.
+It loads a small invented data set and starts a browser Console and a local JSON API.
+The fixture accounts share one Datomic database backed by PostgreSQL.
+The removal example uses a separate database.
 
-Coding agents modeling a back-office domain should read the modeling guide first. Every page is
-available as Markdown by appending \`.md\` to its URL. Code on the homepage and in the modeling
-guide is type-checked and executed in CI.`;
+Start with Getting started, then choose the SDK guide, Console tour, Local API, or Operations and
+review. Every guide has a Markdown version. The home page is available as index.md.`;
 
 interface Page {
   readonly route: string;
@@ -75,7 +80,7 @@ const regionOf = (source: string, region: string | undefined) => {
     .join("\n");
 };
 
-/** Converts the small, controlled HTML vocabulary used by the homepage into Markdown. */
+/** Converts the small HTML vocabulary supported in Markdown pages. */
 const htmlToMarkdown = (html: string) =>
   html
     .replace(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/g, (_, level: string, text: string) => {
@@ -95,7 +100,7 @@ const htmlToMarkdown = (html: string) =>
 
 const renderMarkdown = async (srcDir: string, file: string, body: string) => {
   const path = join(srcDir, file);
-  let markdown = body;
+  let markdown = renderReleaseSettings(body);
 
   // `<!--@include: ./relative.md-->`
   for (const match of markdown.matchAll(/<!--@include:\s*([^>]+?)\s*-->/g)) {
@@ -103,12 +108,18 @@ const renderMarkdown = async (srcDir: string, file: string, body: string) => {
     markdown = markdown.replace(match[0], () => included.trim());
   }
 
-  // `<<< @/snippets/file.ts#region` code imports, where `@` is the docs source root.
-  for (const match of markdown.matchAll(/^<<< @\/([^\s#{]+)(?:#([\w-]+))?.*$/gm)) {
-    const snippetPath = join(srcDir, match[1] ?? "");
-    const code = regionOf(await readFile(snippetPath, "utf8"), match[2]).trim();
+  // [DX-DOC2] Why: render the same includes as the VitePress HTML page.
+  // Rejected: limiting Markdown output to imports relative to the docs root.
+  for (const [directive, prefix, target, region] of markdown.matchAll(
+    /^<<< (@\/|\.\.?\/)([^\s#{]+)(?:#([\w-]+))?.*$/gm,
+  )) {
+    const snippetPath = resolve(
+      prefix === "@/" ? srcDir : dirname(path),
+      (prefix === "@/" ? "" : prefix) + target,
+    );
+    const code = regionOf(await readFile(snippetPath, "utf8"), region).trim();
     markdown = markdown.replace(
-      match[0],
+      directive,
       () => `\`\`\`${languageOf(snippetPath)}\n${code}\n\`\`\``,
     );
   }
@@ -175,9 +186,8 @@ export const renderLlmsFiles = async (
   const entry = (page: Page) =>
     `- [${page.title}](${markdownUrl(page.route)})${page.description ? `: ${page.description}` : ""}`;
 
-  const index = [`# Triplex`, "", `> ${summary}`, "", keyFacts, ""];
+  const index = ["# Triplex 0.1", "", `> ${summary}`, "", keyFacts, ""];
   const home = byRoute.get("/");
-  if (home) index.push("## Overview", "", entry({ ...home, title: "Homepage" }), "");
   for (const group of groups) {
     const entries = group.routes.flatMap((route) => {
       const page = byRoute.get(route);
@@ -193,7 +203,7 @@ export const renderLlmsFiles = async (
     ...unlisted,
   ];
   const full = [
-    `# Triplex documentation\n\n> ${summary}\n\n${keyFacts}\n`,
+    `# Triplex 0.1 documentation\n\n> ${summary}\n\n${keyFacts}\n`,
     ...[...new Map(ordered.map((page) => [page.route, page])).values()].map(
       (page) => `<!-- Source: ${siteUrl}${page.route} -->\n\n${page.markdown}`,
     ),

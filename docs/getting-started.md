@@ -1,112 +1,68 @@
-# Getting started
+---
+description: Clone the private source, start the local playground and remove its database when you finish.
+---
 
-This guide writes three facts to an in-memory Triplex database, joins them with Datalog, and prints
-the result. It is the shortest complete path to a running program.
+# Clone, start and stop the playground
 
-::: warning Pre-1.0 packages
-The `@triplex-build` packages are available from npm and require `effect@4.0.3`.
-Effect 3 is incompatible. Do not use the superseded `@bjacobso` package names for new work.
-:::
+Triplex 0.1 ships as a private source checkout. Get the repository URL and release revision from
+the release team. Clone the repository and check out that revision. This release is distributed
+through the checkout only.
 
-## Prerequisites
+| Requirement | Version or state           |
+| ----------- | -------------------------- |
+| Git         | Available in your terminal |
+| Node.js     | 22.18 or newer             |
+| pnpm        | 10.11.0                    |
+| Docker      | Running locally            |
 
-- Git
-- Node.js 22 or newer
-- Corepack and pnpm 10.11.0 (the repository declares the exact package-manager version)
+## Start the Console and local API
 
-For an application, install the published core package and its Effect peer dependency:
+1. Open a terminal at the root of your clone.
+2. Start the playground.
 
-```sh
-npm install @triplex-build/triplex effect@4.0.3
-```
+   ```sh
+   pnpm playground start
+   ```
 
-## Run the example
+3. Keep that terminal open. Use the connection lines when they appear.
 
-Clone the repository and install its locked dependencies:
+The first start installs and builds the workspace from its pinned lockfile, the file that
+specifies the dependency versions. The launcher downloads and checks the Datomic distribution
+and prepares the Docker images. It seeds the database by writing the small invented data set
+from the checkout, then builds the question index for names and statuses before the Console opens.
+The lab run indexed 436 entries at position 89. That step took about 0.11 seconds.
 
-```sh
-git clone https://github.com/bjacobso/triplex.git
-cd triplex
-corepack enable
-pnpm install --frozen-lockfile
-```
+The lab run with assigned ports printed these lines.
 
-Run the checked quickstart directly from the checkout:
+| Startup line          | What to use it for                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------ |
+| `Triplex Console:`    | Open the browser Console.                                                                              |
+| `Triplex playground:` | Use this address for the local application programming interface (API) or the compact playground page. |
+| `OpenAPI:`            | Read the machine-readable list of operations and their inputs, such as the fields for `current`.       |
+| `MCP:`                | Connect a [Model Context Protocol client](/agents) to the playground actions over HTTP.                |
+| `claude mcp add`      | Register the separate Console tools [over standard input and output](/agents).                         |
 
-```sh
-pnpm exec tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/getting-started.ts
-```
+[Read a subject through the local API](/local-api) · [Diagnose startup](/troubleshooting)
 
-The complete program is:
+## Stop the playground and remove its data
 
-<<< @/snippets/getting-started.ts{ts}
+1. Save any receipt or response you want to keep.
+2. Open a second terminal in the same checkout.
+3. Stop the playground.
 
-It prints:
+   ```sh
+   pnpm playground stop
+   ```
 
-```json
-{
-  "relationships": [
-    {
-      "person": "Alice",
-      "company": "Acme"
-    }
-  ]
-}
-```
+The lab stop printed `Stopped the playground and removed its database.` Both local addresses
+stopped responding. The lists of the run's Docker containers, volumes, network and built image
+were empty. A second stop with no active run prints `The playground is stopped.`
 
-The repository's smaller demo is another executable starting point:
+Stopping removes the local database and your edits. A Docker volume is where the database keeps
+its files for that run.
 
-```sh
-pnpm exec tsx --tsconfig docs/snippets/tsconfig.json examples/demo/demo.ts
-```
+## To confirm at the release candidate
 
-## What the Effect code is doing
-
-You only need four Effect ideas for this example:
-
-1. `Triples` is a service tag. `yield* Triples` asks the current Effect context for the database.
-2. `Effect.gen` lets the program sequence database effects with generator syntax.
-3. `KvTriples.layer` constructs the in-memory implementation of that service.
-4. `Effect.provide` supplies the layer, and `Effect.runPromise` runs the fully provided program.
-
-Create and share a layer at your application boundary. Do not construct a new layer inside each
-request: each `KvTriples.layer` runtime owns a fresh in-memory database, and its contents disappear
-when that runtime/process ends.
-
-The transaction records three typed values atomically. `ref(acme)` is a relationship because its
-value is another `EntityId`; the Datalog query follows that relationship by using the same
-`?company` variable in two clauses. `query` returns one bounded page, which is enough for this
-one-row example. Follow `nextCursor` for larger results or use `queryAll` only for trusted batch
-work that intentionally needs the complete result set.
-
-## Use durable SQLite
-
-SQLite is the supported local persistent backend. Install it alongside core and Effect:
-
-```sh
-npm install @triplex-build/triplex-sqlite
-```
-
-Replace the in-memory layer with a file-backed layer:
-
-```ts
-import { SqliteTriples } from "@triplex-build/triplex-sqlite";
-
-const DatabaseLive = SqliteTriples.layer({ filename: "./triplex.db" });
-const relationships = await Effect.runPromise(program.pipe(Effect.provide(DatabaseLive)));
-```
-
-This is a focused replacement fragment: `program` is the complete program above. The convenience
-layer opens the SQLite file and applies Triplex's current migration. Create it once and share it for
-the application lifetime. Production hosts that separate schema migration from runtime startup
-should use the explicit unmigrated composition described in [Host integration](/host-integration).
-
-## Next steps
-
-- Experiment without installing anything in the browser [Playground](/playground).
-- Read [Core concepts](/concepts) before modeling a domain with historical facts.
-- Follow [Configuration releases and rollback](/configuration-versioning) to version rules and pin
-  operational writes to them.
-- Learn query clauses and pagination in [Datalog](/datalog).
-- Explore a database through the [CLI and dashboard](/tools).
-- Check the [current maturity contract](/current-state) before choosing a production backend.
+- Start from a clean clone of the private release on an ordinary laptop with Docker and no lab
+  reservation. Confirm that the default addresses and connection lines match the release launcher.
+- Stop that run and confirm the message and the deletion of its local database and Docker resources.

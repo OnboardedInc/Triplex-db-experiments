@@ -5,19 +5,22 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { labPrefix } from "./lab-grant.ts";
+import { pathToFileURL } from "node:url";
 import { loadFixture } from "./fixture.ts";
 import type { Reply } from "./actions.ts";
 import { dockerClient, loopback, memoryScale, port, repo, Stack } from "./stack.ts";
+import { sdkEnvironment } from "../../profiles/v0.1.mjs";
 
-const usage = `pnpm playground start [--port 4186] [--write-port 8486] [--read-port 8487] [--memory-scale 1|2|4] [--larger | --tier NAME --data SOURCE [--replay]]
+const usage = `pnpm playground start [--port 4186] [--console-port 4187] [--write-port 8486] [--read-port 8487] [--memory-scale 1|2|4] [--larger | --tier NAME --data SOURCE [--replay]]
 pnpm playground stop
 pnpm playground snapshot --tier NAME --deep N --daily N|scaled|real --out DIRECTORY [--collect] [--min-bytes N] [--max-bytes N] [--memory-scale 1|2|4]
+node examples/playground/cli.ts console-mcp
 node examples/playground/cli.ts mcp [--port 4186]`;
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     port: { type: "string", default: "4186" },
+    "console-port": { type: "string", default: "4187" },
     "write-port": { type: "string", default: "8486" },
     "read-port": { type: "string", default: "8487" },
     larger: { type: "boolean" },
@@ -42,6 +45,7 @@ type Owner = {
   prefix: string;
   token: string;
   port: number;
+  consolePort?: number;
   pid: number;
   dockerHost: string;
   context?: string;
@@ -67,7 +71,7 @@ const pnpm = (argv: string[], signal: AbortSignal) =>
     );
   });
 
-async function prepareWorkspace(signal: AbortSignal) {
+async function prepareWorkspace(signal: AbortSignal, withConsole = false) {
   // [DX-PLAY1] Why: both portable commands start from their own frozen workspace inputs.
   // Rejected: requiring generated dist files, a global tsx install or an unpublished package.
   await pnpm(
@@ -76,6 +80,7 @@ async function prepareWorkspace(signal: AbortSignal) {
       "triplex-monorepo",
       "--filter",
       "triplex-playground...",
+      ...(withConsole ? ["--filter", "triplex-console", "--filter", "triplex-demo-mcp..."] : []),
       "install",
       "--frozen-lockfile",
     ],
@@ -91,6 +96,7 @@ async function prepareWorkspace(signal: AbortSignal) {
       join(repo, ".turbo/playground"),
       "--filter=@triplex-build/triplex-datomic...",
       "--filter=@triplex-build/triplex-http...",
+      ...(withConsole ? ["--filter=triplex-console"] : []),
     ],
     signal,
   );
@@ -108,7 +114,9 @@ async function readOwner(): Promise<Owner | undefined> {
   try {
     const found = JSON.parse(await readFile(file, "utf8")) as Owner;
     if (
-      !/^tx2-dxplay1-[a-f0-9]{12}$/.test(found.prefix) ||
+      // [DX-PRF1] Why: start supports a custom owned stack prefix, and stop reads it from this run's state.
+      // Rejected: the default prefix alone (it rejects a valid run started with PLAYGROUND_CONTAINER_PREFIX).
+      !/^tx2-[a-z0-9]{1,18}-[a-f0-9]{12}$/.test(found.prefix) ||
       !/^[a-f0-9]{48}$/.test(found.token) ||
       !Number.isSafeInteger(found.pid) ||
       found.pid < 1 ||
@@ -116,6 +124,7 @@ async function readOwner(): Promise<Owner | undefined> {
     )
       throw new Error("Invalid playground state");
     port(String(found.port));
+    if (found.consolePort !== undefined) port(String(found.consolePort));
     return found;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -123,12 +132,31 @@ async function readOwner(): Promise<Owner | undefined> {
   }
 }
 
-function checkPortableDocker(dockerHost: string) {
-  // Lab execution is admitted by the engine adapter, which calls openInstance directly.
-  if (dockerHost.includes("/.colima/triplex2/"))
-    throw new Error("The private lab daemon requires the engine.mjs play1 gate");
+function checkLocalDocker(dockerHost: string) {
   if (!/^(?:unix:\/\/|npipe:\/\/|tcp:\/\/(?:127\.0\.0\.1|localhost):)/.test(dockerHost))
     throw new Error("Choose a Docker daemon on this machine");
+}
+
+async function playgroundReservation(dockerHost: string, context?: string) {
+  checkLocalDocker(dockerHost);
+  // [DX-BLD1] Why: a local Docker installation needs no lab checkout or reservation.
+  // Rejected: treating a local socket as permission to use the lab's shared daemon.
+  if (process.env["PLAYGROUND_LAB_GRANT"]) {
+    const entry = process.env["PLAYGROUND_LAB_ENTRY"];
+    if (!entry) throw new Error("The private lab daemon requires the engine.mjs play1 gate");
+    const { labPrefix } = (await import(pathToFileURL(resolve(entry)).href)) as {
+      labPrefix(checkout: string, host: string, context?: string): Promise<string>;
+    };
+    return labPrefix(repo, dockerHost, context);
+  }
+  if (dockerHost.includes("/.colima/triplex2/")) {
+    // [DX-BLD1] Why: the exported release can use an explicitly selected local daemon.
+    // Rejected: allowing an unreserved run from a lab checkout, or requiring lab files in the release.
+    const source = join(repo, "SOURCE");
+    if (!existsSync(source) || !/^[a-f0-9]{40}$/.test((await readFile(source, "utf8")).trim()))
+      throw new Error("The private lab daemon requires the engine.mjs play1 gate");
+  }
+  return undefined;
 }
 
 function dockerSettings() {
@@ -159,8 +187,7 @@ async function start() {
   )
     throw new Error(usage);
   const settings = dockerSettings();
-  const admitted = await labPrefix(repo, settings.dockerHost, settings.context);
-  if (!admitted) checkPortableDocker(settings.dockerHost);
+  const admitted = await playgroundReservation(settings.dockerHost, settings.context);
   if (admitted && values["memory-scale"] !== "1")
     throw new Error("The lab grant covers the laptop memory profile");
   const ports = {
@@ -168,11 +195,16 @@ async function start() {
     write: port(values["write-port"]),
     read: port(values["read-port"]),
   };
-  const explicit = Object.values(ports).filter(Boolean);
+  const consolePort = port(values["console-port"]);
+  const explicit = [...Object.values(ports), consolePort].filter(Boolean);
   if (new Set(explicit).size !== explicit.length)
     throw new Error("Use a different port for each listener");
   const { openInstance } = await import("./instance.ts");
-  const prefix = admitted ?? "tx2-dxplay1-" + randomBytes(6).toString("hex");
+  Object.assign(process.env, sdkEnvironment());
+  const containerPrefix = process.env["PLAYGROUND_CONTAINER_PREFIX"] ?? "tx2-dxplay1";
+  if (!/^tx2-[a-z0-9]{1,18}$/.test(containerPrefix))
+    throw new Error("Invalid playground container prefix");
+  const prefix = admitted ?? containerPrefix + "-" + randomBytes(6).toString("hex");
   const owner: Owner = {
     prefix,
     token: randomBytes(24).toString("hex"),
@@ -183,6 +215,7 @@ async function start() {
   const abort = new AbortController();
   const stop = () => abort.abort();
   let instance: Awaited<ReturnType<typeof openInstance>> | undefined;
+  let consoleServer: Awaited<ReturnType<typeof import("./console.ts").openConsole>> | undefined;
   await mkdir(join(repo, ".runtime"), { recursive: true });
   await mkdir(state, { mode: 0o700 });
   try {
@@ -193,7 +226,7 @@ async function start() {
     if (values.tier !== "small" && !source)
       throw new Error("Set PLAYGROUND_DATA_URL or pass --data for the chosen tier");
     const fixture = async (signal: AbortSignal) => {
-      await prepareWorkspace(signal);
+      await prepareWorkspace(signal, true);
       if (values.tier === "small") return loadFixture(values.larger);
       const { manifestReader, readBundle } = await import("./bundle.ts");
       const reader = await manifestReader(source!, join(repo, ".cache/playground-data"), signal);
@@ -212,15 +245,32 @@ async function start() {
       ports,
       memoryScale: memoryScale(values["memory-scale"]),
       apiPort: ports.api,
+      consoleQuestions: true,
+      releaseProfile: true,
       signal: abort.signal,
       fixture,
     });
     owner.port = instance.server.port;
     await writeFile(file, JSON.stringify(owner), { mode: 0o600 });
     console.log("Starting the Datomic stack and loading synthetic data…");
-    await instance.ready;
+    const ready = await instance.ready;
+    if (ready.questionIndex) console.log(JSON.stringify({ questionIndex: ready.questionIndex }));
+    const { openConsole } = await import("./console.ts");
+    consoleServer = await openConsole(
+      state,
+      consolePort,
+      ready,
+      instance.signal,
+      instance.server.url,
+    );
+    owner.consolePort = consoleServer.port;
+    await writeFile(file, JSON.stringify(owner), { mode: 0o600 });
     console.log(`Triplex playground: ${instance.server.url}`);
     console.log(`OpenAPI: ${instance.server.url}/openapi.json\nMCP: ${instance.server.url}/mcp`);
+    console.log(`Triplex Console: http://${loopback}:${consoleServer.port}/`);
+    console.log(
+      'claude mcp add --scope local triplex-playground-console -- node "$PWD/examples/playground/cli.ts" console-mcp',
+    );
     if (!instance.signal.aborted)
       await new Promise<void>((resolve) =>
         instance!.signal.addEventListener("abort", () => resolve(), { once: true }),
@@ -230,7 +280,11 @@ async function start() {
   } finally {
     process.removeListener("SIGINT", stop);
     process.removeListener("SIGTERM", stop);
-    await instance?.close();
+    try {
+      await consoleServer?.close();
+    } finally {
+      await instance?.close();
+    }
     await rm(state, { recursive: true, force: true });
   }
 }
@@ -259,7 +313,8 @@ async function makeSnapshot() {
     throw new Error(usage);
   const output = resolve(values.out);
   const settings = dockerSettings();
-  checkPortableDocker(settings.dockerHost);
+  if (await playgroundReservation(settings.dockerHost, settings.context))
+    throw new Error("Use the engine.mjs play1 snapshot gate on the private lab daemon");
   const git = (...argv: string[]) =>
     execFileSync("git", argv, { cwd: repo, encoding: "utf8" }).trim();
   if (git("status", "--porcelain"))
@@ -312,9 +367,9 @@ async function stop() {
     console.log("The playground is stopped.");
     return;
   }
-  const admitted = await labPrefix(repo, owner.dockerHost, owner.context);
-  if (!admitted) checkPortableDocker(owner.dockerHost);
-  else if (admitted !== owner.prefix) throw new Error("The lab grant covers a different stack");
+  const admitted = await playgroundReservation(owner.dockerHost, owner.context);
+  if (admitted && admitted !== owner.prefix)
+    throw new Error("The lab grant covers a different stack");
   if (pidExists(owner.pid)) {
     const response = await fetch(`http://${loopback}:${owner.port}/internal/stop`, {
       method: "POST",
@@ -358,12 +413,42 @@ async function mcp() {
   });
 }
 
+async function consoleMcp() {
+  const owner = await readOwner();
+  if (!owner?.consolePort || !pidExists(owner.pid))
+    throw new Error("Run pnpm playground start first");
+  const { connectionFile } = await import("./console.ts");
+  Object.assign(process.env, sdkEnvironment());
+  process.env["TRIPLEX_DEMO_STATE"] = connectionFile(state);
+  process.env["TRIPLEX_CONSOLE_URL"] = `http://${loopback}:${owner.consolePort}`;
+  await import("../demo-mcp/src/mcp.ts");
+}
+
+async function startWithDiagnostics() {
+  try {
+    await start();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(message);
+    if (
+      /address already in use|port is already allocated|ports are not available|EADDRINUSE/i.test(
+        message,
+      )
+    )
+      console.error(
+        "A playground port is in use. Pass 0 to the relevant option: --port (API), --console-port, --write-port, or --read-port.",
+      );
+    process.exitCode = 1;
+  }
+}
+
 if (values.help || cmd === undefined) console.log(usage);
 else {
   if (positionals.length !== 1) throw new Error(usage);
-  if (cmd === "start") await start();
+  if (cmd === "start") await startWithDiagnostics();
   else if (cmd === "stop") await stop();
   else if (cmd === "snapshot") await makeSnapshot();
   else if (cmd === "mcp") await mcp();
+  else if (cmd === "console-mcp") await consoleMcp();
   else throw new Error(usage);
 }

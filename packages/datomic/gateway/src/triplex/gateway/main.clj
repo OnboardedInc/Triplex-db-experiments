@@ -1017,6 +1017,7 @@
            (when (some #{name} (d/get-database-names (db-uri "*"))) (throw e)))))
   ;; [DX-ERA3 N5, DX-ERA6 eighth pass] the removal's start check, over every database Datomic lists
   (removal-start-check! #(d/get-database-names (db-uri "*")))
+  (when (System/getenv "TX2_RELEASE_PROFILE") ((requiring-resolve 'triplex.gateway.release-profile/print-settings!)))
   (start-thread-sampler!)
   (jetty/run-jetty serve-handler {:port port
                            :host "0.0.0.0" :join? true :min-threads 8 :max-threads http-max-threads

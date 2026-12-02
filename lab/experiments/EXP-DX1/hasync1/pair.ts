@@ -11,6 +11,7 @@ import { coldCopy, coldCopyPipelined, coldMount, coldPhases, type ColdSeed } fro
 import { cpuCount, recoveryOptions, recoveryOptionsOn } from "./recovery-options.ts";
 import { catchUp, type CatchUp } from "./catch-up.ts";
 import { checkProfileFlags, launchProfile, startupFlags } from "../jvm1/launch.mjs";
+import { applyReaderCpu, gatewayEnvironment, releaseProfile } from "../../../../profiles/v0.1.mjs";
 import { selectedWriter } from "../v01/profile.ts";
 import {
   lsn,
@@ -47,7 +48,13 @@ const pgArgs = [
 type SqlRole = "pg" | "target";
 export const replicationPort = 25432;
 const coldBudgetMs = 20 * 60000;
-export const sundayProfile = launchProfile("server");
+// [DX-PRF1] Why: the release session's loss drill starts the same tuned reader and switches on its restored copies.
+// Rejected: sending the loss drill through a different gateway stack or changing historical pair runs.
+const releasePair = process.env.DX_RELEASE_CATALOGUE === "archived";
+export const sundayProfile = launchProfile("server", releasePair
+  ? { readTuned: true, readHeapThird: true, readCacheMiB: releaseProfile.reader.server.cacheMiB }
+  : {});
+if (releasePair) applyReaderCpu(sundayProfile["gw-r"], "server");
 export type SundayPair = { primary: ColdSeed; standby: ColdSeed; scope: string };
 export class SyncPair {
   readonly latch: string;
@@ -722,6 +729,10 @@ export class SyncPair {
                 .map(([key, value]) => key + "=" + value),
             ].flatMap((setting) => ["-e", setting])
           : ["-e", "TX2_GROUP_COMMIT=" + Number(grouped)]),
+        ...(this.sunday && releasePair
+          ? Object.entries(gatewayEnvironment(role === "read" ? "read" : "write", { archived: true }))
+              .flatMap(([key, value]) => ["-e", `${key}=${value}`])
+          : []),
         "-e",
         "DATOMIC_JAVA_OPTS=" +
           (this.sunday

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.vitepress/cache/
+.turbo/
+.runtime/
+.env
+.env.*
+playwright-report/
+test-results/

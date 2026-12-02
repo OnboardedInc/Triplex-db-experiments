@@ -22,7 +22,11 @@ import type { TripleRow } from "@triplex-build/triplex";
 import type { DatomicClient } from "./DatomicClient.js";
 import { decodeRow, type WireRow } from "./protocol.js";
 
-export type BatchReference = { readonly entry: number; readonly attribute?: string; readonly limit?: number };
+export type BatchReference = {
+  readonly entry: number;
+  readonly attribute?: string;
+  readonly limit?: number;
+};
 export type BatchPattern = { readonly attribute?: string; readonly entityType?: string };
 export type BatchEntry =
   | { readonly op: "rows"; readonly entityIds: readonly string[]; readonly pattern?: BatchPattern }
@@ -66,42 +70,78 @@ export interface BatchAnswer {
 }
 
 type Page = {
-  route: string; position: number; t: string; validAt: number; entries: number; from: number;
-  next: number | null; stopped: string | null; prefetched: number; stats?: BatchStats; answers: unknown[];
+  route: string;
+  position: number;
+  t: string;
+  validAt: number;
+  entries: number;
+  from: number;
+  next: number | null;
+  stopped: string | null;
+  prefetched: number;
+  stats?: BatchStats;
+  answers: unknown[];
   erasureSeq?: number;
 };
 
 /** One batch, following the gateway's cursor until every entry is answered, all at the first page's position. */
-export async function readBatch(client: DatomicClient, db: string, request: BatchRequest): Promise<BatchAnswer> {
-  if (!/^(?:s-[a-f0-9]{32}|s2-[A-Za-z0-9_-]+)$/.test(db)) throw new TypeError("Invalid Datomic database name");
+export async function readBatch(
+  client: DatomicClient,
+  db: string,
+  request: BatchRequest,
+): Promise<BatchAnswer> {
+  if (!/^(?:s-[a-f0-9]{32}|s2-[A-Za-z0-9_-]+)$/.test(db))
+    throw new TypeError("Invalid Datomic database name");
   const answers: unknown[] = [];
   let body: Record<string, unknown> = { ...request };
   let first: Page | undefined;
-  let requests = 0, loads = 0, cpu = 0, micros = 0;
+  let requests = 0,
+    loads = 0,
+    cpu = 0,
+    micros = 0;
   const pages: Record<string, unknown>[] = [];
   for (;;) {
     const page = await client.request<Page>("POST", `/v2/db/${db}/batch`, body);
     requests++;
     if (
-      page?.route !== "batch" || !Number.isSafeInteger(page.position) || !Array.isArray(page.answers) ||
+      page?.route !== "batch" ||
+      !Number.isSafeInteger(page.position) ||
+      !Array.isArray(page.answers) ||
       page.answers.length !== (page.next ?? page.entries) - page.from ||
       (first !== undefined && page.position !== first.position) ||
       (first !== undefined && page.erasureSeq !== first.erasureSeq) ||
-      (request.basis.recordedPosition !== undefined && page.position !== request.basis.recordedPosition)
+      (request.basis.recordedPosition !== undefined &&
+        page.position !== request.basis.recordedPosition)
     )
       throw new TypeError("Invalid batch answer");
     if (request.atLeastPosition !== undefined && page.position < request.atLeastPosition)
       throw new TypeError("The gateway answered a batch below its at-least position");
     first ??= page;
     answers.push(...page.answers);
-    if (page.stats) { loads += page.stats.loads; cpu += page.stats.handlerCpuMicros; micros += page.stats.micros; pages.push(page.stats as unknown as Record<string, unknown>); }
+    if (page.stats) {
+      loads += page.stats.loads;
+      cpu += page.stats.handlerCpuMicros;
+      micros += page.stats.micros;
+      pages.push(page.stats as unknown as Record<string, unknown>);
+    }
     if (page.next === null) break;
     const { atLeastPosition: _drop, ...rest } = request;
-    body = { ...rest, basis: { ...request.basis, recordedPosition: first.position }, from: page.next };
+    body = {
+      ...rest,
+      basis: { ...request.basis, recordedPosition: first.position },
+      from: page.next,
+    };
   }
   return {
-    route: "batch", position: first.position, t: first.t, validAt: first.validAt, entries: first.entries, answers,
-    prefetched: first.prefetched, requests, ...(first.erasureSeq !== undefined ? { erasureSeq: first.erasureSeq } : {}),
+    route: "batch",
+    position: first.position,
+    t: first.t,
+    validAt: first.validAt,
+    entries: first.entries,
+    answers,
+    prefetched: first.prefetched,
+    requests,
+    ...(first.erasureSeq !== undefined ? { erasureSeq: first.erasureSeq } : {}),
     ...(request.stats ? { stats: { loads, handlerCpuMicros: cpu, micros, pages } } : {}),
   };
 }
@@ -124,11 +164,20 @@ export async function readBatch(client: DatomicClient, db: string, request: Batc
  */
 export class DefinitionReleaseAmbiguous extends Error {
   readonly code = "DefinitionReleaseAmbiguous";
-  constructor(readonly pointer: string, readonly values: readonly unknown[]) {
-    super(`The account ${pointer} names ${values.length} releases in force; definitions are read, not cached`);
+  constructor(
+    readonly pointer: string,
+    readonly values: readonly unknown[],
+  ) {
+    super(
+      `The account ${pointer} names ${values.length} releases in force; definitions are read, not cached`,
+    );
   }
 }
-export type CachedDefinition = { readonly value: unknown; readonly revisions: ReadonlyMap<string, number>; readonly erasureSeq: number | undefined };
+export type CachedDefinition = {
+  readonly value: unknown;
+  readonly revisions: ReadonlyMap<string, number>;
+  readonly erasureSeq: number | undefined;
+};
 export class DefinitionCache {
   readonly #releases = new Map<string, { hash: string; answers: Map<string, CachedDefinition> }>();
   readonly counts = { hits: 0, misses: 0, releases: 0, uncached: 0, revisionMisses: 0 };
@@ -139,15 +188,31 @@ export class DefinitionCache {
     return r && r.hash === hash ? r.answers.get(key) : undefined;
   }
   /** True when `current` (entity → revision at the call's position) and the removal sequence match the kept answer. */
-  valid(entry: CachedDefinition, current: ReadonlyMap<string, number>, erasureSeq: number | undefined): boolean {
+  valid(
+    entry: CachedDefinition,
+    current: ReadonlyMap<string, number>,
+    erasureSeq: number | undefined,
+  ): boolean {
     if (entry.erasureSeq !== erasureSeq || entry.revisions.size !== current.size) return false;
     for (const [id, rev] of entry.revisions) if (current.get(id) !== rev) return false;
     return true;
   }
-  store(pointer: string, hash: string, key: string, value: unknown, revisions: ReadonlyMap<string, number>, erasureSeq: number | undefined): void {
+  store(
+    pointer: string,
+    hash: string,
+    key: string,
+    value: unknown,
+    revisions: ReadonlyMap<string, number>,
+    erasureSeq: number | undefined,
+  ): void {
     let r = this.#releases.get(pointer);
-    if (!r || r.hash !== hash) { r = { hash, answers: new Map() }; this.#releases.set(pointer, r); this.counts.releases++; }
-    if (r.answers.size < this.maxEntriesPerRelease || r.answers.has(key)) r.answers.set(key, { value, revisions: new Map(revisions), erasureSeq });
+    if (!r || r.hash !== hash) {
+      r = { hash, answers: new Map() };
+      this.#releases.set(pointer, r);
+      this.counts.releases++;
+    }
+    if (r.answers.size < this.maxEntriesPerRelease || r.answers.has(key))
+      r.answers.set(key, { value, revisions: new Map(revisions), erasureSeq });
   }
   /** The hash this cache last held for the pointer (a guess for a batch built before the pointer is read). */
   lastHash(pointer: string): string | undefined {
@@ -155,17 +220,31 @@ export class DefinitionCache {
   }
 }
 /** The release hash an account entity's rows name; undefined when it names none; two or more are refused. */
-export const releaseHash = (rows: readonly TripleRow[], attribute: string, pointer = ""): string | undefined => {
+export const releaseHash = (
+  rows: readonly TripleRow[],
+  attribute: string,
+  pointer = "",
+): string | undefined => {
   const values = rows.filter((r) => r.attribute === attribute).map((r) => r.value_string);
   if (values.length > 1) throw new DefinitionReleaseAmbiguous(pointer, values);
   return values.length === 1 && typeof values[0] === "string" ? values[0] : undefined;
 };
 /** A `revisions` answer as entity → revision. */
 export const revisionMap = (answer: unknown): Map<string, number> =>
-  new Map(((answer as { revisions?: [string, number][] })?.revisions ?? []).map(([id, rev]) => [id, Number(rev)]));
+  new Map(
+    ((answer as { revisions?: [string, number][] })?.revisions ?? []).map(([id, rev]) => [
+      id,
+      Number(rev),
+    ]),
+  );
 /** The entity → revision map of a reach world answer (its entities are [id, revision, rows?]). */
 export const worldRevisions = (world: unknown): Map<string, number> =>
-  new Map(((world as { entities?: unknown[][] })?.entities ?? []).map((e) => [String(e[0]), Number(e[1])]));
+  new Map(
+    ((world as { entities?: unknown[][] })?.entities ?? []).map((e) => [
+      String(e[0]),
+      Number(e[1]),
+    ]),
+  );
 
 export interface CallReadsOptions {
   /** Valid time of every read of the call (default: when the loader is made). */
@@ -186,8 +265,18 @@ export interface CallReadsOptions {
 // Rows reads coalesced into one entry, at most this many subjects: a batch's byte bound stops between entries, so an
 // entry must stay well under it (128 deep-subject entities answer about 1 MB).
 const ENTRY_SUBJECTS = 128;
-type Pending = { entry: BatchEntry; key: string; resolve: (value: unknown) => void; reject: (error: unknown) => void };
-export type ReachWorld = { position: number; t: string; entities: unknown[]; closures: unknown[] } & Record<string, unknown>;
+type Pending = {
+  entry: BatchEntry;
+  key: string;
+  resolve: (value: unknown) => void;
+  reject: (error: unknown) => void;
+};
+export type ReachWorld = {
+  position: number;
+  t: string;
+  entities: unknown[];
+  closures: unknown[];
+} & Record<string, unknown>;
 
 export class CallReads {
   #position: number | undefined;
@@ -197,11 +286,24 @@ export class CallReads {
   #queue: Pending[] = [];
   #scheduled = false;
   #inFlight: Promise<void> = Promise.resolve();
-  readonly counts = { reads: 0, memoHits: 0, batches: 0, requests: 0, entries: 0, loads: 0, handlerCpuMicros: 0, positions: [] as number[] };
+  readonly counts = {
+    reads: 0,
+    memoHits: 0,
+    batches: 0,
+    requests: 0,
+    entries: 0,
+    loads: 0,
+    handlerCpuMicros: 0,
+    positions: [] as number[],
+  };
   /** The removal sequence of the call's latest batch. */
   erasureSeq: number | undefined;
 
-  constructor(readonly client: DatomicClient, readonly db: string, readonly options: CallReadsOptions = {}) {
+  constructor(
+    readonly client: DatomicClient,
+    readonly db: string,
+    readonly options: CallReadsOptions = {},
+  ) {
     this.validAt = options.validAt ?? Date.now();
     this.#position = options.position;
     this.#atLeast = options.atLeast;
@@ -212,11 +314,22 @@ export class CallReads {
   }
   /** One entity's rows (the single route `/read` with `entityIds: [entityId]`), coalesced with the tick's other reads. */
   rows(entityId: string, pattern?: BatchPattern): Promise<readonly TripleRow[]> {
-    const key = "rows " + JSON.stringify([pattern?.attribute ?? null, pattern?.entityType ?? null]) + " " + entityId;
-    return this.#ask(key, { op: "rows", entityIds: [entityId], ...(pattern ? { pattern } : {}) }) as Promise<readonly TripleRow[]>;
+    const key =
+      "rows " +
+      JSON.stringify([pattern?.attribute ?? null, pattern?.entityType ?? null]) +
+      " " +
+      entityId;
+    return this.#ask(key, {
+      op: "rows",
+      entityIds: [entityId],
+      ...(pattern ? { pattern } : {}),
+    }) as Promise<readonly TripleRow[]>;
   }
   /** Several entities' rows; one answer per entity, in the order asked. */
-  rowsMany(entityIds: readonly string[], pattern?: BatchPattern): Promise<(readonly TripleRow[])[]> {
+  rowsMany(
+    entityIds: readonly string[],
+    pattern?: BatchPattern,
+  ): Promise<(readonly TripleRow[])[]> {
     return Promise.all(entityIds.map((id) => this.rows(id, pattern)));
   }
   /** One root's world (the single route `/reach-many` with `roots: [root]`). */
@@ -226,23 +339,41 @@ export class CallReads {
   /** Each entity's revision at the call's position, without rows (one seek each). */
   async revisions(entityIds: readonly string[]): Promise<Map<string, number>> {
     if (entityIds.length === 0) return new Map();
-    return revisionMap(await this.#ask("revisions " + JSON.stringify(entityIds), { op: "revisions", entityIds }));
+    return revisionMap(
+      await this.#ask("revisions " + JSON.stringify(entityIds), { op: "revisions", entityIds }),
+    );
   }
   /** One ID list page at the call's position (needs TX2_ID_LISTS=1 on the gateway). */
-  ids(request: { readonly account: string } & Record<string, unknown>): Promise<Record<string, unknown>> {
-    return this.#ask("ids " + JSON.stringify(request), { op: "ids", ...request }) as Promise<Record<string, unknown>>;
+  ids(
+    request: { readonly account: string } & Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    return this.#ask("ids " + JSON.stringify(request), { op: "ids", ...request }) as Promise<
+      Record<string, unknown>
+    >;
   }
   /**
    * A definition entity's rows through `cache`: answered from the cache when, at this call's position, the pointer names
    * the release it was kept under, the entity's revision is the kept one and the removal sequence is the same;
    * otherwise read (in the call's batches, at its position) and kept.
    */
-  async definitionRows(cache: DefinitionCache, pointer: string, attribute: string, entityId: string, pattern?: BatchPattern): Promise<readonly TripleRow[]> {
+  async definitionRows(
+    cache: DefinitionCache,
+    pointer: string,
+    attribute: string,
+    entityId: string,
+    pattern?: BatchPattern,
+  ): Promise<readonly TripleRow[]> {
     const hash = releaseHash(await this.rows(pointer), attribute, pointer);
     const key = "rows " + JSON.stringify(pattern ?? null) + " " + entityId;
-    if (hash === undefined) { cache.counts.uncached++; return this.rows(entityId, pattern); }
+    if (hash === undefined) {
+      cache.counts.uncached++;
+      return this.rows(entityId, pattern);
+    }
     const [current, known] = [await this.revisions([entityId]), cache.entry(pointer, hash, key)];
-    if (known && cache.valid(known, current, this.erasureSeq)) { cache.counts.hits++; return known.value as readonly TripleRow[]; }
+    if (known && cache.valid(known, current, this.erasureSeq)) {
+      cache.counts.hits++;
+      return known.value as readonly TripleRow[];
+    }
     if (known) cache.counts.revisionMisses++;
     cache.counts.misses++;
     const rows = await this.rows(entityId, pattern);
@@ -251,13 +382,25 @@ export class CallReads {
   }
   /** A definition root's world (for example a policy and its rule graph) through `cache`, as `definitionRows`: every
    * entity of the kept world must have its kept revision (a new member needs a new reference, which moves one). */
-  async definitionReach(cache: DefinitionCache, pointer: string, attribute: string, root: string): Promise<ReachWorld> {
+  async definitionReach(
+    cache: DefinitionCache,
+    pointer: string,
+    attribute: string,
+    root: string,
+  ): Promise<ReachWorld> {
     const hash = releaseHash(await this.rows(pointer), attribute, pointer);
     const key = "reach " + root;
-    if (hash === undefined) { cache.counts.uncached++; return this.reach(root); }
+    if (hash === undefined) {
+      cache.counts.uncached++;
+      return this.reach(root);
+    }
     const known = cache.entry(pointer, hash, key);
-    if (known && cache.valid(known, await this.revisions([...known.revisions.keys()]), this.erasureSeq)) {
-      cache.counts.hits++; return known.value as ReachWorld;
+    if (
+      known &&
+      cache.valid(known, await this.revisions([...known.revisions.keys()]), this.erasureSeq)
+    ) {
+      cache.counts.hits++;
+      return known.value as ReachWorld;
     }
     if (known) cache.counts.revisionMisses++;
     cache.counts.misses++;
@@ -268,7 +411,8 @@ export class CallReads {
   /** The call saved and holds the receipt: later reads are answered at least at its position (a new pin). */
   afterWrite(receipt: { readonly position: number } | number): void {
     const position = typeof receipt === "number" ? receipt : receipt.position;
-    if (!Number.isSafeInteger(position) || position < 0) throw new RangeError("Invalid receipt position");
+    if (!Number.isSafeInteger(position) || position < 0)
+      throw new RangeError("Invalid receipt position");
     this.#atLeast = Math.max(this.#atLeast ?? 0, position);
     this.#position = undefined;
     this.#memo.clear();
@@ -278,14 +422,22 @@ export class CallReads {
     this.counts.reads++;
     if (this.options.memo !== false) {
       const known = this.#memo.get(key);
-      if (known) { this.counts.memoHits++; return known; }
+      if (known) {
+        this.counts.memoHits++;
+        return known;
+      }
     }
-    const answer = new Promise<unknown>((resolve, reject) => this.#queue.push({ entry, key, resolve, reject }));
+    const answer = new Promise<unknown>((resolve, reject) =>
+      this.#queue.push({ entry, key, resolve, reject }),
+    );
     if (this.options.memo !== false) this.#memo.set(key, answer);
     if (!this.#scheduled) {
       this.#scheduled = true;
       // The tick's other reads join this batch: setImmediate runs after every microtask continuation of this tick.
-      setImmediate(() => { this.#scheduled = false; this.#inFlight = this.#inFlight.then(() => this.#flush()); });
+      setImmediate(() => {
+        this.#scheduled = false;
+        this.#inFlight = this.#inFlight.then(() => this.#flush());
+      });
     }
     return answer;
   }
@@ -302,13 +454,27 @@ export class CallReads {
         const g = JSON.stringify(p.entry.pattern ?? null);
         let group = groups.get(g);
         if (!group) {
-          group = { entry: { op: "rows", entityIds: [], ...(p.entry.pattern ? { pattern: p.entry.pattern } : {}) }, items: [] };
+          group = {
+            entry: {
+              op: "rows",
+              entityIds: [],
+              ...(p.entry.pattern ? { pattern: p.entry.pattern } : {}),
+            },
+            items: [],
+          };
           groups.set(g, group);
           entries.push(group);
         }
         const ids = (group.entry as unknown as { entityIds: string[] }).entityIds;
         if (ids.length >= ENTRY_SUBJECTS) {
-          group = { entry: { op: "rows", entityIds: [], ...(p.entry.pattern ? { pattern: p.entry.pattern } : {}) }, items: [] };
+          group = {
+            entry: {
+              op: "rows",
+              entityIds: [],
+              ...(p.entry.pattern ? { pattern: p.entry.pattern } : {}),
+            },
+            items: [],
+          };
           groups.set(g, group);
           entries.push(group);
         }
@@ -321,15 +487,23 @@ export class CallReads {
         const part = entries.slice(start, start + 256);
         const pinned = this.#position;
         const answer = await readBatch(this.client, this.db, {
-          basis: { validAt: this.validAt, ...(pinned !== undefined ? { recordedPosition: pinned } : {}) },
+          basis: {
+            validAt: this.validAt,
+            ...(pinned !== undefined ? { recordedPosition: pinned } : {}),
+          },
           reads: part.map((e) => e.entry),
-          ...(pinned === undefined && this.#atLeast !== undefined && this.#atLeast > 0 ? { atLeastPosition: this.#atLeast } : {}),
-          ...(this.options.basisWaitMs !== undefined ? { basisWaitMs: this.options.basisWaitMs } : {}),
+          ...(pinned === undefined && this.#atLeast !== undefined && this.#atLeast > 0
+            ? { atLeastPosition: this.#atLeast }
+            : {}),
+          ...(this.options.basisWaitMs !== undefined
+            ? { basisWaitMs: this.options.basisWaitMs }
+            : {}),
           ...(this.options.prefetch === false ? { prefetch: false } : {}),
           ...(this.options.stats ? { stats: true } : {}),
         });
         if (pinned === undefined) this.#position = answer.position;
-        else if (answer.position !== pinned) throw new TypeError("A batch was answered at another position than the call's");
+        else if (answer.position !== pinned)
+          throw new TypeError("A batch was answered at another position than the call's");
         // A removal published between two batches of a call masks the later answers only (the earlier ones preceded its
         // acknowledgement); kept definitions compare with the latest sequence.
         this.erasureSeq = answer.erasureSeq;
@@ -337,7 +511,10 @@ export class CallReads {
         this.counts.requests += answer.requests;
         this.counts.entries += part.length;
         this.counts.positions.push(answer.position);
-        if (answer.stats) { this.counts.loads += answer.stats.loads; this.counts.handlerCpuMicros += answer.stats.handlerCpuMicros; }
+        if (answer.stats) {
+          this.counts.loads += answer.stats.loads;
+          this.counts.handlerCpuMicros += answer.stats.handlerCpuMicros;
+        }
         part.forEach((e, k) => {
           const result = answer.answers[k] as Record<string, unknown>;
           if (e.entry.op === "rows") {
@@ -345,14 +522,22 @@ export class CallReads {
             const byEntity = new Map<string, TripleRow[]>();
             for (const row of rows) {
               const list = byEntity.get(row.entity_id);
-              if (list) list.push(row); else byEntity.set(row.entity_id, [row]);
+              if (list) list.push(row);
+              else byEntity.set(row.entity_id, [row]);
             }
-            for (const item of e.items) item.resolve(byEntity.get((item.entry as unknown as { entityIds: string[] }).entityIds[0]!) ?? []);
+            for (const item of e.items)
+              item.resolve(
+                byEntity.get((item.entry as unknown as { entityIds: string[] }).entityIds[0]!) ??
+                  [],
+              );
           } else for (const item of e.items) item.resolve(result);
         });
       }
     } catch (error) {
-      for (const p of pending) { p.reject(error); this.#memo.delete(p.key); }
+      for (const p of pending) {
+        p.reject(error);
+        this.#memo.delete(p.key);
+      }
     }
   }
 }

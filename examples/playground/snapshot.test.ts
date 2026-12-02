@@ -55,7 +55,7 @@ test("snapshot chunks bind their bytes, tier and ordered cut positions", async (
 test("the three cuts have independently generated values for edited deep and wide people", () => {
   for (const plan of ["small", { deep: 32, daily: 5 }, { deep: 32, daily: "scaled" }] as const) {
     const samples = snapshotSamples(plan);
-    for (const id of ["person:deep-1:0000001", "person:wide-2:0000001"]) {
+    for (const id of ["acct/deep-1/pl:00000001", "acct/wide-2/pl:00000001"]) {
       const note = samples.map((cut) => cut.byPerson.get(id)?.get(id)?.get(attrs.note));
       assert(note.every(Boolean));
       assert.equal(new Set(note).size, 3);
@@ -69,7 +69,7 @@ test("the proportional schedule keeps the full day's save budget and minute burs
   const firstDay = [...saves(1, accounts, false, undefined, { daily, active: 10 })];
   for (const account of accounts.slice(0, 2)) {
     const events = firstDay.filter(
-      (frame) => frame.kind === "save" && frame.target.startsWith("person:" + account.id + ":"),
+      (frame) => frame.kind === "save" && frame.target.startsWith("acct/" + account.id + "/pl:"),
     );
     assert.equal(events.length, daily);
     const counts = new Map<number, number>();

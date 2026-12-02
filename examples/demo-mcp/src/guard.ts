@@ -58,13 +58,18 @@ export class GuardedClient extends DatomicClient {
       const input = (body ?? {}) as Record<string, unknown>;
       const pattern = (input["pattern"] ?? {}) as Record<string, unknown>;
       const ids = input["entityIds"];
-      const named = literal(input["id"]) || (Array.isArray(ids) && ids.length > 0) || literal(pattern["entityId"]);
+      const named =
+        literal(input["id"]) ||
+        (Array.isArray(ids) && ids.length > 0) ||
+        literal(pattern["entityId"]);
       if (!named) {
         const type = pattern["entityType"];
         if (typeof type === "string" && (configEntityTypes as readonly string[]).includes(type)) {
           if (!this.configIds) {
             guardCounts.refused++;
-            throw new ScanRefused(`a read of every ${type} entity before the configuration was discovered from its refs`);
+            throw new ScanRefused(
+              `a read of every ${type} entity before the configuration was discovered from its refs`,
+            );
           }
           const known = this.configIds[type as ConfigEntityType];
           guardCounts.configRewrites++;
@@ -72,9 +77,12 @@ export class GuardedClient extends DatomicClient {
           body = { ...input, entityIds: known };
         } else {
           guardCounts.refused++;
-          const what = typeof type === "string" ? `a read of every entity of type ${type}`
-            : typeof pattern["attribute"] === "string" ? `a read of every ${pattern["attribute"]} fact`
-            : "a read with no entity ID";
+          const what =
+            typeof type === "string"
+              ? `a read of every entity of type ${type}`
+              : typeof pattern["attribute"] === "string"
+                ? `a read of every ${pattern["attribute"]} fact`
+                : "a read with no entity ID";
           throw new ScanRefused(what);
         }
       }

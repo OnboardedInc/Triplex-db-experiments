@@ -6,8 +6,9 @@ import { defaultCreditMode } from "../jvm1/launch.mjs";
 import { parseCredits } from "./server-workload.ts";
 import { barrierRoot, isWriter } from "./profile.ts";
 import { cleanSource, packageBytes } from "./source.ts";
-import { newRunTape, parseCardTape } from "./production-card.ts";
+import { newRunTape, parseCardTape, writerOptionsSet } from "./production-card.ts";
 import { readerFromEnvironment } from "./card-reader.ts";
+import { gatewayEnvironment, releaseProfile, resolveReadPermits, sdkEnvironment } from "../../../../profiles/v0.1.mjs";
 
 const [action, commit, argument, writerArg, creditArg, ageArg] = process.argv.slice(2);
 assert(process.platform === "darwin" && commit && argument && path.isAbsolute(argument));
@@ -24,7 +25,7 @@ execFileSync("git", ["merge-base", "--is-ancestor", commit, head]);
 // [DX-THIN1] Why: the integration builder runs the card's toy under its own engine holder, as before the card merge.
 // Rejected: borrowing the scorecard builder's reservations and image tags.
 const holder = process.env.DX_V01_MAC_HOLDER ?? "DX-V01";
-assert(holder === "DX-V01" || holder === "DX-THIN1");
+assert(["DX-V01", "DX-THIN1", "DX-PRF1"].includes(holder));
 const disk = fs.statfsSync(".");
 assert(disk.bavail * disk.bsize >= 10 * 1024 ** 3);
 const staging = path.resolve("runs/DX-V01");
@@ -33,12 +34,22 @@ const checkout = action === "--packages" ? fs.mkdtempSync(path.join(staging, "ma
 assert(path.dirname(checkout) === staging && /^mac-[a-zA-Z0-9]+$/.test(path.basename(checkout)));
 const repository = path.join(checkout, "repository");
 const runtime = path.dirname(execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" }).trim());
+// [DX-PRF1] Why: the release toy uses the release switches and the compact resource grant.
+// Rejected: applying the release settings to grouped or explicit option-off comparisons.
+const useRelease = action === "--fixture" && writer === "per-person-ordered" && process.env.DX_V01_RELEASE_PROFILE !== "0";
+const readerEnv = useRelease ? {
+  ...process.env,
+  DX_V01_READER: "tuned",
+  DX_V01_READ_PERMITS: resolveReadPermits(process.env.DX_V01_READ_PERMITS),
+} : process.env;
+const product = process.env.DX_S2_PRODUCT ?? (useRelease ? sdkEnvironment().TRIPLEX_DATOMIC_ORDERED_SAVES : undefined);
 const env = {
   ...Object.fromEntries(["PATH", "LANG", "LC_ALL", "HOME"].flatMap((name) =>
     process.env[name] ? [[name, process.env[name]]] : [],
   )),
   DX_V01_MAC_FIXTURE: "1",
   DX_V01_MAC_HOLDER: holder,
+  ...(useRelease ? { DX_V01_RELEASE_PROFILE: "1" } : {}),
   ...(process.env.DX_THIN1_CROSSCHECK === "1" ? { DX_THIN1_CROSSCHECK: "1" } : {}),
   ...(action === "--read-study-fixture" ? { DX_V01_MAC_READ_STUDY: "1" } : {}),
   TURBO_TELEMETRY_DISABLED: "1",
@@ -52,11 +63,11 @@ const env = {
   ...(process.env.DX_V01_TAPE || action === "--fixture"
     ? { DX_V01_TAPE: action === "--fixture" ? newRunTape(process.env.DX_V01_TAPE, age) : process.env.DX_V01_TAPE! } : {}),
   // [DX-CARD2] The tuned reader setting (v01/card-reader.ts), passed to the toy stack and the toy card.
-  ...Object.fromEntries((["DX_V01_READER", "DX_V01_READ_PERMITS"] as const).flatMap((name) => process.env[name] ? [[name, process.env[name]]] : [])),
+  ...Object.fromEntries((["DX_V01_READER", "DX_V01_READ_PERMITS"] as const).flatMap((name) => readerEnv[name] ? [[name, readerEnv[name]]] : [])),
   // [DX-S2] Every toy-card save through the product's path (0 or 1: the SDK's orderedSaves off or on).
-  ...(process.env.DX_S2_PRODUCT ? { DX_S2_PRODUCT: process.env.DX_S2_PRODUCT } : {}),
+  ...(product ? { DX_S2_PRODUCT: product } : {}),
 };
-const reader = readerFromEnvironment(process.env);
+const reader = readerFromEnvironment(readerEnv);
 const command = (bin: string, args: string[]) => execFileSync(bin, args, { env, stdio: "inherit" });
 if (action === "--packages") {
   console.log("Mac checkout " + checkout);
@@ -112,6 +123,7 @@ if (action === "--packages") {
     if (action === "--fixture") {
       const { writeAdoptedCard } = await import("./adopted-card.ts");
       writeAdoptedCard({ source: commit, age, writer, creditMode, toy: true, campaign, tape: parseCardTape(env.DX_V01_TAPE), reader,
+        ...(useRelease ? { writerOptions: writerOptionsSet({ ...gatewayEnvironment("write"), DX_S2_PRODUCT: product }) } : {}),
         out: fixture, forecast: "Mac diagnostics from the SCALE1 loader fixture." });
     }
   }

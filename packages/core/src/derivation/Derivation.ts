@@ -215,6 +215,9 @@ const tripleMatches = (
   clause: PatternClause,
   row: Readonly<Record<string, Constant | null>>,
 ): boolean =>
+  // [DX-BLD1] Why: a removal marker cannot support a binding for a readable value.
+  // Rejected: treating the missing payload as a constant match.
+  triple.value.type !== "erased" &&
   termMatches(clause[0], triple.entityId, row) &&
   termMatches(clause[1], triple.attribute, row) &&
   termMatches(clause[2], tripleValueConstant(triple.value), row) &&

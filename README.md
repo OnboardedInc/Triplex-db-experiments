@@ -26,10 +26,9 @@ back-office systems, built on Effect. Every write records who made it, which ver
 governed it, and when it was true, so audit questions and open work become queries instead of
 investigations.
 
-[Documentation](https://triplex.build) ·
-[Modeling guide for agents](https://triplex.build/agents) ·
-[`llms.txt`](https://triplex.build/llms.txt) ·
-[GitHub](https://github.com/bjacobso/triplex) ·
+[Triplex 0.1 documentation](docs/index.md) ·
+[Playground setup](docs/getting-started.md) ·
+[Connect an MCP client](docs/agents.md) ·
 [Security](SECURITY.md)
 
 Triplex stores what is true, what was true, which versioned rules governed each write, and what
@@ -79,6 +78,10 @@ and never ask about history or provenance. Triplex is a system of record, not a 
 
 ## Installation and evaluation
 
+### Local Datomic playground
+
+From a clean clone of this repository, run `pnpm playground start` with Node 22.18 or newer, pnpm 10.11.0, and Docker running. The launcher builds and starts the playground API and Triplex Console, seeds invented data, and prints the loopback URLs and a command to connect an MCP client. Run `pnpm playground stop` from another terminal in the checkout to remove the stack. See the [playground guide](AGENTS-PLAYGROUND.md) for API examples and the removal-on-request walkthrough.
+
 Install the core package and its Effect peer dependency from npm:
 
 ```sh
@@ -97,9 +100,7 @@ pnpm exec tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/getting-start
 
 Do not use the superseded `@bjacobso` canaries for new work. Triplex is ESM-only, targets Node.js
 22+, and is aligned to `effect@4.0.3`. The browser-safe core also runs in modern browsers and
-edge runtimes. The [website quickstart](docs/getting-started.md) includes expected output, Effect
-layer lifetime, and SQLite persistence. The coordinated package publication process is documented
-in [Releasing Triplex](docs/releasing.md).
+edge runtimes. The [Triplex 0.1 SDK guide](docs/sdk.md) shows how to use the private source checkout.
 
 ## Quick start
 
@@ -351,8 +352,7 @@ through the same atomic `Triples` boundary. `ConfigRuntime` evaluates against a 
 `EntityValidation` records queryable observations; `GraphConstraint` can opt a command into atomic
 required/cardinality/uniqueness/reference-target enforcement.
 
-Read the [configuration guide](docs/configuration.md) for releases, refs, validation, enforcement,
-and the exact tamper-evidence guarantee.
+Read the [Publish guide](docs/publish.md) for release activation and progress in the 0.1 playground.
 
 ## Datalog and derived facts
 
@@ -372,8 +372,7 @@ Future `validFrom` and `validTo` edges produce a `nextTemporalBoundary`, allowin
 to reopen expiry-driven work without polling the whole database. Read-only overlays preview
 hypothetical facts without mutating the source store or journal.
 
-- [Datalog guide](docs/datalog.md)
-- [Derivations guide](docs/derivations.md)
+- [Local actions and Console tools](docs/tools.md)
 - [Compliance host demo](examples/compliance-host) — config, facts, feed catch-up, reconciliation,
   hypothetical planning, and expiry-driven reopening in one standalone scenario
 
@@ -407,7 +406,8 @@ OpenAPI 3.1 without retaining the TypeScript DSL declarations. Hosts provide `Tr
 Fetch-level integration suite. Wire objects use full global keywords, writes are atomic and pinned
 to one immutable config snapshot, and historical snapshot URLs are read-only by default.
 
-See the [HTTP API guide](docs/http-api.md) and [standalone host](examples/http-api).
+See the [standalone host](examples/http-api). The [0.1 playground API guide](docs/local-api.md)
+documents the local release's actions.
 
 ## Agent CLI
 
@@ -470,8 +470,7 @@ position pins later pages while concurrent commands continue to commit.
 temporal basis, and database scope. The first page pins an exact commit-position snapshot, so later
 writes cannot move rows between pages.
 
-Read [Operational primitives](docs/operational-primitives.md) for the transaction, concurrency,
-pagination, projection, and host/runtime boundaries.
+Read [Pinned reads](docs/pinned-reads.md) for pagination at an exact commit.
 
 ## Storage backends
 
@@ -579,27 +578,17 @@ compose storage and query layers with a validated database scope and explicit ca
 `@triplex-build/triplex/internal` remains unstable implementation support for legacy adapter code.
 Public exports resolve only to built `dist` files.
 
-## Documentation
+## Triplex 0.1 documentation
 
-| Document                                                      | Purpose                                                      |
-| ------------------------------------------------------------- | ------------------------------------------------------------ |
-| [Getting started](docs/getting-started.md)                    | First runnable program, output, and persistence              |
-| [Modeling a back-office domain](docs/agents.md)               | Prescriptive guide for agents: mapping, rules, anti-patterns |
-| [Playground](docs/playground.md)                              | Local in-browser database with selectable domains            |
-| [Core concepts](docs/concepts.md)                             | Facts, time, configuration, derivation, and ownership        |
-| [Configuration walkthrough](docs/configuration-versioning.md) | Publish, promote, pin, inspect, and roll back config         |
-| [CLI and dashboard](docs/tools.md)                            | Operate and explore a source-checkout database               |
-| [Troubleshooting](docs/troubleshooting.md)                    | Common failures and surprising semantics                     |
-| [Current state](docs/current-state.md)                        | Delivered behavior, maturity, limitations, releases          |
-| [Datalog](docs/datalog.md)                                    | Query syntax and backend-independent semantics               |
-| [Configuration reference](docs/configuration.md)              | Types, releases, refs, validation, and proofs                |
-| [Derivations](docs/derivations.md)                            | Candidates, provenance, materialization, overlays            |
-| [Operational primitives](docs/operational-primitives.md)      | Transactions, journal, concurrency, projections              |
-| [Host integration](docs/host-integration.md)                  | Runtime composition and data-migration guidance              |
-| [Custom runtimes](docs/custom-runtimes.md)                    | Public runtime builders, capabilities, and backend contracts |
-| [Architecture](ARCHITECTURE.md)                               | Package boundaries and dependency direction                  |
-| [Roadmap](docs/roadmap.md)                                    | Release gates and future work                                |
-| [Source provenance](docs/provenance.md)                       | Imported repository history                                  |
+| Document | Purpose |
+| --- | --- |
+| [Getting started](docs/getting-started.md) | Clone the private source and start or stop the playground. |
+| [SDK guide](docs/sdk.md) | Model a subject, save facts and check a receipt. |
+| [Console tour](docs/console.md) | Find a subject and inspect a change. |
+| [Local API](docs/local-api.md) | Discover and call playground operations. |
+| [Connect an MCP client](docs/agents.md) | Discover tools, read a subject and confirm a save. |
+| [Current state](docs/current-state.md) | Read the measured results and known limits. |
+| [Repository architecture](ARCHITECTURE.md) | Find package boundaries and dependency direction in this checkout. |
 
 The focused configuration explorer remains under [`examples/config-explorer`](examples/config-explorer),
 and the full database dashboard lives under [`packages/dashboard`](packages/dashboard).
@@ -608,6 +597,7 @@ and the full database dashboard lives under [`packages/dashboard`](packages/dash
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm build
 pnpm check
 pnpm pack:check
 ```

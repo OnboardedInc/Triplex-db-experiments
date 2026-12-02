@@ -2,15 +2,14 @@
   "name": "triplex-demo-mcp",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
   "description": "Triplex Console's local functions: the tool catalogue, the MCP server and the console's HTTP server, for one Triplex database reached through SSH port forwards.",
+  "license": "UNLICENSED",
+  "type": "module",
   "scripts": {
     "mcp": "node src/mcp.ts",
     "console": "node src/page.ts",
-    "proof": "node src/proof.ts",
     "gate:catalogue": "node src/gate-catalogue.ts",
     "typecheck": "tsc --noEmit",
-    "prove": "node src/prove.ts",
     "gate:g12": "node src/gate-g12.ts",
     "gate:config": "node src/gate-config.ts",
     "gate:entities": "node src/gate-entities.ts",
@@ -21,7 +20,7 @@
     "@triplex-build/triplex": "workspace:^",
     "@triplex-build/triplex-datomic": "workspace:^",
     "effect": "catalog:",
-    "zod": "4.6.5"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:"

@@ -106,10 +106,7 @@ export async function listen(port: number, controls: Controls) {
   const assets = new Map(
     await Promise.all(
       [...staticFiles].map(async ([route, [file, type]]) => {
-        const content = await readFile(
-          new URL("../../packages/dashboard/playground/" + file, import.meta.url),
-          "utf8",
-        );
+        const content = await readFile(new URL("./ui/" + file, import.meta.url), "utf8");
         return [
           route,
           { bytes: file.endsWith(".ts") ? stripTypeScriptTypes(content) : content, type },

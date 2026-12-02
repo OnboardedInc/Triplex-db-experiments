@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Experimental Datomic gateway client for the Triplex lab",
+  "license": "UNLICENSED",
   "files": [
     "dist",
     "README.md"
@@ -25,13 +26,13 @@
   "dependencies": {
     "@triplex-build/triplex": "workspace:^"
   },
+  "devDependencies": {
+    "@triplex-build/triplex-testkit": "workspace:^"
+  },
   "peerDependencies": {
     "effect": "catalog:"
   },
   "engines": {
     "node": ">=22"
-  },
-  "devDependencies": {
-    "@triplex-build/triplex-testkit": "workspace:^"
   }
 }

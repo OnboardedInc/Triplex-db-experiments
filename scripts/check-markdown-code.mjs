@@ -98,9 +98,9 @@ if (snippets.length === 0) {
   );
 }
 
-// Keep virtual consumers below a workspace package so normal Node resolution finds
-// its workspace-linked dependencies and the built package export maps.
-const temporaryRoot = await mkdtemp(join(root, "test/integration/.markdown-snippets-"));
+// [DX-REL2] Why: the exported playground links to the built package export maps.
+// Rejected: the integration workspace (the release omits it).
+const temporaryRoot = await mkdtemp(join(root, "examples/playground/.markdown-snippets-"));
 const origins = new Map();
 
 try {

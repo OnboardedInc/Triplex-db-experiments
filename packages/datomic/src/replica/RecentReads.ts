@@ -60,7 +60,9 @@ export class RecentReads {
     )
       throw new TypeError("Invalid recent-read budget");
   }
-  get strictRecordClocks(): boolean { return this.strictClocks; }
+  get strictRecordClocks(): boolean {
+    return this.strictClocks;
+  }
   // [DX-RD1] Why: distinguish a proven evicted time range from an unresolved clock or missing entity.
   // Rejected: inferring the retained time range from a reader's caller-supplied position hint.
   retainedClockFloor(): number | undefined {
@@ -71,7 +73,8 @@ export class RecentReads {
   // Rejected: synthesizing a journal or backdating an entity to the bootstrap floor.
   admit(position: number, entries: ReadonlyMap<string, PackedEntity>): void {
     if (!this.valid || this.position !== position) throw new Error("Admission cut mismatch");
-    for (const id of entries.keys()) if (this.current.has(id)) throw new Error("Duplicate admission");
+    for (const id of entries.keys())
+      if (this.current.has(id)) throw new Error("Duplicate admission");
     for (const [id, entity] of entries) this.current.set(id, { from: position, entity });
   }
   apply(delta: ReadDelta, prepare?: (id: string, entity: PackedEntity) => PackedEntity): void {
@@ -86,7 +89,8 @@ export class RecentReads {
       this.lastTime = -Infinity;
       // [DX-R3-P8] Why: an unclocked strict rebuild still proves the prefix for the next validated journal.
       // Rejected: inventing the rebuild clock, or permanently disabling all later strict cuts.
-      this.timeSafe = (this.strictClocks && delta.recordTime === undefined) ||
+      this.timeSafe =
+        (this.strictClocks && delta.recordTime === undefined) ||
         (delta.recordTime !== undefined && Number.isFinite(delta.recordTime));
       this.floor = delta.position;
     } else if (!this.valid || delta.position !== this.position + 1) {
@@ -108,8 +112,13 @@ export class RecentReads {
       // [DX-T1-15] Why: attach read accelerators directly to a verified packed slice during a large bootstrap.
       // Rejected: a second full delta allocation, or allowing preparation to substitute a different payload or revision.
       const prepared = prepare ? prepare(id, entity) : entity;
-      if (prepared !== entity && (prepared.buffer !== entity.buffer || prepared.offset !== entity.offset ||
-          prepared.byteLength !== entity.byteLength || prepared.revision !== entity.revision))
+      if (
+        prepared !== entity &&
+        (prepared.buffer !== entity.buffer ||
+          prepared.offset !== entity.offset ||
+          prepared.byteLength !== entity.byteLength ||
+          prepared.revision !== entity.revision)
+      )
         throw new Error("Recent read preparation changed packed slice");
       if (old) {
         const version = { from: old.from, until: delta.position, entity: old.entity };
@@ -122,7 +131,8 @@ export class RecentReads {
       this.current.set(id, { from: delta.position, entity: prepared });
     }
     this.position = delta.position;
-    if (delta.recordTime !== undefined) this.noteTime(delta.recordTime, delta.position, delta.clockEnd);
+    if (delta.recordTime !== undefined)
+      this.noteTime(delta.recordTime, delta.position, delta.clockEnd);
     else if (!delta.reset || !this.strictClocks) this.timeSafe = false;
     this.floor = Math.max(this.floor, this.position - this.positions);
     while (this.retiredStart < this.retired.length) {
@@ -143,8 +153,12 @@ export class RecentReads {
       this.retiredStart = 0;
     }
     for (const [time, p] of this.times) {
-      if (p >= this.floor) { if (this.strictClocks && this.timeSafe) break; }
-      else { this.times.delete(time); this.clockEnds.delete(time); }
+      if (p >= this.floor) {
+        if (this.strictClocks && this.timeSafe) break;
+      } else {
+        this.times.delete(time);
+        this.clockEnds.delete(time);
+      }
     }
     this.valid = delta.valid;
   }
@@ -157,8 +171,13 @@ export class RecentReads {
     }
     if (!Number.isSafeInteger(p) || p < this.floor) return;
     const previous = this.times.get(time);
-    if (time < this.lastTime || (previous !== undefined && previous !== p &&
-      (end === undefined || this.clockEnds.get(time) !== end || previous >= end))) this.timeSafe = false;
+    if (
+      time < this.lastTime ||
+      (previous !== undefined &&
+        previous !== p &&
+        (end === undefined || this.clockEnds.get(time) !== end || previous >= end))
+    )
+      this.timeSafe = false;
     if (end !== undefined) {
       if (!Number.isSafeInteger(end) || end < p) this.timeSafe = false;
       else this.clockEnds.set(time, end);
@@ -183,12 +202,18 @@ export class RecentReads {
       // [DX-R3-P8] Why: strict clocks close at the final journal of the physical commit.
       // Rejected: waiting for another commit (unnecessary latency), or admitting a partial grouped commit.
       let mapped =
-        this.timeSafe && (p !== undefined || basis.recordedAt < this.lastTime || this.closed(basis.recordedAt))
+        this.timeSafe &&
+        (p !== undefined || basis.recordedAt < this.lastTime || this.closed(basis.recordedAt))
           ? this.times.get(basis.recordedAt)
           : undefined;
       // [DX-R3-P8] Why: a strict applied clock above t proves the exact prefix for intervening double values too.
       // Rejected: rounding t to a clock or extrapolating beyond the newest applied journal.
-      if (mapped === undefined && this.strictRecordClocks && this.timeSafe && basis.recordedAt < this.lastTime) {
+      if (
+        mapped === undefined &&
+        this.strictRecordClocks &&
+        this.timeSafe &&
+        basis.recordedAt < this.lastTime
+      ) {
         const oldest = this.retainedClockFloor();
         if (oldest === undefined || basis.recordedAt < oldest) return undefined;
         for (const [time, at] of this.times) {
@@ -309,7 +334,8 @@ export class RecentReads {
     this.lastTime = -Infinity;
     let lastPosition = -Infinity;
     for (const [time, position] of this.times) {
-      if (!Number.isFinite(time) || time <= this.lastTime || position <= lastPosition) this.timeSafe = false;
+      if (!Number.isFinite(time) || time <= this.lastTime || position <= lastPosition)
+        this.timeSafe = false;
       if (Number.isFinite(time)) this.lastTime = Math.max(this.lastTime, time);
       lastPosition = position;
     }

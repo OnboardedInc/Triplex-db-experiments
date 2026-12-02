@@ -5,14 +5,15 @@ import { open, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { liveGate } from "../../../../examples/playground/live-gate.ts";
+import { consoleGate, liveGate } from "../../../../examples/playground/live-gate.ts";
+import { loadFixture } from "../../../../examples/playground/fixture.ts";
 import { publicPlayground } from "../../../../examples/playground/r2.ts";
 import { manifestReader } from "../../../../examples/playground/bundle.ts";
 import { parseSnapshot } from "../../../../examples/playground/snapshot.ts";
 import { repo, Stack } from "../../../../examples/playground/stack.ts";
 
 const run = promisify(execFile);
-type Inputs = {
+type CloneInputs = {
   out: string;
   stack: Stack;
   prefix: string;
@@ -20,17 +21,20 @@ type Inputs = {
   head: string;
   slot: string;
   host: string;
+  store: string;
+  signal: AbortSignal;
+};
+type SnapshotInput = {
   tier: string;
   source: string;
   sha256: string;
-  store: string;
-  signal: AbortSignal;
   chromium: (url: string, cwd: string) => Promise<void>;
 };
 const get = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+const epoch = () => Number(execFileSync("date", ["+%s"], { encoding: "utf8" }).trim());
 
-export async function roundTrip(input: Inputs) {
+export async function roundTrip(input: CloneInputs & SnapshotInput) {
   const { out, tier, source } = input;
   assert(/^[a-f0-9]{64}$/.test(input.sha256));
   const url = new URL(source);
@@ -41,21 +45,32 @@ export async function roundTrip(input: Inputs) {
   );
   const checkout = join(out, "clone");
   try {
-    return await fromClone(input, checkout);
+    return await fromClone(input, checkout, input);
   } finally {
     await rm(checkout, { recursive: true, force: true });
   }
 }
 
-async function fromClone(input: Inputs, checkout: string) {
-  const { out, stack, prefix, head, ownerFile, tier, source, store, signal } = input;
-  const manifest = await manifestReader(source, join(out, "manifest-probe"), signal);
-  assert.equal(manifest.checksum, input.sha256);
-  const named = parseSnapshot(manifest.initial, tier);
-  // [DX-PLAY1] Why: the gate clones the exact published tree without copying the lab's large Git object store.
-  // Rejected: inheriting workspace node_modules, a build output or data cache from the builder.
-  await run("git", ["clone", "--quiet", "--shared", "--no-checkout", repo, checkout], { signal });
-  await run("git", ["checkout", "--quiet", "--detach", head], { cwd: checkout, signal });
+export async function fromClone(
+  input: CloneInputs,
+  checkout: string,
+  snapshot?: SnapshotInput,
+  releaseConsole = false,
+) {
+  const { out, stack, prefix, head, ownerFile, store, signal } = input;
+  const manifest =
+    snapshot && (await manifestReader(snapshot.source, join(out, "manifest-probe"), signal));
+  const named = manifest && snapshot && parseSnapshot(manifest.initial, snapshot.tier);
+  if (snapshot) {
+    assert.equal(manifest?.checksum, snapshot.sha256);
+    // [DX-PLAY1] Why: clone the exact tree without copying the lab's large Git object store.
+    // Rejected: inheriting node_modules, a build output or a data cache from the builder.
+    await run("git", ["clone", "--quiet", "--shared", "--no-checkout", repo, checkout], { signal });
+    await run("git", ["checkout", "--quiet", "--detach", head], { cwd: checkout, signal });
+  }
+  // [DX-BLD1] Why: bind the laptop launcher to the clean checkout and this slot before running it.
+  // Rejected: sharing the builder's installed workspace to prove clean-clone setup.
+  assert.notEqual(await realpath(checkout), await realpath(repo));
   assert.equal(get(checkout, "rev-parse", "HEAD"), head);
   assert.equal(get(checkout, "status", "--porcelain"), "");
   for (const path of ["node_modules", ".runtime", ".cache", "packages/datomic/dist"])
@@ -78,6 +93,7 @@ async function fromClone(input: Inputs, checkout: string) {
     ...process.env,
     DOCKER_HOST: input.host,
     PLAYGROUND_LAB_GRANT: grant,
+    PLAYGROUND_LAB_ENTRY: join(import.meta.dirname, "grant.ts"),
     PLAYGROUND_PNPM_STORE: store,
     CI: "true",
   };
@@ -87,11 +103,10 @@ async function fromClone(input: Inputs, checkout: string) {
     "--config.store-dir=" + store,
     "playground",
     "start",
-    "--tier",
-    tier,
-    "--data",
-    source,
+    ...(snapshot ? ["--tier", snapshot.tier, "--data", snapshot.source] : []),
     "--port",
+    "0",
+    "--console-port",
     "0",
     "--write-port",
     "0",
@@ -101,6 +116,7 @@ async function fromClone(input: Inputs, checkout: string) {
   const owner = join(checkout, ".runtime/playground/owner.json");
   const output = await open(join(out, "start.txt"), "wx");
   const starting = performance.now();
+  const startEpoch = epoch();
   const child = spawn("pnpm", args, {
     cwd: checkout,
     env,
@@ -116,17 +132,24 @@ async function fromClone(input: Inputs, checkout: string) {
   });
   await output.close();
   let api = "";
+  let consoleUrl = "";
   let readyMs: number | undefined;
+  let readyEpoch: number | undefined;
+  let stopEpoch: number | undefined;
+  let stoppedEpoch: number | undefined;
   try {
     while (performance.now() - starting < 360_000) {
       signal.throwIfAborted();
       assert.equal(status, undefined, "The cloned playground exited before readiness");
       if (existsSync(owner)) {
         const current = await readFile(owner, "utf8")
-          .then((text) => JSON.parse(text) as { prefix: string; port: number })
+          .then(
+            (text) => JSON.parse(text) as { prefix: string; port: number; consolePort?: number },
+          )
           .catch(() => undefined);
-        if (current?.port && current.prefix === prefix) {
+        if (current?.port && current.consolePort && current.prefix === prefix) {
           api = "http://127.0.0.1:" + current.port;
+          consoleUrl = "http://127.0.0.1:" + current.consolePort;
           const response = await fetch(api + "/health", {
             signal: AbortSignal.timeout(2000),
           }).catch(() => undefined);
@@ -140,19 +163,38 @@ async function fromClone(input: Inputs, checkout: string) {
       await delay(500, undefined, { signal });
     }
     assert(api, "The cloned playground did not become ready");
+    readyEpoch = epoch();
     readyMs = performance.now() - starting;
-    const actions = await liveGate(api, manifest.checksum, { plan: named.plan, cwd: checkout });
+    const release = releaseConsole
+      ? await (
+          await import("./console-release.mjs")
+        ).openReleaseConsole({ api, consoleUrl, checkout, out, head })
+      : undefined;
+    await release?.remove();
+    const actions = await liveGate(api, manifest?.checksum ?? loadFixture().checksum, {
+      ...(named ? { plan: named.plan } : {}),
+      cwd: checkout,
+    });
     await writeFile(join(out, "actions.json"), JSON.stringify(actions, null, 2) + "\n", {
       flag: "wx",
     });
-    await input.chromium(api, checkout);
+    if (!snapshot) {
+      const consoleResult = await consoleGate(consoleUrl, checkout);
+      await writeFile(join(out, "console.json"), JSON.stringify(consoleResult) + "\n", {
+        flag: "wx",
+      });
+    }
+    await release?.check(actions);
+    await snapshot?.chromium(api, checkout);
   } finally {
     try {
+      stopEpoch = epoch();
       const stopped = await run("pnpm", ["--config.store-dir=" + store, "playground", "stop"], {
         cwd: checkout,
         env,
         timeout: 170_000,
       });
+      stoppedEpoch = epoch();
       await writeFile(join(out, "stop.txt"), stopped.stdout + stopped.stderr, { flag: "wx" });
       const deadline = AbortSignal.timeout(15_000);
       for (;;) {
@@ -186,22 +228,28 @@ async function fromClone(input: Inputs, checkout: string) {
   }
   assert.deepEqual(await stack.inventory(), { ps: [], volume: [], network: [], image: [] });
   await assert.rejects(fetch(api + "/health", { signal: AbortSignal.timeout(2000) }));
+  await assert.rejects(fetch(consoleUrl + "/api/health", { signal: AbortSignal.timeout(2000) }));
+  assert.equal(get(checkout, "rev-parse", "HEAD"), head);
+  assert.equal(get(checkout, "status", "--porcelain"), "");
   assert.equal(get(repo, "rev-parse", "HEAD"), head);
   assert.equal(get(repo, "status", "--porcelain"), "");
   await writeFile(
     join(out, "roundtrip.json"),
     JSON.stringify(
       {
-        tier,
-        source,
-        sha256: manifest.checksum,
+        tier: snapshot?.tier ?? "small",
+        source: snapshot?.source ?? "tracked fixture",
+        sha256: manifest?.checksum ?? loadFixture().checksum,
         head,
         slot: input.slot,
         prefix,
+        startEpoch,
+        readyEpoch,
+        stopEpoch,
+        stoppedEpoch,
         readyMs,
         timingClass: "Mac diagnostic",
-        checkpoint: named.checkpoint,
-        objects: named.objects,
+        ...(named ? { checkpoint: named.checkpoint, objects: named.objects } : {}),
         cleanup: { ps: [], volume: [], network: [], image: [] },
       },
       null,

@@ -62,8 +62,13 @@ describe("ReadAtLeast", () => {
     expect(floor.raise({ position: 15 }).request()).toEqual({ position: 15, waitMs: 300 });
     expect(new ReadAtLeast().request()).toBeUndefined();
     expect(new ReadAtLeast(4).request()).toEqual({ position: 4 });
-    for (const bad of [() => new ReadAtLeast(-1), () => new ReadAtLeast(1.5), () => new ReadAtLeast(1, { waitMs: 0 }),
-      () => new ReadAtLeast(1, { waitMs: 2001 }), () => new ReadAtLeast().raise(Number.NaN)])
+    for (const bad of [
+      () => new ReadAtLeast(-1),
+      () => new ReadAtLeast(1.5),
+      () => new ReadAtLeast(1, { waitMs: 0 }),
+      () => new ReadAtLeast(1, { waitMs: 2001 }),
+      () => new ReadAtLeast().raise(Number.NaN),
+    ])
       expect(bad).toThrow(RangeError);
   });
 });
@@ -79,20 +84,28 @@ describe("DatomicClient at-least reads", () => {
   it("sends the position and wait, and checks the echo and the answer", async () => {
     let reply: unknown = basisReply(9, 7);
     const { client, calls } = await gateway(() => ({ body: reply }));
-    expect((await client.basis("s2-abc", { position: 7, waitMs: 300 })).position).toEqual(tagged(9));
+    expect((await client.basis("s2-abc", { position: 7, waitMs: 300 })).position).toEqual(
+      tagged(9),
+    );
     expect(calls.at(-1)!.url).toBe("/v1/db/s2-abc/basis?atLeast=7&waitMs=300");
     await client.basis("s2-abc", { position: 7 });
     expect(calls.at(-1)!.url).toBe("/v1/db/s2-abc/basis?atLeast=7");
     reply = basisReply(9);
     await expect(client.basis("s2-abc", { position: 7 })).rejects.toThrow(/did not confirm/);
     reply = basisReply(6, 7);
-    await expect(client.basis("s2-abc", { position: 7 })).rejects.toThrow(/before the at-least position 7/);
+    await expect(client.basis("s2-abc", { position: 7 })).rejects.toThrow(
+      /before the at-least position 7/,
+    );
     await expect(client.basis("s2-abc", { position: -2 })).rejects.toThrow(RangeError);
   });
   it("reports a timeout with the gateway's head", async () => {
     const { client } = await gateway(() => ({
       status: 409,
-      body: { code: "AtLeastTimeout", message: "The gateway's peer did not reach position 8", maximum: 6 },
+      body: {
+        code: "AtLeastTimeout",
+        message: "The gateway's peer did not reach position 8",
+        maximum: 6,
+      },
     }));
     const error = await client.basis("s2-abc", { position: 8 }).catch((e) => e);
     expect(error).toBeInstanceOf(DatomicHttpError);
@@ -101,12 +114,23 @@ describe("DatomicClient at-least reads", () => {
     expect((mapped as DatomicAtLeastTimeout).head).toBe(6);
   });
   it("asks an unpinned snapshot for at least the position and refuses a pinned one", async () => {
-    const { client, calls } = await gateway(() => ({ body: { handle: "h", position: tagged(11), atLeast: 10 } }));
-    expect(await client.begin("s2-abc", { validAt: 1 }, { position: 10, waitMs: 50 })).toEqual({ handle: "h", position: 11 });
-    expect(JSON.parse(calls.at(-1)!.body)).toEqual({ basis: { validAt: 1 }, atLeastPosition: 10, basisWaitMs: 50 });
+    const { client, calls } = await gateway(() => ({
+      body: { handle: "h", position: tagged(11), atLeast: 10 },
+    }));
+    expect(await client.begin("s2-abc", { validAt: 1 }, { position: 10, waitMs: 50 })).toEqual({
+      handle: "h",
+      position: 11,
+    });
+    expect(JSON.parse(calls.at(-1)!.body)).toEqual({
+      basis: { validAt: 1 },
+      atLeastPosition: 10,
+      basisWaitMs: 50,
+    });
     await client.begin("s2-abc", { validAt: 1 });
     expect(JSON.parse(calls.at(-1)!.body)).toEqual({ basis: { validAt: 1 } });
-    await expect(client.begin("s2-abc", { validAt: 1, recordedPosition: 3 }, { position: 10 })).rejects.toThrow(TypeError);
+    await expect(
+      client.begin("s2-abc", { validAt: 1, recordedPosition: 3 }, { position: 10 }),
+    ).rejects.toThrow(TypeError);
     expect(calls).toHaveLength(2);
   });
 });
@@ -117,10 +141,14 @@ describe("DatomicClient at-least row and subject reads", () => {
     const { client, calls } = await gateway(() => ({ body: reply }));
     expect(await client.rows("s2-abc", { pattern: {}, atLeastPosition: 4 })).toEqual([]);
     reply = { rows: [] };
-    await expect(client.rows("s2-abc", { pattern: {}, atLeastPosition: 4 })).rejects.toThrow(/did not confirm/);
+    await expect(client.rows("s2-abc", { pattern: {}, atLeastPosition: 4 })).rejects.toThrow(
+      /did not confirm/,
+    );
     expect(await client.rows("s2-abc", { pattern: {} })).toEqual([]);
     await expect(
-      client.reachEntities("s2-abc", ["r"], { validAt: 1, recordedPosition: 2 }, false, false, { position: 4 }),
+      client.reachEntities("s2-abc", ["r"], { validAt: 1, recordedPosition: 2 }, false, false, {
+        position: 4,
+      }),
     ).rejects.toThrow(TypeError);
     expect(calls).toHaveLength(3);
   });

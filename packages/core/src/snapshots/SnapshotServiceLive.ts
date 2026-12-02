@@ -157,7 +157,11 @@ const makeSnapshotWriter = Effect.gen(function* () {
         );
 
         // Build canonical JSON and hash
-        const attributes = triplesToAttributeMap(triples);
+        const attributes = yield* Effect.try({
+          try: () => triplesToAttributeMap(triples),
+          catch: (cause) =>
+            new SnapshotError({ message: `Failed to encode entity ${entityId}`, cause }),
+        });
         const canonical = canonicalize(attributes);
         const hash = hashCanonical(canonical);
         const byteSize = new TextEncoder().encode(canonical).byteLength;

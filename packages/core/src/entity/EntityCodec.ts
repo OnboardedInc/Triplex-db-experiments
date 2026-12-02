@@ -13,7 +13,7 @@ import { EntityId } from "../Branded.js";
 import * as CanonicalJson from "../content/CanonicalJson.js";
 import * as TypeSchema from "../config/TypeSchema.js";
 import type { Triple } from "../Triple.js";
-import { integer, type IntegerValue, type TripleValue } from "../Value.js";
+import { integer, type IntegerValue, type ReadValue, type TripleValue } from "../Value.js";
 import type { AttributeDescriptor, EntityDescriptor } from "./Descriptors.js";
 import { EntityInputError, EntityShapeError } from "./Errors.js";
 
@@ -156,8 +156,10 @@ export const decodeInput = (
 const decodeStoredValue = (
   entityId: string,
   attribute: AttributeDescriptor,
-  value: TripleValue,
+  value: ReadValue,
 ): unknown => {
+  // [DX-REL3] Why: stored facts can contain a removal marker, which the existing storage check rejects.
+  // Rejected: widening writable TripleValue (the marker is read-only).
   if (value.type !== attribute.storage) {
     throw conflict(
       entityId,

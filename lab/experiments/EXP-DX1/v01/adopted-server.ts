@@ -20,7 +20,8 @@ import { parseWindow, parseCredits } from "./server-workload.ts";
 import { realSeed, proveRealistic } from "./realistic.ts";
 import { physicalTelemetry } from "./cell-telemetry.ts";
 import { firstOffer, FirstOfferReached } from "../ha1/first-offer.ts";
-import { p1Reader, randomLineMinutes, readerFromEnvironment, readerLaunch, readerStackOptions } from "./card-reader.ts";
+import { applyReaderCpu } from "../../../../profiles/v0.1.mjs";
+import { checkReadPermits, checkReaderOptions, p1Reader, randomLineMinutes, readerFromEnvironment, readerLaunch, readerStackOptions, type CardReader } from "./card-reader.ts";
 
 const [source, campaign, deadlineText, seedDir, imagePin, transferPin, age, requestedWriter, jvm, agedFile, agedPin,
   agedDump, agedDumpPin, txJvm, walDirectory, armText, startedText, forecast, windowText, creditText, writeJvm, pgdataSource, ...pgdataPaths] = process.argv.slice(2);
@@ -31,6 +32,7 @@ assert(jvmProfiles.includes(jvm as JvmProfile) && jvmProfiles.includes(txJvm as 
 const windowSeconds = parseWindow(windowText), creditMode = parseCredits(creditText);
 // [DX-CARD2] run.ts passes the reader setting in the environment, as it does the profile and the tape.
 const reader = readerFromEnvironment(process.env);
+const readerOptions = readerStackOptions(reader);
 assert(!reader || age !== "realistic", "The tuned reader's random-subject line reads the SCALE1 deep population");
 const { budget, comparisonMinutes } = timeBudget(windowSeconds, age === "realistic", randomLineMinutes(reader));
 // [DX-INT1] Why: run.ts passes the named server profile in the environment so the positional command line is unchanged.
@@ -38,6 +40,7 @@ const { budget, comparisonMinutes } = timeBudget(windowSeconds, age === "realist
 const profile = (process.env.DX_V01_PROFILE ?? defaultServerProfile) as ServerProfile;
 assert(serverProfiles.includes(profile), "Unknown server profile");
 const policy = launchProfile(profile, { jvm: jvm as JvmProfile, txJvm: txJvm as JvmProfile, writeJvm: writeJvm as JvmProfile, creditMode, ...readerLaunch(reader) });
+if (process.env.DX_RELEASE_CATALOGUE && reader) applyReaderCpu(policy["gw-r"], "server");
 const diagnostics = writeDiagnostics(requestedWriter, process.env);
 // [DX-INT1] Why: run.ts passes the save tape in the environment, as it does the profile (v01/production-card.ts).
 const cardTape = parseCardTape(process.env.DX_V01_TAPE);
@@ -140,7 +143,7 @@ for (const [i, stage] of stages.entries()) {
   let started: ReturnType<typeof startScaleStack>["engines"] | undefined;
   try {
     const options = { ...stackOptions(writer, attempt, diagnostics), DX_V01_CELL_COUNTERS: "1",
-      ...(cardTape === "saturday" ? {} : { DX_V01_COMMIT_READS: "1" }), ...readerStackOptions(reader) };
+      ...(cardTape === "saturday" ? {} : { DX_V01_COMMIT_READS: "1" }), ...readerOptions };
     if (copy) claimPgdata(copy, source, slot, attempt);
     placeDriver(onlineCpus);
     const { engines } = startScaleStack(out, slot, source, false, copy ? {
@@ -180,7 +183,7 @@ for (const [i, stage] of stages.entries()) {
       jsonFile(path.join(out, "realistic-live.json"), { at: Date.now(), source, slot, attempt, native, host: hex(fs.readFileSync("/etc/machine-id")), seal: seed.realisticBinding });
     }
     const head = expected ? await verifyAged(expected, out, slot, attempt, engines.pg!.address, engines["gw-r"]!.image) : seed.realistic?.proof.cut ?? seed.scope.cut;
-    if (reader) await checkReader(read, engines["gw-r"]!.id, out);
+    if (reader) await checkReader(read, engines["gw-r"]!.id, out, reader, readerOptions);
     assert(!stopping && Date.now() + 8 * 60_000 < stageEnd);
     verifiedLaunch = true;
     console.log(`[DX-V01] Verified live server startup for ${stage.name}/${loaded ? "loaded" : "zero"} before offers`);
@@ -290,16 +293,12 @@ async function verifyAged(expected: ReturnType<typeof openAged>, out: string, sl
   }
 }
 
-// [DX-CARD2] The tuned reader as the tuned arms checked it before their first read: both pinned options on (the
-// reader's own write options), and exactly the requested read permits in its container (none: one per core).
-async function checkReader(read: string, container: string, out: string) {
+// [DX-CARD2] Before offers, check the reader's own write options and exact container settings.
+async function checkReader(read: string, container: string, out: string, reader: CardReader, settings: Record<string, string>) {
   const options = await (await fetch(new URL("/v1/db/" + seed.scope.db + "/write-options", read), { signal: AbortSignal.timeout(5000) })).json() as any;
-  assert.deepEqual([options.options?.pinnedShortcut, options.options?.pinnedCutLookup], [true, true], "the reader does not run both pinned options");
   const env = JSON.parse(execFileSync("docker", ["inspect", "--format", "{{json .Config.Env}}", container], { encoding: "utf8" })) as string[];
-  const permits = env.filter((e) => e.startsWith("TX2_READ_PERMITS="));
-  assert.deepEqual(permits, reader!.readPermits ? ["TX2_READ_PERMITS=" + reader!.readPermits] : [], "the reader does not carry the requested read permits");
-  for (const want of ["TX2_PINNED_SHORTCUT=1", "TX2_PINNED_CUT_LOOKUP=1", "TX2_READ_FILTER_EARLY=1", "TX2_READ_PROFILE=1"])
-    assert(env.includes(want), "the reader lacks " + want);
+  const permits = checkReadPermits(reader, env);
+  checkReaderOptions(settings, options.options, env);
   jsonFile(path.join(out, "reader-check.json"), { source, at: Date.now(), reader, pinned: options.options, permits });
 }
 

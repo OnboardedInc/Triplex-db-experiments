@@ -53,6 +53,7 @@ export type CatalogueTool = {
   sentences: string[];
   description: string;
   changes: boolean;
+  unavailable?: string;
   annotations?: Record<string, boolean>;
   inputSchema: JsonSchema;
   /** A recorded example, when the catalogue carries one. */
@@ -74,6 +75,7 @@ export type Catalogue = {
 
 export type Connection = {
   kind: "toy" | "1b";
+  playground?: { validAt: number };
   database: string;
   label?: string;
   file?: string;

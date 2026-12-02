@@ -38,25 +38,56 @@ async function gateway(busyFirst = 0) {
     const more = rest.length > page.length;
     res.end(
       JSON.stringify({
-        database: "s2-x", account: body.account, position: body.basis?.recordedPosition ?? 9, t: "9", head: 9,
-        validAt: null, trailingBy: 0, result: "ids", ids: page, examined: page.length, segmentsLoaded: 0,
-        scanMicros: 1, stopped: more ? "limit" : "end", next: more ? JSON.stringify({ last: page.at(-1) }) : null,
+        database: "s2-x",
+        account: body.account,
+        position: body.basis?.recordedPosition ?? 9,
+        t: "9",
+        head: 9,
+        validAt: null,
+        trailingBy: 0,
+        result: "ids",
+        ids: page,
+        examined: page.length,
+        segmentsLoaded: 0,
+        scanMicros: 1,
+        stopped: more ? "limit" : "end",
+        next: more ? JSON.stringify({ last: page.at(-1) }) : null,
       }),
     );
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const { port } = server.address() as { port: number };
-  return { client: new DatomicClient(`http://127.0.0.1:${port}`, 5000), requests, close: () => server.close() };
+  return {
+    client: new DatomicClient(`http://127.0.0.1:${port}`, 5000),
+    requests,
+    close: () => server.close(),
+  };
 }
 const options: IdListOptions = {
-  types: { Subject: [{ account: "b", prefix: "pl:" }, { account: "a", prefix: "pl:" }] },
+  types: {
+    Subject: [
+      { account: "b", prefix: "pl:" },
+      { account: "a", prefix: "pl:" },
+    ],
+  },
 };
 
 describe("ID lists in the SDK", () => {
   it("refuses ranges that would list an entity twice, and bad accounts", () => {
-    expect(() => validateIdListOptions({ types: { T: [{ account: "a", prefix: "pl:" }, { account: "a", prefix: "pl:0" }] } })).toThrow(/inside range/);
-    expect(() => validateIdListOptions({ types: { T: [{ account: "a/b", prefix: "" }] } })).toThrow(/invalid account/);
+    expect(() =>
+      validateIdListOptions({
+        types: {
+          T: [
+            { account: "a", prefix: "pl:" },
+            { account: "a", prefix: "pl:0" },
+          ],
+        },
+      }),
+    ).toThrow(/inside range/);
+    expect(() => validateIdListOptions({ types: { T: [{ account: "a/b", prefix: "" }] } })).toThrow(
+      /invalid account/,
+    );
     expect(() => validateIdListOptions({ types: { T: [] } })).toThrow(/no ID range/);
     expect(() => validateIdListOptions({ types: configStoreIdLists })).not.toThrow();
   });
@@ -64,12 +95,36 @@ describe("ID lists in the SDK", () => {
     const g = await gateway();
     try {
       const all: string[] = [];
-      for await (const page of candidateIds(g.client, "s2-x", options, "Subject", 9, undefined, () => 1000)) all.push(...page);
+      for await (const page of candidateIds(
+        g.client,
+        "s2-x",
+        options,
+        "Subject",
+        9,
+        undefined,
+        () => 1000,
+      ))
+        all.push(...page);
       expect(all).toEqual([...ids["acct/a/pl:"]!, ...ids["acct/b/pl:"]!]);
       const after: string[] = [];
-      for await (const page of candidateIds(g.client, "s2-x", options, "Subject", 9, "acct/a/pl:00000002", () => 1000)) after.push(...page);
+      for await (const page of candidateIds(
+        g.client,
+        "s2-x",
+        options,
+        "Subject",
+        9,
+        "acct/a/pl:00000002",
+        () => 1000,
+      ))
+        after.push(...page);
       expect(after).toEqual(["acct/a/pl:00000003", ...ids["acct/b/pl:"]!]);
-      expect(g.requests.every((r) => r["cursor"] !== undefined || (r["basis"] as { recordedPosition: number }).recordedPosition === 9)).toBe(true);
+      expect(
+        g.requests.every(
+          (r) =>
+            r["cursor"] !== undefined ||
+            (r["basis"] as { recordedPosition: number }).recordedPosition === 9,
+        ),
+      ).toBe(true);
     } finally {
       g.client.close();
       g.close();
@@ -78,7 +133,12 @@ describe("ID lists in the SDK", () => {
   it("waits out IndexBusy, then fails after its attempts", async () => {
     const g = await gateway(3);
     try {
-      const page = await listIdsPage(g.client, "s2-x", { account: "a", prefix: "pl:", bounds: { ms: 1 } }, 5);
+      const page = await listIdsPage(
+        g.client,
+        "s2-x",
+        { account: "a", prefix: "pl:", bounds: { ms: 1 } },
+        5,
+      );
       expect(page.ids).toEqual(ids["acct/a/pl:"]!.slice(0, 2));
       expect(g.requests.length).toBe(4);
     } finally {
@@ -87,7 +147,9 @@ describe("ID lists in the SDK", () => {
     }
     const h = await gateway(10);
     try {
-      await expect(listIdsPage(h.client, "s2-x", { account: "a", prefix: "pl:", bounds: { ms: 1 } }, 3)).rejects.toMatchObject({ code: "IndexBusy" });
+      await expect(
+        listIdsPage(h.client, "s2-x", { account: "a", prefix: "pl:", bounds: { ms: 1 } }, 3),
+      ).rejects.toMatchObject({ code: "IndexBusy" });
     } finally {
       h.client.close();
       h.close();
@@ -96,14 +158,36 @@ describe("ID lists in the SDK", () => {
   it("keeps only entities with a fact of the type and reports whether another follows", async () => {
     const g = await gateway();
     try {
-      const row = (entity_id: string, entity_type: string | null) => ({ entity_id, entity_type }) as never;
+      const row = (entity_id: string, entity_type: string | null) =>
+        ({ entity_id, entity_type }) as never;
       const read = async (batch: readonly string[]) =>
-        new Map(batch.map((id) => [id, id.endsWith("2") ? [row(id, "Other")] : [row(id, "Subject")]] as const));
+        new Map(
+          batch.map(
+            (id) => [id, id.endsWith("2") ? [row(id, "Other")] : [row(id, "Subject")]] as const,
+          ),
+        );
       const basis = { validAt: 1, recordedPosition: 9 };
-      const first = await entityPage(g.client, "s2-x", options, read, { entityType: "Subject", limit: 2, basis }, 9);
-      expect(first.entities.map(([id]) => id)).toEqual(["acct/a/pl:00000001", "acct/a/pl:00000003"]);
+      const first = await entityPage(
+        g.client,
+        "s2-x",
+        options,
+        read,
+        { entityType: "Subject", limit: 2, basis },
+        9,
+      );
+      expect(first.entities.map(([id]) => id)).toEqual([
+        "acct/a/pl:00000001",
+        "acct/a/pl:00000003",
+      ]);
       expect(first.more).toBe(true);
-      const second = await entityPage(g.client, "s2-x", options, read, { entityType: "Subject", after: "acct/a/pl:00000003", limit: 2, basis }, 9);
+      const second = await entityPage(
+        g.client,
+        "s2-x",
+        options,
+        read,
+        { entityType: "Subject", after: "acct/a/pl:00000003", limit: 2, basis },
+        9,
+      );
       expect(second.entities.map(([id]) => id)).toEqual(["acct/b/pl:00000001"]);
       expect(second.more).toBe(false);
     } finally {

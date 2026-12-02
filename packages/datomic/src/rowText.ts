@@ -127,7 +127,10 @@ export function decodeRowTextColumns(values: unknown, version?: "1" | "2"): Trip
     // position itself here. It carries no other information, so it is read as the canonical null payload.
     // [DX-INT1] Only with the named option on (loaderPositionRows.ts); the default reader refuses it.
     // Rejected: any other non-null payload, which would disagree with the fixed-width position.
-    if (row["value_number"] !== null && (!loaderPositionRowsAccepted() || row["value_number"] !== row["recorded_position"]))
+    if (
+      row["value_number"] !== null &&
+      (!loaderPositionRowsAccepted() || row["value_number"] !== row["recorded_position"])
+    )
       throw new TypeError("Journal position payload must be null");
     row["value_number"] = row["recorded_position"];
   }
@@ -159,9 +162,14 @@ export function decodeRowText(text: string): TripleRow {
   // Rejected: comparing entire JSON bytes to Node's number/escape spelling (valid server rows fail bootstrap).
   const header = encodeRowText(row, text[0]).slice(0, body);
   // [DX-PREP1] The fixture encoder's position row has the ordinary "-" marker with its position payload (see above).
-  const fixturePosition = loaderPositionRowsAccepted() &&
-    text[0] === "2" && row.attribute === ":_tx/position" && Array.isArray(values) && values[6] !== null &&
-    text[body - 1] === "-" && header.slice(0, body - 1) === text.slice(0, body - 1);
+  const fixturePosition =
+    loaderPositionRowsAccepted() &&
+    text[0] === "2" &&
+    row.attribute === ":_tx/position" &&
+    Array.isArray(values) &&
+    values[6] !== null &&
+    text[body - 1] === "-" &&
+    header.slice(0, body - 1) === text.slice(0, body - 1);
   if (header !== text.slice(0, body) && !fixturePosition)
     throw new TypeError("Noncanonical row text header");
   return row;

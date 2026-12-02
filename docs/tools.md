@@ -1,184 +1,155 @@
-# CLI and dashboard
+---
+description: Choose a playground action or Console tool and check its inputs, result and effects.
+---
 
-Triplex includes two operator tools: a published JSON-first CLI for repeatable commands and a
-browser dashboard for interactive exploration. Both are pre-1.0. The dashboard is a private
-workspace package rather than a published application.
+# Local actions and Console tools
 
-## Build from the source checkout
+The playground and Console expose separate catalogues. A catalogue lists operation names and
+their input schemas, such as the fields required by `current`.
 
-After following [Getting started](/getting-started), build the CLI and its workspace dependencies,
-then define a short shell function for the built binary:
+| Catalogue                  | Transport         | Discovery            | Call                                            |
+| -------------------------- | ----------------- | -------------------- | ----------------------------------------------- |
+| Playground, all 13 actions | Local JSON API    | `GET /openapi.json`  | `POST /api/<action>` on the playground address  |
+| Playground, all 13 actions | MCP HTTP or stdio | `tools/list`         | `tools/call`, such as `current`                 |
+| Console, all 27 tools      | Console HTTP      | `GET /api/catalogue` | `POST /api/tools/<name>` on the Console address |
+| Console, all 27 tools      | Console MCP stdio | `tools/list`         | `tools/call`, such as `read_subject`            |
 
-```sh
-pnpm turbo run build --filter=@triplex-build/triplex-cli...
-triplex() { node --disable-warning=ExperimentalWarning packages/cli/dist/cli.js "$@"; }
+The Console HTTP server requires its own page's origin for tools that change facts. An origin
+combines the scheme, host and port in the printed Console address. [MCP and stdio connections](/agents)
+
+## Playground actions
+
+Use `accountId: "deep-1"` and `personId: "acct/deep-1/pl:00000001"` wherever the table says
+**subject**. The fixture keeps the historical field name `personId` for the subject ID. An
+account groups subjects, and an attribute names a fact, such as `:person/note`. The `validAt`
+field sets the [time the facts apply](/pinned-reads), such as the earlier date for a note.
+[Response fields and retry instructions](/local-api)
+
+| Action      | Inputs and example                                                                                                                                     | Result                                                                                                                                 | Effect and refusal                                                                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `accounts`  | Empty object `{}`.                                                                                                                                     | `records` with account IDs and counts, fixture times and positions, `examples` for native queries and `removalExample` when available. | Read. Extra fields give `InvalidInput`.                                                                                                                                 |
+| `people`    | `accountId: "deep-1"`, optional `offset` and `limit` such as `1`.                                                                                      | Subject IDs and names in `records`, plus `nextOffset` or `null`.                                                                       | Read. An unknown account gives `AccountNotFound`.                                                                                                                       |
+| `current`   | Subject.                                                                                                                                               | Current fact rows, `position` and fixture `validAt`.                                                                                   | Read. An unknown subject gives `PersonNotFound`.                                                                                                                        |
+| `earlier`   | Subject with optional `position` and `validAt`. Omit both for the fixture's earlier point.                                                             | Earlier rows, `currentPosition` and a `diff`.                                                                                          | Read. A missing `personId` gives `InvalidInput`.                                                                                                                        |
+| `history`   | Subject. For another page, use the first reply's `position` as `snapshotPosition` and `nextBeforePosition` as `beforePosition`.                        | Newest transactions first, plus `nextBeforePosition` or `null`.                                                                        | Read. A boundary without a snapshot gives `MissingSnapshotPosition`.                                                                                                    |
+| `feed`      | Start with `{}` before saving. After a save, pass `nextT` as `fromT` to read from the saved place. Optional `waitMs` up to 2,000.                      | Ordered log records, `fromT` and `nextT`.                                                                                              | Read. A decimal tick above the signed 64-bit maximum gives `InvalidCursor`.                                                                                             |
+| `save`      | Subject, `expectedPosition` from `current`, `commandId: "gate-save"`, and `changes: {":person/note":"Synthetic-gate-edit",":person/status":"Review"}`. | Changed subject fields, `position`, `receipt` and `duplicate`.                                                                         | Saves one transaction. A changed subject gives `StaleSave`, and an ID used for a different save gives `CommandReused`.                                                  |
+| `duplicate` | The same fields as `save`, with a fresh read position and a new command ID such as `gate-retry`.                                                       | `attempts` with two receipts and duplicate flags.                                                                                      | Submits one intent twice. At most one save commits. The same conflicts as `save` apply.                                                                                 |
+| `publish`   | Subject, `label: "Circuit gate"` and `reviewStatus: "Review"`.                                                                                         | `releaseId`, receipt, first evaluated answer and `progress`.                                                                           | Publishes a policy and starts writing answers. Concurrent release work can give `PublishBusy`. [Publish](/publish)                                                      |
+| `release`   | Same subject and the returned `releaseId`.                                                                                                             | Progress and the subject's stored answer when available.                                                                               | Read. A release from another account or an unknown ID gives `ReleaseNotFound`.                                                                                          |
+| `erase`     | Use both IDs in `accounts.removalExample`.                                                                                                             | Removal receipt and the erased marker read at `originalPosition`.                                                                      | Removes the invented protected value. A different subject gives `NotRemovalExample`. The unavailable example gives `ErasureUnavailable`. [Removal on request](/removal) |
+| `native`    | `query` from `accounts.examples`, with optional `position`.                                                                                            | Result rows, `route`, `totalRows` and `truncated`.                                                                                     | Read-only Datomic Datalog, the database's query language. The API returns up to 200 rows, or HTTP 400 with the gateway's query or basis error.                          |
+| `load`      | Try `savesPerSecond: 0`, `readsPerSecond: 1`, `seconds: 1`.                                                                                            | Requested and completed counts, errors, and observed `p50Ms` and `p99Ms`, the middle and near-slowest sample times.                    | A nonzero save rate changes a dedicated toy subject. Two zero rates give `EmptyLoad`; a second concurrent run gives `LoadBusy`.                                         |
+
+A feed tick is a decimal string that marks a point in Datomic's log. The first returned
+record can be at that tick. A [recorded position](/pinned-reads) counts Triplex commits.
+[Change feed](/change-feed)
+
+The `erase` demonstration uses a separate database with one invented protected value. A
+protected value is one the store can [remove on request](/removal). The fixture accounts for
+the other actions share one database.
+
+## Follow a save through the feed, Publish and removal
+
+1. Start `feed` with `{}` and keep `nextT`. Read `current` and send the `save` example.
+   Send the `duplicate` example with the new position. The repeat returned the same receipt
+   as its first submission.
+2. Read `feed` with the original tick as `fromT`. The two events named
+   `playground-save:gate-save` and `playground-save:gate-retry`. Passing the same tick
+   again returned those two events. To continue, use the new `nextT`.
+3. Send the `publish` example from the table. The saved status was `Review`, so the first answer
+   said `Review required` at position `92`. Poll `release` with the returned ID until progress
+   is `complete`. The lab run wrote all 16 answers.
+4. Send `erase` with both IDs from `removalExample`. The lab reply showed
+   `records[0].value.type: "erased"` at `originalPosition: 1` and recorded the removal at position
+   `2` in the separate database.
+
+## Query across two subjects with the playground API
+
+Send this Datomic Datalog string as the `query` field to `POST /api/native`. Datalog is Datomic's
+query language. This example asks it to return the IDs of two invented subjects.
+
+```text
+[:find ?first ?second :in $ $rules :where
+ [?a :triplex.entity/id "acct/deep-1/pl:00000001"]
+ [?b :triplex.entity/id "acct/deep-1/pl:00000002"]
+ [?a :triplex.entity/id ?first]
+ [?b :triplex.entity/id ?second]
+ [?fa :f/live ?a] [?fb :f/live ?b]
+ [?fa :f/attr ?name] [?fb :f/attr ?name]
+ [?name :triplex.attr/key ":person/name"]]
 ```
 
-The examples below use the repository command. Install `@triplex-build/triplex-cli` from npm to
-use the same `triplex` binary in an application:
+The lab run returned `totalRows: 1`. The first row held the two IDs as
+`{ "t": "string", "v": "acct/deep-1/pl:00000001" }` and
+`{ "t": "string", "v": "acct/deep-1/pl:00000002" }`.
 
-```sh
-triplex --sqlite ./app.db describe
-triplex --sqlite ./app.db status
-```
+## Console tools that read data
 
-`describe` returns the machine-readable command manifest. Successful CLI commands emit one
-`{ "ok": true, "command": "…", "data": … }` JSON value to stdout. Decode/runtime failures emit an
-error envelope to stderr and exit nonzero. Add `--pretty` before the subcommand when reading output
-by hand.
+Use `account: "deep-1"` and `subject: 1` where the table says **subject**. Where it says
+**entity**, pass `entity: "acct/deep-1/pl:00000001"` for the subject's root record. `root` accepts
+that same record ID in tools such as `read_subject`. A **basis** says which facts a read can see,
+for example `{ "position": 89 }` on a run that has reported position 89.
 
-Opening the SQLite convenience layer can apply pending Triplex migrations. Hosts that require
-migration separation should run migrations in their deployment process before granting CLI access.
+Define the invented `Review` type before trying tools whose examples use it. A type says which
+attributes a record can hold, such as text in `:review/outcome`. Use the catalogue for complete
+inputs, allowed values and defaults. [Pinned reads](/pinned-reads) · [Console tour](/console)
 
-## Write and inspect a fact
+| Tool                   | Main inputs and example                                                                                                                            | Result and common refusal                                                                                                                                       |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `database_summary`     | Empty object.                                                                                                                                      | Database size, subject and account counts, starting and current positions, and release details when available. A disconnected Console cannot read the database. |
+| `list_accounts`        | Optional `checkDirectories: true` checks live directory records.                                                                                   | Account IDs, subject counts and number ranges. A non-boolean flag gives `InvalidInput`.                                                                         |
+| `list_entity_types`    | Optional `ref: "live"` or `"test"`. A ref points to a configuration version.                                                                       | Release information and its entity types. An invalid ref gives `InvalidInput`.                                                                                  |
+| `describe_entity_type` | `name: "Review"` for a type you defined, optional `ref`.                                                                                           | Field definitions, constraints and type changes across releases. A missing type name gives `InvalidInput`.                                                      |
+| `list_releases`        | Optional `limit`, or `compare` with two release IDs, older first.                                                                                  | Configuration release list, pointers and optional difference. An invalid comparison pair gives `InvalidInput`.                                                  |
+| `list_entities`        | `type: "Review"`, `account: "deep-1"`, optional `from`, `count`, `basis`.                                                                          | Page of entities and values for a type you defined. An unknown account gives `UnknownAccount`.                                                                  |
+| `read_entity`          | Entity, optional `basis` and `asSubject`.                                                                                                          | Facts and entity type, with related facts if requested. A missing ID gives `InvalidInput`.                                                                      |
+| `find_subjects`        | `account: "deep-1"`, optional `from: 1` and `count: 1`.                                                                                            | Subjects in that number range and their status. An unknown account gives `UnknownAccount`.                                                                      |
+| `read_subject`         | Subject or `root`, optional `attribute: ":person/note"` and `basis`.                                                                               | Subject facts and position. An unknown number gives `UnknownSubject`.                                                                                           |
+| `read_many_subjects`   | `account: "deep-1"` and `subjects: [1,2]`.                                                                                                         | Up to 16 subjects at one position. Repeated numbers give `InvalidInput`.                                                                                        |
+| `read_subject_at`      | Subject or `root`, `at` as an ISO date-time, optional `attribute`, and either `recordedAt` or `position`.                                          | Earlier knowledge, today's knowledge about the same date, and differences from today. Passing both recorded-time fields gives `InvalidInput`.                   |
+| `field_history`        | Entity and `attribute: ":person/note"`, optional `limit`.                                                                                          | Valid and recorded intervals and retractions for that field. A missing field gives `InvalidInput`.                                                              |
+| `query`                | `query` with `find` and `where`, and `from` with one subject, several subjects or `"store"`. Optional `basis`, `pageSize`, `cursor` and `explain`. | Result bindings, a cursor for the next page and an optional plan. A cursor for another query gives `InvalidCursor`.                                             |
+| `change_feed`          | Optional `after`, `account`, `limit`, `actor`, `summary`, `waitMs`, or `entity` and `before` for an entity journal.                                | Transactions, with `next` for another feed page or `nextBefore` for an entity journal. Summary without `after` gives `InvalidInput`.                            |
+| `evaluate_derivation`  | Subject or `root`, `derivation` with `name`, `query`, `identity`, optional `basis` and `compareToPosition`.                                        | Computed answers and supporting facts. An unsupported query shape gives `QueryRefused`.                                                                         |
 
-`transaction apply` accepts the public `TransactRequest` wire shape. Mutation input must include an
-actor and a unique command ID:
+## Console tools for questions across subjects
 
-```sh
-triplex --sqlite ./app.db transaction apply --input - <<'JSON'
-{
-  "operations": [
-    {
-      "op": "assert",
-      "entityId": "worker:maria",
-      "entityType": "Worker",
-      "attribute": ":worker/name",
-      "value": { "type": "string", "value": "Maria" }
-    }
-  ],
-  "meta": {
-    "actor": "user:docs",
-    "commandId": "docs/create-maria/v1"
-  }
-}
-JSON
+The playground builds a question index over `:person/name` and `:person/status` before it opens
+the Console. Each question runs inside one account at a named position and valid time.
+In the Console you can compare a complete count with another account at that same cut.
 
-triplex --sqlite ./app.db entity types
-triplex --sqlite ./app.db entity get worker:maria
-triplex --sqlite ./app.db entity facts worker:maria
-triplex --sqlite ./app.db journal receipt docs/create-maria/v1
-```
+| Tool                  | Main inputs and example                                                                                                                                | Result                                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_kinds`          | `account: "deep-1"`, optional `basis` and `ceilingMs`.                                                                                                 | ID prefix groups and their counts. A stopped count reports `countExact: false`. An unknown account gives `UnknownAccount`.                                    |
+| `describe_kind`       | `account: "deep-1"`, `prefix` from `list_kinds`, optional `shape`, `basis`, `sample`.                                                                  | Fields and example values seen on a sample. An unknown account gives `UnknownAccount`.                                                                        |
+| `indexed_attributes`  | `account: "deep-1"`, optional `kind` with a returned prefix.                                                                                           | Fields that the database index covers. An index lets the store find matching values without reading every subject. An unknown account gives `UnknownAccount`. |
+| `list_ids`            | Account, optional `prefix`, `shape`, `basis`, `result`, `limit`, `order`, `cursor`, `ceilingMs`.                                                       | ID page or count at a recorded position. A cursor changed by the caller can give `CursorMismatch`.                                                            |
+| `ask_across_subjects` | Account and `kind`, with optional `where`, `result`, `basis` and paging controls. For example, request `result: "count"` for a kind from `list_kinds`. | Rows or aggregates, the basis, the route used and whether the result is complete. A count per value without `of` gives `InvalidInput`.                        |
 
-Do not retry that payload with a new command ID merely because the client lost the response. Look
-up the original receipt first. A duplicate committed command ID produces
-`CommandAlreadyCommittedError`; it does not silently execute or return success again.
+In the lab run, the tools at position `94` agreed with native reads. The kind `pl:{8 digits}`
+had 16 root records in `deep-1`. The ID list ran from `acct/deep-1/pl:00000001` through
+`acct/deep-1/pl:00000016`. The first record, `Vexari 03EWC01`, had eight fields, including the
+two indexed fields. At valid time `2020-02-11T00:00:00.000Z`, the index returned `count: 11`
+for status `Review`, including the subject saved in the preceding example.
 
-## Run and page a query
+## Console tools that write data
 
-Create `query.json`:
+These tools require a working copy, which is a database the Console connection permits you to
+change. Read the receipt and Journal before retrying a write whose reply was lost.
+[Console tour](/console)
 
-```json
-{
-  "find": ["?worker", "?name"],
-  "where": [["?worker", ":worker/name", "?name"]],
-  "orderBy": [{ "variable": "?name", "direction": "asc" }]
-}
-```
+| Tool                 | Main inputs and example                                                                                                         | Result, effect and common refusal                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `define_entity_type` | `name: "Review"`, `attributes` such as a text `:review/outcome`, optional `label` and `moveLive`.                               | Commits a new configuration release and moves `test`. It moves `live` by default. A concurrent change can give `ConfigurationMoved`. |
+| `move_live`          | `snapshotId` set to a release `id` from `list_releases`.                                                                        | Moves the `live` pointer and returns the change. A working copy is required; otherwise `NotAWorkingCopy`.                            |
+| `create_entity`      | `type: "Review"`, `account: "deep-1"`, `attributes` such as `{":review/outcome":"pending"}`, optional `validFrom`, `commandId`. | Allocates the entity and returns its values and receipt. A type outside the active release gives `UnknownType`.                      |
+| `save_facts`         | Entity and `changes: {":person/note":"Release-line Console note"}`.                                                             | Commits new values from the current valid time and reads them back with a receipt. More than 20 changes gives `InvalidInput`.        |
+| `correct_past_value` | Entity, `attribute`, `value` and a past `validFrom`.                                                                            | Commits a correction and shows the earlier and corrected answers. A field with no earlier value gives `NothingToCorrect`.            |
+| `retire_fact`        | Entity and `attribute`.                                                                                                         | Ends the field's current valid interval and returns the change receipt. A field with no current value gives `NothingToRetire`.       |
+| `remove_on_request`  | Account `deep-1`, subject `1`.                                                                                                  | Removes the separate protected example. `done: true` confirms the marker was verified at the original position.                      |
 
-Run or explain it:
-
-```sh
-triplex --sqlite ./app.db query run --input query.json --limit 50 --debug
-triplex --sqlite ./app.db query explain --input query.json
-```
-
-`query run` returns one bounded page. If `data.nextCursor` is present, pass that exact opaque value
-back with `--cursor`; keep the query, page size, database, and temporal basis unchanged. The cursor
-pins the recorded snapshot so concurrent writes do not reshuffle an in-progress scan.
-
-Use epoch milliseconds to inspect a historical basis:
-
-```sh
-triplex --sqlite ./app.db entity get worker:maria \
-  --recorded-at 1788998400000 --valid-at 1788998400000
-```
-
-The same `--recorded-at` and `--valid-at` flags are available for fact and query reads. See [Core
-concepts](/concepts#recorded-time-and-valid-time) before interpreting a one-axis historical query.
-
-## Inspect configuration
-
-Configuration authoring remains application-owned. Once an application has committed releases,
-operators can inspect and move their refs:
-
-```sh
-triplex --sqlite ./app.db config refs
-triplex --sqlite ./app.db config releases
-triplex --sqlite ./app.db config release --ref live
-triplex --sqlite ./app.db config objects --kind entity-schema
-triplex --sqlite ./app.db config object entity-schema Course
-triplex --sqlite ./app.db config impact attribute :course/status
-```
-
-`config releases` returns the real snapshot IDs. To promote or roll back, copy the intended returned
-ID and pass it unchanged:
-
-```sh
-SNAPSHOT_ID='copy an actual snapshotId returned above'
-triplex --sqlite ./app.db config set-ref live "$SNAPSHOT_ID"
-```
-
-The assignment is an operator template, not a command to paste unchanged. Inspect the target
-release before moving the ref. Moving it does not change operational data; see [Configuration
-releases and rollback](/configuration-versioning#understand-rollback).
-
-## Manage local databases
-
-The CLI can manage isolated SQLite files in `./data` (or `--data-dir`):
-
-```sh
-triplex db create app --description "Application database"
-triplex db list
-triplex --database-id app status
-```
-
-`db clear` and `db delete` are destructive and require `--yes`. PostgreSQL can be selected with
-`TRIPLEX_POSTGRES_URL`; prefer the environment over a URL flag so credentials do not enter shell
-history. A host must resolve database IDs from authenticated server-owned state, not unchecked
-request input.
-
-## Explore in the dashboard
-
-Start the browser-local demo:
-
-```sh
-pnpm dashboard
-```
-
-Open `http://localhost:4173`. The demo loads classroom fixtures into a fresh in-memory database.
-Edits are real Triplex writes but disappear when the app runtime restarts.
-
-To inspect a persistent database, build and run the local HTTP host:
-
-```sh
-pnpm dashboard:serve -- --sqlite /absolute/path/to/triplex.db
-```
-
-The dashboard includes a spreadsheet-like entity grid with managed/runtime type filters, typed form
-editing, raw JSON editing, and a semantic before/after diff before commit. It also includes entity
-timelines, raw Datalog and query plans, the transaction journal, derivation candidates, form
-previews, and full configuration release/ref/revision history. Its temporal control selects
-recorded and valid time independently; configuration and journal views remain current so the
-surrounding context stays visible. You can also [try the same in-memory explorer in the
-website](/explorer).
-
-The server binds to `127.0.0.1` and has mutation capabilities. It is an operator tool, not an
-authenticated public server. Do not expose it as your application's authorization boundary.
-
-## Runnable demos
-
-- [`examples/demo`](https://github.com/bjacobso/triplex/tree/main/examples/demo) — linked facts and
-  Datalog
-- [`examples/compliance-host`](https://github.com/bjacobso/triplex/tree/main/examples/compliance-host)
-  — configuration, journal catch-up, derivation reconciliation, overlays, and temporal wakeups
-- [`examples/http-api`](https://github.com/bjacobso/triplex/tree/main/examples/http-api) — generated
-  HTTP routes and OpenAPI
-- [`examples/config-explorer`](https://github.com/bjacobso/triplex/tree/main/examples/config-explorer)
-  — configuration graphs, diffs, evaluation, and proof tamper detection
-- [`examples/tenant-host-cloudflare`](https://github.com/bjacobso/triplex/tree/main/examples/tenant-host-cloudflare)
-  — experimental multi-tenant reference host
-
-For the exhaustive CLI command contract, see the [package
-README](https://github.com/bjacobso/triplex/tree/main/packages/cli). For common failures, continue to
-[Troubleshooting and FAQ](/troubleshooting).
+The lab run called all 13 playground actions and all 27 Console tools. The two catalogues
+returned the same tool names across their respective HTTP and stdio connections. The example
+calls cover the tools and their listed results on this fixture. Some of the alternative
+refusals in the tables depend on inputs or database states outside these examples.
