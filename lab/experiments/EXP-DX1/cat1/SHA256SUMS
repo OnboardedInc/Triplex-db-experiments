@@ -285,3 +285,17 @@ ed02d70520d02056671844b61364d129bbee4d821ba8ebf38adc8b4bf97b9477  step3/sdk-live
 9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  step3/sdk-plain-core-1.exit
 2cd2e2b1aa93803261abf68302d1292dba3f17dcfdec5ff1830578fdd05dcb13  step3/sdk-plain-core-1.log
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  step3/sdk-plain-core-1.preflight
+d822649f89c13d86a42781aec9e8bf28d0f7a511b2297ca42105f7c4bcff6ff5  step3/sdk-live/plain-history-1/container.txt
+95bd78154606412c47dec7ce111b98d8628a21b1b1285059a77a6270267d7054  step3/sdk-live/plain-history-1/down.log
+eecd0810d2a4c34f3fc0f4889180dfb4c460300c4f0df71b114d1d6c7e1728fe  step3/sdk-live/plain-history-1/files
+c45846fa53cb4e5f5d9778fa6a745a78199d4187387470b2174ab9247568c520  step3/sdk-live/plain-history-1/plain/counts.json
+6f5bd409cdf9bc11bc89ce6e3450704d9e407171feb772c174fe8f78afa9e95e  step3/sdk-live/plain-history-1/plain/exits
+fdd91303fb6cd52362d7c132473cf06b551a38bae07748afbbcc5b63f0715ed3  step3/sdk-live/plain-history-1/plain/history-grouping.test.ts.json
+e76a8f6611e7fca15b46f99b04e24a89ed93d4baae54765c0879080cf0a3fc51  step3/sdk-live/plain-history-1/plain/history-grouping.test.ts.log
+bb22d9bd6d3594f5c4277327c62e658d02c139872545d58e1f52f7f8656bed6a  step3/sdk-live/plain-history-1/plain/latest-health.json
+733e3234eeb9b4797eb86a8c721ccb303feed61d887f5f290272b9b56184544f  step3/sdk-live/plain-history-1/source
+c3e8ac461b70ee2ae601d8d1dbf63b6589ff09d43bd03ab250a4ec407ba3bf53  step3/sdk-live/plain-history-1/terminal-engine.log
+3c4cbe3521c73d63e3bfc4a9ca0801cf0494804b7f6433d89af953bc6c556ccd  step3/sdk-live/plain-history-1/terminal-state.json
+19715b076d32df17ee2592e97560af5a5f2351e7aff02425e2b449eb214c3ec1  step3/sdk-live/plain-history-1/up.log
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  step3/sdk-plain-history-1.exit
+c945ce94514e22a0b24dfd470bc433b5f65cd18c3d962eed4730f0a42bed0c75  step3/sdk-plain-history-1.log
