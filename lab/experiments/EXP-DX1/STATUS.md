@@ -8540,3 +8540,27 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   create the Access application himself. Nothing deployed.
 - **Disk:** 14 GiB at 10:15; prune, trim and six clean worktrees removed (`evidence/ORCH-disk/`); 25 GiB at 10:56.
 - **Running Codex agents:** `DX-MRG4` (merge 7 gates, SDK live files in progress), `DX-PRF2R`.
+
+## 2026-12-02 11:08 EST: the profile's independent check: fix first, three blocking findings; my hypothesis about the seven assertions was wrong
+
+- **Reviewer `DX-PRF2R` on `3e172a33c` (report outside the repository, evidence `evidence/DX-PRF2R/`): FIX-FIRST; 3 block
+  the merge, 4 fix after.** Both rendered settings tables equal the profile file; gateway built-in defaults are
+  unchanged against `e6133a151`; the builder's removal, SDK and playground evidence binds to the gated head.
+- **The seven unit assertions are caused by the catalogue, not by `TX2_GROUP_COMMIT=0` (my hypothesis of 10:56 is
+  refuted by four single-setting runs):** profile without the group setting `:fail 7`; plain plus only the group
+  setting `:fail 0`; profile without group and catalogue `:fail 0`; plain plus only the catalogue `:fail 7`. The
+  tests force grouping on; with the catalogue on each queued save plans first-use membership operations (the seed
+  is still blocked), is marked not eligible for grouping and commits alone, so the grouped path and its lost-reply
+  and race fixtures are never reached. In the 0.1 profile grouping is off, so the product path is not affected; the
+  gate was checking nothing about grouping and nothing about the first-use path. **Ruling (f):** the seven
+  assertions stay byte for byte; the fixture may commit the fields' membership before the seed is blocked; new
+  tests cover first-use saves with grouping on (each alone, ordinary receipt, membership once, later saves grouped
+  again); all four arms `:fail 0`.
+- **Blocking, server scripts (would have stopped a rented server at its startup check):** the session's default of
+  12 read permits shadows the profile's value, and the tuned reader's startup check expects `TX2_READ_PERMITS`
+  absent while the profile supplies 12. **Blocking:** the server's commits step passes literal save options and an
+  explicit SDK flag that wins over the profile.
+- **Fix after, taken now:** the startup check hard-codes three flags; the Console's About page says the wide writer
+  is not merged; the database-wide completion row lacks its reason. **Left for later:** literal flag copies in three
+  launchers (the profile's assignment wins today).
+- **`DX-PRF1` resumed (resume 4) with the five items; merge 8 waits for it and for a recheck.**
