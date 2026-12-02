@@ -152,14 +152,6 @@
             after (retire-locked! name conn db)]
         {:database name :retired (not= db after)}))))
 
-(defn check-restore-policy! [db state policy]
-  (when (= :triplex.catalog/ready (some->> (d/entid db :triplex.catalog/ready) (d/ident db)))
-    (privacy/failure! 409 "ProtectionCatalogueNotReady" "Retire catalogue admission before rebuilding this database"))
-  (let [head (some-> (:wire state) json/read-str)
-        have (set (get policy "attributes"))]
-    (when (some (fn [a] (and (removal/valid-attribute? a) (not (have a)))) (get head "attributes"))
-      (not-ready!))))
-
 (defn check-declaration! [name db attrs sealed? staged?]
   ;; [DX-CAT2] Why: native enrollment plus the immutable authority head permits exact repeats on unadmitted data.
   ;; Rejected: treating a detached log's policy as already applied to a database that has no native enrollment.
