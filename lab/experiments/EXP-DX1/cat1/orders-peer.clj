@@ -27,7 +27,8 @@
              ;; [DX-CAT2] Why: use the existing optimistic sealed writer in this controlled peer.
              ;; Rejected: holding the file-backed route's scope lock across the staged order (the declaration cannot begin).
              ;; The fixture still uses the real file authority, writer and native fence.
-             (alter-var-root #'envelope/shared? (fn [_] (constantly true)))
+             (when-not (envelope/shared?)
+               (alter-var-root #'envelope/shared? (fn [_] (constantly true))))
              (alter-var-root #'storage/submit!
                (fn [original]
                  (fn [conn data input timeline & plans]

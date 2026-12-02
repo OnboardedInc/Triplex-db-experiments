@@ -242,6 +242,9 @@
       (println "DX-CAT2 orders: startup recovered the batch without a worker or later request"))))
 
 (main/load-answer-path!)
+(when (= "postgres" (System/getenv "DX_CAT2_ORDERS_AUTHORITY"))
+  (http/expect "real PostgreSQL authority configured" true (envelope/shared?))
+  (println "DX-CAT2 orders: PostgreSQL authority enabled in the native observer"))
 (case phase
   "orders" (do (clear-first!)
       (pending-first!)

@@ -494,6 +494,7 @@ export function effectiveConfig(config, info) {
       ...(trace ? { trace } : {}),
       ...(info.scorecardOutput ? { scorecardOutput: info.scorecardOutput } : {}),
       ...(info.catalogueGate ? { catalogueGate: info.catalogueGate } : {}),
+      ...(info.catalogueNetwork ? { catalogueNetwork: info.catalogueNetwork } : {}),
       txCpus: info.txCpus, gwCpus: info.gwCpus, profile: info.slot === 'dev' ? 'dev' : 'exclusive',
       memBytes: info.memBytes, cpus: info.cpus, ...pin,
       publish: `127.0.0.1:${info.port}:8080`, volume: `${info.volume}:/data`,
@@ -579,6 +580,8 @@ export function runArgs(info, eff, holder) {
       ...(e.scorecardOutput ? ['-v', `${REPO}:${REPO}:ro`, '-v', `${e.scorecardOutput}:${e.scorecardOutput}:rw`, '-v', `${info.volume}:/var/tmp`] : []),
       '-e', `TX_CPUS=${e.txCpus}`, '-e', `GW_CPUS=${e.gwCpus}`, '-e', `DATOMIC_PROFILE=${e.profile}`,
       ...(e.catalogueGate ? Object.entries(e.catalogueGate).flatMap(([key, value]) => ['-e', `${key}=${value}`]) : []),
+      ...(e.catalogueNetwork ? ['--network', e.catalogueNetwork, '-e', 'TRIPLEX_ERASURE_JDBC',
+        '-e', 'TRIPLEX_ERASURE_WRAPPING_KEY', '-e', 'DX_CAT2_ORDERS_AUTHORITY=postgres'] : []),
       '-e', `GATEWAY_SOURCE_SHA256=${e.gatewaySourceSha256}`, info.laneConf.imageId];
   if (info.lane === 'xtdb')
     return [...common, '-e', `JDK_JAVA_OPTIONS=${info.javaOpts}`, '-v', `${eff.files.config}:/etc/xtdb/config.yaml:ro`, info.laneConf.image, ...e.cmd];
@@ -990,6 +993,17 @@ async function status(config) {
   if (lease) console.log(`measurement lease: ${lease.stale ? 'STALE ' : ''}held by "${lease.holder}" (${lease.label}) since ${lease.at}; pool admission frozen for others`);
 }
 
+function catalogueGate(info, holder, mode, trial) {
+  // [DX-CAT2] Why: the test JVM needs the exact on/off profile and its own durable authority.
+  // Rejected: injecting settings into a resident or launching a writer outside its reservation.
+  if (info.lane !== 'datomic' || info.mode !== 'exclusive' || holder !== 'DX-CAT2' || !trial ||
+      !['on', 'off'].includes(mode)) fail('USAGE', 'Catalogue gate requires its named holder and an isolated Datomic slot');
+  info.container = `tx2-dxcat2-${info.slot}-${trial}`;
+  info.volume = `${info.container}-data`;
+  info.catalogueGate = { TX2_ATTRIBUTE_CATALOGUE: mode === 'on' ? '1' : '0', TX2_ATTRIBUTE_CATALOGUE_INCARNATION: trial,
+    TRIPLEX_ERASURE_DIRECTORY: '/data/catalogue-gate', TX2_REMOVAL_PER_ACCOUNT: '1', TX2_INT1_WRITE_READBACK: '1' };
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) main(async () => {
   const { positional, options } = parseArgs(process.argv.slice(2));
   const command = positional[0];
@@ -1012,6 +1026,8 @@ if (import.meta.url === `file://${process.argv[1]}`) main(async () => {
   if (command === 'delta') return (await import('../experiments/EXP-DX1/actv-delta/local.mjs')).local(options, config, { acquireSlot, releaseSlot, assertMeasureAdmission, datomicSources });
   // [DX-ERASE1] Why: storage GC and excision need an owned SQL volume. Rejected: exercising irreversible maintenance on a resident.
   if (command === 'erase1') return (await import('../experiments/EXP-DX1/erase1/local.mjs')).local(options, config, { acquireSlot, releaseSlot, assertMeasureAdmission, datomicTree, datomicSources });
+  if (command === 'catalogue-pg-orders') return (await import('../experiments/EXP-DX1/cat1/authority.mjs')).orders(
+    options, config, { acquireSlot, down, assertMeasureAdmission, catalogueGate });
   // [DX-PLAY1] Why: the portable stack uses the same launch code under an exclusive lab reservation.
   // Rejected: running a second private Docker command path without pool admission.
   if (command === 'play1') return (await import('../experiments/EXP-DX1/play1/local.ts')).local(options, config, { acquireSlot, releaseSlot, assertMeasureAdmission });
@@ -1101,14 +1117,16 @@ if (import.meta.url === `file://${process.argv[1]}`) main(async () => {
   // [DX-CAT2] Why: the test JVM needs the exact on/off profile and its own durable authority.
   // Rejected: injecting settings into the shared resident or launching a writer outside its reservation.
   if (options['catalogue-gate']) {
-    const trial = process.env.TX2_EXCLUSIVE_VOLUME_ID;
-    const mode = options['catalogue-gate'];
-    if (info.lane !== 'datomic' || info.mode !== 'exclusive' || options.holder !== 'DX-CAT2' || !trial ||
-        !['on', 'off'].includes(mode)) fail('USAGE', 'Catalogue gate requires its named holder and an isolated Datomic slot');
-    info.container = `tx2-dxcat2-${info.slot}-${trial}`;
-    info.volume = `${info.container}-data`;
-    info.catalogueGate = { TX2_ATTRIBUTE_CATALOGUE: mode === 'on' ? '1' : '0', TX2_ATTRIBUTE_CATALOGUE_INCARNATION: trial,
-      TRIPLEX_ERASURE_DIRECTORY: '/data/catalogue-gate', TX2_REMOVAL_PER_ACCOUNT: '1', TX2_INT1_WRITE_READBACK: '1' };
+    catalogueGate(info, options.holder, options['catalogue-gate'], process.env.TX2_EXCLUSIVE_VOLUME_ID);
+    if (command === 'up' && process.env.DX_CAT2_PG_NETWORK) {
+      const network = `${info.container}-authority`;
+      const owner = readOwner(info);
+      if (network !== process.env.DX_CAT2_PG_NETWORK || owner?.container !== info.container ||
+          owner?.holder !== options.holder || owner?.worktree !== REPO ||
+          !process.env.TRIPLEX_ERASURE_JDBC || !process.env.TRIPLEX_ERASURE_WRAPPING_KEY)
+        fail('REFUSED', 'Catalogue authority requires the owned network and its temporary settings');
+      info.catalogueNetwork = network;
+    }
   }
   if (command === 'up' && options['scorecard-output']) info.scorecardOutput = scorecardOutput(options, info);
   // [EXP-QG1] Why: overrides never reach shared residents; effective bytes bind the run.
