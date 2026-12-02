@@ -35,6 +35,7 @@ MANIFEST = {
     "lab/experiments/EXP-DX1/erase1/erase1.clj": (1, "case erase1 (its arm without DX_ERASE2_SCOPE; the other is serve!)"),
     "lab/experiments/EXP-DX1/w1/group/seed-smoke.clj": (1, "case seed-smoke"),
     "lab/experiments/EXP-DX1/thin1/slot.ts": (2, "through serve!: rebinds run-jetty's port, then calls main/-main"),
+    "packages/datomic/test/fixtures/pending-delay.clj": (2, "through serve!: the live test fixture wraps run-jetty with the same options and only intercepts the declaration test path, then calls gateway/-main and its startup check"),
     "lab/experiments/EXP-DX1/n1-keys/replies2.clj": (1, "not an entry point: a test server for injected failures (N1R)"),
     "lab/experiments/EXP-DX1/n1r/replies2.clj": (1, "not an entry point: the review copy of n1-keys/replies2.clj"),
 }
