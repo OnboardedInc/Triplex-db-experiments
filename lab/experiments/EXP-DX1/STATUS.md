@@ -8599,3 +8599,16 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **The Wrangler login holds `pages:write` and no Access permission:** it deploys the site; it could not have made
   the gate.
 - Sam looks at the policy before the docs are deployed (after the release candidate and the private repository).
+
+## 2026-12-02 14:37 EST: merge 7 of 8 on the one branch (`fcdf4cd28`); merge 8 launched
+
+- **Merge 7 (`DX-MRG4`):** the catalogue's final head and the SDK's pending-delay change; pushed fast-forward,
+  `git ls-remote` `fcdf4cd2885a212a7195a152cc0afb0a5ede73ca` (`evidence/DX-MRG4/cat-resume2/remote-final.txt`).
+  Gateway suites equal to the base; four live SDK matrices, 18 files and 66 tests each, 0 skipped; default scorecard
+  `**Per card: pass.**`; name check 0. Recorded by the agent: catalogue-on plain `reach` timed out once and passed
+  alone; a scheduler fault briefly held two heavy tokens (the interrupted history run was excluded and rerun
+  fresh); the reused admission folder was excluded and admission rerun fresh. Open: the two derived-copies lines
+  (0.2); the pending-delay live file was outside its matrices (given to merge 8).
+- **Merge 8 (`DX-MRG5`, launched):** `exp/DX-PRF1-v01-profile` `4bb0ff531` (release line, profile, the profile check's
+  fixes) onto `fcdf4cd28`; option-off gate, profile-on gate, the exported tree's install, build and check.
+- **Disk:** 18 GiB at 14:36; prune, trim, four clean worktrees removed; 25 GiB.
