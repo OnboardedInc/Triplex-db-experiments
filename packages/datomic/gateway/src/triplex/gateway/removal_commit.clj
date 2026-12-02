@@ -1830,11 +1830,13 @@
   every save of a pending attribute is refused before it is planned (`check-writes!`), and every save planned before
   it fails its fence at the serial point. Returns the database value after it: every value of a pending attribute
   that will ever be stored before the attribute is added is in it."
-  [conn db p attrs]
-  (let [next (assoc p "pending" (into (vec (get p "pending")) (remove (set (get p "pending")) attrs)))]
-    (:db-after (transact! conn (into [[:db/cas (scope/entity db) :triplex.scope/protection-policy (stored-text db) (json/write-str next)]]
-                                     (removal-scope/counter-ops nil [[removal-scope/policy-account
-                                                                      (inc (removal-scope/native-account-seq db removal-scope/policy-account))]]))))))
+  ([conn db p attrs] (pending-add! conn db p attrs nil))
+  ([conn db p attrs batch]
+   (let [next (cond-> (assoc p "pending" (into (vec (get p "pending")) (remove (set (get p "pending")) attrs)))
+                batch (assoc "pendingBatch" batch))]
+     (:db-after (transact! conn (into [[:db/cas (scope/entity db) :triplex.scope/protection-policy (stored-text db) (json/write-str next)]]
+                                      (removal-scope/counter-ops nil [[removal-scope/policy-account
+                                                                       (inc (removal-scope/native-account-seq db removal-scope/policy-account))]])))))))
 
 (defn- pending-finish!
   "The second compare-and-set: `checked` leave the pending list, `add` join the attributes (and the added list). The
@@ -1846,6 +1848,7 @@
         add (vec (remove (set (get p "attributes")) add))
         left (vec (remove (set checked) (get p "pending")))
         next (cond-> (dissoc p "pending")
+               privacy/catalogue-enabled? (dissoc "pendingBatch")
                (seq left) (assoc "pending" left)
                (seq add) (assoc "attributes" (into (vec (get p "attributes")) add) "added" (into (vec (get p "added")) add)))]
     (transact! conn [[:db/cas (scope/entity db) :triplex.scope/protection-policy (stored-text db) (json/write-str next)]])
@@ -1890,14 +1893,29 @@
     ;; Rejected: using peer-local routing hints or reading current rows (retired assertions still count).
     (filterv (fn [a] (seq (d/datoms db :eavt (:eid ready) :triplex.catalog/seen a))) attrs)))
 
+(defn- finish-catalogue-batch! [name conn db batch]
+  (let [policy (stored-policy db)
+        fields (get batch "fields")]
+    (when-not (and (string? (get batch "id")) (= batch (get policy "pendingBatch"))
+                   (vector? fields) (seq fields) (= fields (get policy "pending"))
+                   (= (count fields) (count (set fields))) (every? valid-attribute? fields)
+                   (not-any? (set (get policy "attributes")) fields))
+      (privacy/unavailable!))
+    (let [bad (catalogue-holding! name db (get batch "generation") fields)
+          [db added] (pending-finish! name conn db fields (if (seq bad) [] fields))]
+      [db added bad])))
+
 (defn- catalogue-check-and-add! [name conn db policy attrs]
-  (when (seq (get policy "pending")) (privacy/unavailable!))
-  (let [generation (str (:generation (catalogue-generation! name db)))
-        pending (pending-add! conn db policy attrs)
-        bad (catalogue-holding! name pending generation attrs)
-        result (pending-finish! name conn pending attrs (if (seq bad) [] attrs))]
+  (when (or (seq (get policy "pending")) (get policy "pendingBatch")) (privacy/unavailable!))
+  ;; [DX-CAT2] Why: bind the complete request to its generation and distinguish two declarations of the same fields.
+  ;; Rejected: inferring batch boundaries from the flat save-refusal list after an interruption.
+  (let [batch {"id" (str (java.util.UUID/randomUUID))
+               "generation" (str (:generation (catalogue-generation! name db)))
+               "fields" attrs}
+        pending (pending-add! conn db policy attrs batch)
+        [db added bad] (finish-catalogue-batch! name conn pending batch)]
     (when (seq bad) (refuse-holding! bad false nil nil))
-    result))
+    [db added]))
 
 ;; [The owner's decision (iii) of 2026-11-25: protected attributes on an unsealed database are refused outside tests]
 ;; false in this pass, true once reviewed (approved; this one line, tested by era2/gate.sh's `flip-iii` arms).

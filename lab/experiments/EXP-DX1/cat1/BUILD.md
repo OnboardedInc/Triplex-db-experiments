@@ -72,6 +72,8 @@ The peer cache retains 4,096 names and 1 MiB of UTF-8 name payload across open c
 
 Per-account declarations with `TX2_ATTRIBUTE_CATALOGUE=1` read exact `:triplex.catalog/seen` names from the database value returned by the pending transaction. This cut and the generation bind the check to the same database that blocked further writes of those names. A hit refuses all new fields with `ProtectedAttributeHoldsValues`. The original history and type scans still run with the option off. Existing checks on the types of new protected values stay in force.
 
+The first compare-and-set stores the batch ID, generation, and exact ordered fields with the existing save-refusal list and advances the policy counter. Finishing checks the batch against the stored policy and requires all of its fields to remain pending. One compare-and-set removes the batch and adds either every field or none.
+
 The merge with `4e357e546` completed without conflicts at `31853f8d3`. The neutralizing command printed `NEUTRAL_WORDS changed 3`, and `--check` exited 0 with `NEUTRAL_WORDS would change 0`. The merged-head admission, restart, and writer checks each exited 0. The smaller local group and eviction gate also exited 0. Evidence is under `step3/neutral-{rewrite,check}.log`, `step3/merged-admission/{source,first.exit,restart.exit,writers.exit}` and `step3/merged-local.log`.
 
 This step keeps the SDK's existing pending response and delay. Automatic retry is outside the version 0.1 contract.
