@@ -136,7 +136,7 @@
   ;; [DX-CAT2] Why: recheck the durable intent against the synchronized database under the scope guard.
   ;; Rejected: using readiness to find interrupted retirements (the durable intent already disables admission).
   (when-let [eid (pending-retirement name db)]
-    (:db-after @(d/transact conn (native-retirement-ops db eid)))))
+    (:db-after (removal/transact! conn (native-retirement-ops db eid)))))
 
 (defn retire-locked! [name conn db]
   (if-let [ops (seq (retirement-ops! name db))]
