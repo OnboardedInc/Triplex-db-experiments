@@ -39,6 +39,23 @@ export function resolveReadPermits(override) {
   return override || releaseProfile.settings.TX2_READ_PERMITS?.value;
 }
 
+// [DX-PRF1] Why: the release card uses the gateway's save options and the SDK's ordered-save setting together.
+// Rejected: reusing a fixed comparison arm whose SDK option would mask a change in the profile.
+export function serverWriterEnvironment() {
+  const writer = gatewayEnvironment("write");
+  const sdk = sdkEnvironment();
+  const ordered = sdk.TRIPLEX_DATOMIC_ORDERED_SAVES;
+  return {
+    ...Object.fromEntries(
+      ["TX2_SUBJECT_WIDE", "TX2_SUBJECT_HINTS", "TX2_GENERAL_PREFETCH"].flatMap((name) =>
+        writer[name] === undefined ? [] : [[name, writer[name]]],
+      ),
+    ),
+    ...sdk,
+    ...(ordered === undefined ? {} : { DX_S2_PRODUCT: ordered }),
+  };
+}
+
 // [DX-PRF1] Why: apply the configured read CPU budget to the launcher and the JVM together.
 // Rejected: changing only the container's allocation while the JVM still plans for the old core count.
 /** @param {{cores: number, cpus: string | null, flags: string[]}} policy @param {"server" | "playground"} target */
@@ -61,6 +78,9 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     console.log(resolveReadPermits(process.env.CARD_PERMITS) ?? "");
   } else if (command === "sdk-env") {
     for (const [key, value] of Object.entries(sdkEnvironment())) console.log(`${key}=${value}`);
+  } else if (command === "server-writer") {
+    for (const [key, value] of Object.entries(serverWriterEnvironment()))
+      console.log(`${key}=${value}`);
   } else if (
     command === "server-gateway" &&
     (role === "read" || role === "write") &&
@@ -75,7 +95,9 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       env.TX2_READ_PERMITS = process.env.DX_READ_PERMITS;
     for (const [key, value] of Object.entries(env)) console.log(`${key}=${value}`);
   } else {
-    throw new Error("Use server-permits, sdk-env or server-gateway read|write archived|new");
+    throw new Error(
+      "Use server-permits, server-writer, sdk-env or server-gateway read|write archived|new",
+    );
   }
 }
 

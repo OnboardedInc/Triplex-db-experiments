@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { applyReaderCpu } from "../../../../profiles/v0.1.mjs";
+import { applyReaderCpu, serverWriterEnvironment } from "../../../../profiles/v0.1.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -78,6 +78,7 @@ const cardTape = newRunTape(values.tape, values.age);
 readQueueOptionsSet(process.env);
 assert(cardTape === "saturday" || values.age !== "realistic", "The realistic card keeps its own tape");
 const reader = parseReader(values.reader, values["read-permits"], !!process.env.DX_RELEASE_CATALOGUE);
+const releaseWriter = process.env.DX_RELEASE_CATALOGUE ? serverWriterEnvironment() : undefined;
 assert(!reader || values.age !== "realistic", "The tuned reader's random-subject line reads the SCALE1 deep population");
 const headline = launchProfile(profile, { jvm, txJvm, writeJvm, creditMode, ...readerLaunch(reader) });
 if (process.env.DX_RELEASE_CATALOGUE && reader) applyReaderCpu(headline["gw-r"], "server");
@@ -102,6 +103,7 @@ const forecast = `Budget ${minutes} minutes including cleanup, up to USD ${(minu
 if (values.plan) {
   console.log(forecast);
   console.log("Writer admission and diagnostics " + JSON.stringify({ admission: writerAdmission(creditMode), diagnostics }));
+  if (releaseWriter) console.log("Release writer settings " + JSON.stringify(releaseWriter));
   console.log(JSON.stringify(serverStages(headline, !!wal), null, 2));
   process.exit(0);
 }
@@ -152,7 +154,8 @@ const child = spawn("timeout", ["--kill-after=" + budget.cleanup + "m", String(a
     ...writerOptionNames,
     // [DX-INT3] The read gateway's waiting-read bound and thread counters (W3), recorded by the arm like the writer options.
     ...readQueueOptionNames]
-    .flatMap((name) => process.env[name] ? [[name, process.env[name]]] : []), ["DX_V01_PROFILE", profile], ["DX_V01_TAPE", cardTape],
+    .flatMap((name) => process.env[name] ? [[name, process.env[name]]] : []), ...Object.entries(releaseWriter ?? {}),
+    ["DX_V01_PROFILE", profile], ["DX_V01_TAPE", cardTape],
     ...readerEnvironment(reader),
     ...(crossIndex === "off" ? (process.env.DX_RELEASE_CATALOGUE ? [["DX_CROSS_INDEX", "0"]] : [])
       : [["DX_CROSS_INDEX", "1"], ["DX_CROSS_INDEX_DECLARATION_SHA256", crossIndexSha256]])]),

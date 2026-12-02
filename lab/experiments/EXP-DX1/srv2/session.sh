@@ -363,8 +363,8 @@ held() {  # the rest of the environment comes from the caller; $TEMPLATE and $DX
   trap - TERM
   return "$code"
 }
-# The product's save path on the fast writers (S2's arm C) and the card's read options; A2 decides READ_AHEAD_OFF.
-product_opts="DX_S2_PRODUCT=1 TX2_SUBJECT_WIDE=1 TX2_SUBJECT_HINTS=1 TX2_GENERAL_PREFETCH=1"
+# Fixed comparison arms: the product's save path on the fast writers (S2 arm C).
+comparison_product_opts="DX_S2_PRODUCT=1 TX2_SUBJECT_WIDE=1 TX2_SUBJECT_HINTS=1 TX2_GENERAL_PREFETCH=1"
 read_opts() { printf 'DX_READ_PREFETCH=1%s DX_V01_SAMPLE_EVERY=1' "$([[ ${READ_AHEAD_OFF:-0} == 1 ]] && printf ' DX_READ_AHEAD_OFF=1')"; }
 
 # ---------- Mac dry runs (toy equivalents; each under one ordinary heavy token; times diagnostic) ----------
@@ -464,7 +464,7 @@ stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and th
 carddry)  # the card's dry run to its first offer, on its own copy, in a new folder each time (machine A's carddry.sh)
   if ((dry)); then run_step -- plan_dry lab/bin/scorecard.mjs
   else server_env; tag=$(date -u +%Y%m%dT%H%M%SZ); mkdir -p "$OUT_ROOT/carddry"
-    EXTRA="$product_opts $(read_opts)" DX_DRY_RUN_FIRST_OFFER=1 card_parts "$OUT_ROOT/carddry/card-dry-$tag" "1" 1B production-S-noburst server-32 300 tuned \
+    EXTRA="$comparison_product_opts $(read_opts)" DX_DRY_RUN_FIRST_OFFER=1 card_parts "$OUT_ROOT/carddry/card-dry-$tag" "1" 1B production-S-noburst server-32 300 tuned \
       | tee "$OUT_ROOT/carddry/card-dry-$tag.log"
     grep -q "DX-DRY-RUN first offer reached" "$OUT_ROOT/carddry/card-dry-$tag.log"; fi;;
 a1)  # the flat-goodput check: three off ladders at the old pin, one copy each
@@ -500,9 +500,9 @@ a9)  # two readers (RD5 command 2): machine B runs the second reader, machine A 
       rd5_config two-pf 3 0 3072 25; rd5_config two-pfr 3 1 3072 30"
   fi;;
 a4)  # the full card on the merged head: tuned reader, 12 permits, product save path, read options, classification
-  if ((dry)); then run_step "EXTRA=$product_opts $(read_opts)" -- dry_card a4 $product_opts $(read_opts)
-  else server_env; run_step "EXTRA=$product_opts $(read_opts)" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
-      EXTRA='$product_opts $(read_opts)' card_parts '$OUT_ROOT/a4/card' '$card_parts_list' 1B production-S-noburst server-32 300 tuned
+  if ((dry)); then run_step "EXTRA=$comparison_product_opts $(read_opts)" -- dry_card a4 $comparison_product_opts $(read_opts)
+  else server_env; run_step "EXTRA=$comparison_product_opts $(read_opts)" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
+      EXTRA='$comparison_product_opts $(read_opts)' card_parts '$OUT_ROOT/a4/card' '$card_parts_list' 1B production-S-noburst server-32 300 tuned
       env PATH=$BUILD/tools/bin:\$PATH $BUILD/tools/bin/node lab/bin/scorecard.mjs --assemble --commit $COMMIT --out '$OUT_ROOT/a4/card'"; fi;;
 b1)  # bring-up 1: journal probe, ID lists, sweep arms A and B (B writes, last), shapes arm C
   if ((dry)); then run_step -- dry_stack_gate xq6 lab/experiments/EXP-DX1/xq6/gate.sh dryrun.ts
@@ -551,14 +551,14 @@ b5|q3)  # the index save pair: card parts CARD_PARTS, index off and on, on copie
   # [DX-SRV4] Every copy of the backfilled database is made first and checked against it (make_copy: same file bytes
   # and entry count, its "used" marker removed); SRV3's b5 asked the verify to open a copy nothing had made.
   if ((dry)); then run_step -- plan_dry lab/bin/scorecard.mjs lab/experiments/EXP-DX1/xq1/server.ts lab/experiments/EXP-DX1/xq1/declarations/deep-6.json
-  else server_env; run_step "EXTRA=$product_opts" "parts=$CARD_PARTS" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
+  else server_env; run_step "EXTRA=$comparison_product_opts" "parts=$CARD_PARTS" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
       make_copy $SCRATCH/verify-copy $SCRATCH/backfilled
       $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq1/server.ts verify --commit $COMMIT \
         --declaration lab/experiments/EXP-DX1/xq1/declarations/deep-6.json --aged-bundle $AGE_HANDOFF_JSON --aged-bundle-sha256 $AGE_HANDOFF_SHA256 \
         --pgdata-source $SCRATCH/backfilled --pgdata $SCRATCH/verify-copy --out $OUT_ROOT/$step/verify
       remove_copy $SCRATCH/verify-copy
       for x in off on; do c=; [[ \$x == on ]] && c=lab/experiments/EXP-DX1/xq1/declarations/deep-6.json
-        PART_SOURCE=$SCRATCH/backfilled CROSS=\${c:-off} EXTRA='$product_opts' card_parts $OUT_ROOT/$step/pair-\$x '$card_parts_list' 1B production-S-noburst server-32 300 tuned; done"; fi;;
+        PART_SOURCE=$SCRATCH/backfilled CROSS=\${c:-off} EXTRA='$comparison_product_opts' card_parts $OUT_ROOT/$step/pair-\$x '$card_parts_list' 1B production-S-noburst server-32 300 tuned; done"; fi;;
 b6)  # the agreement gate at 1 billion: bring-up 3 on the backfilled copy, index against the exact sweep, account-003
   if ((dry)); then run_step -- plan_dry lab/experiments/EXP-DX1/xq10/server.ts demo/server-up.sh
   else server_env; run_step -- bash -c "set -e; $(declare -f demo_up demo_down scan_stats need)
@@ -674,9 +674,9 @@ a6)  # optional: settlement beside saves, three accounts at 1 billion (ACT7 (b))
         DX_ACT5_CASES=control:progress:bytes:none:23.5:1:::300,many:progress:bytes:large:23.5:1:multi:admission:6000
       act7_discard"; fi;;
 a7)  # optional: tape M with the creation option (S4's arm F)
-  if ((dry)); then TOY_TAPE=production-M run_step "EXTRA=$product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1" -- dry_card a7 $product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1
-  else server_env; run_step "EXTRA=$product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
-      EXTRA='$product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1' card_parts $OUT_ROOT/a7/card-m '1 2' 1B production-M server-32 300 tuned"; fi;;
+  if ((dry)); then TOY_TAPE=production-M run_step "EXTRA=$comparison_product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1" -- dry_card a7 $comparison_product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1
+  else server_env; run_step "EXTRA=$comparison_product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
+      EXTRA='$comparison_product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1' card_parts $OUT_ROOT/a7/card-m '1 2' 1B production-M server-32 300 tuned"; fi;;
 a8)  # optional: the 1,024-seat step with the waiting-read bound off and at 128, tuned reader, 90 s cells
   if ((dry)); then run_step -- plan_dry lab/experiments/EXP-DX1/w3/threads-sampler.sh
   else server_env; run_step -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
@@ -686,15 +686,16 @@ a8)  # optional: the 1,024-seat step with the waiting-read bound off and at 128,
         wait \$sampler; done"; fi;;
 b8)  # optional: the card on the fresh database (430 million records), as A4
   if ((dry)); then run_step -- plan_dry lab/bin/scorecard.mjs
-  else server_env; need FRESH_PGDATA_SOURCE; run_step "EXTRA=$product_opts $(read_opts)" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
-      PART_SOURCE=$FRESH_PGDATA_SOURCE EXTRA='$product_opts $(read_opts)' card_parts $OUT_ROOT/b8/card '1 2 3' fresh production-S-noburst server-32 300 tuned
+  else server_env; need FRESH_PGDATA_SOURCE; run_step "EXTRA=$comparison_product_opts $(read_opts)" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
+      PART_SOURCE=$FRESH_PGDATA_SOURCE EXTRA='$comparison_product_opts $(read_opts)' card_parts $OUT_ROOT/b8/card '1 2 3' fresh production-S-noburst server-32 300 tuned
       env PATH=$BUILD/tools/bin:\$PATH $BUILD/tools/bin/node lab/bin/scorecard.mjs --assemble --commit $COMMIT --out $OUT_ROOT/b8/card"; fi;;
 commits|removal|loss|catalogue-pair)
   [[ $SESSION == srv6 && $dry == 0 ]] || exit 2
   server_env
   case $step in
     commits)
-      EXTRA="$product_opts $(read_opts)" run_step reader=tuned "permits=$CARD_PERMITS" tape=production-S-noburst -- card_parts \
+      release_product_opts=$(node "$repo/profiles/v0.1.mjs" server-writer | paste -sd ' ' -)
+      EXTRA="$release_product_opts $(read_opts)" run_step reader=tuned "permits=$CARD_PERMITS" "writer=$release_product_opts" tape=production-S-noburst -- card_parts \
         "$EVID/card" 2 1B production-S-noburst server-32 300 tuned;;
     removal)
       notices=off
