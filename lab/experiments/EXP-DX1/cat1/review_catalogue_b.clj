@@ -89,7 +89,8 @@
               (is (nil? (ready (d/as-of late (d/basis-t early)))))
               (is (= [200 nil] (fixture/outcome (fixture/route name "v1" "catalogue-retire" {}))))
               (let [retired @(d/sync conn)]
-                (is (nil? (d/entid retired :triplex.catalog/ready)))
+                ;; Datomic keeps historical identifier aliases resolvable. The current ident is the mark.
+                (is (= :triplex.catalog/retired (d/ident retired (d/entid late :triplex.catalog/ready))))
                 (is (nil? (ready late)))
                 (is (= [409 "ProtectionCatalogueNotReady"] (declare [":review/new"])))
                 (with-redefs [privacy/catalogue-enabled? false main/connections (atom {})]

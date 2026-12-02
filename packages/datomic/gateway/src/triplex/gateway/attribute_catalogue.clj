@@ -136,7 +136,7 @@
         {:database name :retired (not= db after)}))))
 
 (defn check-restore-policy! [db state policy]
-  (when (d/entid db :triplex.catalog/ready)
+  (when (= :triplex.catalog/ready (some->> (d/entid db :triplex.catalog/ready) (d/ident db)))
     (privacy/failure! 409 "ProtectionCatalogueNotReady" "Retire catalogue admission before rebuilding this database"))
   (let [head (some-> (:wire state) json/read-str)
         have (set (get policy "attributes"))]
