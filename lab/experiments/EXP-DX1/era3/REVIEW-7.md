@@ -1,7 +1,7 @@
 # Seventh adversarial review: the removal branch at 383db77d1 and the reconciled branch at ae82b8984 (DX-ERA3, 2026-11-25)
 
 Reviewer DX-ERA3, branch `exp/DX-ERA3-removal-review`, which merges `origin/exp/DX-ERA2-removal-per-account` at
-`3257e3c6d` (the merge is `29906cfd7`, taking the builder's copies of `era3/attack6.clj` and `era3/run.sh`). Two
+`3257e3c6d` (the merge is `29906cfd7`, taking the builder's copies of `era3/cases6.clj` and `era3/run.sh`). Two
 things are reviewed, each pinned:
 
 - **Part A, the removal branch's seventh pass, pinned to `383db77d1`** (its head `3257e3c6d` changes the page only).
@@ -218,7 +218,7 @@ Notes on the table:
   database's attributes from it unedited (code read; not run). An attribute that must stop being protected: no route,
   no procedure (R2).
 
-### Attacked without a break
+### Tested without a break
 
 | What | Runs | Count |
 | --- | --- | --- |
@@ -345,13 +345,13 @@ Notes on the table:
   value. 5 of 5 cases fail this way (10 assertions) in `b-s5a3-general`; with the server writers on (`b-s5a3`) all 5
   pass (removal 200, the save 409 declined, the replay declined, nothing stored).
 
-### Attacked without a break
+### Tested without a break
 
 | What | Runs | Count |
 | --- | --- | --- |
 | **M1 the merged rule, 27 combinations**, one-owner narrow and wide, several owners, general: declined exactly when no point is stated or a stated point is older | `b-rule2` (database-wide, rule on), `b-on2` (subject check), `b-commit2` (commit boundary) | 4 writers x 27 x 3 runs = 324 saves, every one as the rule says; 12 oracles, 0 violations |
 | **M2 inside M1**: a declined command sent again with every point fresh is declined; a new command with fresh points is stored | the same | 6 writers x 3 runs x 2 oracles = 36, 0 violations |
-| **The save line's race and replay group** (`attack3_gate`, `S5_ONLY=r22`) with the server writers on: every writer's race declined and its replay declined, nothing stored; the refused-before-a-removal case declined for the SDK's replay and the caller's resend | `b-s5a3` | 12 tests, 22 of 23 assertions; the one failure is R3-6, the merged rule's item 3 by design |
+| **The save line's race and replay group** (`cases3_gate`, `S5_ONLY=r22`) with the server writers on: every writer's race declined and its replay declined, nothing stored; the refused-before-a-removal case declined for the SDK's replay and the caller's resend | `b-s5a3` | 12 tests, 22 of 23 assertions; the one failure is R3-6, the merged rule's item 3 by design |
 | **Identities against the one branch's current head** | `idents` | 66 of 66 shared equal in all 11 settings; 4 missing (index hints'); 2 new (the removal fence's) |
 | **The paired native log** | `paired` | every option off identical datom for datom, replies identical; per account and commit boundary identical without the decline datoms (11 per run); the source-less case 200 |
 | **The sixth review's policy and worker cases on this branch** (A2, A3, B1, B2, G1, G2) | `x6-b` | 72 oracles, 0 violations |
@@ -359,7 +359,7 @@ Notes on the table:
 
 ### Not tested (Part B)
 
-1. **The save line's other gates** (`attack2_gate`, `outcome_gate`, `stored_ids_gate`, the rest of `attack3_gate`) and
+1. **The save line's other gates** (`cases2_gate`, `outcome_gate`, `stored_ids_gate`, the rest of `cases3_gate`) and
    the removal branch's full gate: the builder's runs only.
 2. **`fuzz8`** (the mixed fuzzer): the builder's 80,000 schedules only.
 3. **The SDK's replay end to end on this branch** (an SDK build of `ae82b8984`): the gateway answers only.

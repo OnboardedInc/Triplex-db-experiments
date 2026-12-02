@@ -2,7 +2,7 @@
 # [DX-S5 third review] In-memory runs on the reviewer's image (s5/image3.sh), by image ID, nothing mounted but the output
 # directory. One writer setting per JVM.
 #   DOCKER_HOST=<lab VM socket> node lab/bin/heavy.mjs --label DX-S5R3-clj -- bash lab/experiments/EXP-DX1/s5/clj-run3.sh OUT MODE SETTINGS
-# MODE: attack3 (s5/attack3_gate.clj on the head), attack2 (the second review's tests as the builder updated them), era (s5/attack3_era.clj on the removal branch's tree), fuzz (s5/fuzz.clj;
+# MODE: cases3 (s5/cases3_gate.clj on the head), cases2 (the second review's tests as the builder updated them), era (s5/cases3_era.clj on the removal branch's tree), fuzz (s5/fuzz.clj;
 # S5_FAULTS, S5_ACCOUNTS, S5_TRANSITION, S5_PROTECTED, S5_REMOVALS), idents (s3/idents.clj on the tree S5_BUILD names:
 # head, s6a, base, era2, era6), logdigest (s5/logdigest.clj on the tree S5_BUILD names). Development only, never counted: S5_DEV_TESTS=1 mounts the working tree's test files.
 set -uo pipefail
@@ -59,13 +59,13 @@ settings=(
 pre="-i /exp/wfix1/regression.clj -i /exp/w2/wide_gate.clj"
 case $mode in
   fuzz) files="$pre -i /exp/s5/fuzz.clj"; expr="(s5-fuzz/main)" ;;
-  attack3) files="$pre -i /exp/s5/fuzz.clj -i /exp/s5/attack3_gate.clj"; expr="(s5-attack3/main)" ;;
-  attack4) files="$pre -i /exp/s5/fuzz.clj -i /exp/s5/attack3_gate.clj -i /exp/s5/attack4_gate.clj"; expr="(s5-attack4/main)" ;;
-  attack5) files="$pre -i /exp/s5/fuzz.clj -i /exp/s5/attack3_gate.clj -i /exp/s5/attack4_gate.clj -i /exp/s5/attack5_gate.clj"; expr="(s5-attack5/main)" ;;
-  attack2) files="$pre -i /exp/s5/fuzz.clj -i /exp/s5/attack_gate.clj -i /exp/s5/attack2_gate.clj"; expr="(s5-attack2/main)" ;;
-  era) files="$pre -i /exp/s5/attack3_era.clj"; expr="(s5-attack3-era/main)" ;;
+  cases3) files="$pre -i /exp/s5/fuzz.clj -i /exp/s5/cases3_gate.clj"; expr="(s5-cases3/main)" ;;
+  cases4) files="$pre -i /exp/s5/fuzz.clj -i /exp/s5/cases3_gate.clj -i /exp/s5/cases4_gate.clj"; expr="(s5-cases4/main)" ;;
+  cases5) files="$pre -i /exp/s5/fuzz.clj -i /exp/s5/cases3_gate.clj -i /exp/s5/cases4_gate.clj -i /exp/s5/cases5_gate.clj"; expr="(s5-cases5/main)" ;;
+  cases2) files="$pre -i /exp/s5/fuzz.clj -i /exp/s5/cases_gate.clj -i /exp/s5/cases2_gate.clj"; expr="(s5-cases2/main)" ;;
+  era) files="$pre -i /exp/s5/cases3_era.clj"; expr="(s5-cases3-era/main)" ;;
   idents) files=""; expr="" ;;
-  logdigest) files="$pre -i /exp/s5/attack3_era.clj -i /exp/s5/logdigest.clj"; expr="(s5-logdigest/main)" ;;
+  logdigest) files="$pre -i /exp/s5/cases3_era.clj -i /exp/s5/logdigest.clj"; expr="(s5-logdigest/main)" ;;
   *) echo "mode $mode?" >&2; exit 2 ;;
 esac
 status=0

@@ -94,7 +94,7 @@ fault, and the fence closes it.
   identity gates confirm it (section 4: idents7 72 of 72, idents9 81 of 81, 0 moved).
 - **The counter never goes back.** `stale-counter-ops` (the restore route's reset of counters the log does not
   derive) skips it. The removal gate's `native-counters-agree!` leaves it out of the comparison with the log's
-  derived counters (`era2/gate.clj`). The reviewer's `era3/attack.clj` `counters-agree!` will list it in a scenario
+  derived counters (`era2/gate.clj`). The reviewer's `era3/cases.clj` `counters-agree!` will list it in a scenario
   that adds an attribute: their file, not changed here; flagged for them.
 
 ## 2. Fix 2: a declaration over an attribute that already holds values is refused
@@ -290,7 +290,7 @@ with every option off.
 | a declaration while an earlier one's attributes are left pending | (no such state) | served; it finishes them (`added` lists the ones it added) |
 | how long an addition holds the database's removal lock | its type check of the subjects written since the scan, and one compare-and-set | the same, plus the history check (at most the bound's reading: section 2.4) and a second compare-and-set |
 
-**In the reviewer's files (not changed here).** The sixth review's cases A1, A2 and A2b (`era3/attack6.clj`) store a
+**In the reviewer's files (not changed here).** The sixth review's cases A1, A2 and A2b (`era3/cases6.clj`) store a
 value of `:q` and then add `:q`; that addition is now refused (64 such answers per arm), so `:q` is never protected
 there. A1's and A2's oracles that expect `:q` protected then report violations (52 per arm, section 4.2); A2b's pass.
 They need the reviewer's adaptation: with the addition refused, `:q` is an ordinary attribute and a removal of the

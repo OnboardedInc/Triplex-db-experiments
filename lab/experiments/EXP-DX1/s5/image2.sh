@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [DX-S5 second review] Builds the reviewer's image from this branch's committed head: the pinned lab runtime image
-# with the head's gateway sources, codec spec, the in-memory gate and attack files (wfix1, w2, s3, s4, s5, s6) and the
+# with the head's gateway sources, codec spec, the in-memory gate and cases files (wfix1, w2, s3, s4, s5, s6) and the
 # bundled SDK stack drivers baked in. Runs start it by image ID with no source or test mounts (only an output
 # directory). Refuses a dirty tree for everything it copies. Prints "DX-S5R2_IMAGE <tag> <id> source <head>".
 # One ordinary heavy token:

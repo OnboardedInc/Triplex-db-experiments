@@ -165,7 +165,7 @@ never launched) and `lr1/` (test harnesses).
 | the dedicated reader (`bin/run -i /config/dedicated-reader.clj`) | `lab/bin/engine.mjs`, a slot with a reader port | **hook called** (was: none) | case `reader`: the body extracted from `engine.mjs` byte for byte |
 | `erase1.clj -main "gateway"` without `DX_ERASE2_SCOPE` | the erasure lab's diagnostic server (falls through to `main/handler`) | **hook called** (was: none); with the scope it is `serve!` | case `erase1` |
 | `w1/group/seed-smoke.clj` | the seed smoke (the real handler for an SDK client) | **hook called** (was: none) | case `seed-smoke` |
-| `n1-keys/replies2.clj`, `n1r/replies2.clj` | the reply attack tests | not gateway entry points: test servers that inject failures | manifest (not run) |
+| `n1-keys/replies2.clj`, `n1r/replies2.clj` | the reply cases tests | not gateway entry points: test servers that inject failures | manifest (not run) |
 | `selftest/-main` and the tool `-main`s (`idle_refusal`, `transaction_shape`, `layout_input_audit`, `sql_pair_probe`) | tests and one-shot tools | start no server | not listeners |
 
 Other threads that run gateway code (from the review, unchanged): the key-shred worker starts in `envelope/start!`, after

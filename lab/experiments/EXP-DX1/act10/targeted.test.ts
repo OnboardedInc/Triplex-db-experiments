@@ -1,4 +1,4 @@
-// [DX-ACT10] Targeted attacks on the narrowed guards, real code over memstore.ts (in process, diagnostic only).
+// [DX-ACT10] Targeted cases on the narrowed guards, real code over memstore.ts (in process, diagnostic only).
 // Run: node --experimental-strip-types --test lab/experiments/EXP-DX1/act10/targeted.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";

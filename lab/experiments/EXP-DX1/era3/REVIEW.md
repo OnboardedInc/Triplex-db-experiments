@@ -41,7 +41,7 @@ while the removal is pending, 409 after it).
    resumed 200 | the frame resent after it: 409 ErasureFrontierChanged | no copy`. Option 1 (per account, head check,
    `st1-stack`): the same as option 2 (frame with no accounts 200 at position 4 after the removal at position 3; copy
    readable after the acknowledgement: true).
-   In-process, `era3/attack.clj` case `D1`: the same outcome on both per-account paths, unsealed and sealed; the
+   In-process, `era3/cases.clj` case `D1`: the same outcome on both per-account paths, unsealed and sealed; the
    builder's own leak check (`era2-gate/removed-everywhere!`) fails on every such case ("no native copy of the removed
    value outside its subject and journals", and "route :journal never answers the removed value").
 2. **F2 (a removal that cannot finish while the fleet is mixed): a removal committed by a gateway with the subject
@@ -81,7 +81,7 @@ fuzzer (297 subject check, 191 head check). The builder's page records it as DX-
 both sides) and `TX2_IMPORT_WHOLE_SUBJECT=1`: 0 such commits in 4,000 schedules, and no violation other than F1 and
 F1b.
 
-## 2. What was attacked and did not break
+## 2. What was tested and did not break
 
 Counts are from the evidence runs named in section 4. "Schedules" are the fuzzer's interleavings; unless said
 otherwise they are the 20,000 unpatched per-account schedules (12,000 with the subject check, seeds 11 to 13; 8,000
@@ -179,7 +179,7 @@ container ran the pinned runtime image by ID (`sha256:21a67288007d...`, `tx2-dat
 
 | Test | File | Run | What it checks |
 | --- | --- | --- | --- |
-| D1 | `era3/attack.clj` `d1` | `run.sh OUT MODE d1` | a removal stopped before its commit, after it, at publication, after its guard; while stopped, frames with a ticket read before the removal (naming no account, naming the account, naming another account); then resumed; the copy, the log order, the builder's leak check |
+| D1 | `era3/cases.clj` `d1` | `run.sh OUT MODE d1` | a removal stopped before its commit, after it, at publication, after its guard; while stopped, frames with a ticket read before the removal (naming no account, naming the account, naming another account); then resumed; the copy, the log order, the builder's leak check |
 | D1t | `d1-timeout` | `run.sh OUT MODE d1t` | the same window opened by a commit slower than the gateway's 5 s wait (a real transactor only) |
 | D2 | `d2` | `run.sh OUT subject d2` | a subject-check commit whose head moved, stopped before its intent is rewritten, resumed 10 times without the subject check, then with it |
 | D3 | `d3` | `run.sh OUT on d3` | a gateway without the per-account option on a moved database: read, save, removal; the intent it leaves |

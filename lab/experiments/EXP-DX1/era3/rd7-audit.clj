@@ -1,6 +1,6 @@
 (ns rd7-audit
   "[DX-RD7] The writers' audit for the two pinned-read options, as a standing gate (rd6/REVIEW-1.md, condition 1).
-  The rule is the review's `audit` (rd6/attacks.clj) unchanged; this file adds the verdict, the named exceptions, a
+  The rule is the review's `audit` (rd6/cases.clj) unchanged; this file adds the verdict, the named exceptions, a
   check that removal on request retracts nothing of a subject, a PostgreSQL entry point and the two planted breaks
   that prove the gate fails. It needs only datomic.api and clojure.data.json, so it runs as a peer of any database a
   gate has just written: in memory inside the gate's JVM (rd7/harness.clj hooks every scope), or against a PostgreSQL
@@ -53,7 +53,7 @@
          (catch clojure.lang.ExceptionInfo _ ::declined))))
 
 (defn audit
-  "The review's audit (rd6/attacks.clj `audit`, the same rule and the same counts), plus removal transactions: every
+  "The review's audit (rd6/cases.clj `audit`, the same rule and the same counts), plus removal transactions: every
   transaction in the log; entities with a retraction and no assertion other than an index entry in the same
   transaction, split by whether the entity is a subject; every grouped-save position retracted or asserted twice; and
   every subject datom a removal on request retracts."

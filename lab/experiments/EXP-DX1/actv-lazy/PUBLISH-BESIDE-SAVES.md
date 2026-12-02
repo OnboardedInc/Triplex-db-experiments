@@ -201,7 +201,7 @@ and their totals follow in one line.
 
 ### 0.C The fourth review (2026-11-25, `act10/REVIEW-4.md` on `exp/DX-ACT10-publish-review`, `5079fa7cc`): what changed after it
 
-**The review's verdict.** Fit to merge with every option off. With a setting on, one break that needs no attacker:
+**The review's verdict.** Fit to merge with every option off. With a setting on, one break that needs no caller:
 under the archive a ledger in parts that shrank to one part was written whole beside the retraction of every old part,
 the closing piece exceeded the writer's bound, and the account's notices stopped for good (Z1). The code of this round
 is `8455107b6`.

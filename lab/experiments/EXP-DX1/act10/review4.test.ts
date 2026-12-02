@@ -1,4 +1,4 @@
-// [DX-ACT10, fourth review] Attacks on the Publish line at a6f89a409 (code a380292be): the transition's fences, the
+// [DX-ACT10, fourth review] Cases on the Publish line at a6f89a409 (code a380292be): the transition's fences, the
 // retired-item archive, the random frame and enrolment IDs, U2 and U4 as fixed. Real code over memstore.ts (in process,
 // diagnostic only). Run: node --experimental-strip-types --test lab/experiments/EXP-DX1/act10/review4.test.ts
 // [DX-ACT8, fifth round] Flipped to the fixed behaviour: W1, W1b (Z3), W3 (Z6), W7 (Z2), W8, W8b (Z1). W4 counts any stop

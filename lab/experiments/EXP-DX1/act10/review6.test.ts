@@ -1,4 +1,4 @@
-// [DX-ACT10, sixth review] Attacks on the Publish line at d1114f634 (code 7cb36246d), in process, diagnostic only.
+// [DX-ACT10, sixth review] Cases on the Publish line at d1114f634 (code 7cb36246d), in process, diagnostic only.
 // C1: the calendar in bounded rows (calendar.ts, Y9) against a sorted-set model, with the store reduced to its rows:
 // every plan's operations are applied as the store would (a retraction removes the row it names, an assertion writes a
 // row under a new ID), and after each commit the whole calendar, its first instant and its row bounds are checked.

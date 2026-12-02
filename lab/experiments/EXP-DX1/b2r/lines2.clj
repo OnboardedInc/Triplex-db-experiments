@@ -1,5 +1,5 @@
 (ns b2r-lines2
-  "[DX-B2R re-check of F5 and F9 at 46a8f746a] Attacks on failures.clj with a real PostgreSQL server and the real
+  "[DX-B2R re-check of F5 and F9 at 46a8f746a] Cases on failures.clj with a real PostgreSQL server and the real
   driver (run with the PostgreSQL authority: b2r/run.sh ... pg lines2.clj '(b2r-lines2/main)'), plus the rate limiter.
     P1  a unique violation on the key table's own key, raised by authority-sql/issue! (the server's detail line is
         'Key (scope, id)=(...) already exists'): the line must carry neither the handle nor the detail.
@@ -93,7 +93,7 @@
 
 (defn main []
   (try (limiter) (catch Throwable t (check! "limiter ran" false (str t))))
-  (when sql/url (try (pg) (catch Throwable t (check! "PostgreSQL attacks ran" false (str t)))))
+  (when sql/url (try (pg) (catch Throwable t (check! "PostgreSQL cases ran" false (str t)))))
   (let [failed (count (remove true? @results))]
     (println "B2R_LINES2_SUMMARY" (pr-str {:checks (count @results) :failed failed :postgresql (some? sql/url) :source (System/getenv "B2R_SOURCE")}))
     (shutdown-agents)

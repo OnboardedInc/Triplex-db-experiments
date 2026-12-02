@@ -798,7 +798,7 @@ earlier removals and the Mac's other load (five builders); the restart cell incl
 ## 14. The independent review (DX-ERA3) and the fixes (2026-11-24)
 
 Review: `origin/exp/DX-ERA3-removal-review` at `8fe9a06f1`, page `era3/REVIEW.md`, of this branch at `6bc2484f0`. Its tests
-(`era3/attack.clj`, `run.sh`, `stack.sh`, `fix-proposal.py`, `summarize.py`) are merged into this branch and run in
+(`era3/cases.clj`, `run.sh`, `stack.sh`, `fix-proposal.py`, `summarize.py`) are merged into this branch and run in
 `era2/gate.sh` (phase `era3`) from now on. Fixed at `a9da13f89`, `f2bf6b690` and `5114a74b0` (the last two: a refactor so
 that the stored function texts stay byte for byte, and gate cases).
 
@@ -846,9 +846,9 @@ and `X4-stack2-repro` (stack, option 2), with 15 and 12 violations in-process an
 | `privacy.clj` | `cut` keeps the pending intent itself (`:pending`); `ensure-ticket!` answers 503 while a pending removal can reach the ticket's accounts (line 214) |
 | `erase.clj` | `erase!`: every removal on a database guarded per account takes the subject-check path (`TX2_REMOVAL_SUBJECT_CHECK` is read and ignored; F2). The old path refuses before writing an intent when the database holds the per-account sentinel (line 254; F3). The move sets `removal-intent` and zeroes stale counters; the restore replay calls `rebuild!` |
 | `stack/up.sh` | `DX_REMOVAL_WAIT_MS` forwards `TX2_REMOVAL_WAIT_MS` |
-| `era3/` (the review's) | merged; `attack.clj`: the fuzzer runs sealed with `ERA3_SEALED=1` (racing saves sent before the removal, because a sealed save on the file key store holds the database's lock); `d1-timeout` submits the commit late behind an expired 300 ms wait (the in-memory connection runs a queued transaction in its caller's thread, so the review's slow transaction could not expire the wait); `stack.sh`: `ERA3_TX_RESTART=1` restarts the transactor while the removal is pending |
+| `era3/` (the review's) | merged; `cases.clj`: the fuzzer runs sealed with `ERA3_SEALED=1` (racing saves sent before the removal, because a sealed save on the file key store holds the database's lock); `d1-timeout` submits the commit late behind an expired 300 ms wait (the in-memory connection runs a queued transaction in its caller's thread, so the review's slow transaction could not expire the wait); `stack.sh`: `ERA3_TX_RESTART=1` restarts the transactor while the removal is pending |
 | `era2/gate.clj` | new cases: the frame race (a derived write's transaction held back behind its expired wait until the removal has declared itself), an orphan declaration and the restore rebuild |
-| `era2/gate.sh` | runs the review's attacks and fuzzer on both per-account settings (phase `era3`) |
+| `era2/gate.sh` | runs the review's cases and fuzzer on both per-account settings (phase `era3`) |
 | `era2/stack-timeout.sh` | new: the removal's waits expiring on a real stack |
 
 ### 14.4 Gates on the final code (`5114a74b0`)
@@ -867,7 +867,7 @@ the reproduction on `6bc2484f0` and the intermediate runs: `DX-ERA2/fixpass-inte
 - **The builder's interleavings** (`G14`): database-wide 360 checks, per account 695, subject check 8,963, **0 failed**
   (with the race loop of 1,000 races, the hammer, the frame race of 40 late transactions per setting, the orphan
   declaration and the restore rebuild).
-- **The review's attacks** (`G14`, phase `era3`, both settings): `D1` (all stops, unsealed and sealed), `D1-timeout`
+- **The review's cases** (`G14`, phase `era3`, both settings): `D1` (all stops, unsealed and sealed), `D1-timeout`
   (both ticket kinds), `D2`, `D3`, `D5`, `D6` and 400 fuzzer schedules each: per account 1,979 oracles, subject
   setting 1,988, **0 violations**; the builder's checks inside them 163 and 200, 0 failed.
 - **The review's fuzzer** on the final code, 20,000 schedules on each setting plus 30,000 with sealed values (70,000 in
@@ -935,7 +935,7 @@ the reproduction on `6bc2484f0` and the intermediate runs: `DX-ERA2/fixpass-inte
 ## 15. The second review (DX-ERA3, `era3/REVIEW-2.md`) and the third pass (2026-11-24)
 
 Review: `origin/exp/DX-ERA3-removal-review` at `1c656316b`, of this branch at `27733d980`. It confirmed F1 closed on
-every route it tried and found new faults the fix had introduced. Its new tests (`era3/attack2.clj`, `stack2.sh`,
+every route it tried and found new faults the fix had introduced. Its new tests (`era3/cases2.clj`, `stack2.sh`,
 `stack2-ack.mjs`, the `run.sh` changes) are merged and run in `era2/gate.sh` phase `era3` from now on (cases E1 to E8
 and a 400-schedule fuzzer on both settings; E9 is reported, not counted, section 0). Fixes at `0ea7db896` and `e921f3ef1`;
 the stack scripts at `b1d524802` and `a735e0a7e`. Every result below was reproduced first on `27733d980`, then rerun on the fixed code.
@@ -1073,7 +1073,7 @@ page commit.
 | `erase.clj` 329-331 | `request-cut`: agreement includes the declared sequence; after its retries a typed answer (`RemovalLogBehind`, `RemovalDataBehind`) |
 | `main.clj` 500-502, 518-521 | a write refused by a pending removal: the gateway completes that removal once the write's locks are released; at start, every database guarded per account whose data and log disagree is reported |
 | `stack/up.sh` | `DX_REMOVAL_WAIT_MS_WRITE`, `DX_REMOVAL_TEST_PAUSE_AT`, `DX_REMOVAL_TEST_PAUSE_MS` (the write gateway only) |
-| `era3/` (the review's) | merged: `REVIEW-2.md`, `attack2.clj` (two adaptations, 15.7), `stack2.sh`, `stack2-ack.mjs`, `run.sh` |
+| `era3/` (the review's) | merged: `REVIEW-2.md`, `cases2.clj` (two adaptations, 15.7), `stack2.sh`, `stack2-ack.mjs`, `run.sh` |
 | `era2/gate.clj` | new cases `stop-points` (5 stops, each with a frame naming no account), `late-own-commit`, `log-behind` (one and two behind, and a declaration the log does not show), `rebuild`, `deliveries` (three directions, the same database, and the cross-database window), `lock-lost` (20 pairs of removals with the database's lock bypassed); `orphan-and-rebuild` removed |
 | `era2/gate.sh` | phase `era3` also runs the second review's cases E1 to E8 and its fuzzer (400 schedules) on both settings, and E9 (reported, not counted) |
 | `era2/stack-steps.sh` | new: a gateway killed at each step, an expired wait, a lost lock, a data restore taken while a removal was declared, a mixed fleet in both orders |
@@ -1103,12 +1103,12 @@ Evidence (private): `DX-ERA2/p3/` in the project's evidence folder, compressed a
 | Frame race (late transactions behind an expired wait, released after the declaration) | 40 per setting: 20 refused by the declared sequence (`cas-failed`), 20 by the account fence; 0 committed |
 | Race loop, 1,000 saves racing a removal of their subject | 839 committed before the removal and removed with it, 161 refused (409 CasConflict), 0 after it |
 | Hammer, 30 rounds | 30 of 30 removals in 3 attempts, 30 guards |
-| The first review's attacks (`era3/attack.clj`, D1 to D6 and 400 schedules) | per account 1,979 oracles, subject setting 1,988; 0 violations |
-| The second review's cases E1 to E8 and 400 schedules (`era3/attack2.clj`) | 2,785 oracles on each setting; 0 violations |
+| The first review's cases (`era3/cases.clj`, D1 to D6 and 400 schedules) | per account 1,979 oracles, subject setting 1,988; 0 violations |
+| The second review's cases E1 to E8 and 400 schedules (`era3/cases2.clj`) | 2,785 oracles on each setting; 0 violations |
 | E9, reported only | 2 violations, as on today's rule (the known unmet requirement) |
 | The gateway's Clojure suites | 76 tests, 71,170 assertions, the same single error as the base (`http-route`, `json.clj:82`) on all three arms |
 
-**The second review's fuzzer with the declaration dimensions (`era3/attack2.clj` fuzz2), 44,000 schedules, 0
+**The second review's fuzzer with the declaration dimensions (`era3/cases2.clj` fuzz2), 44,000 schedules, 0
 violations of F1, F1b or N5:**
 
 | Run | Setting | Sealed | Seed | Schedules | Oracles | Violations |
@@ -1160,7 +1160,7 @@ What the 44,000 schedules exercised (sums over the four runs):
   log has the removal after that first write. The rest of E1 is unchanged.
 - **E3's emulation of an earlier version** removed only the declaration step. This version's commit and hold also
   check the declaration, so that emulation no longer behaved like an earlier build; it now also strips those checks
-  from the removal's own transactions (`earlier-version` in `attack2.clj`).
+  from the removal's own transactions (`earlier-version` in `cases2.clj`).
 - **`era2/gate.clj`'s orphan case** is replaced by `stop-points` (each stop, with a frame naming no account), and its
   restore-rebuild part by `rebuild` (a copy restored from mid-removal; the declaration the log does not show is now
   case `log-behind/undeclared`, refused and cleared by the move).
@@ -1375,7 +1375,7 @@ or refused by whichever of the other rows it looks like.
 
 ## 17. The third review (DX-ERA3, `era3/REVIEW-3.md`) and the fourth pass (2026-11-24)
 
-The review read `3edb9f5d9`. Its tests (`era3/attack3.clj` phases k2 to k10 and `fuzz3`, with a second gateway that
+The review read `3edb9f5d9`. Its tests (`era3/cases3.clj` phases k2 to k10 and `fuzz3`, with a second gateway that
 runs removals and completions of its own; `era3/stack3.sh` with `stack3-ack.mjs`) are merged into the standing gate as
 the `era3c-*` arms of `era2/gate.sh` (`on`, `subject`, `commit`).
 
@@ -2185,13 +2185,13 @@ So the log keeps a **derived, checked copy, never an input** on a database guard
 | its own head back: the rebuild route; a removal | 200, its policy adopted; 200 |
 | a second adoption from another head, planned before the first | 503 (compare-and-set); the first stands |
 
-The review's own tests on this head (`era3e-*` arms and `attack5` runs, per account and subject check):
+The review's own tests on this head (`era3e-*` arms and `cases5` runs, per account and subject check):
 
 | Test | The review measured | Now |
 | --- | --- | --- |
 | `p1` (4 variants: unsealed and sealed, both modes) | 8 of 8 oracles failed: another database's policy stored; every removal 409 | another database's head: 503, nothing stored; its own head: adopted; removal of `:p` and `:v` 200 |
 | `p2` narrower list (8 variants) | 28 of 28 failed: 409 for every removal, for good; log boundary 503 for every request; commit boundary new values in clear when sealed | the protection 409; the log rebuilt; reads, saves, removals, rebuild and reconcile 200; sealed: 0 copies in clear |
-| `p2` wider list (2) | stuck (409 for good) | an addition: 200; the stored policy and the log's copy `[":v" ":p" ":q"]`; the narrower list after it 409 (adapted oracle, marked in `attack5.clj`) |
+| `p2` wider list (2) | stuck (409 for good) | an addition: 200; the stored policy and the log's copy `[":v" ":p" ":q"]`; the narrower list after it 409 (adapted oracle, marked in `cases5.clj`) |
 | `p2` same list (2) | 200 (control) | 200 |
 
 
@@ -2451,7 +2451,7 @@ Mac, toy sizes, every container on the runtime image by ID `sha256:21a67288...`;
 | Second review (E1 to E8, fuzz2) | on, subject, commit 2,785 oracles each: 0 violations; E9 (known, the derived-copies branch's): 2 of 2, reported, not counted |
 | Third review (K2 to K10, fuzz3 with a second gateway) | on 3,640, subject 3,640, commit 3,643 oracles: 0 violations |
 | Fourth review (Q1 to Q11, R2-2, fuzz4 400) | on and subject 3,850 oracles each, 0 violations; Q9 and Q10 with the sweep options 14, 0; database-wide 20 builder checks, 0 failed |
-| **Fifth review** (`attack5`: W1 to W3, W5, P1, P2, C1, S1, T1 to T3, Z7a to Z7f, each case on both boundaries; fuzz5 400) | the log's boundary (per account) 4,371 oracles, the commit boundary (subject check) 4,371, across the move 4,247: 0 violations; Z7 database-wide 12 builder checks, 0 failed |
+| **Fifth review** (`cases5`: W1 to W3, W5, P1, P2, C1, S1, T1 to T3, Z7a to Z7f, each case on both boundaries; fuzz5 400) | the log's boundary (per account) 4,371 oracles, the commit boundary (subject check) 4,371, across the move 4,247: 0 violations; Z7 database-wide 12 builder checks, 0 failed |
 | Failure lines (`lines.clj`, the standalone branch's F5 and F9) | 10 of 10 |
 | The B2 review's scenarios (`b2r`: S1, S2a, S2b, S3) | file 43 of 43, PostgreSQL 43 of 43 |
 | B2 (`b2.clj`, every mode, both worker variants, both authorities) | file: off 16, on 19, subject 19, commit 19, off with the worker 20, subject with the worker 23 checks; PostgreSQL: off 16, on 19, commit 19: 0 failed |
@@ -2516,7 +2516,7 @@ back (19.4); `w4pg.clj` on `aad187dc7` (19.7).
 ## 20. The seventh pass and the sixth review (2026-11-25)
 
 The sixth review (`era3/REVIEW-6.md` on `exp/DX-ERA3-removal-review`, pinned to `03bb49cd3`) found four high breaks
-(X1 to X4) and eight smaller findings. Its tests (`era3/attack6.clj`, `era3/stack6.sh`) are on this branch with two
+(X1 to X4) and eight smaller findings. Its tests (`era3/cases6.clj`, `era3/stack6.sh`) are on this branch with two
 oracles adapted to this pass's union rule (each marked `[DX-ERA2 seventh pass, adapted oracle]`). The design rule this
 pass follows, as the coordinator wrote it: **nothing derived from the log or the catalog may shrink a policy or delete
 a key.** The log's copy of the policy only grows; the key pass ignores the copy's `sealed` flag; only the explicit
@@ -2528,19 +2528,19 @@ here is diagnostic.
 
 | Finding | Fix | Test |
 | --- | --- | --- |
-| **X1** a data restore made the database forget an added attribute | The log's copy is the union of the copy and the stored policy (`sync-policy-copy!`): never the stored list alone. A stored policy that lacks an attribute the copy lists (valid names only) is **behind**: writes and removals answer 503 `RemovalPolicyBehind` until the restore route adds the missing attributes back (`rebuild!`). | `attack6` A2 (oracle adapted: the removal waits, then the restore route adds `:q` back); `gate.clj` `policy-sixth`, `policy-and-reconcile` (b) and `restore-after-copy-rewrite`; fuzz7 P1 to P5; stack D1, D6 |
-| **X2** the worker retired a log because the catalog missed the database | The worker never retires a log or deletes a key: a database missing from the catalog is skipped and counted (`worker-missing-database`). Only the delete route retires a log and its keys. | `attack6` G2; `gate.clj` `worker-retire` (the ghost log is left and counted) |
-| **X3** the key pass trusted the copy's `sealed` flag | The key pass deletes due keys for **every** database (`envelope/shred-published!` and `removal-repair/shred-after-failure!` test `(some? cut)`, not `(:sealed cut)`). Why every database counts as sealed for deletion, rather than reading the flag from Datomic: a removal in an unsealed database has no keys, so deleting its due keys deletes nothing, and the pass needs no database read per database. | `attack6` B1 |
-| **X4** one unreadable head stopped the pass everywhere (file authority) | Each database's `head.json` is read inside its own `try` when a pass lists databases (`envelope/authority-scopes`); a failure is counted and logged (`listing`) and the pass goes on. The file authority is used only by lab scripts (20.6), so this is fixed on this branch only. | `attack6` G1, three variants |
-| **X5** what the stamp means | Written down in 20.2. The SDK never sends a declined save again: `ErasureReplayDeclined` becomes a `WriteError` before the replay loop (`DatomicStorageAdapter.ts`). | `attack6` D2; `sdk-e2e` (the declined save's value is not stored) |
-| **X6** two callers adding different attributes refused each other | Additions union: any list answers 200 and adds what it names; what it leaves out stays protected and is listed in `notDeclared`. Only a different seal answers 409. An older service whose list lacks an addition starts normally. | `attack6` A3 (with the lock lost too); stack D4; `attack5` P2's narrower list (oracle adapted: 200, and the stored policy and the log's copy keep both attributes) |
-| **X7** a removal sent while its intent was unreadable answered 400 | `pending!`: an unreadable intent answers 503 `ErasureFrontierUnavailable` (counted, `intent-unreadable`). | `attack6` F |
-| **X8** the restore route took any name from the copy | The restore route and adoption keep only names the protection route accepts (`valid-attribute?`: a non-empty string outside `:_tx/`); others are logged (`triplex.protection-policy-copy-invalid.v1`) and never stored. | `attack6` B2 (oracle adapted: `:wider-benign` keeps its benign name) |
-| **X9** the replay rule read every removal, and logged every decline | An index per database, entity to removal records (extended from the newest record); the decline line is throttled to one a minute per database, with the number not printed (`suppressedSinceLastLine`); every decline is counted (`removalDeclines`). | `attack6` D; `gate.clj` `rule-index` |
+| **X1** a data restore made the database forget an added attribute | The log's copy is the union of the copy and the stored policy (`sync-policy-copy!`): never the stored list alone. A stored policy that lacks an attribute the copy lists (valid names only) is **behind**: writes and removals answer 503 `RemovalPolicyBehind` until the restore route adds the missing attributes back (`rebuild!`). | `cases6` A2 (oracle adapted: the removal waits, then the restore route adds `:q` back); `gate.clj` `policy-sixth`, `policy-and-reconcile` (b) and `restore-after-copy-rewrite`; fuzz7 P1 to P5; stack D1, D6 |
+| **X2** the worker retired a log because the catalog missed the database | The worker never retires a log or deletes a key: a database missing from the catalog is skipped and counted (`worker-missing-database`). Only the delete route retires a log and its keys. | `cases6` G2; `gate.clj` `worker-retire` (the ghost log is left and counted) |
+| **X3** the key pass trusted the copy's `sealed` flag | The key pass deletes due keys for **every** database (`envelope/shred-published!` and `removal-repair/shred-after-failure!` test `(some? cut)`, not `(:sealed cut)`). Why every database counts as sealed for deletion, rather than reading the flag from Datomic: a removal in an unsealed database has no keys, so deleting its due keys deletes nothing, and the pass needs no database read per database. | `cases6` B1 |
+| **X4** one unreadable head stopped the pass everywhere (file authority) | Each database's `head.json` is read inside its own `try` when a pass lists databases (`envelope/authority-scopes`); a failure is counted and logged (`listing`) and the pass goes on. The file authority is used only by lab scripts (20.6), so this is fixed on this branch only. | `cases6` G1, three variants |
+| **X5** what the stamp means | Written down in 20.2. The SDK never sends a declined save again: `ErasureReplayDeclined` becomes a `WriteError` before the replay loop (`DatomicStorageAdapter.ts`). | `cases6` D2; `sdk-e2e` (the declined save's value is not stored) |
+| **X6** two callers adding different attributes refused each other | Additions union: any list answers 200 and adds what it names; what it leaves out stays protected and is listed in `notDeclared`. Only a different seal answers 409. An older service whose list lacks an addition starts normally. | `cases6` A3 (with the lock lost too); stack D4; `cases5` P2's narrower list (oracle adapted: 200, and the stored policy and the log's copy keep both attributes) |
+| **X7** a removal sent while its intent was unreadable answered 400 | `pending!`: an unreadable intent answers 503 `ErasureFrontierUnavailable` (counted, `intent-unreadable`). | `cases6` F |
+| **X8** the restore route took any name from the copy | The restore route and adoption keep only names the protection route accepts (`valid-attribute?`: a non-empty string outside `:_tx/`); others are logged (`triplex.protection-policy-copy-invalid.v1`) and never stored. | `cases6` B2 (oracle adapted: `:wider-benign` keeps its benign name) |
+| **X9** the replay rule read every removal, and logged every decline | An index per database, entity to removal records (extended from the newest record); the decline line is throttled to one a minute per database, with the number not printed (`suppressedSinceLastLine`); every decline is counted (`removalDeclines`). | `cases6` D; `gate.clj` `rule-index` |
 | **X10** a restore of the data and the authority to the same backup undoes later removals silently | The start check prints every database's state (`triplex.removal-start-state.v1`: log, native and declared sequences); every acknowledged removal prints `triplex.removal-acknowledged.v1` (database, sequence, command). The procedure in 20.5 compares the two. | stack D3, D3b |
 | **X11** (no defect) the key pool after a real restart of both gateways (N1) | Nothing to fix: the review found the first sealed save on each restarted gateway answered 200 and both values read back, 4 of 4 runs. | stack D5 (20.4) |
 | **E4 of DX-ERA4's gate (e)** (commit boundary, seed 915, schedule 552): another account's ticketed write, sent right after a removal's native commit, answered 503 `ErasureFrontierUnavailable` | Two changes (20.8). `privacy/cut` reads the head this gateway verified **before** it reads the log, not after. `removal-after-source` (the replay rule, run before every save) takes the protected attributes from the database's stored policy and reads the log only when the database has none. | `gate.clj` `cut-read-race` (forced, no seed): 3 kinds of request of account b x the 1st to 4th read of the head, on every per-account boundary |
-| **X12** the restore route's first call failed on a gateway with a stale cache | The restore route first refreshes the head through `log-cut` on a database guarded per account. | `attack6` A2b; `gate.clj` `restore-after-copy-rewrite`; stack D1, D6 |
+| **X12** the restore route's first call failed on a gateway with a stale cache | The restore route first refreshes the head through `log-cut` on a database guarded per account. | `cases6` A2b; `gate.clj` `restore-after-copy-rewrite`; stack D1, D6 |
 
 **(a) Options off change nothing.** The rule for a save framed before a removal (R2-2, Z7), the stamp header and the
 frontier's `removalStamp` run only with `TX2_REMOVAL_PER_ACCOUNT=1` or the new `TX2_REMOVAL_REPLAY_RULE=1` (default
@@ -2621,7 +2621,7 @@ toy sizes; times are diagnostic.
 | Third review (K2 to K10, fuzz3 with a second gateway) | on 3,640, subject 3,640, commit 3,643: 0 violations |
 | Fourth review (Q1 to Q11, R2-2, fuzz4) | on and subject 3,850 each, Q9 and Q10 14: 0 violations; database-wide 20 builder checks, 0 failed |
 | Fifth review (W, P, C, S, T, Z7, fuzz5) | the log's boundary 4,371 oracles, the commit boundary 4,371, across the move 4,247: 0 violations (P2's narrower list with its oracle adapted to X6); database-wide 12 builder checks, 0 failed |
-| **Sixth review** (`attack6`: A1, A2, A2b, A3, B1, B2, C, D, G1, G2, F, H) | per account 112 oracles, subject 112: 0 violations; database-wide (G1, D) 3 oracles, 0 |
+| **Sixth review** (`cases6`: A1, A2, A2b, A3, B1, B2, C, D, G1, G2, F, H) | per account 112 oracles, subject 112: 0 violations; database-wide (G1, D) 3 oracles, 0 |
 | Failure lines (`lines.clj`) | 10 of 10 |
 | Reply texts (`replies.clj`, N3) | file authority off 9 of 9, on 9 of 9; PostgreSQL 15 of 15 |
 | The B2 review's scenarios (`b2r`) | file 43 of 43, PostgreSQL 43 of 43 |
@@ -2648,7 +2648,7 @@ toy sizes; times are diagnostic.
 | `fleet-one`, the one branch's `8a362ac38` on the read gateway beside this build on the write gateway (the rollout's first step), one sealed database that stays database-wide | 18 of 18 requests 200: protection on both, saves on both, a removal on each build read on both; 0 removed values answered after each removal and at the end; the frontier at sequence 2 on both |
 | `fleet-one` with this branch's earlier `03bb49cd3` on the read gateway (whose stored functions' generated names were the shifted ones, 20.7 item 7) | the same: 18 of 18 requests 200, 0 removed values answered |
 
-**fuzz7** (`era3/attack7.clj`: the sixth review's operator steps, restores of the data, the authority or both,
+**fuzz7** (`era3/cases7.clj`: the sixth review's operator steps, restores of the data, the authority or both,
 policy additions, removals and saves at random points), 40,000 schedules per boundary in four chunks of 10,000 (seeds
 differ; sealed and unsealed alternate; key grace 0), on the frozen worktree, at most two heavy jobs at a time from 14:44:
 

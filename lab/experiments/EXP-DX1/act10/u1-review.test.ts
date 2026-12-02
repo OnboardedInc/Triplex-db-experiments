@@ -1,4 +1,4 @@
-// [DX-ACT10, review of the U1 fix a439e9b9e] Attacks on the one ID allocator (`packages/core` `utils/id.ts`:
+// [DX-ACT10, review of the U1 fix a439e9b9e] Cases on the one ID allocator (`packages/core` `utils/id.ts`:
 // `generateId`, `generateTransactionId`, `reserveIdPrefix`), run against a checkout that has the fix and built dists.
 // A1: random schedules with the clock stepping forward and back (a fresh allocator per schedule): every ID increasing,
 //     none inside any reserved block, blocks above everything before them and disjoint.

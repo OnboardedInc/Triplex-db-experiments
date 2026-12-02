@@ -2,7 +2,7 @@
 
 Reviewer DX-ERA3, branch `exp/DX-ERA3-removal-review`, which merges the fixed head
 `origin/exp/DX-ERA2-removal-per-account` at `27733d980` (code unchanged since `5114a74b0`). The removal code was not
-changed. This pass adds `era3/attack2.clj` (cases E1 to E9 and a second fuzzer whose schedules include the declaration
+changed. This pass adds `era3/cases2.clj` (cases E1 to E9 and a second fuzzer whose schedules include the declaration
 step and late transactions), `era3/stack2.sh` and `era3/stack2-ack.mjs` (four stack scenarios), and runs the first
 review's tests again on the fixed code. Mac only, toy sizes, the lab VM shared with other builders; every time is
 diagnostic. The diff was read first and the suspicions written down (19:25 EST) before the page's section 14 was read.
@@ -50,7 +50,7 @@ in-process; each reproduced every time it was run.
    read as "the earlier declaration is my own, left by a stop". It can also mean "a removal at my sequence committed,
    but the log I was handed does not show it".
    - **What it does:** the step releases that removal's accounts (lines 155-156) to the old log's counters.
-   - **Test:** `attack2.clj` `e7b` (`ERA3_PHASES=e7b`).
+   - **Test:** `cases2.clj` `e7b` (`ERA3_PHASES=e7b`).
    - **Per-account settings:** the old frame was refused 503 before the second attempt, committed 200 after it at
      position 5, after the removal at 4, and its copy was readable.
    - **Today's rule:** the same frame was refused 503 at both points, and no copy was left.
@@ -119,7 +119,7 @@ in-process; each reproduced every time it was run.
 
 | # | Severity | Finding | Reproducing test | Result on `27733d980` | Today's rule | Named fix |
 | --- | --- | --- | --- | --- | --- | --- |
-| N5 | **High (a removed value comes back), after an operator mistake** | `declare!` releases the accounts of a removal that committed, when the log it was handed is behind the data (`removal_commit.clj` 151, 155-156); an old derived write then lands after the removal | `attack2.clj` `e7b` (`ERA3_PHASES=e7b`, settings `on` and `subject`) | old frame 503 before the second attempt, **200 at position 5 after the removal at 4, copy readable** once the log is back (both settings) | same sequence: 503, 503, no copy (`e7b-off`) | release only when native `removal-seq` < s; refuse when it is ≥ s, before declaring |
+| N5 | **High (a removed value comes back), after an operator mistake** | `declare!` releases the accounts of a removal that committed, when the log it was handed is behind the data (`removal_commit.clj` 151, 155-156); an old derived write then lands after the removal | `cases2.clj` `e7b` (`ERA3_PHASES=e7b`, settings `on` and `subject`) | old frame 503 before the second attempt, **200 at position 5 after the removal at 4, copy readable** once the log is back (both settings) | same sequence: 503, 503, no copy (`e7b-off`) | release only when native `removal-seq` < s; refuse when it is ≥ s, before declaring |
 | N1 | **High (every derived write naming no account refused, database-wide)** | a stop or an expired wait between `declare!` (line 245) and `prepare!` (line 249) leaves the declaration in Datomic and nothing in the authority; nothing a gateway reads shows it | `e1` (4 clearing routes; `ERA3_PHASES=e1`); `stack2.sh orphan`; `stack2.sh orphan-wait`; fuzzer probe | 409 CasConflict 5 of 5 in-process; stacks: refused through restart and for 60 s and 91 s; fuzzer: 5,546 of 6,250 refused (the other 704 after another removal) | a stop at that point leaves nothing | write the intent before the declaration |
 | N4 | **High (a feature stops working)** | delivery between databases (`erasureSourceDatabase`) into a recipient moved per account compares the source's sequence with the recipient's declared one (`removal_commit.clj` 46-50, `storage.clj` 219) | `e4` (`ERA3_PHASES=e4`) | 409, 409 | 200, 200 | no declared-sequence check when the ticket names a source database |
 | N3 | Medium (rollout) | a removal by an earlier version leaves the declared sequence one behind the committed one; every new-version ticket naming no account is refused until a new-version removal runs. While such a removal is pending, frames get 503 (safe) | `stack2.sh upgrade` (`OLD_REF=6bc2484f0`, `272a1bd66`); `e3` in-process | 409 twice ("Compare failed: 1 0"), 200 after a new-version removal | n/a | page: no removal before every gateway runs this version |

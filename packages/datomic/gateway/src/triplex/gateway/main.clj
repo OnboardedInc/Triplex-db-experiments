@@ -30,7 +30,11 @@
             ;; [DX-API1] After uncached, which it requires; behind TX2_READ_BATCH=1.
             [triplex.gateway.batch :as batch]
             ;; [DX-ERA2 seventh pass, identities] last: it loads after every installed function's code has been read
-            [triplex.gateway.removal-scope :as removal-scope])
+            [triplex.gateway.removal-scope :as removal-scope]
+            ;; [DX-RD7] Last: with TX2_PINNED_CUT_LOOKUP=1 it replaces group-cut/member-at with the lookup that checks the
+            ;; position's history; after commit.clj and removal-scope.clj, so no stored function's identity moves (it
+            ;; defines none). Off, it replaces nothing.
+            [triplex.gateway.group-cut-guard])
   (:gen-class))
 
 (set! *warn-on-reflection* false)

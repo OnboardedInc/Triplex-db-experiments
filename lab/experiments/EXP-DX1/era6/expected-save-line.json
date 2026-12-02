@@ -13,13 +13,13 @@
     "test": "r2-2-race-on-each-writer",
     "rule": "*",
     "settings": [
-      "attack3-accounts-on-general",
-      "attack3-accounts-on-general-nopred"
+      "cases3-accounts-on-general",
+      "cases3-accounts-on-general-nopred"
     ],
     "assertions": {
       "*": {
-        "attack3_gate.clj:387": 5,
-        "attack3_gate.clj:388": 5
+        "cases3_gate.clj:387": 5,
+        "cases3_gate.clj:388": 5
       }
     },
     "must_contain": [
@@ -39,13 +39,13 @@
     ],
     "assertions": {
       "*": {
-        "attack3_era.clj:89": 2
+        "cases3_era.clj:89": 2
       }
     },
     "must_contain": [
       "\"sdkReplay\":[200,null],\"storedAfter\":\"value chosen before\""
     ],
-    "reference": "No review rates this case. s5/REVIEW-3.md's comparison table, row 1 (\"The SDK's replay after an unrelated refusal, across a removal (a fresh source)\"), says the head is right because it judges the replay by the first attempt's source (`frameSourceK`); s5/attack3_era.clj sends the replay without `frameSourceK` (the removal branch's old protocol), so the gateway cannot tell it from a new save, and stores it, with the rule on. Recorded as a finding in era6/REMOVAL-ON-SAVE-LINE.md section 6.1."
+    "reference": "No review rates this case. s5/REVIEW-3.md's comparison table, row 1 (\"The SDK's replay after an unrelated refusal, across a removal (a fresh source)\"), says the head is right because it judges the replay by the first attempt's source (`frameSourceK`); s5/cases3_era.clj sends the replay without `frameSourceK` (the removal branch's old protocol), so the gateway cannot tell it from a new save, and stores it, with the rule on. Recorded as a finding in era6/REMOVAL-ON-SAVE-LINE.md section 6.1."
   },
   {
     "id": "era-optimistic-save-casconflict",
@@ -58,7 +58,7 @@
     ],
     "assertions": {
       "*": {
-        "attack3_era.clj:125": 1
+        "cases3_era.clj:125": 1
       }
     },
     "must_contain": [
@@ -76,7 +76,7 @@
     ],
     "assertions": {
       "*": {
-        "attack3_gate.clj:359": 1
+        "cases3_gate.clj:359": 1
       }
     },
     "must_contain": [
@@ -85,22 +85,22 @@
     "reference": "s5/REVIEW-4.md at 9c0d7ea26 (exp/DX-S5-save-line-review), findings: \"R4-9 | Low | On the removal branch's own build (its rule off or on) and on both trial merges with the rule on, an optimistic replay of a new value long after a removal, stating neither `frameSourceK` nor `removalSeen`, is declined `409 ErasureReplayDeclined`; this head stores it. The branch's SDK states `removalSeen` on every attempt, so only a caller that states no frame meets it, and the decline is on the exact side\""
   },
   {
-    "id": "R4-9-optimistic-replay-rule-on-attack3",
+    "id": "R4-9-optimistic-replay-rule-on-cases3",
     "kind": "rated Low by the fourth save line review (R4-9): the decline on the exact side; documented, not fixed",
     "test": "r2-2-an-optimistic-replay-against-an-old-removal",
     "rule": "on",
     "settings": [
-      "attack3-accounts-on",
-      "attack3-accounts-on-nopred",
-      "attack3-accounts-on-serial",
-      "attack3-accounts-on-general",
-      "attack3-accounts-on-general-nopred",
-      "attack3-group-accounts",
-      "attack3-accounts-on-import"
+      "cases3-accounts-on",
+      "cases3-accounts-on-nopred",
+      "cases3-accounts-on-serial",
+      "cases3-accounts-on-general",
+      "cases3-accounts-on-general-nopred",
+      "cases3-group-accounts",
+      "cases3-accounts-on-import"
     ],
     "assertions": {
       "*": {
-        "attack3_gate.clj:359": 1
+        "cases3_gate.clj:359": 1
       }
     },
     "must_contain": [

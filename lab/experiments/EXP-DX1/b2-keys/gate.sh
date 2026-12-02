@@ -78,6 +78,9 @@ echo "$image" > "$out/image"
 status=0
 run() { # NAME SOURCE FORM [ENV...]
   local name=$1 source=$2 form=$3; shift 3
+  # [DX-RD6 second review] B2_THIS_ENV: more assignments for the runs of this worktree only (for example the pinned-read
+  # options set explicitly), so a default can be compared with the base both ways.
+  if [[ $source == this && -n ${B2_THIS_ENV:-} ]]; then for kv in $B2_THIS_ENV; do set -- "$@" -e "$kv"; done; fi
   printf '%s\n' "$form" > "$out/$name.clj"
   mkdir -p "$out/$name.out"
   # [DX-LR2C] B2_GATE_PREFIX and B2_GATE_HOLDER name and label the containers for a builder whose rules fix them
@@ -188,7 +191,7 @@ if [[ $phases == *lines* ]]; then
   for authority in file pg; do
     bash "$x/n1-keys/run.sh" "$out/replies-this-$authority" worktree "$authority" n1-keys/replies.clj '(n1-replies/main)' > /dev/null || status=1
     grep -hE "^N1_REPLY_SUMMARY|^N1_REPLY FAIL" "$out/replies-this-$authority/run.log" | cut -c1-300 | head -8
-    # [DX-N1R] the review's reply attacks (n1-keys/replies2.clj, from n1r/): Errors (E1-E3), the ID-list and sweep
+    # [DX-N1R] the review's reply cases (n1-keys/replies2.clj, from n1r/): Errors (E1-E3), the ID-list and sweep
     # routes (E4), the question reader's guard (E5), a real Jetty with an Error from a route (J1) and an exception from
     # the trace wrapper itself (J2, the review's F1)
     bash "$x/n1-keys/run.sh" "$out/replies2-this-$authority" worktree "$authority" n1-keys/replies2.clj '(n1r-replies2/main)' > /dev/null || status=1

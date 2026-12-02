@@ -8,7 +8,7 @@
   (:require [clojure.data.json :as json] [clojure.string :as str] [clojure.test :refer [deftest is]]
             [datomic.api :as d] [triplex.gateway.storage :as storage] [triplex.gateway.commit :as commit]
             [triplex.gateway.account-claims :as ac] [triplex.gateway.main :as main]
-            [s5-fuzz :as fz] [s5-attack3 :as a3] [s5-attack4 :as a4] [s5-attack5 :as a5] [wfix1-regression :as reference])
+            [s5-fuzz :as fz] [s5-cases3 :as a3] [s5-cases4 :as a4] [s5-cases5 :as a5] [wfix1-regression :as reference])
   (:import [java.io ByteArrayInputStream] [java.nio.charset StandardCharsets]))
 
 (def counter @#'a3/counter)
@@ -161,7 +161,7 @@
               (is (= [[200 nil] "one-owner"] v) [setting-on k "each build keeps the per-subject writer after its own open"]))))))))
 
 (deftest a-database-turned-on-before-the-bar-keeps-the-per-subject-writer
-  ;; Copied from the fifth review's a-database-turned-on-before-the-bar (s5/attack5_gate.clj), with the second hash
+  ;; Copied from the fifth review's a-database-turned-on-before-the-bar (s5/cases5_gate.clj), with the second hash
   ;; attribute retracted too (a database turned on before this pass has none): the review's test leaves it in place.
   (when per-subject?
     (reference/in-scope

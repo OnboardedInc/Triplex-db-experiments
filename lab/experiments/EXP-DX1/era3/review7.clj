@@ -1,8 +1,8 @@
 (ns era3-review7
-  "[DX-ERA3, seventh review] Attacks on DX-ERA2 at 383db77d1: the key pass that treats every database as sealed (X3),
+  "[DX-ERA3, seventh review] Cases on DX-ERA2 at 383db77d1: the key pass that treats every database as sealed (X3),
   the union rule for additions (X6) and the 503 RemovalPolicyBehind (X1), privacy/cut's cache read before the log
   (E4's fix) under a held read of the head, and the acknowledged-removal line that step 5 of the restore procedure
-  compares against (X10). Loaded after wfix1/regression.clj, era2/gate.clj, era3/attack.clj to attack6.clj;
+  compares against (X10). Loaded after wfix1/regression.clj, era2/gate.clj, era3/cases.clj to cases6.clj;
   era3/run.sh runs it with ERA3_MAIN=r7 (ERA3_PG=1: the PostgreSQL authority). Review: era3/REVIEW-7.md."
   (:require [clojure.data.json :as json] [clojure.string :as str] [datomic.api :as d]
             [triplex.gateway.erase :as erase] [triplex.gateway.privacy :as privacy]
@@ -10,8 +10,8 @@
             [triplex.gateway.removal-scope :as rs] [triplex.gateway.envelope :as envelope]
             [triplex.gateway.authority-sql :as sql] [triplex.gateway.storage :as storage]
             [triplex.gateway.selftest :as selftest] [triplex.gateway.main :as main]
-            [wfix1-regression :as offers] [era2-gate :as g] [era3-attack :as a] [era3-attack4 :as q]
-            [era3-attack5 :as f] [era3-attack6 :as s6])
+            [wfix1-regression :as offers] [era2-gate :as g] [era3-cases :as a] [era3-cases4 :as q]
+            [era3-cases5 :as f] [era3-cases6 :as s6])
   (:import [java.io StringWriter]))
 
 (def mode a/mode)
@@ -241,7 +241,7 @@
 (defn- guarded [label f] (try (f) (catch Throwable e (reset! a/plan nil) (reset! held nil) (s6/set-grace! 0)
                                          (oracle! label false (str "case stopped: " (.getMessage e)) (pr-str e)))))
 (defn main []
-  ((requiring-resolve 'era3-attack3/install-hooks3!))
+  ((requiring-resolve 'era3-cases3/install-hooks3!))
   (f/real-boundary!)
   (f/may-turn-on! false)
   (let [phases (set (str/split (or (System/getenv "ERA3_PHASES") "r1 r2 r3 r4 r5 r6") #" "))]

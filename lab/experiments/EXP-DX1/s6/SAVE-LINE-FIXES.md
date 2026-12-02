@@ -1,7 +1,7 @@
 # S6: fixes to the save line after the S5 review
 
 Branch `exp/DX-S6-save-line-fixes`, based on the save line's head `2d78680f7` with the review branch (`316d13d22`)
-merged. The review's tests are now a standing gate phase (`s6/clj-run.sh` modes `fuzz` and `attack`). Mac figures
+merged. The review's tests are now a standing gate phase (`s6/clj-run.sh` modes `fuzz` and `cases`). Mac figures
 are toy-size and diagnostic. Every option stays default off. Written 2026-11-24. Evidence: the archive
 `DX-S6-save-line` (`final-959634af4.tar.gz` sha256 `75c4112f…`, `earlier-runs.tar.gz` `d319ca1f…`), kept outside the
 repository.
@@ -197,7 +197,7 @@ to 143 ms, outages included.
 
 **The kinds of save in each run:** one owner 4,818, wide 1,800, two owners 2,396, creation 1,793, general 1,193.
 
-**Constraint attacks, quiet, after the faults** (the first run, `959634af4`):
+**Constraint cases, quiet, after the faults** (the first run, `959634af4`):
 
 - **A unique rule on an attribute two creations write at once:** 20 pairs, each through the other gateway. Exactly
   one committed in 20 of 20. The other answered `ConstraintViolation`.
@@ -231,8 +231,8 @@ predecessor and per command ID.
   live IDs);
 - 3 frames at the cap.
 
-**Every adversarial frame of the review is now refused by type, in every class.** The review's own attack
-(`s5-attack/import-bound-estimate-against-apply`) now asserts that.
+**Every adversarial frame of the review is now refused by type, in every class.** The review's own cases
+(`s5-cases/import-bound-estimate-against-apply`) now asserts that.
 
 **Worst time in the writer over its estimate, among admitted frames.** These are memory-toy figures and diagnostic.
 
@@ -786,7 +786,7 @@ be reached by the system only.
 
 | Finding | Fix | Test |
 | --- | --- | --- |
-| R3-1 (a reopen put the old general writer back) | every install respects the setting (13.1); routed saves and opens restore the refusal | `s5/attack3_gate.clj` `a-reopen-with-another-commit-hash-restores-the-old-ident`, `a-reopen-by-a-real-other-general-writer`; `s6/installs_gate.clj` (every option combination, another build's general writer, an old build's own rewrite); the review's transition stacks with real `a6d02225c` and `23b7df344` gateways, predecessor lookup on and off |
+| R3-1 (a reopen put the old general writer back) | every install respects the setting (13.1); routed saves and opens restore the refusal | `s5/cases3_gate.clj` `a-reopen-with-another-commit-hash-restores-the-old-ident`, `a-reopen-by-a-real-other-general-writer`; `s6/installs_gate.clj` (every option combination, another build's general writer, an old build's own rewrite); the review's transition stacks with real `a6d02225c` and `23b7df344` gateways, predecessor lookup on and off |
 | R3-1b (the twin never refreshed) | an install under the setting writes this build's body under the twin | `s6/installs_gate.clj` `twinsWork` |
 | R3-2 route 1 (naming the account) | the gateway refuses a request naming A that writes another account's entities, on every writer; the rest is the front layer's (13.2) | `s6/installs_gate.clj` `a-request-naming-one-account-cannot-write-another`; `s6/stored_ids_gate.clj` frames (mixed) |
 | R3-2 route 2 (a removal under the prefix) | the prefix refused on `erase` (the removal branch's `check-ids!` call, same text) | `a-removal-takes-an-accounts-scoped-command-id`; `every-route-refuses-the-reserved-prefix` |
@@ -808,7 +808,7 @@ the removed value 4 of 4, the caller's resend 4 of 4, a save racing a removal 3 
 
 **The reviewer's corrected resolution** (trial merge `9fe2e5f02`, 23 of 23 R2-2 cases declined with the rule off):
 
-- the conflicts are as listed before: `storage.clj` 2 hunks, `DatomicStorageAdapter.ts` 2, `s5/attack3_gate.clj`
+- the conflicts are as listed before: `storage.clj` 2 hunks, `DatomicStorageAdapter.ts` 2, `s5/cases3_gate.clj`
   add/add;
 - take the branch's side in the SDK (`wire()`, `removalSeen`) and keep `TRIPLEX_ACCOUNT_IDS_ON` in the catch tail;
 - **keep** this branch's `frame-check!`, `declined-check!` and `record-declined!`, each run only on the branch's
@@ -836,7 +836,7 @@ the base `23b7df344`, `03bb49cd3`) and the bundled drivers.
 
 | Gate | Result |
 | --- | --- |
-| The review's `attack3_gate.clj` | 116, 116, 116, 118 and 116 of the same in the settings accounts off, accounts on, predecessor lookup off, import and group; in the 3 settings with the one-owner writer off it fails only `r2-2-race-on-each-writer`'s general-writer arm, 10 each: the test runs the removal on the saving thread, which cannot take the scope lock (`503`); the review counts that case as "the removal waited" |
+| The review's `cases3_gate.clj` | 116, 116, 116, 118 and 116 of the same in the settings accounts off, accounts on, predecessor lookup off, import and group; in the 3 settings with the one-owner writer off it fails only `r2-2-race-on-each-writer`'s general-writer arm, 10 each: the test runs the removal on the saving thread, which cannot take the scope lock (`503`); the review counts that case as "the removal waited" |
 | `s6/installs_gate.clj` (new) | 121 of 121 in 4 settings: 9 option combinations reopened after the transition, each against two other writers, no working body under any moved ident; an old build's rewrite put back by the next routed save; the refusal names the setting; the reserved prefix refused on 7 routes; a request naming one account cannot write another's (including a dotted account name) |
 | `s6/stored_ids_gate.clj` | 109 of 109, predecessor lookup off (chain 5: 109 of 109 in 4 settings) |
 | The fuzzer with transitions, removals and faults (`fuzz3`) | 18 seeds, 86,082 saves (serial, concurrent and shadow), 0 differing, 0 unjustified refusals; chain 5 added 38,304 with the setting on from the start |
@@ -846,7 +846,7 @@ the base `23b7df344`, `03bb49cd3`) and the bundled drivers.
 | The mixed stack | 11 of 11 exact |
 
 **Chain 5** (the same image line before the repair fix) passed the rest of the standing gates: the second review's
-`attack2` in 6 settings; outcome 426 of 426 in 5; the account gate 10,000 schedules, 127,848 saves, 0 differences;
+`cases2` in 6 settings; outcome 426 of 426 in 5; the account gate 10,000 schedules, 127,848 saves, 0 differences;
 group 2,000 schedules; creation 145, 145 and 147; owners 262 each; the fault fuzzers 31,258 (server) and 31,228 (group
 with accounts), the protected fuzzer 7,200 plus 9,426, the plain fuzzer 19,200, all 0 differences. **Option off:** the
 transaction log with the setting absent is identical datom for datom to the base and to `a6d02225c` (7,600 datoms,
@@ -930,7 +930,7 @@ build's next save, which `guard!` then refuses, and their plain claims are no ac
   setting on and off). `the-admitted-window-after-an-old-build-opens` errors at its first step in every setting: its
   `old-open!` transaction is refused by the hash bar (`:db.error/attr-pred … clojure.core/nil?`); this is the expected
   result and is listed as such. `an-install-read-before-the-transition-commits-after-it` passes (its install is refused
-  by the bar; `oldIdentWorksAfterTheCrash` false). The other attack4 and attack3 tests pass, apart from the third
+  by the bar; `oldIdentWorksAfterTheCrash` false). The other cases4 and cases3 tests pass, apart from the third
   review's general-writer harness arm (10 assertions in each setting that sends every save through the general
   writer).
 - **The fuzzer, the reviewer's seeds 733 to 735 in `accounts-on-general-nopred`** (3 differences on the old head,
@@ -966,20 +966,20 @@ its difference (6,746 serial saves).
 | Gate | Result |
 | --- | --- |
 | `s6/window_gate.clj` (new) | 107 of 107 in 6 settings (accounts on, predecessor lookup off, serial, general, general with lookup off, group) |
-| The review's `attack4` | 21 passed, 0 failed, 1 error in each of its 5 settings; the error is the listed one (`the-admitted-window-after-an-old-build-opens`: its old build's open is refused by the hash bar). The planted case: 0 of 10 stored (10 refused `400`). The stale install: refused by the bar, `oldIdentWorksAfterTheCrash` false, every old save after it refused |
-| The review's `attack3` | 116 of 116 in accounts on, lookup off, serial and group; 118 of 118 with imports; in the 2 general settings 106 of 116, exactly the listed harness arm |
+| The review's `cases4` | 21 passed, 0 failed, 1 error in each of its 5 settings; the error is the listed one (`the-admitted-window-after-an-old-build-opens`: its old build's open is refused by the hash bar). The planted case: 0 of 10 stored (10 refused `400`). The stale install: refused by the bar, `oldIdentWorksAfterTheCrash` false, every old save after it refused |
+| The review's `cases3` | 116 of 116 in accounts on, lookup off, serial and group; 118 of 118 with imports; in the 2 general settings 106 of 116, exactly the listed harness arm |
 | `s6/installs_gate.clj` | 123 of 123 in 4 settings |
 | `s6/stored_ids_gate.clj` | 109 of 109 in 4 settings (after the stored-ID list was reviewed for R4-5's three new lines) |
 | The fuzzer with the transition, old-build opens, stale planners, removals and faults | the review's seeds 733 to 735, `accounts-on-general-nopred`: 14,388 saves (11,688 serial, 2,700 concurrent), 0 differences, 118 old-build open steps, all 236 opens (two scopes) refused by the hash bar; seeds 731 to 733, `accounts-on`: 14,420 saves, 0 differences, 113 steps, 226 refused |
 | Setting absent: native log | identical datom for datom to the base `23b7df344` in 2 settings (7,598 and 7,600 datoms), apart from the scope's random key |
 | Setting absent: identities | the 58 stored-function identities equal to the base's in 6 settings (the head adds the same 8 as before) |
 | Datomic's own predicates on system attributes | refused (`s6/system_preds.clj`): `:db/fn` and `:db/ident` cannot take one |
-| Standing gates | outcome 426 of 426 in 5 settings; race 22; bound 127; the S5 attacks 49 and 151; creation 145, 145, 147; owners 262 each; account gate 10,000 schedules (127,848 saves), 1,000 off, 2,000 group, 0 differences |
+| Standing gates | outcome 426 of 426 in 5 settings; race 22; bound 127; the S5 cases 49 and 151; creation 145, 145, 147; owners 262 each; account gate 10,000 schedules (127,848 saves), 1,000 off, 2,000 group, 0 differences |
 | The window stack (`s5/window.ts`, real `a6d02225c` and `23b7df344`), lookup on | P1 serial build: 10 of 10 stored after its open, **0 of 10 after this build's saves** (the review: 10 of 10), 0 of 172 alone for 60 s, 0 of 10 after a head open. P2: the profile build's open refused both times (`OPEN_REFUSED`, answered `503 OutcomeUnknown`; its gateway logs no cause; in the review's run of `9f210018f` the same open succeeded and stored 10 of 10, and in process the same transaction is refused by the hash bar), so none of its saves; `23b7df344` refused 5 of 5. P3: the account's own client saving the command the old build stored in P1's window: **stored** (the review: `CommandAlreadyCommittedError`), its claim not the old build's |
 | The same, lookup off (head with the test override) | the same: 10, 0, 0 of 165, 0; P2 refused twice; P3 stored |
 | The review's transition stacks (`s5/transition.ts`), lookup on and off | 45 saves each; `storedByABuildThatDoesNotKnowTheSetting: []`; every old-build save after the transition refused (26 of 26 with lookup on), after this build under the load profile opened and after a transactor restart; the 6 plain claims are the profile store's saves, which name no account (by design) |
 | The owed stack cases (`s6/transition4.ts`) | A: two gateways turn it on at once with an old build's group commits in flight: 616 old saves, 304 committed, all before the transition (t 2234), 0 after, 312 refused; B: the transactor killed 0, 25 and 80 ms after the request (the kill landed before the commit at 0 and 80 ms, after it at 25 ms): never a mix, turning on again completed it; C covering-owner and D sealed saves under the setting: stored, scoped. All true |
-| The second review's tests and the one-stored-form gate (after the R4-5 test update) | `attack2` 24, 68, 68, 59, 44 and 22 in 6 settings; ids 109 of 109 in 4 |
+| The second review's tests and the one-stored-form gate (after the R4-5 test update) | `cases2` 24, 68, 68, 59, 44 and 22 in 6 settings; ids 109 of 109 in 4 |
 | The protected fuzzer | 7,200 saves sealed and 8,346 unsealed with accounts, 0 differences |
 | The SDK stack (`s6/stack.sh`) | fault, constraints and replay all exact (12,000 saves with dropped requests and replies, 0 violations) |
 | The mixed stack (`s5/mixed-fleet.ts`) | 10 of 11 exact on `80cdfd858`'s image, then 16 of 17 on `f76454bc6`'s (12 rounds). The one case each time is `uniform G_off kill`: the save reported stored with its transaction, but the log and rows read through the other gateway 1.5 s after the transactor's restart showed nothing. The rerun reads such a case again after 10 s (diagnostic added to the driver, verdict unchanged): one stored transaction, the reported one, and one live note through both gateways. So the reading gateway had not caught up after the restart; a harness limit (reads sent without a position), not a save reported stored and absent. The other two `G_off kill` cases of the rerun were exact |
@@ -1060,21 +1060,21 @@ of every substring, prefix and pattern test in the gateway's sources (`includes?
 
 ### 15.3 The reviewer's tests that no longer fit, and the copies
 
-- `s5/attack4_gate.clj` `the-admitted-window-after-an-old-build-opens`: still errors at its first transaction (the bar);
+- `s5/cases4_gate.clj` `the-admitted-window-after-an-old-build-opens`: still errors at its first transaction (the bar);
   listed as expected in `s6/expected.sh`, unchanged since the fifth pass.
-- `s5/attack5_gate.clj` `a-database-turned-on-before-the-bar`: still fits (it passes: the second attribute is left in
+- `s5/cases5_gate.clj` `a-database-turned-on-before-the-bar`: still fits (it passes: the second attribute is left in
   place there); its harder form, with the second attribute removed too (a database turned on before this pass has
   none), is `s6/sixth_gate.clj` `a-database-turned-on-before-the-bar-keeps-the-per-subject-writer`.
-- `s5/attack5_gate.clj` `what-passes-guard`: still fits (its assertions hold); its form asserting every POST closes
+- `s5/cases5_gate.clj` `what-passes-guard`: still fits (its assertions hold); its form asserting every POST closes
   the window is `s6/sixth_gate.clj` `every-post-closes-the-window`.
-- `s5/attack2_gate.clj`'s claim test (edited by the fifth pass, ruled right by the review): still fits; its system
+- `s5/cases2_gate.clj`'s claim test (edited by the fifth pass, ruled right by the review): still fits; its system
   claim after the setting writes a system entity only.
 - `s5/window.ts` P3 and `s5/window5.ts` P3: no copy needed; the expected result goes back to "committed once".
 
 ### 15.4 Predictions (before the counted runs)
 
-- **In process**: `sixth_gate.clj` and `window_gate.clj` pass in every setting; the review's `attack5` passes in all
-  its settings (its R5-2, R5-1 and R5-3 cases included); `attack4` and `attack3` fail exactly as listed.
+- **In process**: `sixth_gate.clj` and `window_gate.clj` pass in every setting; the review's `cases5` passes in all
+  its settings (its R5-2, R5-1 and R5-3 cases included); `cases4` and `cases3` fail exactly as listed.
 - **The fuzzer with escaped texts and the committed-twice check** (`s6/fuzz6.clj`, the fourth review's seeds 731 to
   733, `accounts-on` and `accounts-on-general-nopred`): 0 differences, 0 commands committed twice, every compact text
   rewritten in one of three forms (two of them escaped).
@@ -1123,9 +1123,9 @@ uncommitted file when the image was built was this page, which is not in the ima
 | --- | --- | --- |
 | `s6/sixth_gate.clj` (this pass) | 6 | 8 tests in each; 112 to 132 assertions; 0 failed, 0 errors |
 | `s6/window_gate.clj` | 6 | 7 / 107 / 0 / 0 in each |
-| `s5/attack5_gate.clj` (the review's, unchanged) | 5 | 7 tests; 38 to 43 assertions; 0 failed, 0 errors |
-| `s5/attack4_gate.clj` | 5 | 5 / 21 / 0 / 1 in each: the one listed error, `the-admitted-window-after-an-old-build-opens` |
-| `s5/attack3_gate.clj` | 7 | 0 failed in 5; 10 failed in the 2 general-writer settings, all in the listed `r2-2-race-on-each-writer` |
+| `s5/cases5_gate.clj` (the review's, unchanged) | 5 | 7 tests; 38 to 43 assertions; 0 failed, 0 errors |
+| `s5/cases4_gate.clj` | 5 | 5 / 21 / 0 / 1 in each: the one listed error, `the-admitted-window-after-an-old-build-opens` |
+| `s5/cases3_gate.clj` | 7 | 0 failed in 5; 10 failed in the 2 general-writer settings, all in the listed `r2-2-race-on-each-writer` |
 | installs, stored IDs | 4 each | 5 / 123 / 0 / 0 and 6 / 109 / 0 / 0 |
 
 Each run passed only because exactly the listed checks failed (`s6/expected.sh`).
@@ -1331,7 +1331,7 @@ It had no unknown answers, so it does not exercise the classifier change.
 | `s6/outcome_gate.clj` (F1, every fault point) | server, general | 419 of 419 each |
 | `s6/race_gate.clj` (F4, F9, F11) | server | 22 of 22 |
 | `s6/bound_gate.clj` (F2) | bound | 127 of 127 |
-| `s5/attack_gate.clj` (the review's attacks) | server, import | 49 of 49; 151 of 151 |
+| `s5/cases_gate.clj` (the review's cases) | server, import | 49 of 49; 151 of 151 |
 | `s6/accounts_gate.clj` | accounts-off; accounts-on | 8 of 8 (1,000 schedules); 18 of 18 (10,000 schedules) |
 | `s5/fuzz.clj` with JSON, boolean, datetime and blob values | server, serial, plainowner | 6 runs: 9,000 serial and 5,400 concurrent saves, 0 differences |
 | `s5/fuzz.clj` with protected values, unsealed | server | 1,500 serial and 900 concurrent, 0 differences |
@@ -1365,10 +1365,10 @@ the repository.
 
 | Gate | Settings | Result |
 | --- | --- | --- |
-| `s5/attack2_gate.clj` (every test of the second review) | accounts-off, accounts-on, accounts-on-serial, accounts-on-general, bound, general | 24, 64, 64, 55, 44 and 22 assertions, 0 failures |
+| `s5/cases2_gate.clj` (every test of the second review) | accounts-off, accounts-on, accounts-on-serial, accounts-on-general, bound, general | 24, 64, 64, 55, 44 and 22 assertions, 0 failures |
 | `s6/stored_ids_gate.clj` (sites list, every writer, the transition, an older build, a Publish-shaped write, frames and the enrolment) | accounts-on, accounts-on-serial, accounts-on-general, group-accounts | 109 of 109 each |
 | `s6/outcome_gate.clj` (F1 fault points; removal and declaration with the original in flight) | server, general, accounts-on, group, group-accounts | 426 of 426 each |
-| `s6/race_gate.clj`, `s6/bound_gate.clj`, `s5/attack_gate.clj` | server; bound; server, import | 22; 127; 49 and 151 |
+| `s6/race_gate.clj`, `s6/bound_gate.clj`, `s5/cases_gate.clj` | server; bound; server, import | 22; 127; 49 and 151 |
 | `s6/accounts_gate.clj` | accounts-off (control); accounts-on; group-accounts | 1,000 schedules (the control shows today's differences, 8 of 8); 10,000 schedules, 127,848 saves, 0 differences, 0 lookups not the account's own; 2,000 schedules, 25,632 saves, 0 differences |
 | `s3/owners_gate.clj`, `s4/create_gate.clj` | s3, s3-serial; server, serial, hints | 262, 262; 145, 145, 147 |
 | `s5/fuzz.clj` with faults (`S5_FAULTS`) and the second account (`S5_ACCOUNTS`), 10 seeds each | accounts-on, accounts-on-serial, accounts-on-general, group-accounts | 31,298, 31,072, 31,360 and 31,228 saves, 0 differences |
@@ -1399,7 +1399,7 @@ stale optimistic source that `e8f393920` fixes.
 owner's entity. They are now answered `400 TransactionRejected`, never 503, so nothing replays them. The review's 984
 were these, each replayed until replays ran out.
 
-**R2-10, the creation function's import frame, measured** (`s5/attack2_gate.clj`, bound): ten repeats of the frame
+**R2-10, the creation function's import frame, measured** (`s5/cases2_gate.clj`, bound): ten repeats of the frame
 (one new subject, 20 values of 100 bytes) ran at 0.09 to 0.18 of the estimate. The first call of each stored function
 in a transactor process ran at 1.62 (16 ms against 10 ms): it includes the function's compile, which no estimate
 prices. The review's 1.08 was that first call. Consequence: once per function per transactor start, an import frame can
@@ -1456,7 +1456,7 @@ identity: every failed save was `DatomicOperationNotApplied`. U1 is not the caus
 
 **Contract and API limits**
 
-- **The release-between-read-and-commit attack** uses a definitions entity read inside the save (EntityState
+- **The release-between-read-and-commit cases** uses a definitions entity read inside the save (EntityState
   precondition). The product's real release path (Publish's definitions) was not driven.
 - **The "stale definitions" case commits by design.** A caller that does not read the definitions in the save cannot
   be protected by the store.

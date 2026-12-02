@@ -5,7 +5,7 @@ Reviewer DX-ERA3, branch `exp/DX-ERA3-removal-review`, which merges `origin/exp/
 `2d05e00c0`, `17e50baf3` and `f77bc6d85` on top of it; nothing on this page before section 5 was run against those
 commits. The removal code was not changed. This pass adds:
 
-- `era3/attack4.clj`: cases Q1 to Q11, the save line's R2-2 on every mode, and a fourth fuzzer whose schedules choose
+- `era3/cases4.clj`: cases Q1 to Q11, the save line's R2-2 on every mode, and a fourth fuzzer whose schedules choose
   each gateway's boundary, put back older copies of the removal log and call the rebuild route;
 - `era3/stack4.sh` and `era3/stack4-ack.mjs`: a data restore on each boundary (with a control), and the
   acknowledgement test following what each cached Reach session's client holds;
@@ -59,7 +59,7 @@ alive. None of them answers a removed value to a plain read after its acknowledg
    - **Who can do it:** any caller that reaches the database's v2 routes; the gateway checks nothing else
      (`main.clj` 434).
    - **Where:** `removal_commit.clj` 727.
-   - **Test:** `attack4.clj` `q2` (`ERA3_PHASES=q2`), 4 variants: 8 of 8 oracles fail.
+   - **Test:** `cases4.clj` `q2` (`ERA3_PHASES=q2`), 4 variants: 8 of 8 oracles fail.
 3. **B2, verified and extended (high, sealed, both boundaries): ordinary requests keep one removal pending, and
    while it is pending no published removal's keys are deleted.**
    - **What happens:** the key-deletion pass reads the removal log with `privacy/cut`, which refuses while a removal
@@ -73,7 +73,7 @@ alive. None of them answers a removed value to a plain read after its acknowledg
    - **It lasts longer because of Z3:** some refusals that should start the pending removal's completion lose their
      tag and never start it (`storage.clj` 597; a delivery into a database with a removal in flight; a frame naming
      an account declared by a removal whose selection there is empty).
-   - **Test:** `attack4.clj` `q10` (`ERA3_PHASES=q10`, `TRIPLEX_ERASURE_SHRED_GRACE_MS=0`), 6 variants: 5 fail, on
+   - **Test:** `cases4.clj` `q10` (`ERA3_PHASES=q10`, `TRIPLEX_ERASURE_SHRED_GRACE_MS=0`), 6 variants: 5 fail, on
      both per-account modes.
    - **Fixed after this review's head:** at `17e50baf3` (which contains the builder's `2d05e00c0`) the same 6 runs
      keep no key (section 5). Z3 is unchanged there.

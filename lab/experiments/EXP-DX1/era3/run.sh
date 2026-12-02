@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# [DX-ERA3] The review's in-process attacks and schedule fuzzer (era3/attack.clj): one container from the pinned
+# [DX-ERA3] The review's in-process cases and schedule fuzzer (era3/cases.clj): one container from the pinned
 # runtime image (by ID), an in-memory Datomic, a file removal authority; no stack. One ordinary heavy token:
 #   DOCKER_HOST=unix://<lab VM socket> node lab/bin/heavy.mjs --label DX-ERA3 -- \
 #     bash lab/experiments/EXP-DX1/era3/run.sh NEW_ABSOLUTE_DIR MODE ["PHASES"]
 # MODE: off (database-wide, today's rule), on (per account, head check), subject (per account, subject check).
 # PHASES: any of d1 d2 d3 d4 d5 fuzz (default all). Passed through: ERA3_N, ERA3_BLOCK, ERA3_SEED, ERA3_RUN, ERA3_SEALED.
-# ERA3_MAIN=2: the second review's cases instead (era3/attack2.clj): e1 e2 e3 e4 e5 e6 e7 e7b e8 e9 fuzz2 bodies2.
-# ERA3_MAIN=3: the third review's cases (era3/attack3.clj): k2 k3 k4 k5 k6 k7 k8 k9 k10 k12 fuzz3.
-# ERA3_MAIN=4: the fourth review's cases (era3/attack4.clj): q1 q2 q3 q4 q5 q7 q8 q9 q10 q11 r22 fuzz4.
-# ERA3_MAIN=5: the fifth review's cases (era3/attack5.clj): w1 w2 w3 w4 p1 p2 c1 z s t fuzz5 (ERA3_BOUNDARY log, commit or move).
-# ERA3_MAIN=6: the sixth review's cases (era3/attack6.clj): a1 a2 a3 b1 b2 c d g1 g2 f bodies6.
-# ERA3_MAIN=7: [DX-ERA2 seventh pass] fuzz7, fuzz5 with a policy event after each schedule (era3/attack7.clj).
-# ERA3_MAIN=8: [DX-ERA6] fuzz8, saves, replays, resends and removals against the merged rule (era3/attack8.clj).
+# ERA3_MAIN=2: the second review's cases instead (era3/cases2.clj): e1 e2 e3 e4 e5 e6 e7 e7b e8 e9 fuzz2 bodies2.
+# ERA3_MAIN=3: the third review's cases (era3/cases3.clj): k2 k3 k4 k5 k6 k7 k8 k9 k10 k12 fuzz3.
+# ERA3_MAIN=4: the fourth review's cases (era3/cases4.clj): q1 q2 q3 q4 q5 q7 q8 q9 q10 q11 r22 fuzz4.
+# ERA3_MAIN=5: the fifth review's cases (era3/cases5.clj): w1 w2 w3 w4 p1 p2 c1 z s t fuzz5 (ERA3_BOUNDARY log, commit or move).
+# ERA3_MAIN=6: the sixth review's cases (era3/cases6.clj): a1 a2 a3 b1 b2 c d g1 g2 f bodies6.
+# ERA3_MAIN=7: [DX-ERA2 seventh pass] fuzz7, fuzz5 with a policy event after each schedule (era3/cases7.clj).
+# ERA3_MAIN=8: [DX-ERA6] fuzz8, saves, replays, resends and removals against the merged rule (era3/cases8.clj).
 # ERA3_MAIN=r8: the eighth review's cases (era3/review8.clj). ERA3_MAIN=r9one: the ninth review's cases on any source.
 # ERA3_MAIN=r7: the seventh review's cases on the removal branch (era3/review7.clj): r1 r2 r3 r4 r5 (ERA3_PG=1 for
 # the PostgreSQL authority). ERA3_MAIN=r7b: its cases on the reconciled branch (era3/review7b.clj, ERA3_TESTS_REF=the
-# commit whose s5/ and w2/ helpers it loads). ERA3_MAIN=s5a3: the save line's s5/attack3_gate.clj (S5_ONLY selects).
+# commit whose s5/ and w2/ helpers it loads). ERA3_MAIN=s5a3: the save line's s5/cases3_gate.clj (S5_ONLY selects).
 # Every container carries the label tx2.holder=DX-ERA3 (ERA3_HOLDER names another holder).
 # ERA3_SOURCE: a checkout whose gateway source runs (default this one), e.g. a local merge with another branch.
 # ERA3_SOURCE_REF: a commit whose gateway source runs instead, archived from this checkout (no second checkout).
@@ -46,12 +46,12 @@ fi
 # ERA3_PATCH=1: apply the review's proposed fix (era3/fix-proposal.py) to this private copy only.
 if [[ ${ERA3_PATCH:-0} == 1 ]]; then python3 "$x/era3/fix-proposal.py" "$out/src" > "$out/patch.log" || exit 2; fi
 echo "patch=${ERA3_PATCH:-0}" > "$out/patched"
-cp "$x/wfix1/regression.clj" "$x/era2/gate.clj" "$x/era3/attack.clj" "$x/era3/attack2.clj" "$x/era3/attack3.clj" "$x/era3/attack4.clj" "$x/era3/attack5.clj" "$x/era3/attack6.clj" "$x/era3/attack7.clj" "$x/era3/attack8.clj" "$x/era3/review7.clj" "$x/era3/review7b.clj" "$x/era3/review8.clj" "$x/era3/review9one.clj" "$x/era3/review9.clj" "$x/era3/rd7-audit.clj" "$out/lab/"
+cp "$x/wfix1/regression.clj" "$x/era2/gate.clj" "$x/era3/cases.clj" "$x/era3/cases2.clj" "$x/era3/cases3.clj" "$x/era3/cases4.clj" "$x/era3/cases5.clj" "$x/era3/cases6.clj" "$x/era3/cases7.clj" "$x/era3/cases8.clj" "$x/era3/review7.clj" "$x/era3/review7b.clj" "$x/era3/review8.clj" "$x/era3/review9one.clj" "$x/era3/review9.clj" "$x/era3/rd7-audit.clj" "$out/lab/"
 # ERA3_TESTS_REF: the save line's test helpers (s5/, w2/) archived from that commit, for review7b.clj (Part B)
 if [[ -n ${ERA3_TESTS_REF:-} ]]; then
   git -C "$repo" archive "$ERA3_TESTS_REF" lab/experiments/EXP-DX1/s5 lab/experiments/EXP-DX1/w2 | tar -x -C "$out/lab"
-  cp "$out/lab/lab/experiments/EXP-DX1/s5/fuzz.clj" "$out/lab/lab/experiments/EXP-DX1/w2/wide_gate.clj" "$out/lab/lab/experiments/EXP-DX1/s5/attack3_gate.clj" "$out/lab/"
-  [[ -f $out/lab/lab/experiments/EXP-DX1/s5/attack3_era.clj ]] && cp "$out/lab/lab/experiments/EXP-DX1/s5/attack3_era.clj" "$out/lab/"
+  cp "$out/lab/lab/experiments/EXP-DX1/s5/fuzz.clj" "$out/lab/lab/experiments/EXP-DX1/w2/wide_gate.clj" "$out/lab/lab/experiments/EXP-DX1/s5/cases3_gate.clj" "$out/lab/"
+  [[ -f $out/lab/lab/experiments/EXP-DX1/s5/cases3_era.clj ]] && cp "$out/lab/lab/experiments/EXP-DX1/s5/cases3_era.clj" "$out/lab/"
   echo "$ERA3_TESTS_REF" > "$out/tests-ref"
 fi
 image=${DX_ERA3_IMAGE_ID:-sha256:21a67288007d1647ad12136acef23ff23c733a911b54695835a36440bc7a08be}
@@ -82,44 +82,44 @@ fi
 [[ $mode == on || $mode == subject ]] && env+=(-e TX2_REMOVAL_PER_ACCOUNT=1)
 [[ $mode == subject ]] && env+=(-e TX2_REMOVAL_SUBJECT_CHECK=1)
 [[ -n ${ERA3_EXTRA_ENV:-} ]] && for kv in $ERA3_EXTRA_ENV; do env+=(-e "$kv"); done
-# ERA3_MAIN=2: the second review's attacks (era3/attack2.clj), loaded after the first review's.
+# ERA3_MAIN=2: the second review's cases (era3/cases2.clj), loaded after the first review's.
 if [[ ${ERA3_MAIN:-1} == r7 ]]; then
-  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (load-file "/lab/attack6.clj") (load-file "/lab/review7.clj") (era3-review7/main)' > "$out/run.clj"
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (load-file "/lab/cases3.clj") (load-file "/lab/cases4.clj") (load-file "/lab/cases5.clj") (load-file "/lab/cases6.clj") (load-file "/lab/review7.clj") (era3-review7/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == r8 ]]; then
-  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (load-file "/lab/attack6.clj") (load-file "/lab/review8.clj") (era3-review8/main)' > "$out/run.clj"
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (load-file "/lab/cases3.clj") (load-file "/lab/cases4.clj") (load-file "/lab/cases5.clj") (load-file "/lab/cases6.clj") (load-file "/lab/review8.clj") (era3-review8/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == r9 ]]; then
   # [DX-ERA3 ninth review] part B on the merged head (era3/review9.clj; rd7/audit.clj copied as era3/rd7-audit.clj)
-  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (load-file "/lab/attack6.clj") (load-file "/lab/rd7-audit.clj") (load-file "/lab/review9.clj") (era3-review9/main)' > "$out/run.clj"
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (load-file "/lab/cases3.clj") (load-file "/lab/cases4.clj") (load-file "/lab/cases5.clj") (load-file "/lab/cases6.clj") (load-file "/lab/rd7-audit.clj") (load-file "/lab/review9.clj") (era3-review9/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == r9one ]]; then
   # [DX-ERA3 ninth review] cases that run on the one branch's source and the head's alike (era3/review9one.clj)
   printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/review9one.clj") (era3-review9one/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == r7b ]]; then
-  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/wide_gate.clj") (load-file "/lab/fuzz.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (load-file "/lab/review7b.clj") (era3-review7b/main)' > "$out/run.clj"
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/wide_gate.clj") (load-file "/lab/fuzz.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (load-file "/lab/cases3.clj") (load-file "/lab/cases4.clj") (load-file "/lab/cases5.clj") (load-file "/lab/review7b.clj") (era3-review7b/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == s5era ]]; then
-  # [DX-ERA3 eighth review] s5/attack3_era.clj (the old-protocol replays, from ERA3_TESTS_REF), with whatever rule the env sets
-  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/wide_gate.clj") (load-file "/lab/attack3_era.clj") (s5-attack3-era/main)' > "$out/run.clj"
+  # [DX-ERA3 eighth review] s5/cases3_era.clj (the old-protocol replays, from ERA3_TESTS_REF), with whatever rule the env sets
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/wide_gate.clj") (load-file "/lab/cases3_era.clj") (s5-cases3-era/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == s5a3 ]]; then
-  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/wide_gate.clj") (load-file "/lab/fuzz.clj") (load-file "/lab/attack3_gate.clj") (s5-attack3/main)' > "$out/run.clj"
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/wide_gate.clj") (load-file "/lab/fuzz.clj") (load-file "/lab/cases3_gate.clj") (s5-cases3/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == 8 ]]; then
-  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (load-file "/lab/attack8.clj") (era3-attack8/main)' > "$out/run.clj"
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (load-file "/lab/cases3.clj") (load-file "/lab/cases4.clj") (load-file "/lab/cases5.clj") (load-file "/lab/cases8.clj") (era3-cases8/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == 7plant ]]; then
   # [DX-ERA3 eighth review] fuzz7 with a planted fault: check-writes! no longer holds a save of an attribute the stored
   # policy lacks (the save is stored while the policy is behind); P3 must fail
-  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (load-file "/lab/attack6.clj") (load-file "/lab/attack7.clj") (let [orig triplex.gateway.removal-commit/check-writes!] (alter-var-root (var triplex.gateway.removal-commit/check-writes!) (fn [_] (fn ([s] (orig s)) ([s db input] (orig s))))) (println "ERA3_PLANTED check-writes! without the policy-behind hold")) (era3-attack7/main)' > "$out/run.clj"
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (load-file "/lab/cases3.clj") (load-file "/lab/cases4.clj") (load-file "/lab/cases5.clj") (load-file "/lab/cases6.clj") (load-file "/lab/cases7.clj") (let [orig triplex.gateway.removal-commit/check-writes!] (alter-var-root (var triplex.gateway.removal-commit/check-writes!) (fn [_] (fn ([s] (orig s)) ([s db input] (orig s))))) (println "ERA3_PLANTED check-writes! without the policy-behind hold")) (era3-cases7/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == 7 ]]; then
-  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (load-file "/lab/attack6.clj") (load-file "/lab/attack7.clj") (era3-attack7/main)' > "$out/run.clj"
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (load-file "/lab/cases3.clj") (load-file "/lab/cases4.clj") (load-file "/lab/cases5.clj") (load-file "/lab/cases6.clj") (load-file "/lab/cases7.clj") (era3-cases7/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == 6 ]]; then
-  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (load-file "/lab/attack6.clj") (era3-attack6/main)' > "$out/run.clj"
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (load-file "/lab/cases3.clj") (load-file "/lab/cases4.clj") (load-file "/lab/cases5.clj") (load-file "/lab/cases6.clj") (era3-cases6/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == 5 ]]; then
-  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (load-file "/lab/attack5.clj") (era3-attack5/main)' > "$out/run.clj"
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (load-file "/lab/cases3.clj") (load-file "/lab/cases4.clj") (load-file "/lab/cases5.clj") (era3-cases5/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == 4 ]]; then
-  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (load-file "/lab/attack4.clj") (era3-attack4/main)' > "$out/run.clj"
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (load-file "/lab/cases3.clj") (load-file "/lab/cases4.clj") (era3-cases4/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == 3 ]]; then
-  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (load-file "/lab/attack3.clj") (era3-attack3/main)' > "$out/run.clj"
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (load-file "/lab/cases3.clj") (era3-cases3/main)' > "$out/run.clj"
 elif [[ ${ERA3_MAIN:-1} == 2 ]]; then
-  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (load-file "/lab/attack2.clj") (era3-attack2/main)' > "$out/run.clj"
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (load-file "/lab/cases2.clj") (era3-cases2/main)' > "$out/run.clj"
 else
-  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/attack.clj") (era3-attack/main)' > "$out/run.clj"
+  printf '%s\n' '(load-file "/lab/regression.clj") (load-file "/lab/gate.clj") (load-file "/lab/cases.clj") (era3-cases/main)' > "$out/run.clj"
 fi
 name="tx2-dxera3-$$-$mode"
 started=$(date +%s)

@@ -60,7 +60,7 @@ For the table, `X` is `lab/experiments/EXP-DX1`. Each heavy step took one ordina
 | File-authority `r9one` against `756bea034`, native Clojure runs and unchanged `python3 -I era3/r9one_eq.py BASE HEAD file` | Both JVMs and the comparator exit 0. Each JVM emitted `ERA3_SUMMARY r9one-head {:oracles 35, :violations 0, :builder-checks-failed 0}`. The comparison emitted `INT11_R9ONE_EQ OK file 6 cases`. | `native-extra.log`, `native-extra/r9one-one/run.log`, `native-extra/r9one-head/run.log` |
 | File-authority `r9one` against historical control `f3d229a76`, native Clojure run and unchanged `python3 -I era3/r9one_cmp.py CONTROL HEAD file` | JVM and comparator exit 0. `ERA3_R9ONE_CMP OK file`. The control published the stale copy (sequence 3 to 2) and the head refused it (3 to 3) in both cases. The other four cases were equal. | `native-r9one-control.log`, `native-r9one-control/run.log` |
 | Paired native log, `bash native-paired.sh`, original `era2-paired/main` and `era3/paired7_cmp.py` | All 11 JVMs and comparator exit 0. `PAIRED7_ONE_STABLE True`, `PAIRED7_EVERY_DATOM a-off vs one: identical \| replies identical`, `PAIRED7_VERDICT OK`. The no-source controls also matched. | `native-paired.log`, `native-paired/` |
-| Adapted sixth-review cases via `bash native-cases-rest.sh`, native `era3-attack6/main` with the reviewer's files from `86ecdb6e4` | Both JVMs exit 0. `ERA3_SUMMARY per-account {:oracles 148, :violations 0, :builder-checks 201, :builder-checks-failed 0}`. `ERA3_SUMMARY subject-check {:oracles 148, :violations 0, :builder-checks 201, :builder-checks-failed 0}`. Counts match the review. | `native-cases-rest/a6-on/run.log`, `native-cases-rest/a6-subject/run.log` |
+| Adapted sixth-review cases via `bash native-cases-rest.sh`, native `era3-cases6/main` with the reviewer's files from `86ecdb6e4` | Both JVMs exit 0. `ERA3_SUMMARY per-account {:oracles 148, :violations 0, :builder-checks 201, :builder-checks-failed 0}`. `ERA3_SUMMARY subject-check {:oracles 148, :violations 0, :builder-checks 201, :builder-checks-failed 0}`. Counts match the review. | `native-cases-rest/a6-on/run.log`, `native-cases-rest/a6-subject/run.log` |
 | Invalid settings, native `load-probe.clj` with each setting `=abc` | Exit 1 for each. `TX2_PROTECTION_CHECK_ROWS must be a positive whole number of row records; it is "abc"` and `TX2_PROTECTION_CHECK_STAGED_ROWS must be a positive whole number of row records; it is "abc"`. | `native-cases-rest/bad-TX2_PROTECTION_CHECK_ROWS.log`, `native-cases-rest/bad-TX2_PROTECTION_CHECK_STAGED_ROWS.log` |
 
 The SDK runs disabled integration because they had no live stack. The 509 passing tests match the
@@ -104,7 +104,7 @@ Changing the watermark lookup key in a private negative fixture exited 1 and pri
 
 The native server-writer run with the rule off exited 0 with 23 assertions passed. With the rule on,
 the JVM exited 1 and printed `DX-S5R3_RESULT {"test":12,"pass":22,"fail":1,"error":0,...}`. The one
-case is `r2-2-an-optimistic-replay-against-an-old-removal` at `s5/attack3_gate.clj:359`. Its new value
+case is `r2-2-an-optimistic-replay-against-an-old-removal` at `s5/cases3_gate.clj:359`. Its new value
 had `frameSourceK: null` on replay and no removal stamp. It returned `[409 "ErasureReplayDeclined"]`
 where the test expects `[200 nil]`. The first-attempt control returned `[200 nil]`.
 
@@ -138,7 +138,7 @@ Other named gate runners call `docker run` directly. The builder's runners set `
 holder `DX-ERA10R`. Starting those runners as written would violate this task's lifecycle and ownership
 constraints. No container or canonical slot was started or acquired in this recheck.
 
-The reviewer case files and adapted `era3/attack.clj` and `era3/attack6.clj` were copied byte for byte
+The reviewer case files and adapted `era3/cases.clj` and `era3/cases6.clj` were copied byte for byte
 with `git show` from `86ecdb6e40b96a05d5ac578ba4ac5d89210fe579`. The copied files and blob checks are under
 `review-files/` and `stage-review.log`. The old untracked SDK directory was left alone. The fresh base SDK
 was archived from `756bea034` in `base-sdk.tar.gz` in private evidence.

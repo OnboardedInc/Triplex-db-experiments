@@ -1,6 +1,6 @@
 // [DX-RT1 review] The SDK's own journal-text decoder (decodeRowText, packages/datomic dist) on the feed pages that
-// rt1r/attack.clj printed (RT1R_CASE lines with "pageTexts"): for each case, how many texts the SDK refuses, and
-// whether the edited one is among them. node feed-decode.mjs <attack log>
+// rt1r/cases.clj printed (RT1R_CASE lines with "pageTexts"): for each case, how many texts the SDK refuses, and
+// whether the edited one is among them. node feed-decode.mjs <cases log>
 import { readFileSync } from "node:fs";
 import { decodeRowText } from "../../../../packages/datomic/dist/index.js";
 for (const line of readFileSync(process.argv[2], "utf8").split("\n")) {

@@ -90,7 +90,7 @@ fleet's journals (J1).
 | --- | --- | --- | --- | --- | --- | --- |
 | S1 | medium | `removal_commit.clj` `commands-of` 984 against `storage.clj` `declined-keys` 240 (`account-claims/stored-command` 398) | Across the replay rule's seam, a command declined by one rule is stored by the other when the request names its account: the value chosen before the removal is stored after it (R3-3 back) | `review8.clj` `s1` | 4 of 4 named-account cases stored (both directions, with and without `TX2_ACCOUNT_CLAIMS`); 0 of 4 without an account | One key function: `commands-of` calls `stored-command` with the database, or both checks look up both forms; S1 as a gate case |
 | J1 | medium (operations) | `removal_ack.clj` (one journal per process); `acknowledged-lost!` 1649 | Each gateway's start check compares only its own journal: after a restore of the data and the authority, the write gateway named the removal it took and the read gateway the one it took; neither named both | `stack6.sh restore-journal` | lost lines: write gateway 1 (a1's), read gateway 1 (b1's); a1 and b1 answered again until step 5; after step 5 and a restart, 0 | One journal shared by every gateway, outside both backups, or the start check reads every gateway's journal; step 5 says so |
-| F4 | high where it applies (callers not on a frame-stating SDK) | `storage.clj` `frame-of` 176; `removal-after-source` | A replay that states a fresh `sourceK` and nothing about its first attempt is stored, rule off or on: an SDK older than the save line replaying across a removal stores the value chosen before it (the builder's 6.1, listed as `era-replay-without-frame-source`, "a finding no review covers") | `s5/attack3_era.clj` `r2-2-replays-across-a-removal` (the builder's test), run here with the rule off and on | stored, `"sdkReplay":[200,null]`, `"storedAfter":"value chosen before"`: rule off 2 of 2 writers (`era-off`), rule on 2 of 2 (`era-on`) | Question 5 below: the counting check with the flip; the refusing check, as a one-way value in the database, before callers outside this SDK write a protected database |
+| F4 | high where it applies (callers not on a frame-stating SDK) | `storage.clj` `frame-of` 176; `removal-after-source` | A replay that states a fresh `sourceK` and nothing about its first attempt is stored, rule off or on: an SDK older than the save line replaying across a removal stores the value chosen before it (the builder's 6.1, listed as `era-replay-without-frame-source`, "a finding no review covers") | `s5/cases3_era.clj` `r2-2-replays-across-a-removal` (the builder's test), run here with the rule off and on | stored, `"sdkReplay":[200,null]`, `"storedAfter":"value chosen before"`: rule off 2 of 2 writers (`era-off`), rule on 2 of 2 (`era-on`) | Question 5 below: the counting check with the flip; the refusing check, as a one-way value in the database, before callers outside this SDK write a protected database |
 | G1 | low (the gate's exactness) | `era6/expected-save-line.json`, `expected_save_line.py` | Three listed failures carry no `must_contain` (`race-general-writer`, both `R4-9` entries), and the checker compares failing test names, not assertions: a different failure of the same test in the same setting passes as the listed one | `r22-faulty` | the faulty merge fails `r2-2-race-on-each-writer` with a stored value (`"removal":200`, `"replay":[200,null]`, `"storedAfter":"chosen before"`); in a listed general setting that would pass | `must_contain` for each (`"removal":503` and the failure line; `"replayWithNullFrameSource":[409,"ErasureReplayDeclined"]`) and the assertion count per test and setting; better, run the race test's removal on its own thread (REVIEW-4: 15 of 15 pass) and drop the entry |
 | L1 | medium at scale (code read) | `removal_commit.clj` `non-string-value` 1437, called inside `protect!`'s `privacy/guard` 1546 | R2's fix reads every subject's live rows while holding the database's removal lock. At the ten deep accounts' size an addition holds the lock for the whole scan; removals and every save that takes the lock wait | code | not measured (Mac) | Scan before taking the lock, at a basis; under the lock check only what was written after that basis |
 | R2b | low | `protect!` | R2's residual: an attribute with no values yet can still be added; its later numeric saves are refused 400 for every account, for good. The page now limits the route to the owning service and an operator, enforced in front of the gateway | code | by code | That rule, written in the deployment; or record the attribute's type at the addition |
@@ -139,7 +139,7 @@ Notes on the table:
 | `race-general-writer` (save line) | REVIEW-7's harness explanation | none | the right case, but G1: an unchecked detail |
 | `era-replay-without-frame-source` (save line) | the builder's own 6.1 | `sdkReplay` 200, `storedAfter` the chosen value | right as a description; I rate it here (F4) |
 | `era-optimistic-save-casconflict` (save line) | REVIEW-3, row 3, "removal branch", rated right | 409 declined without the stamp, 409 `CasConflict` with it | right, exact |
-| `R4-9-optimistic-replay-rule-on`, `R4-9-...-attack3` (save line) | REVIEW-4 R4-9, Low | none | the right case, but G1 |
+| `R4-9-optimistic-replay-rule-on`, `R4-9-...-cases3` (save line) | REVIEW-4 R4-9, Low | none | the right case, but G1 |
 
 A run passes only on exactly the listed failures in both checkers, at the granularity each uses:
 - **`expected.py` (era3)** matches case, message and detail text. On my reruns it passed exactly the listed ones:
@@ -302,7 +302,7 @@ per process disagreeing with the database's record (S1).
    - a new value of a1 framed after the removal.
 2. **The reads:** at every position from 1 to the head (10 pins), under each of the four read option sets: rows
    pinned, rows with history pinned, `reach-many` pinned, `batch` pinned.
-3. **The audit:** the pinned-read review's log audit (`rd6/attacks.clj` `audit` at `968d60bf4`, the same rule) over
+3. **The audit:** the pinned-read review's log audit (`rd6/cases.clj` `audit` at `968d60bf4`, the same rule) over
    every transaction.
 
 **Results** (log and commit boundary, unsealed and sealed; per account, the subject check, and database-wide on the
@@ -337,7 +337,7 @@ log boundary):
 2. **The question reader as its own process** (`TX2_QUESTION_READER=1`): by code it does not read the parsed-entity
    cache.
 3. **The SDK end to end:** no SDK build here; the gateway answers only.
-4. **Switches (ii) and (iii) flipped under the attack arms:** the builder's flip arms only; (i) was run on in every
+4. **Switches (ii) and (iii) flipped under the cases arms:** the builder's flip arms only; (i) was run on in every
    rule-on arm here (`q2-on`, the `r22-on` group, S1).
 5. **A gateway replaced between the removal and the restore** (J1's fleet gap): read from the design, not run.
 6. **The stack with each switch flipped:** the restore stacks ran with every switch at its default.

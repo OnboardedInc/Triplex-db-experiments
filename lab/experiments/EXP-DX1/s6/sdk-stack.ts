@@ -4,7 +4,7 @@
 // (SIGTERM), kills (SIGKILL) and pauses (SIGSTOP, a forced deref timeout) the transactor and kills the gateways.
 // Every save's outcome as the SDK reported it is then checked against the store: no stored save reported failed, no
 // unstored save reported stored, every reported receipt is the stored one, positions contiguous, and every subject
-// reads back exactly the saves reported stored. Then, quiet: constraint attacks (a unique rule on an attribute two
+// reads back exactly the saves reported stored. Then, quiet: constraint cases (a unique rule on an attribute two
 // creations write at once, a reference-target rule whose target is retired at once, a rule changed by a release
 // between read and commit, with and without the precondition). Times are diagnostic.
 //   node sdk-stack.mjs <gateway url,gateway url> <work dir> <seconds> <saves>
@@ -218,13 +218,13 @@ log("VERIFY", verdict);
 writeFileSync(`${work}/results.json`, JSON.stringify({ verdict, results }, null, 0) + "\n");
 const faultOk = contiguous && Object.values(violations).every((v) => v.length === 0) && readbackDiffs.length === 0;
 
-// ---------------------------------------------------------------- constraint attacks, quiet
+// ---------------------------------------------------------------- constraint cases, quiet
 const [A, B] = [stores[0]!, stores[stores.length - 1]!];
 const rules = {
   unique: { _tag: "Unique", v: 1, entityType: "badge", attribute: ":b/code" },
   target: { _tag: "ReferenceTarget", v: 1, entityType: "enrolment", attribute: ":e/subject", targetEntityType: "subject" },
 };
-const attacks: Record<string, unknown> = {};
+const cases: Record<string, unknown> = {};
 { // A unique rule on an attribute two creations write at once (each creates its own badge entity).
   const pairs = [];
   for (let i = 0; i < 20; i++) {
@@ -235,7 +235,7 @@ const attacks: Record<string, unknown> = {};
     pairs.push([x.outcome, y.outcome, x.error ?? null, y.error ?? null]);
   }
   const exactlyOne = pairs.filter((p) => (p[0] === "ok") !== (p[1] === "ok")).length;
-  attacks.unique = { pairs: pairs.length, exactlyOneCommitted: exactlyOne, outcomes: count(pairs.map((p) => p.slice(0, 2).join("/"))),
+  cases.unique = { pairs: pairs.length, exactlyOneCommitted: exactlyOne, outcomes: count(pairs.map((p) => p.slice(0, 2).join("/"))),
     errors: count(pairs.flatMap((p) => p.slice(2).filter((e): e is string => e !== null))) };
 }
 { // A reference-target rule whose target is retired while a creation refers to it.
@@ -255,7 +255,7 @@ const attacks: Record<string, unknown> = {};
     const refLive = rows.some((r: any) => r.entity_id === e && r.retracted_at === null);
     runs.push({ refer: refer.outcome, retire: retire.outcome, referError: refer.error, retireError: retire.error, dangling: refLive && !targetLive });
   }
-  attacks.referenceTarget = { runs: runs.length, dangling: runs.filter((r) => r.dangling).length,
+  cases.referenceTarget = { runs: runs.length, dangling: runs.filter((r) => r.dangling).length,
     outcomes: count(runs.map((r) => `${r.refer}/${r.retire}`)), errors: count(runs.flatMap((r) => [r.referError, r.retireError].filter((x): x is string => !!x))) };
 }
 { // A rule changed by a release between the save's read of the definitions and its commit.
@@ -274,10 +274,10 @@ const attacks: Record<string, unknown> = {};
       precondition ? { preconditions: [{ _tag: "EntityState", entityId: D, tripleIds: read }] } : {});
     out[precondition ? "withPrecondition" : "staleDefinitions"] = { outcome: r.outcome, error: r.error };
   }
-  attacks.releaseBetweenReadAndCommit = out;
+  cases.releaseBetweenReadAndCommit = out;
 }
-log("CONSTRAINTS", attacks);
-const u = attacks.unique as any, rt = attacks.referenceTarget as any, rel = attacks.releaseBetweenReadAndCommit as any;
+log("CONSTRAINTS", cases);
+const u = cases.unique as any, rt = cases.referenceTarget as any, rel = cases.releaseBetweenReadAndCommit as any;
 const constraintsOk = u.exactlyOneCommitted === u.pairs && rt.dangling === 0 && rel.withPrecondition.outcome === "failed"
   && /TransactionConflict|SerializationConflict/.test(rel.withPrecondition.error ?? "");
 

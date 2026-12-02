@@ -2,10 +2,10 @@
 
 Reviewer DX-ERA3, branch `exp/DX-ERA3-removal-review`, which merges `origin/exp/DX-ERA2-removal-per-account` at
 `03bb49cd3` (gateway code unchanged since `b047b22a0`; the merge is `8feee4c05`, taking the builder's copies of
-`era3/run.sh` and `era3/attack5.clj` with their two adapted oracles). **This review is pinned to `03bb49cd3`.** The
+`era3/run.sh` and `era3/cases5.clj` with their two adapted oracles). **This review is pinned to `03bb49cd3`.** The
 removal code was not changed. This pass adds:
 
-- `era3/attack6.clj`: cases A1 to A3 (the builder's own not-tested items), B1 and B2 (the log's copy of the policy
+- `era3/cases6.clj`: cases A1 to A3 (the builder's own not-tested items), B1 and B2 (the log's copy of the policy
   made to disagree, and the readers that trust it), C (adoption from this database's own past), D1 and D2 (what the
   rule for a save that says nothing costs; what `removalSeen` stands for), F (the rebuild route's repair, called by
   anyone while an intent is torn), G1 and G2 (the key-shred worker's loops), A2b and H (the restore route after a
@@ -13,7 +13,7 @@ removal code was not changed. This pass adds:
 - `era3/stack6.sh`: real Datomic backups and restores on a PostgreSQL stack (a restore from before an addition, with
   the data level with the log and behind it; the data and the removal authority restored to the same backup), two
   gateways adding attributes at once, the key pool after a real gateway restart, and a plain restore as the control;
-- a rerun of the fifth review's cases (`attack5.clj`, with the builder's adapted oracles) and fuzz5 on this head.
+- a rerun of the fifth review's cases (`cases5.clj`, with the builder's adapted oracles) and fuzz5 on this head.
 
 Conditions: Mac only, toy sizes, the lab VM shared with other builders; every time is diagnostic. The code diff
 (`61692eec8...03bb49cd3 -- packages/`: 10 files) was read before the page's section 19. Predictions were written at
@@ -64,7 +64,7 @@ the removal log's copy of the policy, and the key-shred worker, are allowed to c
      of the removal was acknowledged and a1's `:q` value from before the addition was answered after it. In the two
      unsealed runs the restore route answered 503 (X12) and the run did not call it again.
    - **Tests:**
-     - in process, `attack6.clj` `a2` (`ERA3_PHASES=a2`), the stored policy set back by a transaction as the
+     - in process, `cases6.clj` `a2` (`ERA3_PHASES=a2`), the stored policy set back by a transaction as the
        builder's own gate does it: 24 variants (a removal, the rebuild route or the protection route with the old
        list; both boundaries; unsealed and sealed; both per-account modes). The restore route took `:q` back in 0 of
        24; with the removal step, a1's `:q` values were answered after its acknowledged removal in 8 of 8. Controls
@@ -177,7 +177,7 @@ Notes on the table:
   the page says; masked by a later removal; refused 409 when a removal of its subject came between). In a sealed
   database the addition waits for the held save (the hold is at `storage/submit!`), so the two cannot interleave there.
 
-## Attacked without a break
+## Tested without a break
 
 | What | Runs | Count |
 | --- | --- | --- |
@@ -224,9 +224,9 @@ Notes on the table:
 - Run notes: the first `all6` run stopped at its authority backup (PostgreSQL cut the long table names to the same 63
   bytes); it was fixed and rerun, and its partial output is kept as `st-log-sealed1.failed-table-name`. The first
   `restore-plain` run never started the stack after the restore; it was deleted and rerun. The first `A1` and `F` runs
-  (`c-on`, `c-subject`) used attack5's `in-submit`, which left the held thread running past 3 s in sealed databases;
+  (`c-on`, `c-subject`) used cases5's `in-submit`, which left the held thread running past 3 s in sealed databases;
   `c2-*` reran both with a hold that waits, and the page counts `c2-*` for them. Only the smoke run started from the
-  working tree before `attack6.clj` was committed (unchanged, as `c7a097cbb`); it is not counted. Every run's `tests`
+  working tree before `cases6.clj` was committed (unchanged, as `c7a097cbb`); it is not counted. Every run's `tests`
   file names the commit its tests came from.
 - Evidence: the archive `DX-ERA3-6.tar.gz` in the lab's evidence folder for this reviewer (outside the repository):
   the predictions file, every run's log with the image ID it ran and its source commit, the stacks' steps, replies and
