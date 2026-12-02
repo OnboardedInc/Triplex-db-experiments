@@ -135,10 +135,10 @@ try {
   const acceptedPosition = await capture("nested name bound accepted", boundDb, accepted);
   assert(acceptedPosition > 0);
   assert.equal(await turns(), before + 1);
-  const rejected = await boundRuntime.runPromise(Effect.either(nested(names("refused", 257))));
-  assert.equal(rejected._tag, "Left");
-  assert(rejected._tag === "Left" && rejected.left.cause instanceof DatomicHttpError);
-  const error = rejected.left.cause;
+  const rejected = await boundRuntime.runPromise(Effect.result(nested(names("refused", 257))));
+  assert.equal(rejected._tag, "Failure");
+  assert(rejected._tag === "Failure" && rejected.failure.cause instanceof DatomicHttpError);
+  const error = rejected.failure.cause;
   assert.deepEqual([error.status, error.code, error.maximum, error.message],
     [400, "CatalogueTooManyNewNames", 256, "One save can introduce at most 256 new attribute names."]);
   assert.equal(await capture("nested name bound refused", boundDb, accepted), acceptedPosition);
