@@ -1,5 +1,6 @@
 (ns triplex.gateway.group-test
   (:require [clojure.test :refer :all] [clojure.walk] [clojure.data.json :as json] [datomic.api :as d]
+            [triplex.gateway.attribute-catalogue :as catalogue] [triplex.gateway.privacy :as privacy]
             [triplex.gateway.group :as group] [triplex.gateway.main :as main] [triplex.gateway.storage :as storage]
             [triplex.gateway.journal :as journal] [triplex.gateway.reach :as reach] [triplex.gateway.selftest :as fixture]))
 
@@ -21,8 +22,8 @@
 (defn row [id e attr val tx]
   {:id id :entity_id e :entity_type (when (not= e root) "_Transaction") :attribute attr
    :value_type "string" :value_string val :valid_from 0.0 :recorded_at 1000.0 :recorded_position 1 :schema_version 1 :tx_id tx})
-(defn input [{:keys [id add remove claim source]}]
-  (let [tx (str "_tx/" id) fact (when add (row add root ":v" add tx))
+(defn input [{:keys [id add remove claim source attribute] :or {attribute ":v"}}]
+  (let [tx (str "_tx/" id) fact (when add (row add root attribute add tx))
         retired (when remove (assoc (row remove root ":v" remove "earlier")
                                  :retracted_at 1000.0 :retracted_position 1 :retract_tx_id tx))
         j (fn [suffix attr val] (row (str id "/" suffix) tx attr val tx))
@@ -41,10 +42,28 @@
          {:outcome :ok :position (Long/parseLong (get-in r [:position "v"]))
           :clock (get-in r [:recordedAt "v"]) :size (or (:groupSize r) 1) :t (get-in r [:t "v"])})
        (catch Exception e {:outcome (:code (ex-data e)) :diagnostic (mapv str (take-while some? (iterate #(when % (ex-cause %)) e)))})))
+(defn- seed-catalogue! [name conn]
+  (when privacy/catalogue-enabled?
+    ;; [DX-PRF1] Why: commit a real warm-up save and copy its field membership into the empty fixture.
+    ;; Rejected: advancing the fixture's logical head, which would change its frozen receipts and reads.
+    (let [key (json/write-str ["triplex-scope-v1" "test" "test" (str (java.util.UUID/randomUUID)) 0])
+          warm (:db (main/create-scope! nil key "lean" true true))
+          warm-conn (main/connection (main/db-uri warm))]
+      (try
+        (with-redefs [group/enabled false]
+          (assert (= :ok (:outcome (invoke warm warm-conn (input (stages 0)))))))
+        (let [db (d/db warm-conn)
+              source (:eid (catalogue/native-ready warm db))
+              target (:eid (catalogue/native-ready name (d/db conn)))
+              members (mapv :v (d/datoms db :eavt source :triplex.catalog/seen))]
+          (assert (and source target (some #{":v"} members)))
+          @(d/transact conn (mapv (fn [field] [:db/add target :triplex.catalog/seen field]) members)))
+        (finally (main/delete-scope! nil key))))))
 (defn run-arm [many?]
   (let [scope (json/write-str ["triplex-scope-v1" "test" "test" (str (java.util.UUID/randomUUID)) 0])]
     (with-redefs [group/enabled many?]
       (let [name (:db (main/create-scope! nil scope "lean" true true)) uri (main/db-uri name) conn (main/connection uri)
+            _ (seed-catalogue! name conn)
             ins (mapv input stages) submit #(invoke name conn %)
             result (if-not many? (mapv submit ins)
                      (let [entered (promise) release (promise) original group/execute! lane (group/lane-for conn)]
@@ -110,6 +129,7 @@
             native d/transact-async submit #(invoke name conn (input %)) entered (promise) release (promise)
             initial group/execute! count-group (atom 0)]
         (try
+          (seed-catalogue! name conn)
           (with-redefs [group/execute! (fn [c batch] (when (= "seed" (:id (first batch))) (deliver entered true) @release) (initial c batch))
                         d/transact-async (fn [c data & opts]
                          (if (not-any? #(= :triplex.group/apply-v1 (first %)) data) (apply native c data opts)
@@ -144,6 +164,7 @@
                    ;; The packed text contains the same owner as its decoded wire row.
                    (invoke name conn (fixture/row-input (assoc body "groupAccount" a)))))]
       (try
+        (seed-catalogue! name conn)
         (with-redefs [group/execute! (fn [c batch] (when (= "seed" (:id (first batch))) (deliver entered true) @release) (worker c batch))]
           (let [first-call (future (invoke name conn (input (stages 0))))]
             (try
@@ -158,6 +179,59 @@
                   (is (= [first-batch first-batch] (mapv :t [(rs 16) (rs 17)])))
                   (is (= (sort (map :position (take 16 rs))) (map :position (take 16 rs))))))
               (finally (deliver release true)))))
+        (finally (main/delete-scope! nil key))))))
+(defn- queued-round! [conn submit round fields]
+  ;; [DX-PRF1] Why: hold a real leader until every save has joined the lane.
+  ;; Rejected: concurrent submits alone, which can finish independently before another enters the queue.
+  (let [lane (group/lane-for conn) leader-id (str round "-leader")
+        entered (promise) release (promise) execute group/execute!]
+    (with-redefs [group/execute! (fn [c batch]
+                                 (when (= leader-id (:id (first batch))) (deliver entered true) @release)
+                                 (execute c batch))]
+      (let [leader (future (submit {:id leader-id :add leader-id}))]
+        (try
+          (assert (deref entered 5000 false))
+          (let [pending (mapv (fn [index field]
+                                (let [id (str round "-" index)
+                                      call (future (submit {:id id :add id :attribute field}))]
+                                  (wait-until #(= (inc index) (count (:queue @lane))))
+                                  call))
+                              (range) fields)]
+            (deliver release true)
+            @leader
+            (mapv deref pending))
+          (finally (deliver release true)))))))
+
+(deftest catalogue-first-use-then-group
+  (with-redefs [privacy/catalogue-enabled? true catalogue/incarnation "group-first-use" group/enabled true
+                main/uri-template (or (System/getenv "W1_PROOF_URI") "datomic:mem://{db}")]
+    (let [key (json/write-str ["triplex-scope-v1" "test" "test" (str (java.util.UUID/randomUUID)) 0])
+          name (:db (main/create-scope! nil key "lean" true true))
+          conn (main/connection (main/db-uri name))
+          fields [":first-use/a" ":first-use/b" ":first-use/c"]
+          submit #(storage/commit! name conn (d/db conn) (input %))
+          sizes #(mapv (fn [r] (or (:groupSize r) 1)) %)
+          txs #(mapv :t %)
+          members (fn [db]
+                    (let [eid (:eid (catalogue/native-ready name db))]
+                      (mapv #(count (filter :added (d/datoms (d/history db) :eavt eid :triplex.catalog/seen %)))
+                            fields)))]
+      (try
+        (seed-catalogue! name conn)
+        (is (= [0 0 0] (members (d/db conn))))
+        (let [first-use (queued-round! conn submit "first-use" fields)
+              saved (mapv #(storage/operation (d/db conn) (str "first-use-" %)) (range 3))
+              receipt #(select-keys % [:operationId :position :recordedAt :t])]
+          (is (= [1 1 1] (sizes first-use)))
+          (is (= 3 (count (distinct (txs first-use)))))
+          (is (= ["first-use-0" "first-use-1" "first-use-2"] (mapv :operationId first-use)))
+          (is (= ["2" "3" "4"] (mapv #(get-in % [:position "v"]) first-use)))
+          (is (= (mapv receipt saved) (mapv receipt first-use)))
+          (is (= [1 1 1] (members (d/db conn)))))
+        (let [later (queued-round! conn submit "repeat" fields)]
+          (is (= [3 3 3] (sizes later)))
+          (is (apply = (txs later)))
+          (is (= [1 1 1] (members (d/db conn)))))
         (finally (main/delete-scope! nil key))))))
 (deftest fair-with-causality
   (let [e (fn [a id predecessors] {:account a :id id :eligible true :keys #{} :predecessors predecessors :token (promise)})
