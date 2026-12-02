@@ -1232,3 +1232,9 @@ And, while the plan was being written:
 
 - **Decision in the message:** he signed in to Cloudflare in the DevTools browser, so the orchestrator creates the Access application for the docs address there (option 1 of the previous answer).
 - **Reading (orchestrator's):** the policy is still shown to him before anything is deployed.
+
+### 2026-12-02 15:39 EST
+
+> How close are we to getting v0.1 completed?
+
+(A question; answered with the steps done and the steps left to the 0.1 tag. No decision in it.)
