@@ -2210,6 +2210,37 @@ Evidence paths below are relative to `evidence/DX-MRG1/act11/` unless an evidenc
 | Held 200 forms | Exit 0, `"forms":200,"subjects":72` and `"deliveredTwice":[21672,0]`. The fresh receipt binds the case to the merged source, private image and s3 (`held-m5-r3c.log`, `r3c-verified.out`). |
 | Neutral names | Exit 0, `NEUTRAL_WORDS would change 0` (`neutral-final.out`). |
 
+## Journal rule, fourth pass
+
+RT2 `6640e48ff` merged into `080e7e995`. Gates ran on `a0ad918fb`. The gateway checks that a journal record describes
+the input save's facts before it sends the transaction to storage.
+
+Evidence paths are relative to the lab evidence root.
+
+| Gate | Quoted result and evidence |
+| --- | --- |
+| Builder | Exit 0, `DX-RT2_GATE_EXIT 0` (`DX-MRG1/rt2/gate.out`). |
+| Review and journal cases | Both exited 0. The review printed `"pass":202,"fail":0,"error":0` in all four settings (`DX-MRG1/rt2/run3.out`). The journal printed `"pass":801,"fail":0,"error":0` in all three settings (`DX-MRG1/rt2/journal.out`). |
+| Generator, fuzz and unit namespaces | `RT1R_GEN_RUN_EXIT 0`, `RT2_FUZZ_RUN_EXIT 0`, and `RT2R3_UNITS {:test 34, :pass 54448, :fail 0, :error 0}` (`DX-MRG1/rt2/gen.out`, `DX-MRG1/rt2/fuzz.out`, `DX-MRG1/rt2/units.out`). |
+| Stored log | `XQ4_EXIT loghash 0`, SHA-256 starts with `7cd30f5f` (`DX-MRG1/rt2/xq4-head-g8log.out`). `XQ4_EXIT loghash-on 0`, SHA-256 starts with `61c589a1` (`DX-MRG2/rt2/xq4-head-g8logon.out`). |
+| 80-key inventory | Each of 15 settings printed `80 before, 80 after; equal 79; differ 1; missing 0; new keys 0` (`DX-MRG2/rt2/inventory80-compare.out`). Only `triplex.gateway.layout-replay/c-code` differed. Both observed hash pairs were reproduced. Each masked comparison printed `CCODE_DIFF with only reader-generated names masked: equal`, exit 0. Each one-token negative control printed `CCODE_DIFF with only reader-generated names masked: DIFFER`, exit 1 (`DX-MRG3/rt2/ccode/*-diff.out`, `DX-MRG3/rt2/ccode/hashes.txt`, `DX-MRG3/rt2/ccode/inventory-coverage-final.out`). |
+| Paired log, replies and keys | `PAIRED7_VERDICT OK` and two `B2_PAIRED_COMPARE` lines reporting identical native logs, replies and key stores (`DX-MRG3/rt2/paired7.out`, `DX-MRG3/rt2/key-paired.out`). |
+| Load fix | Both commands exited 0. The race control at `060ad0fdd` printed `:wrong 1`. The merged head printed `:wrong 0` with 1,600 `ProtectionPolicyMismatch` replies (`DX-MRG3/rt2/load-race.out`). The other checks printed `LR2C_INVENTORY OK`, `LR2C_PLANT OK`, and `LR1R_COMPARE OK` (`DX-MRG3/rt2/load-rest.out`). |
+| Gateway suites | `{:test 76, :pass 71177, :fail 0, :error 0}` in each of four arms (`DX-MRG3/rt2/gateway-suites.out`). Full suites printed `{:test 93, :pass 236390, :fail 0, :error 0}` per side, 89 sweep assertions per side, and `INT15_SUITES base and head equal` (`DX-MRG3/rt2/gateway-full.out`). |
+| PostgreSQL `r9one` | `ERA3_R9ONE_CMP OK pg` against the control and `INT11_R9ONE_EQ OK pg 4 cases` against the base (`DX-MRG3/rt2/r9one-pg-cmp.out`, `DX-MRG3/rt2/r9one-pg-eq.out`). |
+| SDK request differential | Both the head comparison and the base-against-base control exited 0 with 26 `EQUAL` lines and four `datomic.api calls that differ in total (one branch, head): {}` lines (`DX-MRG3/rt2/sdk-differential/compare.txt`, `DX-MRG3/rt2/sdk-differential-base/compare.txt`). |
+| SDK live plain | Exit 0, `LIVE_SUM OK files 18 expected 18`, `LIVE_TESTS total 66 passed 66 failed 0 skipped 0` (`DX-MRG3/rt2/sdk-live-plain-total.out`). |
+| SDK live save-wire | Exit 0, `LIVE_SUM OK files 18 expected 18`, `LIVE_TESTS total 66 passed 66 failed 0 skipped 0` (`DX-MRG3/rt2/sdk-live-save-wire-total.out`). |
+| Request recordings | `Journal refusal: 0 recordings with a match out of 24` (`DX-MRG3/rt2/recordings-journal-counts.out`, `DX-MRG3/rt2/recordings-journal-total.out`). |
+| Default scorecard | `**Per card: pass.**` and `DX_V01_PREP1_MIXED {:test 1, :pass 41, :fail 0, :error 0}` (`DX-MRG3/rt2/card/SCORECARD-v0.1.md`, `DX-MRG3/rt2/card/PREP1-MIXED-TEST.log`). |
+| Neutral names | Exit 0, `NEUTRAL_WORDS would change 0` (`DX-MRG3/rt2/neutral-final.out`). |
+
+The independent recheck of the fourth pass was only partly completed: the fixture ruling is independent (`exp/DX-RT2I-shapes-recheck`); the four conditions were read by the orchestrator; no independent new cases per condition exist.
+
+One test, `commit-fast`'s lost-acknowledgement case, fails on the one branch over the protected transport, on base and head alike.
+
+Other malformed journal shapes from raw callers still mark the feed irregular instead of being refused, and a marked database cannot be cleared: version 0.2.
+
 ## Next server session (one driver, in this order; none has run)
 
 Rewritten on 2026-11-25 after the evening merge (ACT6 release limits, SCALE2 many accounts, S4 with S2, S3 and IMP2,
