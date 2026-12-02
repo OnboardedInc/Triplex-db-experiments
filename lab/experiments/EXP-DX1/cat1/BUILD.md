@@ -165,6 +165,7 @@ The final SDK request differential recorded 26 byte-equal comparisons. The Datom
 | PostgreSQL peer-stop recovery | All three phases exited 0. Printed `DX-CAT2 orders: worker recovered stop-clean with unchanged row bytes`, `DX-CAT2 orders: worker recovered stop-mixed with unchanged row bytes`, and `DX-CAT2 orders: worker recovered stop-copy with unchanged row bytes`. | `postgres-orders-2/stop-{clean,mixed,copy}.{log,exit}` |
 | Lazy lookup inventory | Printed `LR2C_INVENTORY OK`. | `static.log` |
 | Plain SDK live first batch | Exit 0. Sixteen files and 61 tests passed with zero skips. | `sdk-plain-core-1.{log,exit}`, `sdk-live/plain-core-1/plain/{counts.json,exits}` |
+| Complete plain SDK live suite | History grouping, all 300 layout scenarios, and the full inventory comparator each exited 0. All 18 files and 66 tests passed with zero skips. | `sdk-plain-{history-1,layout-1}.exit`, `sdk-plain-verified.{json,exit}` |
 
 The first post-review disk setup ended before the admission comparator ran. Its Bash options array was empty under the host shell's unset-variable rule. The runner now passes its existing working-directory option through that array in all modes. See `review-fixes/admission-writers-1.log` and `review-fixes/admission-writers-1/down.log`.
 
