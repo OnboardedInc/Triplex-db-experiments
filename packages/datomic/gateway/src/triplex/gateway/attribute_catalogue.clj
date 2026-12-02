@@ -78,8 +78,7 @@
   (privacy/failure! 409 "ProtectionCatalogueNotReady" "New protection requires a catalogue created with this database"))
 
 (defn require-ready! [name db]
-  (when-not (ready name db)
-    (not-ready!)))
+  (or (ready name db) (not-ready!)))
 
 (defn check-restore-policy! [db state policy]
   (let [head (some-> (:wire state) json/read-str)

@@ -68,10 +68,13 @@ Nonempty additions select the existing solo general writer. Cached or durable po
 
 The peer cache retains 4,096 names and 1 MiB of UTF-8 name payload across open connections. It keys positives by connection session and generation and records the minimum confirmed basis. It learns from an exact lookup against `d/db` or a bounded as-of value derived from it, and from matching membership assertions in a physical commit report. Closing a connection evicts its entries. The existing scan-stats route exposes counters in the enabled profile.
 
-## Handoff for steps 3 and 4
+## Step 3
 
-- Step 3 can use `attribute-catalogue/ready` to bind the generation entity and look up exact names with `:triplex.catalog/seen` at the pending transaction's durable cut. It still needs the guarded finish, all-or-none batch recovery, startup and maintenance completion, and removal of the two enabled-path type scans. The peer cache supplies writer routing hints only.
-- Step 4 owns the bounded replay-safe SDK retry and must retain the existing lost-reply resolution. The fixture tapes cover the recurring SDK entry points through the current gateway and the actual Publish store.
+Per-account declarations with `TX2_ATTRIBUTE_CATALOGUE=1` read exact `:triplex.catalog/seen` names from the database value returned by the pending transaction. This cut and the generation bind the check to the same database that blocked further writes of those names. A hit refuses all new fields with `ProtectedAttributeHoldsValues`. The original history and type scans still run with the option off. Existing checks on the types of new protected values stay in force.
+
+The merge with `4e357e546` completed without conflicts at `31853f8d3`. The neutralizing command printed `NEUTRAL_WORDS changed 3`, and `--check` exited 0 with `NEUTRAL_WORDS would change 0`. The merged-head admission, restart, and writer checks each exited 0. The smaller local group and eviction gate also exited 0. Evidence is under `step3/neutral-{rewrite,check}.log`, `step3/merged-admission/{source,first.exit,restart.exit,writers.exit}` and `step3/merged-local.log`.
+
+This step keeps the SDK's existing pending response and delay. Automatic retry is outside the version 0.1 contract.
 
 The acceptance contract and its pins remain unchanged.
 

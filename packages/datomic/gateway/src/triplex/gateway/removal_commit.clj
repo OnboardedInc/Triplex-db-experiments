@@ -1879,6 +1879,26 @@
     (when (seq bad) (refuse-holding! bad (:tooLarge r) "TX2_PROTECTION_CHECK_ROWS" check-rows))
     [db2 added]))
 
+(defn- catalogue-generation! [name db]
+  ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db))
+
+(defn- catalogue-holding! [name db generation attrs]
+  (let [ready (catalogue-generation! name db)]
+    (when-not (= generation (str (:generation ready)))
+      (privacy/failure! 409 "ProtectionCatalogueNotReady" "The catalogue generation changed during declaration"))
+    ;; [DX-CAT2] Why: the pending transaction freezes writes of these fields at its durable cut.
+    ;; Rejected: using peer-local routing hints or reading current rows (retired assertions still count).
+    (filterv (fn [a] (seq (d/datoms db :eavt (:eid ready) :triplex.catalog/seen a))) attrs)))
+
+(defn- catalogue-check-and-add! [name conn db policy attrs]
+  (when (seq (get policy "pending")) (privacy/unavailable!))
+  (let [generation (str (:generation (catalogue-generation! name db)))
+        pending (pending-add! conn db policy attrs)
+        bad (catalogue-holding! name pending generation attrs)
+        result (pending-finish! name conn pending attrs (if (seq bad) [] attrs))]
+    (when (seq bad) (refuse-holding! bad false nil nil))
+    result))
+
 ;; [The owner's decision (iii) of 2026-11-25: protected attributes on an unsealed database are refused outside tests]
 ;; false in this pass, true once reviewed (approved; this one line, tested by era2/gate.sh's `flip-iii` arms).
 ;; TX2_PROTECTION_SEALED_ONLY=1 turns it on and =0 off whatever this says. What turning it on changes:
@@ -1982,7 +2002,7 @@
           _ (when privacy/catalogue-enabled?
               (when (seq (remove (set (get p0 "attributes")) attrs))
                 ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db0)))
-          scanned (when p0
+          scanned (when (and (not privacy/catalogue-enabled?) p0)
                     (into {} (for [a (remove (set (get p0 "attributes")) attrs)] [a (non-string-value db0 a)])))
           ;; a second pass, still before the lock, over what was written during the first, so the lock is held only
           ;; for what is written during this short one
@@ -2018,16 +2038,19 @@
                       ;; (not a string) is refused here, to the one caller that asked, before anything is added
                       ;; [DX-ERA6 ninth pass, L1] under the lock: the rows written since the scan at t0 only (an
                       ;; attribute that scan did not cover, the policy then unknown, is scanned whole here)
-                      _ (doseq [a extra]
-                          (when-let [t (if (contains? scanned a)
-                                         (or (get scanned a) (non-string-value-since conn db t0 a))
-                                         (non-string-value db a))]
-                            (refuse-type! a t)))
+                      _ (when-not privacy/catalogue-enabled?
+                          (doseq [a extra]
+                            (when-let [t (if (contains? scanned a)
+                                           (or (get scanned a) (non-string-value-since conn db t0 a))
+                                           (non-string-value db a))]
+                              (refuse-type! a t))))
                       ;; [DX-ERA10, fix 2] an attribute that already holds a value (any type, live or retracted) is
                       ;; refused, 409 ProtectedAttributeHoldsValues, by a check of the history in two compare-and-sets
                       ;; (`check-and-add!`), which also finishes what a stopped declaration left pending
-                      stale (when ready? (vec (remove (set extra) (get p "pending"))))
-                      [db added] (if (or (seq extra) (seq stale)) (check-and-add! name conn db p extra stale) [db []])
+                      [db added] (if privacy/catalogue-enabled?
+                                   (if (seq extra) (catalogue-check-and-add! name conn db p extra) [db []])
+                                   (let [stale (vec (remove (set extra) (get p "pending")))]
+                                     (if (or (seq extra) (seq stale)) (check-and-add! name conn db p extra stale) [db []])))
                       p (stored-policy db)]
                   (cond-> {:database name :attributes (vec (get p "attributes")) :sealed (true? (get p "sealed"))
                            :added added :notDeclared (vec (remove (set attrs) (get p "attributes")))
