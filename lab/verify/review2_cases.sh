@@ -5,11 +5,11 @@ set -eu -o pipefail
 # Rejected: toggling the startup option for the ordinary on/off comparison in a warmed gateway.
 out=${1:?new absolute evidence directory}
 target=${2:?reviewed source ref}
-mode=${3:?on, off or transition}
+mode=${3:?on, off, transition or retirement}
 : "${REVIEW2_JAVA:?Java 21 executable}" "${REVIEW2_DATOMIC:?read-only Datomic distribution}"
 [[ $out == /* && ! -e $out ]]
 case $mode in
-  on|transition) flag=1 ;;
+  on|transition|retirement) flag=1 ;;
   off) flag=0 ;;
   *) exit 2 ;;
 esac
@@ -28,6 +28,7 @@ sha256sum review2_cases.clj review2_cases.sh "src/$fixture" \
 status=0
 TX2_ATTRIBUTE_CATALOGUE="$flag" TX2_ATTRIBUTE_CATALOGUE_INCARNATION=review-memory \
   TX2_REMOVAL_PER_ACCOUNT=1 TX2_PROTECTION_SEALED_ONLY=1 \
+  TRIPLEX_ERASURE_JDBC='' \
   TRIPLEX_ERASURE_DIRECTORY="$out/authority" DATOMIC_URI_TEMPLATE='datomic:mem://{db}' DX_CAT3RA_MODE="$mode" \
   "$REVIEW2_JAVA" -Xms128m -Xmx768m -XX:+UseSerialGC \
   -Ddatomic.objectCacheMax=160m -Ddatomic.memoryIndexMax=160m -Dclojure.main.report=stderr \

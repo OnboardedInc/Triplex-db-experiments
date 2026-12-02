@@ -1,4 +1,4 @@
-# Verdict pending independent checks
+# FIX-FIRST
 
 Reviewed source `2eddda71b`, with step boundaries `6b7c423bd..d9738d517`.
 Correctness floor for P2, shared by `lab/SCOPE.md`, `lab/NORTH-STAR.md`, and `lab/TARGETS.md`.
@@ -39,10 +39,9 @@ pending check freeze membership for its fields. The exact batch and full pending
 match. The final CAS compares the whole stored policy; a second enabled peer finds no pending work.
 
 An interrupted clean batch finished via two concurrent startup calls with fresh connection
-caches. An interrupted mixed batch cleared via the real daemon. Neither test made another
-client declaration. Both compared native row-history bytes and saw exactly two policy changes.
-The in-process enabled run exited 0 and printed
-`DX-CAT3RA on {:test 4, :pass 50, :fail 0, :error 0}` in evidence `DX-CAT3RA/on-2/cases.log`.
+caches. An interrupted mixed batch cleared via the real daemon. Both compared native row-history
+bytes and saw exactly two policy changes without another declaration call.
+`DX-CAT3RA/on-3/cases.log` exited 0 and printed `{:test 4, :pass 51, :fail 0, :error 0}`.
 
 ## 4. Removed scans
 
@@ -54,5 +53,17 @@ suppresses the initial and catch-up passes before the lock and the in-lock pass
 With the option off on ordinary scopes the branch and scan order match `6b7c423bd:1980–2030`.
 Cold off runs on the base and head each exited 0 with `{:test 1, :pass 9, :fail 0, :error 0}`
 in `DX-CAT3RA/off-base-2/cases.log` and `DX-CAT3RA/off-head-1/cases.log`.
-An off writer on a catalogue-enrolled scope takes the head's earlier writer-profile gate
-(`main.clj:619–637`).
+On an enrolled scope the head refused the off peer with `409 CatalogueWriterRequired` and kept
+the batch unchanged (`transition-2/cases.log`, exit 0). At `d9738d517` the same request partially
+granted the original batch and stranded its descriptor (`step-transition-1/cases.log`, exit 1).
+
+## 5. Finding
+
+**Medium. Interrupted retirement strands pending fields.** Stop after the declaration's first
+CAS, then interrupt `catalogue-retire` after the durable retirement record and before the native CAS
+(`attribute_catalogue.clj:117–126`). `ready` now returns nil (`attribute_catalogue.clj:82–90`), so
+startup and the worker skip the scope (`removal_commit.clj:1968–1980`). After two daemon passes,
+the batch was still pending and a save returned `409 ProtectedAttributePending`. A retirement retry
+cleared it. `DX-CAT3RA/retirement-2/cases.log` exited 1 with 11 passing and 2 failing assertions.
+The smallest fix is to recognize a retirement record for the same database and generation under
+the scope guard and resume the native retirement and pending-clear CAS.

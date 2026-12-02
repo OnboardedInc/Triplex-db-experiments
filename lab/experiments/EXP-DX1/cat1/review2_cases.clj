@@ -14,7 +14,8 @@
             [triplex.gateway.storage :as storage]
             [wfix1-regression :as fixture])
   (:import [java.io ByteArrayInputStream]
-           [java.nio.charset StandardCharsets]))
+           [java.nio.charset StandardCharsets]
+           [java.util.concurrent CountDownLatch TimeUnit]))
 
 (def ^:dynamic *gateway* nil)
 (def initial [":sealed"])
@@ -60,17 +61,18 @@
 (defn with-world [f]
   ;; [DX-CAT3RA] Why: give each in-process Ring caller a separate gateway connection cache.
   ;; Rejected: separate JVMs (the in-memory Datomic authority lives in this process).
-  (let [view main/connection-view]
+  (let [view main/connection-view
+        decorate (fn [uri entry]
+                   (if-let [gateway *gateway*]
+                     (or (@gateway uri)
+                         (let [local (assoc entry :generation (Object.))]
+                           (get (swap! gateway #(if (contains? % uri) % (assoc % uri local))) uri)))
+                     entry))]
     (with-redefs [main/connection-view
-                  (fn cached-view
-                    ([uri] (cached-view uri false))
+                  (fn
+                    ([uri] (decorate uri (view uri)))
                     ([uri created?]
-                     (let [entry (view uri created?)]
-                       (if-let [gateway *gateway*]
-                         (or (@gateway uri)
-                             (let [local (assoc entry :generation (Object.))]
-                               (get (swap! gateway #(if (contains? % uri) % (assoc % uri local))) uri)))
-                         entry))))]
+                     (decorate uri (view uri created?))))]
       (fixture/in-scope
        (fn [name conn]
          (let [writer (atom {}) declarer (atom {})]
@@ -91,10 +93,11 @@
             row (lean/by-id db "prior")
             prior-history (policy-history db)
             observations (atom [])
-            holding-fn @#'removal/catalogue-holding!]
+            lookup-var (requiring-resolve 'triplex.gateway.removal-commit/catalogue-holding!)
+            holding-fn @lookup-var]
         (with-redefs [removal/non-string-value no-scans removal/non-string-value-since no-scans
                       removal/holding-values no-scans]
-          (with-redefs-fn {#'removal/catalogue-holding!
+          (with-redefs-fn {lookup-var
                            (fn [scope db generation fields]
                              (swap! observations conj [(d/basis-t db) fields])
                              (holding-fn scope db generation fields))}
@@ -213,10 +216,21 @@
                            (main/removal-start-check! (constantly [name]))))]
         (is (= fields (get-in (removal/stored-policy pending) ["pendingBatch" "fields"])))
         (is (false? (realized? envelope/shred-worker)))
-        (let [first-peer (future (start-peer))
-              second-peer (future (start-peer))]
-          (bounded first-peer "first startup")
-          (bounded second-peer "second startup"))
+        (let [arrived (CountDownLatch. 2)
+              guard privacy/guard]
+          ;; [DX-CAT3RA] Why: both startup calls must see work before either takes the real scope guard.
+          ;; Rejected: two unordered calls that may quietly run one after the other.
+          (with-redefs [privacy/guard (fn [scope work]
+                                       (when (= scope name)
+                                         (.countDown arrived)
+                                         (when-not (.await arrived 5 TimeUnit/SECONDS)
+                                           (throw (ex-info "Two startup recoveries did not reach the guard" {}))))
+                                       (guard scope work))]
+            (let [first-peer (future (start-peer))
+                  second-peer (future (start-peer))]
+              (bounded first-peer "first startup")
+              (bounded second-peer "second startup")
+              (is (zero? (.getCount arrived))))))
         (recovered! conn name (into initial fields))
         (let [after (erase/sync! conn)]
           (is (= (dissoc (snapshot before) :attrs) (dissoc (snapshot after) :attrs)))
@@ -240,8 +254,10 @@
         (is (= [":clean" ":used"] (get-in (removal/stored-policy pending) ["pendingBatch" "fields"])))
         ;; [DX-CAT3RA] Why: a durable pending batch must survive the gateway option changing at restart.
         ;; Rejected: treating a fresh catalogue-mode request as a substitute for the off-mode transition.
-        (with-redefs [privacy/catalogue-enabled? false]
-          (declare! (atom {}) name [":unrelated"]))
+        (let [reply (with-redefs [privacy/catalogue-enabled? false]
+                      (declare! (atom {}) name [":unrelated"]))]
+          (is (= [409 "CatalogueWriterRequired"] (fixture/outcome reply)))
+          (is (= (removal/stored-policy pending) (removal/stored-policy (erase/sync! conn)))))
         (main/removal-start-check! (constantly [name]))
         (let [after (erase/sync! conn)
               policy (removal/stored-policy after)]
@@ -249,6 +265,52 @@
           (is (not-any? #(contains? policy %) ["pending" "pendingBatch"]))
           (is (= (dissoc before :attrs) (dissoc (snapshot after) :attrs))))
         (is (= [200 nil] (fixture/outcome (declare! (atom {}) name [":next"]))))))))
+
+(deftest interrupted-retirement-does-not-strand-pending
+  (with-world
+    (fn [name conn writer declarer]
+      (is (= [200 nil] (fixture/outcome (send! writer name "transact" (frame "retirement-row" ":unrelated" "keep")))))
+      (let [before (snapshot (erase/sync! conn))
+            fields [":retirement-pending"]
+            pending (stop-after-pending! declarer name fields)
+            save-record @#'privacy/save-record!
+            stopped (promise)]
+        ;; [DX-CAT3RA] Why: stop after durable retirement intent and before its native policy cleanup.
+        ;; Rejected: altering the stored generation or replacing the recovery decision.
+        (with-redefs-fn {#'privacy/save-record!
+                         (fn [scope record wire]
+                           (let [result (save-record scope record wire)]
+                             (when (and (= "catalogue-admission.json" record)
+                                        (true? (get (json/read-str wire) "retired")))
+                               (deliver stopped true)
+                               (throw (ex-info "Fixture stop after storing retirement intent" {})))
+                             result))}
+          #(send! declarer name "catalogue-retire" {}))
+        (is (true? (bounded stopped "retirement intent")))
+        (is (= fields (get (removal/stored-policy pending) "pending")))
+        (is (true? (get (json/read-str (privacy/record-text name "catalogue-admission.json")) "retired")))
+        (let [db (d/db conn)]
+          (is (= :triplex.catalog/ready (d/ident db (d/entid db :triplex.catalog/ready)))))
+        (main/removal-start-check! (constantly [name]))
+        (let [recover-var (requiring-resolve 'triplex.gateway.removal-commit/recover-catalogue-policy!)
+              recover @recover-var
+              passes (atom 0)
+              polled-twice (promise)]
+          (with-redefs-fn {recover-var (fn [scope db]
+                                         (let [result (recover scope db)]
+                                           (when (and (= scope name) (= 2 (swap! passes inc)))
+                                             (deliver polled-twice true))
+                                           result))}
+            #(do (envelope/start!)
+                 (bounded polled-twice "two recovery passes"))))
+        (let [after (erase/sync! conn)]
+          (is (not-any? #(contains? (removal/stored-policy after) %) ["pending" "pendingBatch"]))
+          (is (= before (snapshot after))))
+        (is (= [200 nil] (fixture/outcome
+                          (send! writer name "transact" (frame "resume-save" (first fields) "resumed")))))
+        ;; A second legitimate retirement resumes the durable intent, independent of startup.
+        (is (= [200 nil] (fixture/outcome (send! declarer name "catalogue-retire" {}))))
+        (is (not-any? #(contains? (removal/stored-policy (erase/sync! conn)) %) ["pending" "pendingBatch"]))))))
 
 (deftest option-off-preserves-bounded-checks
   (with-world
@@ -276,7 +338,8 @@
 (let [tests (case (System/getenv "DX_CAT3RA_MODE")
               "on" [#'save-before-pending #'save-after-pending #'mixed-batch #'recovery-without-a-request]
               "off" [#'option-off-preserves-bounded-checks]
-              "transition" [#'option-transition-preserves-batch-boundary])
+              "transition" [#'option-transition-preserves-batch-boundary]
+              "retirement" [#'interrupted-retirement-does-not-strand-pending])
       totals (binding [t/*report-counters* (ref t/*initial-report-counters*)]
                (t/test-vars tests)
                @t/*report-counters*)]
