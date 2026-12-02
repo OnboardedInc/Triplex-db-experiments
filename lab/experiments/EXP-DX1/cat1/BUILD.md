@@ -186,3 +186,7 @@ On an admitted scope, the early option-off refusal now covers POST index declara
 Both cross-index reviewer checks and the POST inventory comparator exited 0. The inventory printed `DX-CAT2 POST inventory 39 classified routes and 19 write patterns refused`. The reviewer observed `[409 "CatalogueWriterRequired" true]` on both index routes. See `second-review/post-1/{inventory,routes}.{log,exit}`.
 
 Startup and the maintenance worker now pick up retirement intent even after it disables admission. Under the privacy guard they synchronize and match the intent to the database ID and live generation. One native transaction changes the marker and clears the entire pending batch. The strengthened reviewer case tests startup alone and the worker alone, verifies that mismatched records do not move the native basis, and compares row history and the authority bytes before another save.
+
+The interrupted-retirement gate exited 0 and printed `DX-CAT3RA retirement {:test 1, :pass 38, :fail 0, :error 0}`. Neither recovery path needed a second retirement request. See `second-review/retirement-2/{cases.log,cases.exit,source}`.
+
+The [restore procedure](../era2/REMOVAL-PER-ACCOUNT.md#205-the-restore-procedure) and the new [operator rules](OPERATOR-RULES.md) list the steps for offline restores, copies, promotions that could lose writes, and switching to gateways with the option off.
