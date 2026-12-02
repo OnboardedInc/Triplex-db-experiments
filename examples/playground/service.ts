@@ -349,7 +349,7 @@ export class Playground {
     return { head, entriesAdded: backfill.added, milliseconds: performance.now() - started };
   }
 
-  async seedRemovalExample() {
+  async seedRemovalExample(perAccount = false) {
     // [DX-BLD1] Why: declare protection on an empty scope and use the same transactor and key volume.
     // Rejected: protecting the fixture scope, whose native query route refuses protected scopes.
     const account = this.fixture.accounts[0]!;
@@ -357,6 +357,17 @@ export class Playground {
     const { db, created } = await this.writer.create(this.removalScope, "lean", true, 30_000);
     if (!created) throw new Error("Expected a fresh playground removal scope");
     await this.writer.declareProtection(db, [removalAttribute], true);
+    if (perAccount) {
+      // [DX-PRF1] Why: the process setting permits the transition, and the database stores the policy.
+      // Rejected: treating the gateway's startup setting as evidence that the scope moved.
+      const policy = await this.writer.request<{ database: string; perAccount: boolean }>(
+        "POST",
+        `/v2/db/${db}/removal-per-account`,
+        {},
+      );
+      if (policy.database !== db || policy.perAccount !== true)
+        throw new Error("The playground removal scope did not move to per-account policy");
+    }
     const store = runtime(this.writer, this.removalScope, "lean");
     try {
       const saved = await store.runPromise(

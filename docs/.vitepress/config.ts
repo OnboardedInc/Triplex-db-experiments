@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vitepress";
 import { llmsDevServer, writeLlmsFiles } from "./llms.js";
+import { renderReleaseSettings } from "../../profiles/v0.1.mjs";
 
 const srcDir = resolve(import.meta.dirname, "..");
 const sidebar = [
@@ -52,6 +53,13 @@ export default defineConfig({
   srcExclude: ["snippets/**"],
   lastUpdated: true,
   outDir: resolve(import.meta.dirname, "../../dist"),
+  markdown: {
+    config: (markdown) => {
+      markdown.core.ruler.before("block", "release-profile", (state) => {
+        state.src = renderReleaseSettings(state.src);
+      });
+    },
+  },
   buildEnd: (site) => writeLlmsFiles(srcDir, site.outDir, sidebar),
   vite: { plugins: [llmsDevServer(srcDir, sidebar)] },
   head: [

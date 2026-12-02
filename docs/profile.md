@@ -4,7 +4,9 @@ Triplex 0.1 uses one Datomic database for all accounts, backed by PostgreSQL wit
 
 Declare protected fields before saving values to them. The declaration lists the fields covered by the removal policy. For example, declare `:person/protected-code` before the first protected write to it. `TX2_PROTECTION_UNSEALED_FOR_TESTS` is a test override. [Removal on request](/removal)
 
-The playground uses a laptop configuration and an invented fixture. Verify server settings and timings on the server. [Local settings](/settings)
+The playground starts the release switches with an invented fixture and a smaller CPU and cache budget for its read gateway. The server session uses the measured reader placement and cache. [Local settings](/settings)
+
+<!-- release-profile -->
 
 ## To confirm at the release candidate
 

@@ -21,7 +21,11 @@ Set the ports, fixture and memory when you start the playground. The playground 
 
 Stop and start the playground to change ports, memory or fixture size. Stopping removes the playground database. Start with a fresh fixture to repeat a save walkthrough.
 
-The laptop configuration sets PostgreSQL `synchronous_commit` to `on` at each memory multiplier. The server uses its own read gateway and database settings. [Release profile](/profile)
+The laptop configuration sets PostgreSQL `synchronous_commit` to `on` at each memory multiplier. Its read gateway uses the portable CPU and cache budget in the release profile. [Release profile](/profile)
+
+## Release profile settings
+
+<!-- release-profile -->
 
 ## To confirm at the release candidate
 

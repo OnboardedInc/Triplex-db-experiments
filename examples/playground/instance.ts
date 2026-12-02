@@ -55,7 +55,7 @@ export async function openInstance(options: InstanceOptions) {
       : undefined;
     signal.throwIfAborted();
     if (options.serveActions !== false) {
-      await playground.seedRemovalExample();
+      await playground.seedRemovalExample(options.releaseProfile);
       signal.throwIfAborted();
       invoke = actionService(
         playground,

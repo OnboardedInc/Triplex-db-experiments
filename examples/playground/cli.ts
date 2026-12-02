@@ -150,10 +150,7 @@ async function playgroundReservation(dockerHost: string, context?: string) {
     // [DX-BLD1] Why: the exported release can use an explicitly selected local daemon.
     // Rejected: allowing an unreserved run from a lab checkout, or requiring lab files in the release.
     const source = join(repo, "SOURCE");
-    if (
-      !existsSync(source) ||
-      !/^[a-f0-9]{40}$/.test((await readFile(source, "utf8")).trim())
-    )
+    if (!existsSync(source) || !/^[a-f0-9]{40}$/.test((await readFile(source, "utf8")).trim()))
       throw new Error("The private lab daemon requires the engine.mjs play1 gate");
   }
   return undefined;
@@ -200,7 +197,10 @@ async function start() {
   if (new Set(explicit).size !== explicit.length)
     throw new Error("Use a different port for each listener");
   const { openInstance } = await import("./instance.ts");
-  const prefix = admitted ?? "tx2-dxplay1-" + randomBytes(6).toString("hex");
+  const containerPrefix = process.env["PLAYGROUND_CONTAINER_PREFIX"] ?? "tx2-dxplay1";
+  if (!/^tx2-[a-z0-9]{1,18}$/.test(containerPrefix))
+    throw new Error("Invalid playground container prefix");
+  const prefix = admitted ?? containerPrefix + "-" + randomBytes(6).toString("hex");
   const owner: Owner = {
     prefix,
     token: randomBytes(24).toString("hex"),
@@ -242,6 +242,7 @@ async function start() {
       memoryScale: memoryScale(values["memory-scale"]),
       apiPort: ports.api,
       consoleQuestions: true,
+      releaseProfile: true,
       signal: abort.signal,
       fixture,
     });

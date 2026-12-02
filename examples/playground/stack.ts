@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { inflateRawSync } from "node:zlib";
+import { gatewayEnvironment, releaseProfile } from "../../profiles/v0.1.mjs";
 import type { Restore } from "./snapshot.ts";
 import {
   checkProfileFlags,
@@ -157,6 +158,7 @@ export interface StackOptions {
   memoryScale?: 1 | 2 | 4;
   removal?: boolean;
   consoleQuestions?: boolean;
+  releaseProfile?: boolean;
   reducedServerStartup?: boolean;
   writerProbe?: { ordered: boolean; attempt: string };
 }
@@ -190,7 +192,7 @@ export class Stack {
   readonly #opts: StackOptions;
   #databaseSecret = "";
   constructor(opts: StackOptions) {
-    if (!/^tx2-dxplay1-[a-f0-9]{12}$/.test(opts.prefix))
+    if (!/^tx2-[a-z0-9]{1,18}-[a-f0-9]{12}$/.test(opts.prefix))
       throw new Error("Invalid playground owner");
     this.#opts = opts;
     this.label = `${ownership}=${opts.prefix}`;
@@ -396,6 +398,7 @@ export class Stack {
     for (const role of ["write", "read"] as const) {
       signal?.throwIfAborted();
       const name = prefix + "-" + role;
+      const profileEnv = this.#opts.releaseProfile ? gatewayEnvironment(role) : undefined;
       await docker([
         "run",
         "-d",
@@ -482,6 +485,8 @@ export class Stack {
         `TRIPLEX_TRACE_SLOT=${prefix}`,
         "-e",
         `TRIPLEX_TRACE_SOURCE=${source}`,
+        ...Object.entries(profileEnv ?? {}).flatMap(([key, value]) => ["-e", `${key}=${value}`]),
+        ...(profileEnv ? ["-e", `TX2_ATTRIBUTE_CATALOGUE_INCARNATION=${prefix}`] : []),
         "--entrypoint",
         "/opt/datomic/bin/run",
         image,
@@ -528,6 +533,29 @@ export class Stack {
         `Datomic ${role} gateway did not become ready`,
         signal,
       );
+      if (profileEnv) {
+        // [DX-PRF1] Why: bind the comparison to this fresh, source-checked gateway's log.
+        // Rejected: trusting the desired Docker environment as a readback of loaded settings.
+        const log = await docker(["logs", name]);
+        const prefix = "TRIPLEX_RELEASE_PROFILE ";
+        const lines = log.split("\n").filter((line) => line.startsWith(prefix));
+        if (lines.length !== 1) throw new Error(`Expected one release profile line from ${role}`);
+        const observed = JSON.parse(lines[0]!.slice(prefix.length));
+        const { TX2_RELEASE_PROFILE, TX2_RELEASE_GATEWAY_ROLE, ...expected } = profileEnv;
+        if (role === "read") {
+          expected["reader.cores"] = String(releaseProfile.reader.playground.cores);
+          expected["reader.cache"] = `${releaseProfile.reader.playground.cacheMiB}m`;
+        }
+        if (
+          observed.profile !== TX2_RELEASE_PROFILE ||
+          observed.role !== TX2_RELEASE_GATEWAY_ROLE ||
+          observed.source !== source ||
+          JSON.stringify(Object.entries(observed.settings).sort()) !==
+            JSON.stringify(Object.entries(expected).sort())
+        )
+          throw new Error(`Effective release profile differs on ${role}: ${lines[0]}`);
+        console.log(lines[0]);
+      }
     }
     return { ...urls, source, codec, ...(restoreMs === undefined ? {} : { restoreMs }) };
   }
@@ -768,7 +796,12 @@ export class Stack {
   launchProfile() {
     return this.#opts.reducedServerStartup
       ? launchProfile("server", { reduced: true })
-      : launchProfile("laptop", { scale: this.#opts.memoryScale ?? 1 });
+      : launchProfile("laptop", {
+          scale: this.#opts.memoryScale ?? 1,
+          ...(this.#opts.releaseProfile
+            ? { readCacheMiB: releaseProfile.reader.playground.cacheMiB }
+            : {}),
+        });
   }
 
   // [DX-INT1] Why: verify the running JVM and its own startup log inside the admitted stack.

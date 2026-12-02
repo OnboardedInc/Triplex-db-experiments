@@ -13,6 +13,7 @@ import { dirname, extname, join, resolve } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { DefaultTheme } from "vitepress";
+import { renderReleaseSettings } from "../../profiles/v0.1.mjs";
 
 // [DX-DOC2] Why: use the approved private origin for each deployment.
 // Rejected: retaining the upstream domain or assigning a public host before deployment.
@@ -99,7 +100,7 @@ const htmlToMarkdown = (html: string) =>
 
 const renderMarkdown = async (srcDir: string, file: string, body: string) => {
   const path = join(srcDir, file);
-  let markdown = body;
+  let markdown = renderReleaseSettings(body);
 
   // `<!--@include: ./relative.md-->`
   for (const match of markdown.matchAll(/<!--@include:\s*([^>]+?)\s*-->/g)) {
