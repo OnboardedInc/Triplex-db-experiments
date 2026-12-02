@@ -136,7 +136,7 @@
     "TX2_REMOVAL_WORKER_DATABASE_WIDE": {
       "value": "0",
       "reader": "both",
-      "description": "Keep the separate database-wide completion switch off.",
+      "description": "Keep database-wide completion off because some routes leave its acknowledgment record incomplete.",
       "record": "REVIEW-7, worker cases and acknowledgment record R5"
     },
     "TX2_REMOVAL_WORKER_COMPLETE_MS": {

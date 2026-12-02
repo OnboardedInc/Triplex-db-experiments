@@ -72,10 +72,10 @@ export const limits: Limit[] = [
   },
   {
     what: "Saves wider than three replacing facts",
-    here: "Take the general writer",
+    here: "Use the general writer when TX2_SUBJECT_WIDE is off",
     gap: "G10",
     blocks: "Nothing; it sets which writer a save uses.",
-    lift: "TX2_SUBJECT_WIDE=1 exists on exp/DX-W2-wide-saves, default off and not merged.",
+    lift: "The version 0.1 profile turns TX2_SUBJECT_WIDE on.",
     kind: "Engine option",
   },
   {
