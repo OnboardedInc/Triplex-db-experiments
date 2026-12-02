@@ -8418,3 +8418,36 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Open for Sam:** no automatic SDK retry in 0.1 (A, in use); the read-order rule (A, in use); 2 ms catalogue
   limit; merge 6 on the evidence above.
 - **Running Codex agents:** `DX-MRG1` (merge 5), `DX-CAT2` (review findings).
+
+## 2026-12-02 00:50 EST: merges 5 and 6 on the one branch; all three faults closed; catalogue reviewed twice; the profile started
+
+- **One branch `exp/DX-INT1` is `e6133a151`.** Merge 5 (notices, `080e7e995`, remote read 22:11): no conflicts, no
+  package or example file changed; the notices gate under both rules with the settled-read, later-batch and
+  count-reader cases; in-process 27 files 137 passed 0 failed 5 skipped; held gate 6,764 notices, no duplicate IDs,
+  0 intrusions; 200 forms `deliveredTwice` `[21672,0]`; 13 live files 53 tests per mode; scorecard pass. Merge 6
+  (journal rule fourth pass, remote read 00:43): the rule's gates (`DX-RT2_GATE_EXIT 0`, 202 of 202 in four
+  settings, 801 of 801 in three, generator, fuzz, units); stored log `XQ4_EXIT loghash 0` and `loghash-on 0`;
+  inventory 80 keys in 15 settings, the one differing key equal with generated names masked; `PAIRED7_VERDICT OK`;
+  load control `:wrong 1`, head `:wrong 0`; `INT15_SUITES base and head equal`; `ERA3_R9ONE_CMP OK pg`; SDK
+  differential 26 `EQUAL`, four empty maps; `LIVE_SUM OK files 18 expected 18`, 66 of 66 in both modes; 0 of the
+  rule's refusal message in 24 recordings; scorecard pass; name check 0. **The three faults with every option off
+  are closed on the branch.**
+- **How merge 6 was run:** the first merge agent's session (seven hours, merges 1 to 5) was ended by the provider's
+  filter nine minutes in, the second after four minutes; each left finished gates on disk; the third ran two hours
+  and pushed. Merge 4 had left one command file per gate, so nothing was rediscovered.
+- **Catalogue (`exp/DX-CAT2-attribute-catalogue-build` `2eddda71b`):** first review's findings fixed (an
+  option-off gateway refuses writes on an admitted database with `409 CatalogueWriterRequired`; retiring admission
+  is an operator action; 256 new names per save at most; solo turns counted). Toy reading, diagnostic only: a quiet
+  account's save p50/p99 18.55/41.37 ms alone and 19.16/36.00 ms while another account took 100 solo turns. Second
+  review: part A (`81486b2ef`, complete, 51 assertions on the read point, both orders, whole-batch refusal and
+  recovery): Medium, an interrupted retirement can leave a declaration pending. Part B (`86c634170`, four of six
+  answers): High, the cross-subject index's declaration and backfill routes are not refused; Medium, the operator
+  rule for restores is not in the restore procedure. All three are with the builder; the 256 bound was not
+  reviewed and the builder must prove it with tests.
+- **Profile (`DX-PRF1`, started 00:46):** decided by the orchestrator, put to Sam: "on by default" is one checked-in
+  profile file read by the playground's start command, the docs, the toy scorecard and the server scripts; the
+  gateway's built-in defaults stay off. It builds on a provisional tree: the one branch plus the catalogue, the
+  SDK's wait-time change and the release line. **Order to the tag is now:** merge 7 (catalogue with the SDK
+  change), the release line, the profile commit with its profile-on gate, then `v0.1.0-rc1`.
+- **Lab:** free disk 25 GiB at 00:34; finished worktrees removed.
+- **Running Codex agents:** `DX-CAT2` (second review's findings), `DX-PRF1` (profile).
