@@ -164,6 +164,7 @@ The final SDK request differential recorded 26 byte-equal comparisons. The Datom
 | PostgreSQL orders | Runner and four phases exited 0. Printed `DX-CAT2 orders: PostgreSQL authority enabled in the native observer`, `DX-CAT2 orders: clear-first, mixed, non-string and retired refusals matched`, `DX-CAT2 orders: pending-first fence, delayed refusal and sealed fresh save matched`, and `DX-CAT2 orders: no pending policy on an unadmitted scope`. | `postgres-orders-2.exit`, `postgres-orders-2/{orders.log,orders.exit}`, `postgres-orders-2.postgres.json` |
 | PostgreSQL peer-stop recovery | All three phases exited 0. Printed `DX-CAT2 orders: worker recovered stop-clean with unchanged row bytes`, `DX-CAT2 orders: worker recovered stop-mixed with unchanged row bytes`, and `DX-CAT2 orders: worker recovered stop-copy with unchanged row bytes`. | `postgres-orders-2/stop-{clean,mixed,copy}.{log,exit}` |
 | Lazy lookup inventory | Printed `LR2C_INVENTORY OK`. | `static.log` |
+| Plain SDK live first batch | Exit 0. Sixteen files and 61 tests passed with zero skips. | `sdk-plain-core-1.{log,exit}`, `sdk-live/plain-core-1/plain/{counts.json,exits}` |
 
 The first post-review disk setup ended before the admission comparator ran. Its Bash options array was empty under the host shell's unset-variable rule. The runner now passes its existing working-directory option through that array in all modes. See `review-fixes/admission-writers-1.log` and `review-fixes/admission-writers-1/down.log`.
 
