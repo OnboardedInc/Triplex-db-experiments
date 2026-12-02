@@ -2083,6 +2083,96 @@ The change is confined to `lab/`. Comparing the repaired transformation against 
 byte for byte, including 18 renames (`audit-transform.out`). Starting with this merge, `python3 -I lab/bin/neutral-words.py --check .`
 is a standing gate and must exit 0.
 
+## Removal option and declaration fixes (2026-12-01)
+
+ERA10 `bb8bebd80` merged into `4e357e546` without conflicts. Gates ran on `31572fc5e`.
+The release defaults leave the removal options and switches off. The reviewed declaration fixes fence writes planned
+before a protected-attribute addition and refuse a declaration over stored clear values. The merge includes the
+review's two adapted removal case files under their neutral names.
+
+Evidence paths below are relative to `evidence/DX-MRG1/era10/`.
+
+| Gate | Result and evidence |
+| --- | --- |
+| Builder and reviewer cases | Exit 0, `ERA10_ADD_CMP OK`, `ERA10_DECL_CMP OK`, and `REVIEW10_EXIT 0` (`addition.out`, `declaration.out`, `review-full.out`). |
+| Database-wide authority | `Q2_OK`, `Q2_ALLOFF_SAME True`, and `ERA2_GATE database-wide {:checks 864, :failed 0}` on the corrected arm (`review-q2.out`). The all-off removal gate printed `{:checks 280, :failed 0}` (`removal-plain.out`). |
+| Paired log, replies and keys | `PAIRED7_VERDICT OK`. Both `B2_PAIRED_COMPARE` cases reported identical native logs, replies, and key stores after the shred pass (`paired7.out`, `key-paired.out`). |
+| Load gates | Both exited 0. Control `060ad0fdd` printed `:wrong 1`. Head printed `:wrong 0` with 1,600 typed replies. `LR1R_COMPARE OK`, `LR2C_INVENTORY OK`, and `LR2C_PLANT OK` (`load-race.out`, `load-rest.out`). |
+| Served identities | `IDENTS7_VERDICT OK` with 72 equal in all 11 settings. `IDENTS9_VERDICT OK` with 81 variable identities equal in all 12 settings, lean and legacy installations equal, replies equal, and zero new keys (`idents7.out`, `idents9.out`). |
+| 80-key inventory | Off and server each had 80 keys per side, zero new and zero missing keys. Only `triplex.gateway.layout-replay/c-code` had a raw hash difference. In both settings the reader-generated symbol changed from `p1__13094#` to `p1__13102#`. The probe matched the inventories and printed `CCODE_DIFF with only reader-generated names masked: equal`, exit 0. The one-token negative control printed `DIFFER`, exit 1. Advancing the base reader counter by 1,000 changed its hash (`inventory-compare.out`, `ccode/*-diff.out`, `ccode/hashes.txt`). |
+| Gateway suites | The 76-test suite compared 71,177 assertions with zero failures and errors on each arm. The full suites each printed `{:test 93, :pass 236390, :fail 0, :error 0}`, with 89 sweep assertions per side and `INT15_SUITES base and head equal` (`gateway-suites.out`, `gateway-full.out`). |
+| Removal phase checks | Both adapted arms ran 148 oracles, 0 violations, and 201 builder checks with 0 failed (`removal-adapted.out`). Every save R2-2 setting printed `EXPECTED_FAILURES OK`. The listed assertion counts were 0 and 1 for server rule off and on, and 10 and 11 for general rule off and on (`r22-*.out`). |
+| File and PostgreSQL `r9one` | `ERA3_R9ONE_CMP OK file`, `INT11_R9ONE_EQ OK file 6 cases`, `ERA3_R9ONE_CMP OK pg`, and `INT11_R9ONE_EQ OK pg 4 cases` (`r9one-retry-{file,pg}-{cmp,eq}.out`). |
+| Stack-free SDK | Both modes exited 0 and printed `Tests 514 passed \| 55 skipped (569)`. Live integration was disabled here. The `read-busy` ruling was unused (`sdk-offline-plain.out`, `sdk-offline-save-wire.out`). |
+| SDK live plain and save-wire | Both exit 0, `LIVE_SUM OK files 18 expected 18` and `LIVE_TESTS total 66 passed 66 failed 0 skipped 0`. Both layout arms completed 300 scenarios and 95,028 comparisons. Each reader-peer check verified 10,000 read answers pinned to 5,000 write receipts. All 36 stacks used the candidate's verified image with healthy JVM roles and successful teardown (`sdk-live-{plain,save-wire}-total.out`, `live-evidence-verified.out`). |
+| Default scorecard | Packages, image and fixture exited 0. The emitted scorecard prints `**Per card: pass.**`. Its mixed test prints `DX_V01_PREP1_MIXED {:test 1, :pass 41, :fail 0, :error 0}`. Both fixture stacks removed their volumes and released their reservations (`card/SCORECARD-v0.1.md:595`, `card/PREP1-MIXED-TEST.log`, `card/card.out`). |
+| Neutral names | Exit 0, `NEUTRAL_WORDS would change 0` (`neutral-final.out`). |
+
+### SDK differential ruling (d)
+
+> **Ruling (d), for this merge only:** in the SDK differential's call-count comparison, exactly this difference is
+> accepted in each of the four comparisons:
+> `{"datomic.api/entid": [2651, 2650]}` (the head makes one `entid` lookup fewer than the base), given that the 26
+> request, answer and step-outcome lines print `EQUAL` and the base-against-base control prints four empty maps.
+> Cause, checked by the orchestrator in the source page: `lab/experiments/EXP-DX1/era7/REMOVAL-OPTION-FIXES.md`,
+> finding V8 ("an unprotected database's frontier makes one read fewer: it no longer looks the replay rule's
+> attribute up", shown there as rule lookups 1 on the one branch and 0 on the head). Any other key in those maps, a
+> different count, or a difference in only some of the four comparisons fails the gate.
+
+Both runs printed all 26 required `EQUAL` lines. The control on `4e357e546` printed four empty maps.
+[ERA7 finding V8](../era7/REMOVAL-OPTION-FIXES.md#v8-low-an-unprotected-databases-frontier-read-the-rule)
+explains the skipped lookup. The only Datomic call-count change was on the unprotected database's
+`GET /v2/db/<db>/erasure-frontier`. Evidence is `sdk-differential/compare.txt:126–144`,
+`sdk-differential-base/compare.txt:126–140`, and `ruling-d.out`.
+
+The four candidate lines, in plain SDK base, plain SDK head, save-wire SDK base, and save-wire SDK head order:
+
+```text
+   datomic.api calls that differ in total (one branch, head): {"datomic.api/entid": [2651, 2650]}
+   datomic.api calls that differ in total (one branch, head): {"datomic.api/entid": [2651, 2650]}
+   datomic.api calls that differ in total (one branch, head): {"datomic.api/entid": [2651, 2650]}
+   datomic.api calls that differ in total (one branch, head): {"datomic.api/entid": [2651, 2650]}
+```
+
+### Recorded request comparison
+
+DA01 printed `first-refused: ['b'] stored-first: ['a']` on base and
+`first-refused: ['a'] stored-first: ['b']` on head. The standing writer-order ruling applied. With the head writers
+exchanged, the comparison exited 0 and printed `DA01_TIMEOUT requests 57 57` and
+`DA01_TIMEOUT bodies under m0 plus the timeoutMs number, the head's a and b exchanged: equal`. Both status lists
+were `[(200, 55), (409, 2)]`. The recorded-order negative control exited 1 and printed
+`DA01_TIMEOUT unmatched body counts 3 3` (`request-comparison.out`). Both captures ran 14 test files and
+58 tests with zero skips. The initial base batch lacked the compiled W0 dependency, which was built before the
+successful retry (`request-base-initial/live-plain/vitest.out`, `request-base-w0-build.out`).
+
+### Removal suites with the release options off
+
+The candidate and base `4e357e546` ran the same harness and image. For every remaining mismatch, a third run
+substituted the incoming ERA10 source `bb8bebd80`. All three sources produced the same diagnostics byte for byte
+in each of those suites. Full quoted lines are in `removal-mismatch-diagnostics.md`. The source, container and
+image checks and diagnostic hashes are in `removal-evidence-verified.out`.
+
+| Suite | Base | Candidate | Incoming ERA10 on the same harness |
+| --- | --- | --- | --- |
+| 1 | Exit 1, `MISMATCH` | Exit 1, `MISMATCH`, 26 diagnostic lines | Byte-identical diagnostics |
+| 2 | Exit 1, `MISMATCH` | Exit 1, `MISMATCH`, 66 diagnostic lines | Byte-identical diagnostics |
+| 3 | Exit 1, `MISMATCH` | Exit 1, `MISMATCH`, 476 diagnostic lines | Byte-identical diagnostics |
+| 4 | Exit 1, `MISMATCH` | Exit 1, `MISMATCH`, 581 diagnostic lines | Byte-identical diagnostics |
+| 5 | Exit 1, `MISMATCH` | Exit 1, `MISMATCH`, 591 diagnostic lines | Byte-identical diagnostics |
+| 6 | Exit 0, `OK` | Exit 0, `OK`, 3 oracles, 0 failed | — |
+| 7 | Exit 1, `MISMATCH` | Exit 1, `MISMATCH`, 921 diagnostic lines | Byte-identical diagnostics |
+| 8 | Exit 1, `MISMATCH` | Exit 1, `MISMATCH`, 16 diagnostic lines | Byte-identical diagnostics |
+| s5era | Exit 1, `MISMATCH` | Exit 1, `MISMATCH`, 2 diagnostic lines | Byte-identical diagnostics |
+
+For suites 1–5, 7 and 8, the final line is `EXPECTED_FAILURES MISMATCH database-wide: see the lines above`.
+Suite 6 printed `EXPECTED_FAILURES OK database-wide: 3 oracles, 0 failed, 0 listed for this run, every other check passed`.
+The save case suite printed
+`EXPECTED_FAILURES MISMATCH s5era/server/rule-off: 3 failing assertions, the listed []; Ran 3 tests containing 8 assertions.`
+The witnesses are `removal-<suite>-{base,head,incoming}/expected.txt` and `removal-<suite>-compare.out`
+for the eight mismatches.
+
+The independent review's per-account enablement conditions remain separate release work.
+
 ## Next server session (one driver, in this order; none has run)
 
 Rewritten on 2026-11-25 after the evening merge (ACT6 release limits, SCALE2 many accounts, S4 with S2, S3 and IMP2,
