@@ -86,6 +86,16 @@ The startup case runs the production startup check on a fresh memory database fr
 
 The identity comparator against the merged base `31853f8d3` exited 0 in all 14 settings. With the option off, all 80 keys were byte-identical. With it on, every setting exposed the four existing keys `triplex.gateway.removal-commit/commit-code`, `commit-ident`, `replay-rule-attr`, and `stamp-required-attr`, with no moves or removals. See `step3/identities-1/{refs,settings}` and `step3/identities-1.{log,exit}`.
 
+| Step 3 gate | Observed mark | Evidence under `step3/` |
+| --- | --- | --- |
+| First native orders setup | Exit 1 before any cases ran. Gateway startup reported an unmatched parenthesis in the recovery function. The fixture stack and volume were removed. | `orders-1/{up,engine,down}.log`, `orders-1.exit` |
+| Corrected gateway load and image | Both exit 0. | `compile.{log,exit}`, `final-image-2.{json,log}` |
+| Startup recovery | Exit 0, `DX-CAT2 orders: startup recovered the batch without a worker or later request`. | `startup-1.{log,exit}`, `startup-1/{refs,tape.sha256}` |
+| Option-off paired comparison | Exit 0, `DX-CAT2 paired option-off: both native log summaries and reply streams byte-equal` and `DX-CAT2 authority: controlled records byte-equal, seal chains and retained key inventory match`. | `paired-1.{log,exit}`, `paired-1/{refs,tape.sha256}` |
+| Option-off SDK request differential | Exit 0, `DX-CAT2 SDK request differential: 26 equal comparisons and four equal native call totals`. The first launch exited 141 during source preparation, before either gateway ran. | `sdk-differential-{1,2}.{log,exit}`, `sdk-differential-2/{refs,compare.txt}` |
+
+The option-off comparators read the same fixed tapes against independently loaded merged-base and candidate sources. They bind the JVM and Datomic jar, compare the recorded reply bytes and native summaries, verify each authority chain, and require the SDK sources and counted native call totals to agree. The corrected image and the SDK's forced three-package build are recorded in `step3/final-image-2.json` and `step3/sdk-build-3.log`.
+
 The acceptance contract and its pins remain unchanged.
 
 ## Evidence checks

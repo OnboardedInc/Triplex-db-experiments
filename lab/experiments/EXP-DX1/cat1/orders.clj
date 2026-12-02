@@ -167,7 +167,7 @@
     (http/expect "clean declaration completed" [":pending-first"]
                  (get (http/ok "finish" (finished declaring "declaration")) "added"))
     (terminal! name conn before (conj initial ":pending-first"))
-    (http/expect "unsupported new protected value" [409 "ProtectedTypeUnsupported"]
+    (http/expect "unsupported new protected value" [400 "ProtectedTypeUnsupported"]
                  (http/outcome (writers/send! 8082 name (numeric-save "protect-number" ":pending-first"))))
     (writers/accepted! 8082 name (writers/write-one "sealed-after" owner ":pending-first"))
     (let [db (erase/sync! conn)
