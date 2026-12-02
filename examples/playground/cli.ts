@@ -114,7 +114,9 @@ async function readOwner(): Promise<Owner | undefined> {
   try {
     const found = JSON.parse(await readFile(file, "utf8")) as Owner;
     if (
-      !/^tx2-dxplay1-[a-f0-9]{12}$/.test(found.prefix) ||
+      // [DX-PRF1] Why: start supports a custom owned stack prefix, and stop reads it from this run's state.
+      // Rejected: the default prefix alone (it rejects a valid run started with PLAYGROUND_CONTAINER_PREFIX).
+      !/^tx2-[a-z0-9]{1,18}-[a-f0-9]{12}$/.test(found.prefix) ||
       !/^[a-f0-9]{48}$/.test(found.token) ||
       !Number.isSafeInteger(found.pid) ||
       found.pid < 1 ||
