@@ -1917,6 +1917,60 @@
     (when (seq bad) (refuse-holding! bad false nil nil))
     [db added]))
 
+(defn- catalogue-copy-needed? [name policy]
+  (let [head (some-> (privacy/record-text name "head.json") json/read-str)]
+    (or (nil? head)
+        (not= (get policy "sealed") (get head "sealed"))
+        (some (complement (set (get head "attributes"))) (get policy "attributes")))))
+
+(defn- catalogue-policy-work? [name db policy]
+  (and policy (removal-scope/per-account? db)
+       ((requiring-resolve 'triplex.gateway.attribute-catalogue/ready) name db)
+       (or (get policy "pendingBatch") (seq (get policy "pending")) (catalogue-copy-needed? name policy))))
+
+(defn- recover-catalogue-policy! [name conn]
+  (let [observed (d/db conn)]
+    (when (catalogue-policy-work? name observed (stored-policy observed))
+      (privacy/guard name
+        (fn []
+          (let [db (erase/sync! conn)
+                policy (stored-policy db)]
+            (when (catalogue-policy-work? name db policy)
+              (let [after (cond
+                            (get policy "pendingBatch")
+                            (first (finish-catalogue-batch! name conn db (get policy "pendingBatch")))
+
+                            ;; [DX-CAT2] Why: early builds recorded a flat list that can combine several requests.
+                            ;; Rejected: granting any part of a request whose original batch cannot be recovered.
+                            (seq (get policy "pending"))
+                            (first (pending-finish! name conn db (get policy "pending") []))
+
+                            :else db)
+                    current (stored-policy after)]
+                ;; [DX-CAT2] Why: the finishing CAS may have landed before the authority copy was published.
+                ;; Rejected: treating an empty pending list as proof that publication happened.
+                (when (catalogue-copy-needed? name current)
+                  (if (privacy/record-text name "head.json")
+                    (copy-follows! name after)
+                    (rebuild-locked! name conn false))))))))))
+
+(defonce ^:private catalogue-recovery-cursor (atom nil))
+
+(defn recover-catalogue-policies! [names]
+  (when privacy/catalogue-enabled?
+    (let [work (locking catalogue-recovery-cursor
+                 (let [[earlier later] (split-with (fn [name] (not (pos? (compare name @catalogue-recovery-cursor))))
+                                                   (sort (distinct names)))
+                       selected (vec (take 8 (concat later earlier)))]
+                   (when-let [last-name (peek selected)] (reset! catalogue-recovery-cursor last-name))
+                   selected))]
+      ;; [DX-CAT2] Why: rotate through at most eight scopes per pass, even after a candidate fails.
+      ;; Rejected: scanning application rows or depending on a peer-local queue from the stopped gateway.
+      (doseq [name work]
+        (try (recover-catalogue-policy! name ((requiring-resolve 'triplex.gateway.main/connection)
+                                               ((requiring-resolve 'triplex.gateway.main/db-uri) name)))
+             (catch Exception e ((requiring-resolve 'triplex.gateway.failures/note!) "catalogue-policy-recovery" name e)))))))
+
 ;; [The owner's decision (iii) of 2026-11-25: protected attributes on an unsealed database are refused outside tests]
 ;; false in this pass, true once reviewed (approved; this one line, tested by era2/gate.sh's `flip-iii` arms).
 ;; TX2_PROTECTION_SEALED_ONLY=1 turns it on and =0 off whatever this says. What turning it on changes:

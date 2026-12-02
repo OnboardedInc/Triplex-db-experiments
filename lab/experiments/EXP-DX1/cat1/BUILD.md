@@ -74,6 +74,8 @@ Per-account declarations with `TX2_ATTRIBUTE_CATALOGUE=1` read exact `:triplex.c
 
 The first compare-and-set stores the batch ID, generation, and exact ordered fields with the existing save-refusal list and advances the policy counter. Finishing checks the batch against the stored policy and requires all of its fields to remain pending. One compare-and-set removes the batch and adds either every field or none.
 
+Startup and the existing key-maintenance worker each inspect up to eight scopes per pass. The shared removal guard serializes completion, and a fresh read under the guard confirms that the same generation and whole batch are still pending. Recovery also finds a completed declaration whose authority copy was left behind by a stop after the final compare-and-set. A flat pending list from an earlier build is cleared without granting any fields because it has no original batch boundaries. Recovery reads policy metadata and exact catalogue entries.
+
 The merge with `4e357e546` completed without conflicts at `31853f8d3`. The neutralizing command printed `NEUTRAL_WORDS changed 3`, and `--check` exited 0 with `NEUTRAL_WORDS would change 0`. The merged-head admission, restart, and writer checks each exited 0. The smaller local group and eviction gate also exited 0. Evidence is under `step3/neutral-{rewrite,check}.log`, `step3/merged-admission/{source,first.exit,restart.exit,writers.exit}` and `step3/merged-local.log`.
 
 This step keeps the SDK's existing pending response and delay. Automatic retry is outside the version 0.1 contract.

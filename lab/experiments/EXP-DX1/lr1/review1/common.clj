@@ -57,6 +57,7 @@
     triplex.gateway.removal-commit/served triplex.gateway.removal-commit/stale-counter-ops
     triplex.gateway.removal-commit/staged-check!
     triplex.gateway.removal-commit/stamp-required! triplex.gateway.removal-commit/stamp-required-permitted
+    triplex.gateway.removal-commit/recover-catalogue-policies!
     triplex.gateway.removal-commit/start-check! triplex.gateway.removal-commit/ticket-intent-ops
     triplex.gateway.removal-commit/turn-on! triplex.gateway.removal-commit/turn-on-replay-rule!
     triplex.gateway.removal-commit/typed-failure triplex.gateway.removal-commit/unsealed-declare!

@@ -932,6 +932,8 @@
   database's lost removals; with protection-sealed-only, every database protecting attributes unsealed. Runs only
   where one of those is on."
   [names]
+  (when privacy/catalogue-enabled?
+    ((requiring-resolve 'triplex.gateway.removal-commit/recover-catalogue-policies!) (names)))
   (when (or removal-scope/enabled @(requiring-resolve 'triplex.gateway.removal-ack/journal)
             @(requiring-resolve 'triplex.gateway.removal-commit/protection-sealed-only))
     ((requiring-resolve 'triplex.gateway.removal-commit/start-check!) (names) (fn [name] (connection (db-uri name))))))

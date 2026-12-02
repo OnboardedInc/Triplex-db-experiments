@@ -201,8 +201,9 @@
                 (.toArray scopes)))))))
 
 (defn- shred-published! []
-  (let [cutoff (- (System/currentTimeMillis) grace-ms)]
-    (doseq [name (authority-scopes)]
+  (let [cutoff (- (System/currentTimeMillis) grace-ms)
+        names (authority-scopes)]
+    (doseq [name names]
       (try
         ;; [DX-ERA2 fifth pass, B2] the published prefix, a pending removal allowed: one removal left pending must not
         ;; hold back the keys of removals already published (and acknowledged)
@@ -220,10 +221,13 @@
                 (swap! shredded assoc name (get (last due) "seq"))))))
         ;; [DX-ERA2 fifth pass] counted and logged, no longer dropped (B2 was hidden here)
         ;; [DX-ERA2 sixth pass, F1 of the B2 review] then, for this pass only, the log read again without the cache
-        (catch Exception e ((requiring-resolve 'triplex.gateway.removal-repair/shred-after-failure!) name cutoff e))))))
+        (catch Exception e ((requiring-resolve 'triplex.gateway.removal-repair/shred-after-failure!) name cutoff e))))
+    names))
 
 (defn- maintain-keys! []
-  (shred-published!)
+  (let [names (shred-published!)]
+    (when privacy/catalogue-enabled?
+      ((requiring-resolve 'triplex.gateway.removal-commit/recover-catalogue-policies!) names)))
   ;; [DX-ERA2 fifth pass] complete removals left pending too long (removal-commit/worker-complete-ms: on per account)
   ;; [DX-ERA6 eighth pass, the owner's decision (ii)] once per pass, whatever turned it on (per account,
   ;; TX2_REMOVAL_WORKER_COMPLETE_MS, or the database-wide switch and its default line); it returns at once when
