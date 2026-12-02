@@ -1225,3 +1225,10 @@ And, while the plan was being written:
 > can yu not use wrangler for the pages.dev?
 
 (A question; answered: Wrangler can deploy the site to the Pages project; it cannot create the sign-in gate, because its login holds no Access permission and offers none to request. No decision in it.)
+
+### 2026-12-02 12:18 EST
+
+> ok I logged in in that browser
+
+- **Decision in the message:** he signed in to Cloudflare in the DevTools browser, so the orchestrator creates the Access application for the docs address there (option 1 of the previous answer).
+- **Reading (orchestrator's):** the policy is still shown to him before anything is deployed.
