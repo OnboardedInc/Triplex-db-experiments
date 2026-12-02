@@ -150,3 +150,14 @@ The toy comparator exited 0 and printed `DX-CAT2 name bound: exactly 256 accepte
 | Introducing a name per save | 100 | 20.45 | 34.60 | 100 |
 
 The first full identity comparison exited 1. Its only changed key was `triplex.gateway.layout-replay/c-code` in both modes across all settings. The diagnostic showed that Clojure allocated a different local name when reading the existing replay form after the new gateway helpers. Moving the classifier and guards to the already late-loaded removal namespace restored the raw local name without modifying the replay form or the comparator. See `review-fixes/identities-final.{log,exit}` and `review-fixes/identity-text-{1,3}/`.
+
+The final SDK request differential recorded 26 byte-equal comparisons. The Datomic call-count maps for plain/one SDK, plain/head SDK, save-wire/one SDK, and save-wire/head SDK were `{}`, `{}`, `{}`, and `{}`. An earlier run's last map was `{"datomic.api/entid":[2650,2651]}` on a reach request that also drained pending removal cache entries. Its other three maps were empty. The cold existing-scope cases separately verify one classification lookup per peer and zero further lookups over two saves. See `review-fixes/sdkdiff-{final,gated}/compare.txt` and `review-fixes/review-gated/b-off.log`.
+
+| Post-review gate | Observed mark | Evidence under `review-fixes/` |
+| --- | --- | --- |
+| Stored-function identities | Unmodified comparator exit 0 across all 14 settings. Option off preserved all 80 keys byte for byte. Option on exposed exactly four additional keys in every setting: `triplex.gateway.removal-commit/commit-code`, `commit-ident`, `replay-rule-attr`, and `stamp-required-attr`. No existing key moved. | `identities-gated.{log,exit}`, `identities-gated/settings` |
+| Paired option-off | Exit 0. Printed `DX-CAT2 paired option-off: both native log summaries and reply streams byte-equal` and `DX-CAT2 authority: controlled records byte-equal, seal chains and retained key inventory match`. | `paired-gated.{log,exit}` |
+| SDK request differential | Exit 0. Printed `DX-CAT2 SDK request differential: 26 equal comparisons and four equal native call totals`. | `sdkdiff-gated.{log,exit}`, `sdkdiff-gated/compare.txt` |
+| Independent review cases | Part A and both Part B modes exited 0. Part A printed `DX-CAT2RA: off peer read and refused writes at one lookup without moving the native cut`. Part B printed `:review-catalogue-b "off" {:test 1, :pass 8, :fail 0, :error 0}` and `:review-catalogue-b "on" {:test 4, :pass 39, :fail 0, :error 0}`. | `review-gated/{a,b-off,b-on}.{log,exit}` |
+
+The first post-review disk setup ended before the admission comparator ran. Its Bash options array was empty under the host shell's unset-variable rule. The runner now passes its existing working-directory option through that array in all modes. See `review-fixes/admission-writers-1.log` and `review-fixes/admission-writers-1/down.log`.
