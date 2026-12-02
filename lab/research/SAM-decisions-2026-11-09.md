@@ -1213,3 +1213,9 @@ And, while the plan was being written:
 
 - **Decision in the message:** none stated; a pointer that the Wrangler login on this Mac may be enough for the docs sign-in gate.
 - **Reading (orchestrator's):** check what that login's permissions cover before asking him to sign in anywhere; `wrangler whoami` stays unused.
+
+### 2026-12-02 12:16 EST
+
+> hows it going?
+
+(A question; answered with the state of merge 7, merge 8 and the docs sign-in gate. No decision in it. He also set the session's effort level to medium.)
