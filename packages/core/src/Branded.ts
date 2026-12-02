@@ -48,7 +48,8 @@ export type DatabaseId = typeof DatabaseIdSchema.Type;
 // Rejected: a separate brand and a union on every read field (Triple.txId, TransactionRecord.txId, the feed's IDs):
 // every caller would handle two types for one meaning, the transaction that wrote a row; `isRemovalTransactionId`
 // tells them apart where it matters.
-const removalTransactionPattern = /^_tx\/erase-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const removalTransactionPattern =
+  /^_tx\/erase-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** [DX-ACT12] Whether a transaction ID names a removal on request (written by the gateway, never by a client). */
 export const isRemovalTransactionId = (id: string) => removalTransactionPattern.test(id);
 const TransactionIdSchema = EntityId.pipe(
