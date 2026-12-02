@@ -14,12 +14,15 @@
            [java.time Duration]))
 
 (def client (HttpClient/newHttpClient))
-(defn post [port route body]
+(defn post-response [port route body]
   (let [request (-> (HttpRequest/newBuilder (URI/create (str "http://localhost:" port route)))
                     (.timeout (Duration/ofSeconds 45))
                     (.POST (HttpRequest$BodyPublishers/ofString (json/write-str body)))
-                    (.build))
-        response (.send client request (HttpResponse$BodyHandlers/ofString))]
+                    (.build))]
+    (.send client request (HttpResponse$BodyHandlers/ofString))))
+
+(defn post [port route body]
+  (let [response (post-response port route body)]
     [(.statusCode response) (json/read-str (.body response))]))
 
 (defn get-route [port route]

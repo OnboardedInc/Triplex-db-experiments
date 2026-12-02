@@ -4,9 +4,11 @@ set -euo pipefail
 case ${1:?peer action} in
   start)
     printf '%s\n' "$$" > /run/catalogue-second.pid
+    extra=()
+    if [[ -n ${3:-} ]]; then extra=(-i "$3"); fi
     exec java -Xms128m -Xmx400m -XX:MaxMetaspaceSize=512m -XX:MaxDirectMemorySize=128m -XX:+UseSerialGC \
       -cp '/opt/datomic/datomic-transactor-pro-1.0.7745.jar:/opt/datomic/lib/*:/opt/datomic/resources:/opt/gateway/src' \
-      clojure.main -i /opt/datomic/bin/bridge.clj -m triplex.gateway.main 8082 > "/run/catalogue-second-$2.log" 2>&1
+      clojure.main -i /opt/datomic/bin/bridge.clj "${extra[@]}" -m triplex.gateway.main 8082 > "/run/catalogue-second-$2.log" 2>&1
     ;;
   wait)
     for i in {1..60}; do

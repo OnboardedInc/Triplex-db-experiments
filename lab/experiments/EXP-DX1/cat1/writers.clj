@@ -211,12 +211,12 @@
             (println "DX-CAT2 diagnostic cost" enabled? "first" first-save "repeats" repeats)))
         (finally (main/delete-scope! nil scope))))))
 
-(let [phase (System/getenv "DX_CAT2_WRITER_PHASE")]
+(when-let [phase (System/getenv "DX_CAT2_WRITER_PHASE")]
   (case phase
     ("cuts" "restart-cuts") (do (when (= "restart-cuts" phase) (restart-cut!))
                              (durable-cuts) (group-split!) (cap-case! "entry-cap" 1 100) (cap-case! "byte-cap" 10 10))
     "local" (do (group-split!) (cap-case! "entry-cap" 1 100) (cap-case! "byte-cap" 10 10))
     "cost" (do (cost-arm! false) (cost-arm! true))
-    (throw (ex-info "Unknown writer phase" {}))))
-(shutdown-agents)
-(System/exit 0)
+    (throw (ex-info "Unknown writer phase" {})))
+  (shutdown-agents)
+  (System/exit 0))

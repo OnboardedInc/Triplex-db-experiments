@@ -80,6 +80,8 @@ The merge with `4e357e546` completed without conflicts at `31853f8d3`. The neutr
 
 This step keeps the SDK's existing pending response and delay. Automatic retry is outside the version 0.1 contract.
 
+The orders comparator binds its two peers and independent native reader to one fresh owned volume, verifies the running image and hashes its driver files. Its order assertions compare the actual native row and policy transaction IDs, the two HTTP refusal codes and delay, and the sealed write's native bytes. Its recovery assertions use a fresh boundary marker from the producer in that same stack, read the stored batch at the marker's native cut, stop the identified fixture JVM, and then poll Datomic and the authority with no later client request. Each arm requires the exact terminal policy and authority, unchanged row-history bytes, and exactly two policy changes. Every mismatch terminates its phase with nonzero status.
+
 The acceptance contract and its pins remain unchanged.
 
 ## Evidence checks

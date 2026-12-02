@@ -7,7 +7,7 @@ function prepare_sources() {
   : "${DX_CAT2_DATOMIC:?pinned Datomic distribution, read only}"
   [[ $out == /* && ! -e $out ]]
   mkdir -p "$out"/{base,head,tmp}
-  base=a974a12b6
+  base=${DX_CAT2_BASE:-a974a12b6}
   git rev-parse "$base" HEAD > "$out/refs"
   date -u '+%FT%TZ' > "$out/started"
   for side in base head; do
