@@ -152,7 +152,11 @@
                                      #'removal/non-string-value-since (fn [& _] (throw (ex-info "Enabled route performed a second type scan" {})))}
                       (fn [] (local-declare name [":pending-first"]))))]
     (try
-      (let [db (finished began "pending cut")]
+      (let [db (get-within (fn []
+                             (or (deref began 0 nil)
+                                 (when (realized? declaring)
+                                   (throw (ex-info "Declaration returned before making a pending batch"
+                                                   {:outcome (http/outcome @declaring)}))))) "pending cut")]
         (pending! name db [":pending-first"])
         (http/expect "native policy counter advanced" (inc counter) (removal-scope/native-account-seq db removal-scope/policy-account))
         (assert (< (:t (edn/read-string (slurp held))) (d/basis-t db)))

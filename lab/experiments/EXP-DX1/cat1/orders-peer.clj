@@ -1,6 +1,7 @@
 (ns catalogue-orders-peer
   (:require [clojure.java.io :as io]
             [datomic.api :as d]
+            [triplex.gateway.envelope :as envelope]
             [triplex.gateway.main]
             [triplex.gateway.removal-commit :as removal]
             [triplex.gateway.storage :as storage]))
@@ -22,12 +23,17 @@
         (recur (dec remaining))))))
 
 (case phase
-  "orders" (alter-var-root #'storage/submit!
-             (fn [original]
-               (fn [conn data input timeline & plans]
-                 (when (= "held-old-plan" (get input "operationId"))
-                   (hold! {:operation (get input "operationId") :t (d/basis-t (d/db conn))}))
-                 (apply original conn data input timeline plans))))
+  "orders" (do
+             ;; [DX-CAT2] Why: use the existing optimistic sealed writer in this controlled peer.
+             ;; Rejected: holding the file-backed route's scope lock across the staged order (the declaration cannot begin).
+             ;; The fixture still uses the real file authority, writer and native fence.
+             (alter-var-root #'envelope/shared? (fn [_] (constantly true)))
+             (alter-var-root #'storage/submit!
+               (fn [original]
+                 (fn [conn data input timeline & plans]
+                   (when (= "held-old-plan" (get input "operationId"))
+                     (hold! {:operation (get input "operationId") :t (d/basis-t (d/db conn))}))
+                   (apply original conn data input timeline plans)))))
   ("stop-clean" "stop-mixed")
   (alter-var-root #'removal/pending-add!
     (fn [original]
