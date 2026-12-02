@@ -57,6 +57,18 @@ export function checkReadPermits(reader: CardReader, environment: readonly strin
   return permits;
 }
 
+// [DX-PRF1] Why: compare the reader's API and container settings with the options used for its launch.
+// Rejected: assuming the profile always enables both pins and the early filter.
+export function checkReaderOptions(settings: Record<string, string>, pinned: { pinnedShortcut?: unknown; pinnedCutLookup?: unknown } | undefined,
+  environment: readonly string[]) {
+  const { DX_PINNED_SHORTCUT, DX_PINNED_CUT_LOOKUP, DX_RD1_READ_FILTER, DX_RD1_READ_PROFILE } = settings;
+  assert.deepEqual([pinned?.pinnedShortcut, pinned?.pinnedCutLookup],
+    [DX_PINNED_SHORTCUT === "1", DX_PINNED_CUT_LOOKUP === "1"], "the reader does not run the requested pinned options");
+  for (const want of [`TX2_PINNED_SHORTCUT=${DX_PINNED_SHORTCUT}`, `TX2_PINNED_CUT_LOOKUP=${DX_PINNED_CUT_LOOKUP}`,
+    `TX2_READ_FILTER_EARLY=${DX_RD1_READ_FILTER}`, `TX2_READ_PROFILE=${DX_RD1_READ_PROFILE}`])
+    assert(environment.includes(want), "the reader lacks " + want);
+}
+
 // [DX-CARD2] The card's P1 ladder with the tuned reader: the same seats and pin, the client batching of the tuned arm
 // (calls queued in one turn share a /read exchange, up to eight subjects), then the random-subject line: 256 seats for
 // one 60 s step, each read an account and a subject drawn uniformly from all ten accounts × the seed's subjects, at the
