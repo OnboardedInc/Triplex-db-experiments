@@ -7,7 +7,8 @@ import {
 import { runtimeApi } from "../../../../bench/lib/triplex.ts";
 
 export type BulkClass = "activation" | "notice";
-type SourceTicket = Pick<ErasureFrontier, "seq" | "database">;
+// [DX-ACT11] `accounts`: the accounts a frame read, on a database guarded per account (`ticketOf`); absent, as before.
+type SourceTicket = Pick<ErasureFrontier, "seq" | "database"> & { accounts?: readonly string[] };
 const workByClaim = new Map<string, { kind: BulkClass; ticket?: SourceTicket }>();
 let installed = false;
 export const bulkWireLimit = 64 * 1024;
@@ -65,7 +66,7 @@ export async function bulkClaim<T>(
           })
         : original.call(this, db, wire, onSent);
       return work.ticket
-        ? withDatomicErasureSequence(work.ticket.seq, invoke, false, work.ticket.database)
+        ? withDatomicErasureSequence(work.ticket.seq, invoke, false, work.ticket.database, work.ticket.accounts)
         : invoke();
     };
   }

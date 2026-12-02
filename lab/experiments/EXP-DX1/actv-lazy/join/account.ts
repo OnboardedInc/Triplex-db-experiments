@@ -1,4 +1,4 @@
-import { readErasure, recheckErasure, withErasure } from "../../../../bench/lib/datomic-erasure.ts";
+import { readErasure, recheckErasure, removalAccount, withErasure } from "../../../../bench/lib/datomic-erasure.ts";
 import { bytes as transport } from "../../import1/source.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -369,6 +369,11 @@ export class JoinedAccount {
             (setup && beside && t.actor === "lazy/join" && String(t.commandId).startsWith("join-held-enrolment:" + this.s.held!.account + ":") &&
               t.changes.length > 0 && t.changes.every((v: any) => enrolmentEntities(this.s, this.db.prefix).includes(v.entityId))) ||
             (t.actor === stageActor && stageChanges(this.db.prefix, t.changes)) ||
+            // [DX-ACT11 (b)] A removal on request (the gateway's own transaction, every change `erase`): it changes the
+            // source without a notice event, and the notice recorder restarts its stream after it, from a snapshot
+            // evaluated after the removal (NOTICES-AFTER-REMOVAL.md section 3); a Publish reads the store after it, under
+            // the removal sequence its commit carries. Before, every Publish of the account after a removal stopped here.
+            (t.actor === "privacy-erasure" && t.changes.length > 0 && t.changes.every((v: any) => v.op === "erase")) ||
             // [DX-ACT6] Content-addressed release definitions written ahead of a Publish (unreachable until it).
             (t.actor === definitionsActor && definitionsOnly(this.s, t.changes)) ||
             (setup &&
@@ -943,7 +948,11 @@ export class JoinedAccount {
     // (it was settled before the re-stamp); otherwise a typed refusal.
     if (m.compiler !== selector && !(await this.earlierStamps()).some((x) => x.compiler === m.compiler && e.value.sequence <= x.sequence))
       throw new CompilerChanged(m.compiler, selector, "the release record of event " + e.value.sequence);
-    await recheckErasure(this.s.comp, m.erasureSeq);
+    // [DX-ACT11] For a held account, against its own account's removals on a database guarded per account.
+    // [DX-ACT11 (b)] Only a record that carries values computed at the Publish (stored, staged, envelopes). An owed
+    // record holds its definitions, cut, census hash and notice hash, no subject's value (NOTICES-AFTER-REMOVAL.md
+    // 3.4); the writers that use it check their own stamps (the settlement's progress, the notice cursor).
+    if (m.storage !== "owed") await recheckErasure(this.s.comp, m.erasureSeq, removalAccount(this.s));
     // [DX-ACT8] A record written under the account guard stores where it read its account's state (`cut`, and the
     // event's `sourceBefore`); the guard proves that state unchanged up to the record's own position, so the record holds
     // at its own position like every other: its effective cut is that position minus one, which every reader of a marker

@@ -1,6 +1,10 @@
 import {
+  ErasureChanged,
   readErasure,
   recheckErasure,
+  removalAccount,
+  stampCurrent,
+  ticketOf,
   verifySameErasureAuthority,
 } from "../../../../bench/lib/datomic-erasure.ts";
 import assert from "node:assert/strict";
@@ -44,7 +48,26 @@ export type Progress = {
   status: "pending" | "stored" | "superseded";
   hash: string;
   changes: number;
+  // [DX-ACT11 (b)] Set when the release's values started after a removal published after its Publish: the removal
+  // sequence every page of it was computed under, which its readers check instead of the release's own.
+  erasureSeq?: number;
 } & Partial<ByteFrames>;
+/** [DX-ACT11 (b)] A release whose values were settled in part before a removal that reaches its account: its pages may
+ * hold a removed value and are never continued. The publisher's way on is to publish again (the new release displaces
+ * it, and it closes as superseded). */
+export class ReleaseSettlementStale extends Error {
+  override readonly name = "ReleaseSettlementStale";
+  readonly release: number;
+  readonly stamp: number | undefined;
+  readonly current: number;
+  constructor(release: number, stamp: number | undefined, current: number) {
+    super("Release " + release + ": its values were settled in part under removal sequence " + (stamp ?? "none") +
+      ", and removal sequence " + current + " came after; publish it again (the new release supersedes it)");
+    this.release = release;
+    this.stamp = stamp;
+    this.current = current;
+  }
+}
 // [DX-ACT4] Byte-sized frames (TX2_SETTLE_FRAMES=bytes): the release's progress names its framing, so a restart resumes a
 // release in the framing it started with; pages are numbered by frame, and a frame ends at subject `through`, unit
 // `part` (part > 0 only after a split subject).
@@ -121,6 +144,7 @@ export function valuesFrame(
       frames: "bytes",
       frame,
       part: tail,
+      ...(current.erasureSeq !== undefined ? { erasureSeq: current.erasureSeq } : {}),
     };
     return { next, ops: [...db.change(key, prior, next), db.put(pageKey, page)], entries };
   };
@@ -267,7 +291,8 @@ export class Archive {
             id,
             kind,
             () => this.store.commit(id, "lazy/settlement", ops, at, context, undefined, undefined, guards),
-            authority,
+            // [DX-ACT11] On a database guarded per account a held account's frame names its account.
+            ticketOf(authority, removalAccount(this.source.s)),
           );
         } finally {
           c.turn(begun, performance.now());
@@ -303,11 +328,10 @@ export class Archive {
       this.frameTail = { entityId: a.db.prefix + "tail", tripleIds: tail ? [tail.id] : [] };
     }
     assert.equal(m.storage, "owed");
-    const authority = await recheckErasure(s.comp, m.erasureSeq);
     const identity = identityOf(s.scope, m, e.at),
       key = progressKey(sequence),
       prior = await this.db.row<Progress>(key, at);
-    const current: Progress = prior?.value ??
+    let current: Progress = prior?.value ??
       (this.frames === "bytes"
         ? valuesProgress(identity)
         : {
@@ -318,13 +342,27 @@ export class Archive {
             changes: 0,
           });
     assert(current.identity === identity && current.through <= census.count);
+    // [DX-ACT11 (b)] The stamp the release's values are computed under: the progress's own when its values started after
+    // a removal, else the Publish's. A stale stamp (a removal that reaches this account came after it) no longer stops
+    // the release for good (NOTICES-AFTER-REMOVAL.md 3.4): values not started yet start now, under the current stamp;
+    // values started before the removal are never continued (superseded if a later release displaced it, else the typed
+    // refusal); a release already stored or superseded is returned as it is (its stored values stay refused to readers).
+    const stamp = current.erasureSeq ?? m.erasureSeq;
+    const authority = await readErasure(s.comp, removalAccount(s));
+    let stale = !stampCurrent(authority, stamp);
+    if (stale && !authority) throw new ErasureChanged("Discard the old protected input cut");
     if (current.status !== "pending") return current;
+    if (stale && !prior) {
+      current = { ...current, erasureSeq: authority!.seq };
+      stale = false;
+    }
     const latest = await s.controls(sourceAt);
     assert(
       latest.generation === m.joined && latest.masks.length === 0,
       "Settlement requires the unprotected joined epoch",
     );
     const displaced = latest.releases.some((x) => x.tx > e.at && x.from <= m.from);
+    if (stale && !displaced) throw new ReleaseSettlementStale(sequence, stamp, authority!.seq);
     // [DX-ACT1] Why: output pages are immutable under their own receipt. A later release can obsolete the unfinished copy without retiring its ordered notices. Rejected: overwriting a subject's current answers from an earlier cut.
     const finish = async (next: Progress, page?: Page) => {
       const ops = [...this.db.change(key, prior, next)];
@@ -381,6 +419,7 @@ export class Archive {
         status: through === census.count ? "stored" : "pending",
         hash: hash(next),
         changes: current.changes + changed.reduce((n, row) => n + row.changes.length, 0),
+        ...(current.erasureSeq !== undefined ? { erasureSeq: current.erasureSeq } : {}),
       },
       next,
     );
@@ -458,9 +497,13 @@ export class Archive {
     const frontier = (await this.db.get<Progress>(progressKey(sequence), at)).value;
     assert(frontier.identity === identity && frontier.through <= census.count);
     assert(frontier.status !== "stored" || frontier.through === census.count);
+    // [DX-ORD1] Why: the check must precede anything a caller can receive.
+    // Rejected: checking after the last yield (a caller that stops early never reaches it).
+    await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
     if (frontier.frames === "bytes") {
-      const output = await this.storedFrames(sequence, frontier, identity, at);
-      await recheckErasure(this.source.s.comp, marker.erasureSeq);
+      const output = await this.storedFrames(sequence, frontier, identity, at, frontier.erasureSeq ?? marker.erasureSeq);
+      // [DX-ACT11 (b)] Values started after a removal are checked against the stamp they were computed under.
+      await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
       return { frontier, output, frames: "bytes" as FrameMode };
     }
     let previous = identity;
@@ -470,6 +513,9 @@ export class Archive {
         { length: Math.min(32, Math.ceil((frontier.through - j) / step)) },
         (_, i) => j + i * step,
       );
+      // [DX-ORD5] Why: a load after a suspension must follow a fresh check. Rejected: checking only at entry.
+      if (j > 0)
+        await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
       const rows = await this.db.rows<Page>(
         ids.map((i) => pageKey(sequence, i)),
         at,
@@ -490,7 +536,7 @@ export class Archive {
       previous === frontier.hash &&
         frontier.changes === output.reduce((n, row) => n + row.changes.length, 0),
     );
-    await recheckErasure(this.source.s.comp, marker.erasureSeq);
+    await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
     return { frontier, output: output as (Answer | Changes)[], frames: "count" as FrameMode };
   }
   /**
@@ -506,6 +552,9 @@ export class Archive {
     const frontier = (await this.db.get<Progress>(progressKey(sequence), at)).value;
     assert(frontier.identity === identity && frontier.through <= census.count && frontier.frames === "bytes");
     assert(frontier.status !== "stored" || frontier.through === census.count);
+    // [DX-ORD1] Why: the check must precede anything a caller can receive.
+    // Rejected: checking after the last yield (a caller that stops early never reaches it).
+    await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
     let previous = identity,
       through = 0,
       tail = 0,
@@ -515,6 +564,9 @@ export class Archive {
       const keys = Array.from({ length: Math.min(32, frontier.frame! - first + 1) }, (_, i) =>
         framePageKey(sequence, first + i),
       );
+      // [DX-ORD5] Why: a load after a suspension must follow a fresh check. Rejected: checking only at entry.
+      if (first > 1)
+        await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
       const rows = await this.db.rows<FramePage>(keys, at);
       for (const [i, k] of keys.entries()) {
         const p = rows.get(k)?.value;
@@ -535,7 +587,12 @@ export class Archive {
             open.changes.push(...piece.changes);
           } else {
             assert(open?.subject !== piece.subject, "Duplicate settled subject");
-            if (open) yield open;
+            if (open) {
+              // [DX-ORD1] Why: the check must precede anything a caller can receive.
+              // Rejected: checking after the last yield (a caller that stops early never reaches it).
+              await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
+              yield open;
+            }
             open = { subject: piece.subject, changes: [...piece.changes] };
           }
         }
@@ -544,20 +601,25 @@ export class Archive {
         tail = p.tail;
       }
     }
-    if (open) yield open;
+    if (open) {
+      // [DX-ORD1] Why: the check must precede anything a caller can receive.
+      // Rejected: checking after the last yield (a caller that stops early never reaches it).
+      await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
+      yield open;
+    }
     assert(previous === frontier.hash && through === frontier.through && tail === frontier.part && frontier.changes === changes);
-    await recheckErasure(this.source.s.comp, marker.erasureSeq);
+    await recheckErasure(this.source.s.comp, frontier.erasureSeq ?? marker.erasureSeq, removalAccount(this.source.s));
     return frontier;
   }
   // [DX-ACT4] Reads every frame page of a byte-framed release in order and joins split subjects: each page must start
   // where the previous one ended, chain to its hash, and a piece with `part` must continue the same subject at exactly
   // the number of changes already joined. Returns each changed subject once, with its changes only.
-  private async storedFrames(sequence: number, frontier: Progress, identity: string, at: number) {
+  private async storedFrames(sequence: number, frontier: Progress, identity: string, at: number, stamp: number | undefined) {
     const output: Changes[] = [];
-    for await (const row of this.framesStream(sequence, frontier, identity, at)) output.push(row);
+    for await (const row of this.framesStream(sequence, frontier, identity, at, stamp)) output.push(row);
     return output;
   }
-  private async *framesStream(sequence: number, frontier: Progress, identity: string, at: number) {
+  private async *framesStream(sequence: number, frontier: Progress, identity: string, at: number, stamp: number | undefined) {
     let previous = identity,
       through = 0,
       tail = 0,
@@ -567,6 +629,8 @@ export class Archive {
       const keys = Array.from({ length: Math.min(32, frontier.frame! - first + 1) }, (_, i) =>
         framePageKey(sequence, first + i),
       );
+      // [DX-ORD5] Why: a load after a suspension must follow a fresh check. Rejected: checking only at entry.
+      if (first > 1) await recheckErasure(this.source.s.comp, stamp, removalAccount(this.source.s));
       const rows = await this.db.rows<FramePage>(keys, at);
       for (const [i, k] of keys.entries()) {
         const p = rows.get(k)?.value;
@@ -631,6 +695,9 @@ export class Archive {
           keys = Array.from({ length: width / step }, (_, i) =>
             pageKey(r.seq, leaf * width + i * step),
           );
+        const stamp = (await this.db.row<Progress>(progressKey(r.seq), at))?.value.erasureSeq ?? marker.erasureSeq;
+        // [DX-ORD5] Why: a load after a suspension must follow a fresh check. Rejected: checking only at entry.
+        await recheckErasure(s.comp, stamp, removalAccount(s));
         for (const page of (await this.db.rows<Page>(keys, at)).values()) {
           assert(
             page.value.identity === identity &&
@@ -645,7 +712,8 @@ export class Archive {
               parsed.release === r.release &&
               canonical(parsed.basis) === canonical(b),
           );
-          await recheckErasure(s.comp, marker.erasureSeq);
+          // [DX-ORD7] Why: the page batch is awaited after the first check, so the hand-out needs its own. Rejected: relying on the check before the load.
+          await recheckErasure(s.comp, stamp, removalAccount(s));
           return row.json;
         }
       },

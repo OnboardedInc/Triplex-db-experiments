@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { recheckErasure, removalAccount } from "../../../../bench/lib/datomic-erasure.ts";
 import { W0, canonical } from "../../../../bench/lib/w0-world.ts";
 import { DomainOraclePool } from "../../../../bench/lib/w0-gates.ts";
 import { unpack } from "../../notify1/store.ts";
@@ -21,12 +22,16 @@ import { worldsAt } from "../decision.ts";
 // oracle processes would hold ten accounts' ledgers at once).
 export type StreamRelease = { seq: number; position: number; doc: W0.ReleaseDoc; old: W0.ReleaseDoc | null };
 
-type Packet = { event: number; deliveries: unknown[] };
-const packetsOf = (w: Settlement, at: number) =>
-  (w.recorder as unknown as { orderedPackets(at: number): AsyncIterable<Packet> }).orderedPackets(at);
-
 async function* deliveriesOf(w: Settlement, at: number, seq: number) {
-  for await (const p of packetsOf(w, at)) if (p.event === seq) for (const d of p.deliveries) yield toWire(d);
+  const a = w.recorder.archive.source;
+  for await (const p of w.recorder.streamPackets(at)) {
+    if (p.event !== seq) continue;
+    for (const d of p.deliveries) {
+      // [DX-ORD5] Why: a load after a suspension must follow a fresh check. Rejected: checking only at entry.
+      await recheckErasure(a.s.comp, p.erasureSeq, removalAccount(a.s));
+      yield toWire(d);
+    }
+  }
 }
 
 export async function streamCheck(o: {

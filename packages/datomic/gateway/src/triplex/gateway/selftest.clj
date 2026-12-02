@@ -566,17 +566,31 @@
                   :recorded_position 1 :valid_from -500.0 :valid_to 5000.0 :schema_version 1 :tx_id "journal"}
             change (assoc fact :id "change-a" :entity_id "journal" :entity_type "_Transaction"
                               :attribute ":_tx/change" :value_type "json" :value_string nil
-                              :value_json (json/write-str {"tripleId" "fact-a" "recordedAt" 1.0 "text" "[,]\""}))
+                              ;; [DX-RT2] a change record as the SDK writes it (journal_rule.clj): the escapes ride
+                              ;; in the fact's own value, which the record carries.
+                              :value_json (json/write-str {"op" "assert" "tripleId" "fact-a" "entityId" "root"
+                                                           "attribute" ":v" "recordedAt" 100.0 "validFrom" -500.0
+                                                           "validTo" 5000.0 "assertionTxId" "journal"
+                                                           "value" {"type" "string" "value" (:value_string fact)}}))
+            ;; [DX-RT2 second pass] and its changed-entity row, as the SDK writes one per entity its records name
+            changed (assoc fact :id "changed-a" :entity_id "journal" :entity_type "_Transaction"
+                                :attribute ":_tx/changed-entity" :value_type "ref" :value_string "root")
+            ;; [DX-RT2 fourth pass] and its position row: every journal a save writes is created in that save
+            ;; (journal_rule.clj, RT2 review 3 RT2R3-3)
+            position (assoc fact :id "position-a" :entity_id "journal" :entity_type "_Transaction"
+                                 :attribute ":_tx/position" :value_type "number" :value_string nil :value_number 1.0)
             input (row-input {"sourceK" 0 "scopeWide" false "position" 1 "operationId" "replay-op"
-                              "newIds" ["fact-a" "change-a"] "claims" []
-                              "rows" (mapv storage/wire-row [fact change])})
+                              "newIds" ["fact-a" "position-a" "change-a" "changed-a"] "claims" []
+                              "rows" (mapv storage/wire-row [fact position change changed])})
             payload (assoc (get-in (storage/tx-data raw input) [0 1]) :replay/head nil)
             a (replay/apply-one db "A" payload) expected (replay/logical-delta (:report a))]
         (doseq [shape replay/shapes]
           (let [result (replay/apply-one db shape payload) delta (replay/logical-delta (:report result))]
             (is (pos? (get-in result [:stats :fressianBytes])))
             (is (map? (get-in result [:stats :txStats])))
-            (if (= shape "D") (is (= 1 (count delta))) (is (= expected delta)))))
+            ;; [DX-RT2 fourth pass] shape D drops the change and changed-entity rows (layout_replay.clj): it keeps the
+            ;; fact and, now that the journal has its position row, that row too (was 1: the fact alone)
+            (if (= shape "D") (is (= 2 (count delta))) (is (= expected delta)))))
         (is (= before (d/basis-t (d/db conn))))
         (is (= 0 (storage/head-position name (d/db conn))))
         (is (nil? (d/entid (d/db conn) :triplex.replay/packed))))
