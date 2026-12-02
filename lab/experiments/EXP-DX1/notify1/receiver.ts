@@ -1,4 +1,4 @@
-import { ErasureChanged, withErasure } from "../../../bench/lib/datomic-erasure.ts";
+import { ErasureChanged, stampCurrent, withErasure } from "../../../bench/lib/datomic-erasure.ts";
 import type { ErasureFrontier } from "../../../../packages/datomic/dist/index.js";
 import assert from "node:assert/strict";
 import { W0, canonical } from "../../../bench/lib/w0-world.ts";
@@ -6,7 +6,12 @@ import { Documents, hash, pack, unpack, type Op, type Check } from "./store.ts";
 import type { Packet } from "./dispatcher.ts";
 type Receipt = { batch: number; digest: string };
 const inbox = (origin: string, s: string) => "receiver:" + origin + ":" + s;
-const empty = (p: Packet) => hash([p.account, p.epoch, "receiver-genesis"]);
+// [DX-ACT11 (b)] A packet of a stream restarted after a removal (`restart`, the removal sequence it restarted at) is
+// received under its own origin: its own chain from packet 1 and every subject's state from empty, so each item's
+// effects apply again from sequence 1 (NOTICES-AFTER-REMOVAL.md section 3.2). Without `restart`, as before.
+const restartOf = (p: Packet) => (p as Packet & { restart?: number }).restart;
+const empty = (p: Packet) =>
+  hash(restartOf(p) ? [p.account, p.epoch, "receiver-genesis", restartOf(p)] : [p.account, p.epoch, "receiver-genesis"]);
 export async function receiveOrdered(
   db: Documents,
   account: string,
@@ -19,7 +24,9 @@ export async function receiveOrdered(
   const requireFrontier = async () => {
     if (frontier || p.erasureSeq !== undefined) {
       const state = await frontier?.();
-      if (!state || state.seq !== p.erasureSeq)
+      // [DX-ACT11] A frontier read for the packet's account on a database guarded per account is compared in the
+      // narrow form; any other, as before (`stampCurrent`).
+      if (!state || !stampCurrent(state, p.erasureSeq))
         throw new ErasureChanged("Receiver erasure frontier unavailable or stale");
       return state;
     }
@@ -27,7 +34,7 @@ export async function receiveOrdered(
   await requireFrontier();
   assert.equal(hash(p), digest);
   assert(p.account === account && p.deliveries.length > 0);
-  const origin = hash([p.account, p.epoch]),
+  const origin = restartOf(p) ? hash([p.account, p.epoch, "restart", restartOf(p)]) : hash([p.account, p.epoch]),
     key = "received:" + origin,
     id = key + ":" + p.batch;
   const intent = checkpoint ? [digest, checkpoint.binding] : digest;
