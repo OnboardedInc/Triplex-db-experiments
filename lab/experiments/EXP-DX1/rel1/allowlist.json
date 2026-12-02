@@ -329,6 +329,12 @@
       "reason": "The gateway binds all interfaces inside its container. The playground publishes the gateway on host loopback."
     },
     {
+      "path": "packages/datomic/gateway/src/triplex/gateway/journal_rule.clj",
+      "rule": "ipv6",
+      "value": "::bad",
+      "reason": "Clojure keyword qualified by the current namespace."
+    },
+    {
       "path": "packages/datomic/gateway/src/triplex/gateway/main.clj",
       "rule": "ipv4",
       "value": "0.0.0.0",
