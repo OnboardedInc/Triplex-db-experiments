@@ -2241,6 +2241,55 @@ One test, `commit-fast`'s lost-acknowledgement case, fails on the one branch ove
 
 Other malformed journal shapes from raw callers still mark the feed irregular instead of being refused, and a marked database cannot be cleared: version 0.2.
 
+## The attribute catalogue and SDK pending-declaration delay
+
+The catalogue is off by default; version 0.1's profile turns it on in a later merge.
+
+Only a database created with the catalogue on is admitted; every other database answers a new declaration with 409 `ProtectionCatalogueNotReady`; the one-time history pass for existing databases is version 0.2.
+
+Version 0.1 has no automatic SDK retry of a save refused during a declaration; the typed error carries the wait time and the caller sends the save again.
+
+With the catalogue on, a restore reinstates the whole policy from the verified log of the same database, replays every removal and retires the database's admission; a log of another lineage is refused.
+
+The catalogue merged first at `663687f37`, followed by the SDK at `268ed7b68`. The catalogue's gateway and restore corrections merged at `150e4570c`. The merges were conflict-free.
+
+> Ruling (e): the two sites in `packages/datomic/test/fixtures/pending-delay.clj` are classified in the load fix's manifest as a **test fixture's wrapper around the gateway's own listener start**.
+
+The fixture passes the original options to Jetty and delegates all requests except its declaration test path to the gateway handler. Startup goes through `gateway/-main` and its served-start check. Only `pending-delay-live.test.ts` loads the fixture.
+
+The per-account promotion path now requires catalogue readiness without lazily resolving `stored-policy` first. The function remains available as a direct call, and the inventory lists the removed lazy reference as information.
+
+### Gates on `150e4570c` against `e6133a151`
+
+| Gate | Fresh result and evidence |
+| --- | --- |
+| Names | `NEUTRAL_WORDS would change 0` (`DX-MRG4/cat-resume2/neutral-initial.out`). |
+| Stored functions, option off | `DX-S3_IDENTS_COMPARE equal`. All 15 settings printed `80 before, 80 after; equal 80; differ 0; missing 0; new keys 0` (`DX-MRG4/cat-resume2/inventory80-compare.out`). The four masked comparisons printed `CCODE_DIFF with only reader-generated names masked: equal`. Their one-token controls printed `CCODE_DIFF with only reader-generated names masked: DIFFER` and exited 1 (`DX-MRG4/cat-resume2/ccode/*-diff.out`). |
+| Paired logs, replies and keys | `PAIRED7_VERDICT OK`. Both `B2_PAIRED_COMPARE` lines reported identical native logs, replies, and post-shred key stores (`DX-MRG4/cat-resume2/{paired7,key-paired}.out`). |
+| Load fix | `LR2C_INVENTORY OK`, `LR2C_PLANT OK`, and `LR1R_COMPARE OK`. The negative control printed `LR2C_PLANT listener-new-file: caught (listener DIFFERS)` (`DX-MRG4/cat-resume2/load-rest.out`). The head printed `:wrong 0` with 1,600 `ProtectionPolicyMismatch` replies. The historical `060ad0fdd` loop missed the race in the paired run and printed `:wrong 4` in the fresh integration-base replay. The deterministic historical case printed `:planted true, :answer [500 "GatewayError"]` (`DX-MRG4/cat-resume2/load-race{,-base-diagnostic}.out`). |
+| Gateway suites | The four unit arms printed `{:test 76, :pass 71177, :fail 0, :error 0}`. Both full arms printed `{:test 93, :pass 236390, :fail 0, :error 0}`, both sweeps printed `{:test 1, :pass 89, :fail 0, :error 0}`, and the comparator printed `INT15_SUITES base and head equal` (`DX-MRG4/cat-resume2/gateway-{suites,full}.out`). |
+| PostgreSQL | `ERA3_R9ONE_CMP OK pg` and `INT11_R9ONE_EQ OK pg 4 cases` (`DX-MRG4/cat-resume2/r9one-pg-{cmp,eq}.out`). |
+| Stored log | `XQ4_EXIT loghash 0` with SHA-256 `7cd30f5f141ae954ae3aca016e55fcc76fc6fdbdc065fab728bd338ca4bf042b`, and `XQ4_EXIT loghash-on 0` with SHA-256 `61c589a1597d17ffb215a03249521ecbdd2bf64d7f4948a6de8d24c06ad1f989` (`DX-MRG4/cat-resume2/stored-{g8log,g8logon}.out`). |
+| SDK requests | Exit 0, 26 `EQUAL` lines and four copies of `datomic.api calls that differ in total (one branch, head): {}` (`DX-MRG4/cat-resume2/sdk-differential/compare.txt`). |
+| Journal | Exit 0, `DX-RT2_GATE_EXIT 0` (`DX-MRG4/cat-resume2/journal-rule.out`). |
+| Notices, both rules | Both exited 0 with the `ACT11_SETTLED_READ` and `ACT11_LATER_BATCH` PASS marks. Each printed `ACT11_RECORDS CLEAN w0=3 records A=3 records B=3 records`, `ACT11_FAULT ABSENT`, `ACT11_WAYON PASS w0=pass A=pass B=pass`, and `ACT11_R3 w0=ok A=ok B=ok` (`DX-MRG4/cat-resume2/notices-{account,wide}-marks.out`). |
+| SDK stack-free | Both modes exited 0 with `Tests  533 passed \| 56 skipped (589)`. The skips require a live gateway (`DX-MRG4/cat-resume2/stack-free-{plain,save-wire}-suite.log`). |
+| Removal suite verdicts, catalogue off and database-wide | `REMOVAL_OFF_VERDICT_BYTES_EQUAL` for suites 1–8 and `s5era` (`DX-MRG4/cat-resume2/removal-off-*-cmp.out`). Suite 6 exited 0 and reported `EXPECTED_FAILURES OK database-wide: 3 oracles, 0 failed, 0 listed for this run, every other check passed`. Suites 1–5, 7 and 8 exited 1 on both sides and printed `EXPECTED_FAILURES MISMATCH database-wide: see the lines above`. The fixture diagnostics, including the database-wide refusal of an unrelated save prepared earlier, were byte-identical. `s5era` exited 1 on both sides with 3 failing assertions in the same byte-identical verdict (`DX-MRG4/cat-resume2/removal-off-*-{base,head}/expected.txt`). |
+| Plain SDK live, catalogue off | `LIVE_SUM OK files 18 expected 18`, `LIVE_TESTS total 66 passed 66 failed 0 skipped 0`. `reach` passed on its first health-qualified run (`DX-MRG4/cat-resume2/sdk-live-plain-total.out`, `DX-MRG4/cat-resume2/sdk-live-plain/reach.out`). |
+| Save-wire SDK live, catalogue off | `LIVE_SUM OK files 18 expected 18`, `LIVE_TESTS total 66 passed 66 failed 0 skipped 0`. `reach` passed on its first run (`DX-MRG4/cat-resume2/sdk-live-save-wire-total.out`, `DX-MRG4/cat-resume2/sdk-live-save-wire/reach.out`). |
+| Restore lineage, catalogue on | Exit 0 with `DX-CAT2 restore lineage: own policy reinstated, foreign head refused before retirement` and `DX-CAT2 wide restore lineage: bound authority accepted, unbound authority refused` (`DX-MRG4/cat-resume2/restore-lineage.out`). |
+| Catalogue unit matrix | Exit 0. Base and head each printed `{:test 76, :pass 71177, :fail 0, :error 0}` in the three recorded settings. The matrix uses the builder's original unit JVM profile, which sets the catalogue option to 0. The historical feed controls reproduced their single error (`DX-MRG4/cat-resume2/gateway-units.log`). |
+| Catalogue admission and writers | All five phases exited 0. `DX-CAT2 first-open/save: one birth and two durable saves`, `DX-CAT2 restart: generation and first writes retained`, `DX-CAT2 startup: option-off gateway read and refused writes on the admitted database`, `DX-CAT2 writer cuts matched`, `DX-CAT2 SDK writer cuts matched`, and `DX-CAT2 nested name bound: 256 accepted, 257 refused, one exported account turn` (`DX-MRG4/cat-resume2/admission-writers-final-fresh/`). |
+| Catalogue orders, file authority | Exit 0. `DX-CAT2 orders: clear-first, mixed, non-string and retired refusals matched`, `DX-CAT2 orders: pending-first fence, delayed refusal and sealed fresh save matched`, and `DX-CAT2 orders: no pending policy on an unadmitted scope`. All three recovery phases reported unchanged row bytes (`DX-MRG4/cat-resume2/orders-file/`). |
+| Catalogue orders, PostgreSQL authority | Exit 0. All four phases printed `DX-CAT2 orders: PostgreSQL authority enabled in the native observer` and matched the file-authority ordering and recovery marks. Synchronous commit read back as `on` (`DX-MRG4/cat-resume2/orders-pg/`, `DX-MRG4/cat-resume2/orders-pg.postgres.json`). |
+| Catalogue independent review and POST inventory | The first review printed `DX-CAT2RA: off peer read and refused writes at one lookup without moving the native cut`. Its Part B ran 8 off-mode and 39 on-mode assertions with zero failures or errors. The second review ran 51 on, 9 off, 11 transition and 38 retirement assertions with zero failures or errors. The route checks observed `[409 "CatalogueWriterRequired" true]`, and the inventory printed `DX-CAT2 POST inventory 39 classified routes and 19 write patterns refused` (`DX-MRG4/cat-resume2/catalogue-first-review/`, `DX-MRG4/cat-resume2/review2-*/cases.log`, `DX-MRG4/cat-resume2/catalogue-index-routes/`). |
+| Removal suites, catalogue on and per account | Suites 1, 3, 4, 5, 6, 7 and 8 printed `EXPECTED_FAILURES OK per-account` and exited 0. They checked 1,013, 1,825, 1,980, 2,237, 120, 3,152 and 1,598 oracles, respectively. Suite 2's JVM exited 0 and its comparator exited 1 with only the two E9 derived-copy lines, sealed and unsealed. Its verdict matched the fresh control byte for byte, with 1,404 oracles and zero builder failures (`DX-MRG4/cat-resume2/removal-per-account/`, `DX-MRG4/cat-resume2/removal-two-control/`). |
+| Removal suites, catalogue on and database-wide | Suite 6 exited 0 and printed `EXPECTED_FAILURES OK database-wide: 3 oracles, 0 failed, 0 listed for this run, every other check passed`. Suite 7 printed `EXPECTED_FAILURES MISMATCH database-wide: see the lines above` on both the catalogue-on head and catalogue-off base. The verdict bytes matched at 1,582 oracles, 924 violations and zero builder failures (`DX-MRG4/cat-resume2/removal-wide/`, `DX-MRG4/cat-resume2/removal-wide-7-cmp.out`). |
+| Catalogue stored-function identities | Comparator exit 0 in all 14 settings. The option-off inventories matched all 80 keys. With the option on, the sole additions were `triplex.gateway.removal-commit/commit-code`, `commit-ident`, `replay-rule-attr`, and `stamp-required-attr` (`DX-MRG4/cat-resume2/catalogue-identities.out`). |
+| Plain SDK live, catalogue on | Merged-source verifier exit 0 with 18 files, 66 passing tests and zero skips. The core run recorded `Test timed out in 600000ms` for `reach`. The one isolated retry passed all three `reach` tests. The other 15 core files, history and all 300 layout scenarios passed (`DX-MRG4/cat-resume2/sdk-plain-verified.json`, `DX-MRG4/cat-resume2/sdk-live/plain-{core-1,reach-retry,history-1,layout-1}/`). |
+| Save-wire SDK live, catalogue on | Merged-source verifier exit 0 with 18 files, 66 passing tests and zero skips. The isolated `reach` passed on its first run. History and all 300 layout scenarios passed (`DX-MRG4/cat-resume2/sdk-wire-verified.json`, `DX-MRG4/cat-resume2/sdk-live/wire-{core-1,reach-1,history-1,layout-1}/`). |
+| Default scorecard | Package, image and fixture steps each exited 0. The scorecard printed `**Per card: pass.**` and the mixed fixture printed `DX_V01_PREP1_MIXED {:test 1, :pass 41, :fail 0, :error 0}` (`DX-MRG4/cat-resume2/card/SCORECARD-v0.1.md`, `DX-MRG4/cat-resume2/card/PREP1-MIXED-TEST.log`). |
+
 ## Next server session (one driver, in this order; none has run)
 
 Rewritten on 2026-11-25 after the evening merge (ACT6 release limits, SCALE2 many accounts, S4 with S2, S3 and IMP2,
