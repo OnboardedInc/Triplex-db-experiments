@@ -32,6 +32,6 @@ The launcher starts PostgreSQL with `synchronous_commit=on` at every memory mult
 
 ## Save and removal settings
 
-`TX2_SUBJECT_SAVE=1` and `TRIPLEX_DATOMIC_ORDERED_SAVES=1` select the subject writer for eligible saves on the lean database layout. `TX2_GROUP_COMMIT=0` keeps saves in separate commits. A save that first uses a field commits alone when the attribute catalogue is on, even if grouping is enabled. [SDK example](/sdk)
+`TX2_SUBJECT_SAVE=1` and `TRIPLEX_DATOMIC_ORDERED_SAVES=1` select the subject writer for eligible saves on the lean database layout. `TX2_GROUP_COMMIT=0` keeps saves in separate commits. When a save first uses a field and the attribute catalogue records it, the save commits alone even if grouping is enabled. [SDK example](/sdk)
 
 The playground declares protection and enables the per-account removal rule in a separate, newly created lean database for its removal example. Both gateways use the same local Docker volume for the removal authority. The playground sets the key deletion grace period to zero for the example. The profile disables timed completion of pending removals and disables database-wide completion. [Removal on request](/removal)
