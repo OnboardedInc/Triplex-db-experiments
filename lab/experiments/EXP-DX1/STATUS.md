@@ -8612,3 +8612,21 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Merge 8 (`DX-MRG5`, launched):** `exp/DX-PRF1-v01-profile` `4bb0ff531` (release line, profile, the profile check's
   fixes) onto `fcdf4cd28`; option-off gate, profile-on gate, the exported tree's install, build and check.
 - **Disk:** 18 GiB at 14:36; prune, trim, four clean worktrees removed; 25 GiB.
+
+## 2026-12-02 15:00 EST: merge 8 stopped at the paired log gate, explained, test file corrected, merge restarted
+
+- **Stop (`DX-MRG5`, first attempt, local merge `45dad024b`, never pushed):** every option off, the paired native-log
+  gate printed `PAIRED7_VERDICT MISMATCH` on the merged head and `OK` on the base `fcdf4cd28`. Before it: name check
+  0; three standard unit arms 71,197 assertions, 0 failures; 80 keys equal in 15 settings.
+- **Explanation (`evidence/DX-MRG5/resume1/`):** two datoms per run differ, both written at database creation: the
+  per-subject save function and its hash-derived identifier (`v-7d53aa0d...` base, `v-ff0d62c4...` merged). Bisected
+  to `91161b726`, this morning's grouping-test fixture: its two new requires changed namespace load order in the
+  gate's JVM and with it five reader-generated local names in the stored function. Logic equivalent; reads and
+  replies equal. The known 0.2 item "stored-function identity depends on load order", reached through a test file.
+  Not verified: opening a database written by the base with the merged head.
+- **Decision (orchestrator): correct the test, no new ruling.** `exp/DX-PRF1-v01-profile` `22c696be9`: original
+  `ns` form restored, catalogue vars resolved at run time; on a scratch merge with the base `PAIRED7_VERDICT OK`,
+  four unit arms with unchanged counts (71,197 three times; 71,233 whole profile); one file changed
+  (`evidence/DX-PRF1/resume6/`).
+- **Merge 8 restarted (resume 2):** merge redone from `fcdf4cd28` with `22c696be9`; every gate again into
+  `evidence/DX-MRG5/run2/`, the paired gate early.
