@@ -190,3 +190,5 @@ Startup and the maintenance worker now pick up retirement intent even after it d
 The interrupted-retirement gate exited 0 and printed `DX-CAT3RA retirement {:test 1, :pass 38, :fail 0, :error 0}`. Neither recovery path needed a second retirement request. See `second-review/retirement-2/{cases.log,cases.exit,source}`.
 
 The [restore procedure](../era2/REMOVAL-PER-ACCOUNT.md#205-the-restore-procedure) and the new [operator rules](OPERATOR-RULES.md) list the steps for offline restores, copies, promotions that could lose writes, and switching to gateways with the option off.
+
+The SDK writer case spreads 256 and 257 new names over two nested saves in fresh physical frames. It checks the typed 400 and its limit in the SDK error, the account's solo-turn count on the normal admin endpoint, and the unchanged native cut after refusal. The independent native comparator checks that every accepted field was asserted in the same physical transaction, with exactly its matching catalogue fact.

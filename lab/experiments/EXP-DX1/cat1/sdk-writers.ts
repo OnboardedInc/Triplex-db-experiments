@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { EntityId, Triples } from "../../../../packages/core/dist/index.js";
 import { Capabilities, DatabaseScope, QueryExecutor, Runtime, StorageAdapter } from "../../../../packages/core/dist/runtime/index.js";
-import { DatomicClient } from "../../../../packages/datomic/src/DatomicClient.ts";
+import { DatomicClient, DatomicHttpError } from "../../../../packages/datomic/src/DatomicClient.ts";
 import { makeDatomicQueryExecutor } from "../../../../packages/datomic/src/DatomicQueryExecutor.ts";
 import { makeDatomicStorageAdapter } from "../../../../packages/datomic/src/DatomicStorageAdapter.ts";
 import { withDatomicErasureSequence } from "../../../../packages/datomic/src/erasure.ts";
@@ -104,6 +104,49 @@ try {
 
 } finally {
   await runtime.dispose();
+}
+
+const boundScope = DatabaseScope.test(`name-limit-catalogue-${runId}`);
+const { db: boundDb } = await writer.create(boundScope, "lean", false);
+const { storage: boundStorage, runtime: boundRuntime } = sdkScope(boundScope);
+try {
+  const triples = await boundRuntime.runPromise(Triples);
+  const account = "cataloguebound";
+  const entityId = EntityId.make(`acct/${account}/sdk`);
+  const names = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => `:bound/${prefix}-${i}`);
+  const operations = (fields: readonly string[]) => fields.map((attribute) => ({
+    op: "assert" as const, entityId, attribute, value: { type: "string" as const, value: "fixture" }, validFrom: 0,
+  }));
+  const nested = (fields: readonly string[]) => boundStorage.withTransaction(Effect.gen(function* () {
+    // [DX-CAT2] Why: neither child reaches the limit by itself. Rejected: sending the over-limit frame directly.
+    yield* boundStorage.withTransaction(triples.transact(operations(fields.slice(0, 128))));
+    yield* boundStorage.withTransaction(triples.transact(operations(fields.slice(128))));
+  }));
+  async function turns() {
+    const response = await fetch(`${endpoint}/v2/admin/scan-stats`);
+    assert.equal(response.status, 200);
+    const stats = await response.json() as { attributeCatalogue: { firstUseTurnsByAccount: Record<string, number> } };
+    return stats.attributeCatalogue.firstUseTurnsByAccount[account] ?? 0;
+  }
+  const before = await turns();
+  assert.equal(await capture("nested name bound open", boundDb, []), 0);
+  const accepted = names("accepted", 256);
+  await boundRuntime.runPromise(nested(accepted));
+  const acceptedPosition = await capture("nested name bound accepted", boundDb, accepted);
+  assert(acceptedPosition > 0);
+  assert.equal(await turns(), before + 1);
+  const rejected = await boundRuntime.runPromise(Effect.either(nested(names("refused", 257))));
+  assert.equal(rejected._tag, "Left");
+  assert(rejected._tag === "Left" && rejected.left.cause instanceof DatomicHttpError);
+  const error = rejected.left.cause;
+  assert.deepEqual([error.status, error.code, error.maximum, error.message],
+    [400, "CatalogueTooManyNewNames", 256, "One save can introduce at most 256 new attribute names."]);
+  assert.equal(await capture("nested name bound refused", boundDb, accepted), acceptedPosition);
+  assert.equal(cuts.at(-1)!.t, cuts.at(-2)!.t);
+  assert.equal(await turns(), before + 1);
+  console.log("DX-CAT2 nested name bound: 256 accepted, 257 refused, one exported account turn");
+} finally {
+  await boundRuntime.dispose();
 }
 
 // [DX-CAT2] Why: the SDK's derived write carries a real ticket from a sealed scope.

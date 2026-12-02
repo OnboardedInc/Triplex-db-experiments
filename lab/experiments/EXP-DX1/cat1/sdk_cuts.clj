@@ -10,7 +10,8 @@
 (defn compare-cuts! [path]
   (let [cuts (json/read-str (slurp path))
         labels ["SDK import clock" "plain SDK" "previous assertion retired" "nested SDK" "SPI beside journaled command"
-                "claim only" "SDK aborted stage" "ticketed derived write" "installed account" "Publish"
+                "claim only" "SDK aborted stage" "nested name bound open" "nested name bound accepted"
+                "nested name bound refused" "ticketed derived write" "installed account" "Publish"
                 "settlement values open" "settlement notices open" "settlement values frame" "settlement notices frame"]
         starts {"settlement values frame" "settlement values open" "settlement notices frame" "settlement notices open"}
         by-label (into {} (map (fn [cut] [(get cut "label") cut])) cuts)]
@@ -22,6 +23,17 @@
             declared (if (= label "ticketed derived write") #{":fixture/protected"} #{})]
         (oracle/same! "exact SDK position" position (store/head-position cut))
         (oracle/compare-cut! label cut declared (when expected (set expected)))
+        (when (= label "nested name bound accepted")
+          ;; [DX-CAT2] Why: prove both nested saves reached one physical frame. Rejected: comparing membership alone.
+          (let [rows (filter :added (d/datoms (d/history cut) :aevt :triplex.entity/row))
+                attributes (group-by (comp oracle/field :v) rows)]
+            (oracle/same! "256 accepted attribute rows" 256 (count expected))
+            (doseq [name expected]
+              (oracle/same! "one physical frame for each accepted name" [(d/t->tx t)] (mapv :tx (get attributes name))))))
+        (when (= label "nested name bound refused")
+          (let [accepted (by-label "nested name bound accepted")]
+            (oracle/same! "refused frame left the same native cut" [db t position]
+                          (mapv accepted ["db" "t" "position"]))))
         ;; [DX-CAT2] Why: settlement can emit several physical frames. Rejected: comparing the terminal cursor alone.
         (when-let [start (by-label (starts label))]
           (oracle/same! "settlement destination" db (get start "db"))
