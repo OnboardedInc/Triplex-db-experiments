@@ -6,6 +6,152 @@ RT1 review ([REVIEW-1](../rt1/REVIEW-1.md); the reviewer's tests are on this bra
 widened the builder's 8b. Started 2026-11-30 18:00 EST, written 21:18 EST. Mac figures are toy-size and diagnostic. At
 most two heavy slots of this work (with RT1's) ran at a time.
 
+## Fourth pass: the third review's findings
+
+The third review ([REVIEW-3](REVIEW-3.md), `exp/DX-RT1R-row-text-review` at `7780cffc2`; its `rt2r3/` cases and the
+page are on this branch unchanged from that commit) ruled the third pass (`d4a6b9b16`) **not fit as pinned; fit once
+RT2R3-1 is fixed and rechecked**. Started 10:02 EST on 2026-12-01, written 21:42 EST on 2026-12-01.
+
+**The merge first.** `origin/exp/DX-INT1` at `756bea034` (the row-text fix, the transport check `96ff4eaf9`, the test
+repairs) merged into this branch as `80f990684`: **clean**, a three-way merge with no conflict; `row_text.clj` and its
+hook (`storage.clj` requires `row-text` before `journal-rule`, `row-text/rows-mode!` and `row-text/frame!` in the
+decode) are present afterwards.
+
+### Verdict (fourth pass)
+
+**Every item of the third review is answered in code or on this page, and every gate the review's standing list names has now run on `aab09602c`.** RT2R3-1, RT2R3-3 and RT2R3-2 are refused with a typed `400` and nothing stored; N1 is done; RT2R3-5 and RT2R3-4 are corrected below. With every option off the head equals the base `756bea034` in each comparison that was run: the 13 SDK live files and the other five, plain and `save-wire`, file by file; the same 13 over the protected transport; the SDK request comparison (26 lines `EQUAL`, 0 `DIFFER`, the four call-count maps empty); the stored log by its printed `XQ4_EXIT loghash 0` line. No recording holds an answer that starts "A journal record must describe this save's facts" (0 in each of 14 recordings).
+
+**What a reader must know before relying on that:**
+- **This section was completed by the orchestrator** from the builder's draft and the recorded outputs. The builder's session and three successors were ended by the agent provider's content filter before the gates finished; the remaining gates were run from the builder's own script queue (evidence folder `DX-RT2d`, `queue.log` and `gates-table.md`). No gate script was changed to make a gate pass.
+- **One test fails on head and base alike over the protected transport:** `commit-fast`, "prefetches once, preserves duplicates/stale conditions/lost ACK, releases failed handles", `AssertionError: promise resolved "[ …(33) ]" instead of rejecting`. It predates this branch and is put to the coordinator as a finding on the one branch.
+- **One live test timed out once:** the head's plain run of `reach` hit its own 600 s limit at 16:55 (load average 22 on the host); the same file alone passed 3 of 3 in 441 s at 20:35, and takes 403 to 512 s in the other three runs. Both runs are in the table.
+- **For the reviewer's ruling:** the one test fixture changed in this pass (`speculative-layout-pricing` now writes its position row, so its shape-D count is 2, was 1), and the hybrid unit run's one error that follows from it (`RT2R3_UNITS_RUN hybrid exit 1 … :error 1`).
+
+### The items, before and after
+
+| Item | Before (`d4a6b9b16`) | After |
+| --- | --- | --- |
+| **RT2R3-1** (blocks the merge): a journal names an entity only another journal of the save changed | stored; the entity's history lists a transaction that did not change it | **refused** `400` "a changed-entity row names an entity its own transaction writes". The review's test `rt2r3-1-a-journal-names-only-what-its-own-transaction-writes`, unchanged: passes in both forms and its two controls are stored; the review's whole file ``rt2r3/run3.sh` prints `"test":4,"pass":202,"fail":0,"error":0` in all four settings (`alloff`, `server`, `group`, `accounts-on`; `run3.out`, lines 2 to 5)` |
+| **RT2R3-3** (High, on the one branch): a later save adds rows to an earlier save's journal entity | stored; the commit marks the database `feed-irregular`, and every entity's history and the feed answer `{"declined":"irregular"}` for good | **refused** `400` "a journal row belongs to a journal this save creates (no :_tx/position row of `<journal>` in this save)", nothing stored, the flag not set, the next save stored and the history and feed still answering (my route case, both forms: below) |
+| **RT2R3-2** (Low): a change record sits in another journal of the save than its row's transaction | stored; the history and feed put the change at the other journal's position | **refused** `400` "a change record sits in the journal of the transaction that made its change" (the review's case and mine, both forms) |
+| **RT2R3-N1** (note): a retirement's entity taken as sent | the rule passed it; the commit refused it (`400 TransactionRejected`, "The gateway could not complete the request") | the rule refuses it (`400` "a changed-entity row names an entity this save writes"): the entity comes from the stored row when this peer has it |
+| **RT2R3-5**: the table of writers missed four ways a save is built; S4 had no case in my gate | — | the table below has them; S4 (born retired across two journals) through the route in my gate, both forms |
+| **RT2R3-4**: my reading of the other five live files | "connect to `127.0.0.1:8470`, where nothing listens" | wrong; corrected below |
+
+**The rule's code** (`journal_rule.clj`, `b54586bc5`):
+- RT2R3-1 is the review's condition as its diff wrote it, with one difference that is not weaker: the entities a
+  journal's own transaction retires are read from the stored row when this peer has it (N1), where the diff read them
+  as sent. The two differ only when a retirement is sent with another entity than its stored row's, and then the
+  save-wide check (the entities this save writes, also from the stored row) refuses first.
+- RT2R3-3 runs before anything else: every group of new journal rows (by entity) must contain its `:_tx/position` row.
+- RT2R3-2 runs on each record before its keys are compared.
+- N1 changes one answer only, the review's case: a retirement sent with another entity than the stored row's. The
+  commit refused that save before (`400 TransactionRejected`), so its status does not change, only its code and message
+  (`400 InvalidValue`, the rule's message). Every other answer is the same: my gate, the review's file and the second
+  review's cases answer as before in every other case (below).
+- The audit (`rt2/journal_audit.clj`): an assert record outside its row's transaction's journal is reported (rule
+  `fields`).
+
+### RT2R3-3: every writer that adds a row to a journal entity, from the source, before the refusal
+
+| Writer (source) | Adds rows to which journal | The journal created in the same save? |
+| --- | --- | --- |
+| The SDK: `Triples.transact` (core `store/TriplesLive.ts` lines 488-491, `store/transactionMetadata.ts` `metadataInputs`) | its own transact's `txId` entity: position, instant, the meta rows, changed-entity rows, records, inserted together at the end of the transact | **yes**: `metadataInputs`' first row is `:_tx/position` |
+| Several transacts in one adapter `withTransaction` (`DatomicStorageAdapter.ts` `withTransaction`) | one journal per transact, each its own `txId` | **yes**, each with its position row |
+| SPI writes (`insert`, `batchInsert`, `retract`) and `transactSystemUnjournaled` | none: business rows only (the live files' SPI writes carry `_tx/…` transaction IDs on business rows, never a `_Transaction` row) | no journal row |
+| Imports under the import clock (`withDatomicImportClock`, `TransactionContext.ts`; `DatomicStorageAdapter.ts` `transactionInstant` with `ImportClock`; lab `import1/edges.ts`, `native.ts`) | the transact's own journal, at the source instant | **yes**: the clock changes the instant, not the journal |
+| The Publish line (`actv-lazy/store.ts` `commit`, line 256: `h.triples.transact` inside `withTransaction`; `join/archive.ts` settlement frames, `join/account.ts`, `join/definitions.ts`, `join/staging.ts`, `join/settle-live.ts`, `join/account-settings.ts`, `join/settlement-control.ts`, all through `commit`; `join/recorded.ts` and `join/held-ledger.ts` read journals only; `join/gate.ts` through `comp.transact`) | the transact's own journal | **yes** |
+| The notice receiver (`notify1/receiver.ts` line 73, `db.commit`) | the transact's own journal | **yes** |
+| The removal route (`erase.clj` lines 147-217) | a new journal `_tx/erase-<uuid>` with position, instant, actor, command, changed-entity and `erase` records, through `d/transact` | **yes**, and not through the rule (not a save) |
+| Removal acknowledgements, commit and repair (`removal_ack.clj`, `removal_commit.clj`, `removal_repair.clj`) | rewrite stored rows through `d/transact`; add no row to a journal entity | not through the rule |
+| The HA lab entry (`ha_shared.clj` `transact!`, through `storage/tx-data`) | `write`: the SDK's body as sent; `import`: an earlier save's whole body copied to another database | **yes**: each body carries its own journal's position row |
+| A staged read's save (`storage.clj` `read-db` and `read-rows`: `tx-data` on `d/with`) | the open transaction's rows so far | **yes**: a transact inserts its journal rows together at its end (`mintTripleId` makes IDs locally; no read in between), so a staged read sees a journal whole or not at all |
+| Group commit (`group.clj`, `storage.clj` `prepared-for`) | each member as sent | as the member's writer |
+| The cross-subject index and its backfill (`cross_index.clj`, `cross_find.clj`) | index datoms only, after the checks or through `d/transact` | no journal row |
+| The XQ4 loader (`xq4/gate.clj` `save-input`, `batch-input`, `import-input`) | its own journal `_tx/<token>00` or `_tx/<op>`: position, instant, command, changed-entity rows | **yes** |
+| The lab frames: `s5/fuzz.clj` `frame`; `group_test.clj` `input` (used by `prep1/gate.clj` and `wfix1/regression.clj`, which add records to that same journal) | the frame's own journal | **yes**: each writes its position row |
+
+**No product writer appends to an earlier journal**, so the refusal does not refuse a product shape. One test fixture
+did: `selftest.clj` `speculative-layout-pricing` wrote a journal with a record and a changed-entity row but no position
+row (refused by the new check in its first run, `units-noposition`). It is a fixture, not a writer; it now writes the
+position row, and its shape-D count follows (shape D keeps every row but the change and changed-entity rows: the fact
+and now the position row, 2, was 1). The reviewer rules on that change.
+
+**Not fixed here, for the coordinator (a finding):**
+- **A database already marked `feed-irregular` cannot recover.** Nothing retracts `:triplex.scope/feed-irregular`
+  (`schema.clj` line 15; set in `storage.clj` lines 370-385 and `commit.clj` line 329; read by `journal.clj` line 16 and
+  `reach.clj` line 405, which decline every history, feed and reach read). There is no route, option or repair that
+  clears it; a database marked today stays declined.
+- **Other ways one save can still set the flag**, all the DX-B4 answer to a malformed SPI journal, which this rule does
+  not refuse (a live test, `reach.test.ts`' irregular SPI guards and the review's row 8, depends on at least one):
+  a new journal without a `datetime` instant row, or with two position or two instant rows (`storage.clj` 360-370); a
+  new journal whose entity already exists in the database (the same; and `commit.clj` 327-329 at the serial point);
+  two journals of a save at the same position (375); a `:_tx/command-id` row with no matching claim, typed or untyped
+  (378-382); a save that retires or extends an existing journal row (384-385). With one database for every account, any
+  of them stops every account's history and feed as RT2R3-3 did. The SDK sends none of them (each transact writes one
+  position and one instant, claims its command, and never touches an older journal row); refusing them would change
+  answers the live files expect, so that is a ruling for the coordinator.
+
+### RT2R3-5: the table of writers, corrected
+
+Rows added to the third pass's table ("Every writer and save shape, and the case that covers it", below):
+
+| Writer (source) | Journals and records it sends | Covered by |
+| --- | --- | --- |
+| **Imports under the import clock** (`withDatomicImportClock`: a named `import-history-…` database, the source instant as record time on a non-strict scope; lab `import1/edges.ts`) | as one transact, at a historical record time | `imports` run on this head, every request recorded: `edges exit 0`, "rule refusals in the recording: 0" (`imports/log`; 41 requests recorded) |
+| **Account-scoped saves** (`claimAccount`: `account` in the body; `account-claims/check-row-accounts!` runs on the decoded rows before the rule) | as one transact | the review's file in the account setting (`accounts-on`): `accounts-on: RT2R3_RESULT {"test":4,"pass":202,"fail":0,"error":0,…}` (`run3.out`, line 5) |
+| **A save stating the removal it saw** (`removalSeen`; sent once the replay rule, an option, hands out a stamp) | as one transact | not run: every option off never sends it |
+| **The HA lab entry** (`ha_shared.clj`: SDK bodies through `storage/tx-data`, the rule applies) | as the SDK's body | not run: no gate of this branch starts it |
+| **The rule runs on a staged read's save** (`storage.clj` `read-db`, `read-rows`: `tx-data` on `d/with`): a refusal there fails a read | the open transaction's rows | the live files' nested reads (journal-fast, read-pins), and the fuzz's nested saves |
+| **A row born retired across two journals** (S4) | an assert record in one journal, its retract record in the next | my gate through the route (`the-third-review-through-the-route`, both forms: stored, read back retired, the history lists both journals), at the rule, the fuzz's nested saves, the review's `no-plain-copy-through-a-new-shape` |
+
+**RT2R3-4, my reading of the other five live files, corrected.** I wrote that `reach`, `layout-differential` and
+(`save-wire`) `concurrent-commits` "connect to `127.0.0.1:8470`, where nothing listens". That was wrong: at the dev
+settings' 160 MiB class-memory caps the stack's gateway ended with `OutOfMemoryError: Metaspace` during `reach`, and every
+later test met a dead gateway (the review, RT2R3-4). I also wrote that `history-grouping`'s seeder was "answered `400`":
+the SDK refuses a save over 4 MiB before sending it; no such answer reached the gateway. This pass runs all 18 files on
+stacks with the raised caps (transactor 512 MiB, gateway 768 MiB), one file per run, and checks the stack after each.
+
+### Gates on `aab09602c` (base `756bea034`)
+
+Each row is one step of the script queue; a step that ran more than once shows every attempt, earliest first. File names are in the evidence folder `DX-RT2d`.
+
+| Step | Start time | Exit code | Mark (file and test totals are passed / failed / skipped) |
+| --- | --- | --- | --- |
+| `gate` | 2026-12-01T10:08:07-0500<br>2026-12-01T10:13:19-0500 | `1`<br>`0` | `DX-RT2_GATE_EXIT 1 2026-12-01T15:08:56Z` (`gate-msgcut.out`)<br>`DX-RT2_GATE_EXIT 0 2026-12-01T15:14:11Z` (`gate.out`) |
+| `run3` | 2026-12-01T10:08:56-0500 | `0` | `accounts-on: RT2R3_RESULT {"test":4,"pass":202,"fail":0,"error":0,"settings":{"TX2_ACCOUNT_CLAIMS":"1","TX2_GROUP_COMMIT":"0","TX2_LEAN_NATIVE_LOG":"1","TX2_LEA` (`run3.out`) |
+| `journal` | 2026-12-01T10:10:03-0500 | `0` | `group: RT1R_RESULT {"test":10,"pass":801,"fail":0,"error":0,"settings":{"TX2_GROUP_COMMIT":"1"}}` (`journal.out`) |
+| `units` | 2026-12-01T10:11:26-0500<br>2026-12-01T10:12:44-0500 | `1`<br>`1` | `RT2R3_UNITS_RUN base exit 0 RT2R3_UNITS {:test 34, :pass 54448, :fail 0, :error 0}` (`units-noposition.out`)<br>`RT2R3_UNITS_RUN base exit 0 RT2R3_UNITS {:test 34, :pass 54448, :fail 0, :error 0}` (`units-shapeD.out`) |
+| `engine-head` | 2026-12-01T10:14:11-0500<br>2026-12-01T10:53:22-0500<br>2026-12-01T15:32:07-0500<br>2026-12-01T15:39:45-0500 | `0`<br>`3`<br>`3`<br>`0` | `engine-head exit 0` (`queue.log`). The attempt’s stdout was unavailable.<br>`engine-head exit 3` (`queue.log`). The attempt’s stdout was unavailable.<br>`engine-head exit 3` (`queue.log`). The queue records a stray log in the shared Datomic extraction.<br>`Successfully tagged tx2-dxthin-jre21:0492a34c0bf77ac1` (`engine-head.out`) |
+| `engine-base` | 2026-12-01T10:14:35-0500<br>2026-12-01T10:53:48-0500<br>2026-12-01T15:32:09-0500<br>2026-12-01T15:40:05-0500 | `0`<br>`3`<br>`3`<br>`0` | `engine-base exit 0` (`queue.log`). The attempt’s stdout was unavailable.<br>`engine-base exit 3` (`queue.log`). The attempt’s stdout was unavailable.<br>`engine-base exit 3` (`queue.log`). The queue records a stray log in the shared Datomic extraction.<br>`Successfully tagged tx2-dxthin-jre21:3ba9854c622cfaaf` (`engine-base.out`) |
+| `xq4log` | 2026-12-01T10:54:54-0500 | `0` | `XQ4_EXIT loghash 0` (`xq4log.out`) |
+| `xq4on` | 2026-12-01T10:59:41-0500 | `0` | `XQ4_EXIT loghash-on 0` (`xq4on.out`) |
+| `gen` | 2026-12-01T11:14:08-0500 | `0` | `RT1R_GEN_RUN_EXIT 0` (`gen.out`) |
+| `fuzz` | 2026-12-01T11:30:14-0500 | `0` | `RT2_FUZZ_RUN_EXIT 0` (`fuzz.out`) |
+| `idents-base` | 2026-12-01T11:39:18-0500 | `0` | `DX-S3_IDENTS_DONE import 7582 bytes` (`idents-base.out`) |
+| `idents-head` | 2026-12-01T11:48:06-0500 | `0` | `DX-S3_IDENTS_DONE import 7582 bytes` (`idents-head.out`) |
+| `keygate` | 2026-12-01T11:52:34-0500 | `0` | `LR1_IDENTS account-claims loaded first (base) against loaded by the hook (this): equal (5 keys)` (`keygate.out`) |
+| `race` | 2026-12-01T12:14:59-0500 | `0` | `LR1_SUMMARY {:case "lost-once", :ok true, :hook true, :detail {:answer [409 "ProtectionPolicyMismatch"], :planted false}}` (`race.out`) |
+| `p13-head-plain` | 2026-12-01T15:32:10-0500 | `0` | Files `13/0/0`, tests `53/0/0` (`p13-head-plain/log`) |
+| `p13-base-plain` | 2026-12-01T15:35:46-0500 | `0` | Files `13/0/0`, tests `53/0/0` (`p13-base-plain/log`) |
+| `p13-head-wire` | 2026-12-01T15:40:14-0500 | `0` | Files `13/0/0`, tests `53/0/0` (`p13-head-wire/log`) |
+| `p13-base-wire` | 2026-12-01T15:43:24-0500 | `0` | Files `13/0/0`, tests `53/0/0` (`p13-base-wire/log`) |
+| `imports` | 2026-12-01T15:46:54-0500 | `0` | `imports exit 0` (`queue.log`). No verdict in `imports.out`. `rule refusals in the recording: 0 2026-12-01T15:47:14-0500` (`imports/log`) |
+| `l5-head-plain` | 2026-12-01T15:47:14-0500 | `0` | Files `3/1/1`, tests `11/1/1` (`l5-head-plain/log`)<br>`reach` exit 1 — `Error: Test timed out in 600000ms.` (`l5-head-plain/vitest-reach.out`) |
+| `l5-base-plain` | 2026-12-01T16:55:34-0500 | `0` | Files `4/0/1`, tests `12/0/1` (`l5-base-plain/log`) |
+| `l5-head-wire` | 2026-12-01T18:12:53-0500 | `0` | Files `4/0/1`, tests `12/0/1` (`l5-head-wire/log`) |
+| `l5-base-wire` | 2026-12-01T19:17:39-0500 | `0` | Files `4/0/1`, tests `12/0/1` (`l5-base-wire/log`) |
+| `reach-head-plain` | 2026-12-01T20:27:39-0500 | `0` | Files `1/0/0`, tests `3/0/0` (`reach-head-plain/log`) |
+| `p13-head-key` | 2026-12-01T20:27:51-0500 | `0` | Files `12/1/0`, tests `52/1/0` (`p13-head-key/log`)<br>`commit-fast` exit 1 — `AssertionError: promise resolved "[ …(33) ]" instead of rejecting` (`p13-head-key/vitest-commit-fast.out`) |
+| `p5-head-key` | 2026-12-01T20:45:22-0500 | `0` | Files `4/0/1`, tests `12/0/1` (`p5-head-key/log`) |
+| `p13-base-key` | 2026-12-01T21:30:19-0500 | `0` | Files `12/1/0`, tests `52/1/0` (`p13-base-key/log`)<br>`commit-fast` exit 1 — `AssertionError: promise resolved "[ …(33) ]" instead of rejecting` (`p13-base-key/vitest-commit-fast.out`) |
+
+1. In plain mode, p13 had 13/13 files equal. l5 had 5/5 files equal using `reach-head-plain` (`reach` exit 0, 3 passed). The earlier `l5-head-plain` `reach` run timed out at 600 s (exit 1, 2 passed, 1 failed). In save-wire mode, p13 had 13/13 files equal. l5 had 5/5 files equal.
+2. With protected transport, p13 had 13/13 files equal. `commit-fast` had one failed test on each side with the same message, `AssertionError: promise resolved "[ …(33) ]" instead of rejecting`.
+3. Each recording had the following count of lines containing “A journal record must describe this save's facts” (14 recordings). `imports/requests.jsonl` 0, `l5-base-plain/requests.jsonl` 0, `l5-base-wire/requests.jsonl` 0, `l5-head-plain/requests.jsonl` 0, `l5-head-wire/requests.jsonl` 0, `live-head-plain/requests.jsonl` 0, `p13-base-key/requests.jsonl` 0, `p13-base-plain/requests.jsonl` 0, `p13-base-wire/requests.jsonl` 0, `p13-head-key/requests.jsonl` 0, `p13-head-plain/requests.jsonl` 0, `p13-head-wire/requests.jsonl` 0, `p5-head-key/requests.jsonl` 0, `reach-head-plain/requests.jsonl` 0.
+
+**The SDK request comparison** (`era3/sdkdiff.sh`, 21:40): `EQUAL` 26, `DIFFER` 0; "datomic.api calls that differ in total (one branch, head): {}" four times (`sdkdiff/compare.txt`, lines 134 to 140). A first try at 21:39 exited 2 in one second because the copy of the base's SDK lacked its `SOURCE` file; the copy was checked equal to `756bea034`'s sources and the file added.
+
 ## Third pass: no save the SDK can build is refused
 
 The merge of the second pass (`d2c37a899`) onto the row-text head was stopped: the rule refused two saves the SDK's own
