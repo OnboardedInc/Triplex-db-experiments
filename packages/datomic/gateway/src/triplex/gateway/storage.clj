@@ -288,7 +288,8 @@
 
 (defn tx-data
   ([db input] (tx-data db input (:e (first (d/datoms db :aevt :triplex.scope/key)))))
-  ([db input scope]
+  ([db input scope] (tx-data db input scope nil))
+  ([db input scope catalogue-context]
    (let [lean (lean? db)
          input (ordered-row-texts (expand-fresh input lean))
          new-ids (set (get input "newIds")) rows (timed-input-rows input lean new-ids)
@@ -307,6 +308,11 @@
          ;; [DX-ERA6 eighth pass, REVIEW-4 R4-3] the save line's frame check on the replay rule's off path; with the rule
          ;; on, removal-commit/decline-check! and after-refusal judge (the merged rule)
          _ (when (not ((requiring-resolve 'triplex.gateway.removal-commit/replay-rule?) db)) (frame-check! privacy/*cut* input rows new-ids))
+         ;; [DX-CAT2] Why: each first name follows its own normalized assertion into one native commit.
+         ;; Rejected: learning from a staged or grouped preview (those callers supply no physical context).
+         catalogue-ops (when catalogue-context
+                         ((requiring-resolve 'triplex.gateway.catalogue-write/additions)
+                          catalogue-context rows new-ids (:attrs privacy/*cut*)))
          protected (trace/span "privacy/prepare-envelopes" "gateway"
                      (envelope/protect privacy/*database* privacy/*cut* input rows))
          input (:input protected) rows (:rows protected)
@@ -453,6 +459,7 @@
                (into (mapv #(if (and (vector? %) (= :db/cas (first %)) (= :triplex.ix/seq (nth % 2 nil))) (:fence release) %) ops)
                      (:ops release))
                ops)
+         ops (if (seq catalogue-ops) (into ops catalogue-ops) ops)
          journals (vec (distinct (map :entity_id (filter #(= "_Transaction" (:entity_type %)) fresh))))
          [claim] claims
          command (get claim "commandId")
@@ -475,6 +482,7 @@
                        :record-clocks (vec (cons (:recorded-at metadata) (map #(get % "timestamp") claims)))
                        :replay-safe (true? (get input "replaySafe")) :irregular irregular :position-irregular irregular
                        :journal-entities journals}
+                       (seq catalogue-ops) (assoc :catalogue-additions true)
                        merge-ledger (assoc :save-ledger command)
                        (and merge-ledger (seq packed-journal-ids)) (assoc :packed-journal packed-journal-ids)
                        (seq timed-rows) (assoc :timed-retractions (vec (distinct (vals timed-rows))))
@@ -515,6 +523,10 @@
           (when hints (swap! timeline assoc :generalHintsAttached (System/nanoTime)))
           (stats/bump! [:generalHints (if hints :attached :none)] 1)
           hints)))))
+(defn- catalogue-context [name conn db]
+  (when privacy/catalogue-enabled?
+    ((requiring-resolve 'triplex.gateway.catalogue-write/context) name conn db)))
+
 (defn prepared-for [data input p]
   (let [journals (:journal-entities p)
         safe (and group/reuse-prepared (:lean p) (seq journals)
@@ -532,7 +544,8 @@
         (tx-data view input (:scope p))))))
 (defn submit-reference! [conn data input timeline]
   (let [hints (transaction-hints conn data timeline)
-        solo (bound-fn []
+        p (second (first data))
+        solo (bound-fn [account]
                  (swap! timeline assoc :predecessorReady (System/nanoTime))
                  (trace/attribute! :submittedAt (trace/clock))
                  (let [context (trace/transaction-context)
@@ -542,6 +555,11 @@
                        ;; Source: https://docs.datomic.com/clojure/index.html#datomic.api/transact-async
                        ;; Rejected: infer per-commit storage reads from a concurrent process-wide cache delta.
                        options (concat (when hints [:hints hints]) (when (or trace/enabled group/stage-clock (and pred/diagnostic (true? (get input "readProfile")))) [:io-context :triplex.gateway/commit]))
+                       ;; [DX-CAT2] Why: count a first-use turn only when it leaves the queue for native submission.
+                       ;; Rejected: counting plans or writes refused before the scheduler granted a turn.
+                       _ (when (:catalogue-additions p)
+                           ((requiring-resolve 'triplex.gateway.catalogue-write/routed!)
+                            (if (nil? account) (:account (group/classify (d/db conn) p input)) account)))
                        future (try (trace/span "d/transact-async" "peer-call" (apply d/transact-async conn (group/instrument data) options))
                                    ;; [DX-R3-P7] Why: a definitive synchronous clock refusal resolves this turn,
                                    ;; just like a failed transaction future; the retry owns the next sequence.
@@ -555,13 +573,13 @@
                                          clojure.lang.IBlockingDeref (deref [_ _ _] (throw e)))
                                        (throw e))))]
                    (swap! timeline assoc :submitted (System/nanoTime)) future))
-        submit (if-not (group/scheduling?) solo
-                 (fn [] (try (let [p (second (first data)) current (d/db conn) work (when (or policy/priority? policy/budget-us) (policy/work p input)) class (group/classify current p input)]
-                   (group/submit! conn (merge class work {:id (get input "operationId") :params p :eligible (and (not (:bulk p)) (not (and pred/diagnostic (true? (get input "readProfile")))) (group/eligible? current p)
+        submit (if-not (group/scheduling?) (partial solo nil)
+                 (fn [] (try (let [current (d/db conn) work (when (or policy/priority? policy/budget-us) (policy/work p input)) class (group/classify current p input)]
+                   (group/submit! conn (merge class work {:id (get input "operationId") :params p :eligible (and (if (:catalogue-additions p) false (not (:bulk p))) (not (and pred/diagnostic (true? (get input "readProfile")))) (group/eligible? current p)
                                                                                      ;; [DX-S6b] A save under the account-ID setting is not grouped.
                                                                                      (not (:triplex/routed (meta input))))
                      :prepare (prepared-for data input p) :data data
-                     :original-data (when group/stage-clock data) :solo solo})))
+                     :original-data (when group/stage-clock data) :solo (partial solo (:account class))})))
                    (catch Exception e (group/outcome-future (deliver (promise) {:error e}))))))]
     (if-let [client (get input "clientId")]
       (order/enqueue! client (get input "sendSequence") (get input "operationId") submit order/gap-ms order/buffer-limit [conn input])
@@ -626,7 +644,9 @@
                                    (owner-layout/fold! conn db (:owner subject-plan)))
                                ;; [DX-S6] The retry stores exactly the IDs the first attempt chose (S5 R2-1, R2-1b).
                                ids (:triplex/stored-ids (meta input))
-                               data (tx-data db input)
+                               data (if privacy/catalogue-enabled?
+                                      (tx-data db input (scope/entity db) (catalogue-context privacy/*database* conn db))
+                                      (tx-data db input))
                                data (if ids ((requiring-resolve 'triplex.gateway.account-claims/apply-ids) data ids) data)
                                ;; [DX-S6b] The retry calls the functions the first attempt called.
                                data (if (:triplex/routed (meta input)) ((requiring-resolve 'triplex.gateway.account-claims/route-data) conn db data) data)
@@ -730,16 +750,19 @@
           load-timing (when commit/load-profile (volatile! 0))
           ;; [DX-XQ4] Why: an index retraction needs the retired fact's stored text; a peer that does not hold it yet
           ;; catches up once (d/sync) and prepares again. Rejected: trusting the client's copy of the retired row.
-          [db data] (try (binding [*load-timing* load-timing]
+          [db data catalogue] (try (binding [*load-timing* load-timing]
                            (trace/span "commit.prepare-and-validate" "gateway"
-                             (try [db (tx-data db input (scope/entity db))]
+                             (try (let [catalogue (catalogue-context name conn db)]
+                                    [db (tx-data db input (scope/entity db) catalogue) catalogue])
                                   (catch Exception e
                                     (if-not (cross/peer-behind? e) (throw e)
                                       (let [synced (deref (d/sync conn) 2000 ::timeout)]
                                         (when (= ::timeout synced) (throw e))
                                         ;; After the catch-up a fact still absent never existed: the commit refuses it.
-                                        [synced (tx-data synced (assoc input ::index-lenient true) (scope/entity synced))]))))))
+                                        (let [catalogue (catalogue-context name conn synced)]
+                                          [synced (tx-data synced (assoc input ::index-lenient true) (scope/entity synced) catalogue) catalogue])))))))
                          (catch Exception e (reject-ordered! conn input e)))
+          catalogue-solo (:catalogue-additions (second (first data)))
           validated (when (= "1" (System/getenv "TX2_SUBJECT_RETIREMENT_TRACE")) (System/nanoTime))
           frame-size (group/frame-measurement (second (first data)) input)
           _ (try (group/bound-frame! frame-size) (catch Exception e (reject-ordered! conn input e)))
@@ -767,7 +790,7 @@
                    (catch Exception e (reject-ordered! conn input e))))
           ;; [DX-PREP1] Why: the unordered subject arm submits one native transaction and uses its actual durable report.
           ;; Rejected: bypassing protected-scope erasure or live/import admission, or applying the draft speculatively.
-          subject-plan (when (and subject/enabled
+          subject-plan (when (and (if catalogue-solo false subject/enabled)
                                   (or (not (:sealed privacy/*cut*)) (envelope/shared?))
                                   (not (or policy/priority? policy/field-only? policy/budget-us replay-capture/enabled)))
                          (trace/span "subject.prepare" "gateway"
@@ -777,7 +800,7 @@
           ;; [DX-S3] Why: a save of two to four owners that the one-owner writer declined may take the several-owners
           ;; function (TX2_SUBJECT_SEVERAL_OWNERS=1); a save it refuses keeps the general writer and its typed reason.
           ;; Rejected: trying it before the one-owner plan (every one-owner save keeps today's path byte for byte).
-          several (when (and owners/enabled (nil? subject-plan)
+          several (when (and (if catalogue-solo false owners/enabled) (nil? subject-plan)
                              (or (not (:sealed privacy/*cut*)) (envelope/shared?))
                              (not (or policy/priority? policy/field-only? policy/budget-us replay-capture/enabled)))
                     (trace/span "owners.prepare" "gateway"
@@ -785,7 +808,7 @@
           ;; [DX-S4] Why: a save that creates an owner or writes a reference, which the writers above declined or did not
           ;; plan, may take the creation function (TX2_SUBJECT_CREATE=1); its typed reason replaces theirs when it is asked.
           ;; Rejected: asking it before them (every save they take keeps today's path byte for byte).
-          creation (when (and create/enabled (nil? subject-plan) (or (nil? several) (:declined several))
+          creation (when (and (if catalogue-solo false create/enabled) (nil? subject-plan) (or (nil? several) (:declined several))
                               (or (not (:sealed privacy/*cut*)) (envelope/shared?))
                               (not (or policy/priority? policy/field-only? policy/budget-us replay-capture/enabled)))
                      (trace/span "create.prepare" "gateway"
@@ -813,6 +836,8 @@
                   (let [db (:db-after report) text (value db (d/t->tx (d/basis-t db)) :triplex.diagnostic/native-entry)]
                     (when text (mapv #(Long/parseLong %) (clojure.string/split text #"/")))))]
       (when (= report ::timeout) (throw (ex-info "Commit outcome unknown" {:status 503 :code "OutcomeUnknown"})))
+      (when catalogue-solo
+        ((requiring-resolve 'triplex.gateway.catalogue-write/observe!) catalogue report))
       (replay-capture/completed! report input)
       (trace/attribute! :datomicT (str (d/basis-t (:db-after report))))
       (trace/attribute! :transactionIoStats (:io-stats report))
