@@ -104,6 +104,7 @@ The identity comparator against the merged base `31853f8d3` exited 0 in all 14 s
 | Plain SDK layout differential | Exit 0. One file and four tests passed with zero skips, including all 300 layout scenarios. | `sdk-plain-layout-1.{log,exit}`, `sdk-live/plain-layout-1/plain/{counts.json,exits,layout-differential.test.ts.log}` |
 | Plain SDK live coverage | Inventory comparator exit 0. All 18 files and 66 tests passed with zero skips. | `sdk-plain-verified.{json,exit}` |
 | Save-wire SDK live first batch | Exit 0 with `TRIPLEX_DATOMIC_FAST_PATHS=save-wire`. Sixteen files and 61 tests passed with zero skips. | `sdk-wire-core-1.{log,exit}`, `sdk-live/wire-core-1/wire/{counts.json,exits}` |
+| Save-wire SDK history grouping | Exit 0. One file and one test passed with zero skips, covering both 1,000-world cases and their pinned cuts. | `sdk-wire-history-1.{log,exit}`, `sdk-live/wire-history-1/wire/{counts.json,exits,history-grouping.test.ts.log}` |
 
 The option-off comparators read the same fixed tapes against independently loaded merged-base and candidate sources. They bind the JVM and Datomic jar, compare the recorded reply bytes and native summaries, verify each authority chain, and require the SDK sources and counted native call totals to agree. The corrected image and the SDK's forced three-package build are recorded in `step3/final-image-2.json` and `step3/sdk-build-3.log`.
 
