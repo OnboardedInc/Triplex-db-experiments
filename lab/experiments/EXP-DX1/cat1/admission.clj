@@ -8,6 +8,7 @@
             [triplex.gateway.privacy :as privacy]
             [triplex.gateway.removal-commit :as removal]
             [triplex.gateway.removal-scope :as removal-scope]
+            [triplex.gateway.scope :as native-scope]
             [triplex.gateway.storage :as storage])
   (:import [java.net URI]
            [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers]
@@ -135,6 +136,72 @@
     (refused "direct policy adoption" conn (fn [] (direct-outcome (fn [] (removal/adopt-policy! name conn (erase/sync! conn)))))))
   (println "DX-CAT2 older/copied: refusals preserve stored policy and history"))
 
+(defn restore-lineage []
+  ;; [DX-CAT2] Why: exercise both authority heads with the same native history, against the routed restore.
+  ;; Rejected: a foreign logical name alone (the existing seal verifier already refuses it).
+  (let [send (fn [name action body] (wfix1-regression/route name "v2" action body))
+        result (fn [reply] (wfix1-regression/outcome reply))]
+    (wfix1-regression/in-scope
+     (fn [name conn]
+       (wfix1-regression/in-scope
+        (fn [foreign _]
+          (expect "target initial policy" [200 nil] (result (send name "protection" (protection [":initial"]))))
+          (expect "target per-account policy" [200 nil] (result (send name "removal-per-account" {})))
+          (let [db (erase/sync! conn)
+                before (removal/stored-policy db)
+                generation (:generation (catalogue/ready name db))]
+            (expect "own addition" [200 nil] (result (send name "protection" (protection [":added"]))))
+            (expect "foreign policy" [200 nil] (result (send foreign "protection" (protection [":initial" ":added"]))))
+            (let [own (privacy/record-text name "head.json")
+                  other (assoc (json/read-str (privacy/record-text foreign "head.json")) "database" name)]
+              (expect "own head has native binding" (str (.id ^datomic.Database db)) (get (json/read-str own) "databaseId"))
+              (expect "foreign and target native IDs differ" false (= (get other "databaseId") (get (json/read-str own) "databaseId")))
+              @(d/transact conn [[:db/add (native-scope/entity db) :triplex.scope/protection-policy (json/write-str before)]])
+              (@#'privacy/save-record! name "head.json" (json/write-str other))
+              (swap! privacy/cache dissoc name)
+              (refused "foreign native head" conn #(result (send name "restore-erasure" {})))
+              (expect "foreign head refusal keeps the same generation" generation
+                      (:generation (catalogue/ready name (erase/sync! conn))))
+              (@#'privacy/save-record! name "head.json" own)
+              (swap! privacy/cache dissoc name)
+              (expect "own native head restores the policy" [200 nil] (result (send name "restore-erasure" {})))
+              (let [after (erase/sync! conn)]
+                (expect "own policy reinstated" #{":initial" ":added"} (set (get (removal/stored-policy after) "attributes")))
+                (expect "restore retired the catalogue" nil (catalogue/ready name after))
+                (expect "new declaration stays closed" not-ready (result (send name "protection" (protection [":later"]))))
+                (expect "ordinary save after retirement" [200 nil]
+                        (result (wfix1-regression/send name (wfix1-regression/save "restored-save" "ordinary-after-restore" nil))))
+                (expect "ordinary row after retirement" "ordinary-after-restore"
+                        (:id (lean/decode (:v (lean/by-id (erase/sync! conn) "ordinary-after-restore")))))
+                (expect "retired catalogue membership preserved"
+                        (set (map :v (d/datoms db :aevt :triplex.catalog/seen)))
+                        (set (map :v (d/datoms (erase/sync! conn) :aevt :triplex.catalog/seen))))))))))))
+  (println "DX-CAT2 restore lineage: own policy reinstated, foreign head refused before retirement"))
+
+(defn restore-wide-lineage []
+  (wfix1-regression/in-scope
+   (fn [name conn]
+     (let [send (fn [action body]
+                  (wfix1-regression/outcome (wfix1-regression/route name "v2" action body)))]
+       (expect "initial wide policy" [200 nil] (send "protection" (protection [":initial"])))
+       (let [own (privacy/record-text name "head.json")
+             db (erase/sync! conn)
+             generation (:generation (catalogue/ready name db))]
+         (expect "wide policy is in the authority only" nil (removal/stored-policy db))
+         (@#'privacy/save-record! name "head.json"
+           (json/write-str (-> (json/read-str own)
+                               (dissoc "databaseId")
+                               (assoc "attributes" [":initial" ":foreign"]))))
+         (swap! privacy/cache dissoc name)
+         (refused "unbound wide result" conn #(send "restore-erasure" {}))
+         (expect "wide refusal keeps admission" generation (:generation (catalogue/ready name (erase/sync! conn))))
+         (@#'privacy/save-record! name "head.json" own)
+         (swap! privacy/cache dissoc name)
+         (expect "own wide head restores" [200 nil] (send "restore-erasure" {}))
+         (expect "wide restore retires admission" nil (catalogue/ready name (erase/sync! conn)))
+         (expect "wide restore keeps the authority policy" own (privacy/record-text name "head.json"))))))
+  (println "DX-CAT2 wide restore lineage: bound authority accepted, unbound authority refused"))
+
 (defn moved-back []
   (let [scope-text (scope "moved-back")
         name (get (ok "fresh open" (post 8080 "/v1/db/create" {"scope" scope-text "layout" "lean"})) "db")
@@ -179,7 +246,7 @@
 
 (case (System/getenv "DX_CAT2_ADMISSION_PHASE")
   nil nil
-  "first" (do (race-open-save) (old-and-copied) (moved-back))
+  "first" (do (race-open-save) (old-and-copied) (restore-lineage) (restore-wide-lineage) (moved-back))
   "restart" (restart)
   "off-writer" (off-writer)
   (throw (ex-info "Unknown admission phase" {})))

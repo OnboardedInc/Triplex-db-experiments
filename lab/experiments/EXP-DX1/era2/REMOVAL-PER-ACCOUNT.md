@@ -2668,8 +2668,12 @@ violations; its second chunk was stopped when the fix landed.
 1. Keep the removal authority outside the data backups. It records catalogue retirement and the latest witnessed cut.
 2. Stop all writers before an offline restore, a copy, or a promotion that could lose writes.
 3. Open the result with a fresh `TX2_ATTRIBUTE_CATALOGUE_INCARNATION`, shared by every gateway for that database.
-4. Before starting gateways with the option off, retire admission through a recording gateway. Send
-   `POST /v1/db/{db}/catalogue-retire` with `{}` and wait for HTTP 200.
+4. Run the restore with this native database's verified removal authority. The route retires admission before
+   replay, reinstates the authority's policy and replays removals. Reads, saves and removals can resume afterward.
+   Saves stop recording new catalogue names. New declarations return `ProtectionCatalogueNotReady` until
+   coverage is established under a new incarnation.
+5. If retirement has not completed, retire admission before starting gateways with the option off. Through a
+   recording gateway, send `POST /v1/db/{db}/catalogue-retire` with `{}` and wait for HTTP 200.
 
 See the [attribute catalogue operator rules](../cat1/OPERATOR-RULES.md).
 

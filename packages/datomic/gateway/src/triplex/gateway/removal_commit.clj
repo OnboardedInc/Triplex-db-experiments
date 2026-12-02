@@ -1403,27 +1403,33 @@
       (assoc-in views [uri :catalogue-writer] profile)
       views)))
 
-(defn writer-profile! [connections uri {:keys [conn catalogue-writer]} db]
-  (if (#{:marked :ordinary} catalogue-writer)
-    catalogue-writer
-    (let [profile (catalogue-writer-profile (or db (d/db conn)))]
-      (when-not (= :opening profile)
-        (swap! connections remember-writer-profile uri conn profile))
-      profile)))
+(defn writer-profile! [connections uri conn db]
+  (let [view (@connections uri)
+        known (:catalogue-writer view)]
+    (cond
+      (and (identical? conn (:conn view)) (#{:marked :ordinary} known)) known
+      (instance? datomic.Connection conn)
+      (let [profile (catalogue-writer-profile (or db (d/db conn)))]
+        (when-not (= :opening profile)
+          (swap! connections remember-writer-profile uri conn profile))
+        profile)
+      ;; [DX-CAT2] Why: a substitute for the connection seam cannot have native admission metadata.
+      ;; Rejected: re-opening by URI or borrowing a registered profile from a different peer.
+      :else :ordinary)))
 
 (defn catalogue-writer-required! []
   (privacy/failure! 409 "CatalogueWriterRequired"
                     "Start the gateway with TX2_ATTRIBUTE_CATALOGUE=1 or retire catalogue admission before writing."))
 
-(defn ensure-catalogue-writer! [connections uri view db]
-  (when (= :marked (writer-profile! connections uri view db))
+(defn ensure-catalogue-writer! [connections uri conn db]
+  (when (= :marked (writer-profile! connections uri conn db))
     (catalogue-writer-required!)))
 
 (defn catalogue-writable? [connections name]
   (or privacy/catalogue-enabled?
       (let [uri ((requiring-resolve 'triplex.gateway.main/db-uri) name)
-            view ((requiring-resolve 'triplex.gateway.main/connection-view) uri)]
-        (= :ordinary (writer-profile! connections uri view nil)))))
+            conn ((requiring-resolve 'triplex.gateway.main/connection) uri)]
+        (= :ordinary (writer-profile! connections uri conn nil)))))
 
 (defn complete-stale!
   "[DX-ERA2 fifth pass] Called by the key-shred worker on every pass (envelope/maintain-keys!). With
@@ -1479,6 +1485,31 @@
     (when (and (not (true? (get policy "sealed"))) (d/entid db :triplex.private/id) (seq (d/datoms db :aevt :triplex.private/id)))
       (privacy/failure! 409 "ProtectionPolicyMismatch" "The data holds sealed values"))))
 
+(defn- verify-restore-authority! [name db state binding-required?]
+  ;; [DX-CAT2] Why: a restore may reuse declarations from this database's verified authority.
+  ;; Rejected: using admission or a matching scope name as proof that a log belongs to this database.
+  (let [verified (removal-repair/verify-log name)
+        id (get (some-> (:wire verified) json/read-str) "databaseId")]
+    (when-not (and verified (= verified (dissoc state :pending-seq :pending)))
+      (privacy/unavailable!))
+    (when (if (nil? id) binding-required? (not= id (str (.id ^datomic.Database db))))
+      (privacy/failure! 409 "ProtectionCatalogueNotReady"
+                        "The removal authority could not be verified for this native database"))))
+
+(defn prepare-restore! [name conn db]
+  (let [state (privacy/cut name db true)
+        ;; [DX-CAT2] Why: the database-wide policy exists only in the authority.
+        ;; Rejected: assuming an unbound wide head leaves the native policy unchanged (there is no copy to compare).
+        binding-required? (if (removal-scope/per-account? db)
+                            (let [have (set (get (stored-policy db) "attributes"))]
+                              (some (complement have) (filter valid-attribute? (:attrs state))))
+                            true)]
+    (verify-restore-authority! name db state binding-required?)
+    ;; [DX-CAT2] Why: retire the old writer coverage before replay, even when the native ID survived.
+    ;; Rejected: keeping READY after any portion of the original history may have been replaced.
+    ((requiring-resolve 'triplex.gateway.attribute-catalogue/retire-locked!) name conn db)
+    state))
+
 (defn adopt-policy!
   "[DX-ERA2 sixth pass, V2] Once, for a database that holds no policy (moved per account by an earlier build): the
   policy of its log's head, taken only from a head that passes the log's own checks first (its database's own name,
@@ -1492,8 +1523,7 @@
       (let [h (json/read-str (:wire cut))
             ;; [DX-ERA2 seventh pass, X8] only names the protection route accepts
             policy {"attributes" (vec (filter valid-attribute? (get h "attributes"))) "sealed" (true? (get h "sealed"))}]
-        (when privacy/catalogue-enabled?
-          ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db))
+        (when privacy/catalogue-enabled? (verify-restore-authority! name db cut true))
         (when (empty? (get policy "attributes"))
           (privacy/failure! 409 "ProtectionPolicyMismatch" "The log's head names no attribute the protection route accepts"))
         (covers! name db policy)
@@ -1656,10 +1686,13 @@
             (java.nio.file.Files/createDirectories (.getParent (privacy/path name "head.json"))
                                                    (make-array java.nio.file.attribute.FileAttribute 0)))
           (doseq [x entries] (@#'privacy/save-record! name (str "erase-" (get (:entry x) "seq") ".json") (:raw x)))
-          (@#'privacy/save-record! name "head.json"
-            (json/write-str {"database" name "seq" (count entries)
-                             "seal" (if (seq entries) (privacy/sha256 (:raw (peek entries))) privacy/zeros)
-                             "attributes" attrs "sealed" sealed?}))
+          (let [head {"database" name "seq" (count entries)
+                      "seal" (if (seq entries) (privacy/sha256 (:raw (peek entries))) privacy/zeros)
+                      "attributes" attrs "sealed" sealed?}]
+            (@#'privacy/save-record! name "head.json"
+             (json/write-str (if privacy/catalogue-enabled?
+                               (assoc head "databaseId" (str (.id ^datomic.Database db)))
+                               head))))
           (swap! privacy/cache dissoc name)
           (let [after (privacy/cut name db true)]
             (privacy/clear-completed! name after)
@@ -1698,8 +1731,6 @@
   "One compare-and-set of the stored policy: `extra` appended to its attributes and to its added list. Then the log's
   copy is rewritten from it. Returns the database value after it."
   [name conn db p extra]
-  (when privacy/catalogue-enabled?
-    ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db))
   (let [next (assoc p "attributes" (into (vec (get p "attributes")) extra) "added" (into (vec (get p "added")) extra))]
     ;; [DX-ERA10, finding 5] the policy counter moves in the same transaction: a write planned with the policy before
     ;; this one is refused at the serial point (removal-scope/fence-op) and planned again under this one
@@ -2323,30 +2354,27 @@
                                                                                                     (not= k removal-scope/policy-account))] [k 0]))))
     []))
 
-(defn check-restore-policy! [db state]
-  ;; [DX-CAT2] Why: check before replaying native removals or changing counters if restore would enlarge policy.
-  ;; Rejected: accepting a readable authority copy as evidence that the restored rows were covered.
-  (when (removal-scope/per-account? db)
-    ((requiring-resolve 'triplex.gateway.attribute-catalogue/check-restore-policy!) db state (stored-policy db))))
-
 (defn rebuild!
   "After a restored copy guarded per account has replayed the log: every counter from the log, nothing declared beyond
   it, no account held."
   [conn db state]
-  (when privacy/catalogue-enabled? (check-restore-policy! db state))
   ;; [DX-ERA3 N5] never from a log behind the data: that would release accounts that lost a value
   (when-let [b (disagreement db state)] (refuse! b))
   ;; [DX-ERA2 sixth pass] the restore route replays the log's policy additions too (adding is one-way): data restored
   ;; from before an addition takes the attributes its verified log's copy has and its stored policy lacks
-  (let [p (stored-policy db) h (some-> (:wire state) json/read-str)
-        extra (when (and p h) (vec (remove (set (get p "attributes")) (get h "attributes"))))
-        ;; [DX-ERA2 seventh pass, X8] only names the protection route accepts; the others (a hand edit, storage damage)
-        ;; are skipped and logged, never stored (`:_tx/position` made every later save 400 for good)
-        bad (remove valid-attribute? extra) extra (vec (filter valid-attribute? extra))]
-    (when (seq bad)
-      (println (json/write-str {"schema" "triplex.protection-policy-copy-invalid.v1" "database" (get h "database") "skipped" (count bad)})))
-    (when (seq extra) (add-attributes! (get h "database") conn db p extra)))
-  (let [head (scope/entity db)
+  (let [h (some-> (:wire state) json/read-str)
+        name (get h "database")
+        before (stored-policy db)
+        extra (when (and before h) (vec (remove (set (get before "attributes")) (get h "attributes"))))
+        ;; [DX-ERA2 seventh pass, X8] the copy can only reinstate names accepted by the protection route.
+        bad (remove valid-attribute? extra) extra (vec (filter valid-attribute? extra))
+        db (if (and privacy/catalogue-enabled? (nil? before)) (adopt-policy! name conn db) db)
+        _ (when (seq bad)
+            (println (json/write-str {"schema" "triplex.protection-policy-copy-invalid.v1" "database" name "skipped" (count bad)})))
+        _ (when (seq extra)
+            (when privacy/catalogue-enabled? (verify-restore-authority! name db state true))
+            (add-attributes! name conn db before extra))
+        head (scope/entity db)
         n (scope/value db head :triplex.scope/removal-seq)
         ops (concat [[:db/add head :triplex.scope/removal-intent n] [:db/add head :triplex.scope/removal-held "[]"]]
                     (removal-scope/counter-ops (:entities state) (:buckets state))
