@@ -13,7 +13,7 @@ Exact protection declarations are a correctness requirement. The catalogue aims 
 7. New names select the existing solo general submission.
 8. Staging and group previews have no authority to publish cache entries.
 9. Per-peer counters report cache behavior, proposed additions, durable facts and routing.
-10. Steps 3 and 4 will consume these primitives for declaration lookup, pending-batch recovery and SDK retry.
+10. Step 3 reads exact membership at the pending commit and recovers the stored batch through startup and the key-maintenance worker.
 
 ## Step 1
 
