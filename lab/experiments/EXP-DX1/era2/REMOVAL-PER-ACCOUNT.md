@@ -2663,6 +2663,16 @@ violations; its second chunk was stopped when the fix landed.
 
 ### 20.5 The restore procedure
 
+#### Before restoring or copying a database that uses the attribute catalogue
+
+1. Keep the removal authority outside the data backups. It records catalogue retirement and the latest witnessed cut.
+2. Stop all writers before an offline restore, a copy, or a promotion that could lose writes.
+3. Open the result with a fresh `TX2_ATTRIBUTE_CATALOGUE_INCARNATION`, shared by every gateway for that database.
+4. Before starting gateways with the option off, retire admission through a recording gateway. Send
+   `POST /v1/db/{db}/catalogue-retire` with `{}` and wait for HTTP 200.
+
+See the [attribute catalogue operator rules](../cat1/OPERATOR-RULES.md).
+
 [Rewritten in the eighth pass, on `exp/DX-ERA6-removal-on-save-line`: steps 2, 3 and 5 changed, R5 and R3 of the
 seventh review.]
 

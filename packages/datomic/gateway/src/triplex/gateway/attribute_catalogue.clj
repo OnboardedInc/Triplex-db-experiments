@@ -63,14 +63,17 @@
                      (main/initialize-scope! uri scope layout head-v2 strict-clocks marker))))]
         {:conn conn :created created :existing existing :db db}))))
 
-(defn native-ready [name db]
+(defn- ready-entity [db]
   (when-let [eid (d/entid db :triplex.catalog/ready)]
     (when (= :triplex.catalog/ready (d/ident db eid))
-      (let [expected (binding-for name db)
-            entity (d/entity db eid)]
-        (when (and expected (= expected (:triplex.catalog/binding entity)))
-          (when-let [generation (:triplex.catalog/generation entity)]
-            {:eid eid :generation generation :database-id (.id ^Database db) :basis (d/basis-t db)}))))))
+      (d/entity db eid))))
+
+(defn native-ready [name db]
+  (when-let [entity (ready-entity db)]
+    (let [expected (binding-for name db)]
+      (when (and expected (= expected (:triplex.catalog/binding entity)))
+        (when-let [generation (:triplex.catalog/generation entity)]
+          {:eid (:db/id entity) :generation generation :database-id (.id ^Database db) :basis (d/basis-t db)})))))
 
 (defn- record-for [name db generation]
   (when-let [record
@@ -105,21 +108,35 @@
      (json/write-str (cond-> {"databaseId" (str database-id) "generation" (str generation) "basis" basis}
                        operation (assoc "tx" tx "operation" operation))))))
 
+(defn- native-retirement-ops [db eid]
+  (let [raw (@#'removal/stored-text db)
+        policy (when raw (json/read-str raw))]
+    (cond-> [[:db/add eid :db/ident :triplex.catalog/retired]]
+      (or (contains? policy "pending") (contains? policy "pendingBatch"))
+      (conj [:db/cas (scope/entity db) :triplex.scope/protection-policy raw
+             (json/write-str (dissoc policy "pending" "pendingBatch"))]))))
+
 (defn retirement-ops! [name db]
   ;; [DX-CAT2] Why: persist retirement before clearing the native mark, so restoring the mark cannot re-admit it.
   ;; Rejected: a database-only retirement (the original READY returns with an older backup).
-  ;; Called under the removal guard. An interrupted native transaction can be retried with the same record.
-  (when-let [eid (d/entid db :triplex.catalog/ready)]
-    (when (= :triplex.catalog/ready (d/ident db eid))
-      (let [generation (:triplex.catalog/generation (d/entity db eid))
-            raw (@#'removal/stored-text db)
-            policy (when raw (json/read-str raw))]
-        (@#'privacy/save-record! name admission-record
-         (json/write-str {"databaseId" (str (.id ^Database db)) "generation" (str generation) "retired" true}))
-        (cond-> [[:db/add eid :db/ident :triplex.catalog/retired]]
-          (or (contains? policy "pending") (contains? policy "pendingBatch"))
-          (conj [:db/cas (scope/entity db) :triplex.scope/protection-policy raw
-                 (json/write-str (dissoc policy "pending" "pendingBatch"))]))))))
+  (when-let [entity (ready-entity db)]
+    (@#'privacy/save-record! name admission-record
+     (json/write-str {"databaseId" (str (.id ^Database db))
+                      "generation" (str (:triplex.catalog/generation entity)) "retired" true}))
+    (native-retirement-ops db (:db/id entity))))
+
+(defn pending-retirement [name db]
+  (when-let [entity (ready-entity db)]
+    (when-let [generation (:triplex.catalog/generation entity)]
+      (when (and (or sql/url privacy/root)
+                 (true? (get (record-for name db generation) "retired")))
+        (:db/id entity)))))
+
+(defn resume-retirement-locked! [name conn db]
+  ;; [DX-CAT2] Why: recheck the durable intent against the synchronized database under the scope guard.
+  ;; Rejected: using readiness to find interrupted retirements (the durable intent already disables admission).
+  (when-let [eid (pending-retirement name db)]
+    (:db-after (removal/transact! conn (native-retirement-ops db eid)))))
 
 (defn retire-locked! [name conn db]
   (if-let [ops (seq (retirement-ops! name db))]

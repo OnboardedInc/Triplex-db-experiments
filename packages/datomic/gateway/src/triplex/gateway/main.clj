@@ -627,6 +627,7 @@
                                               ((requiring-resolve 'triplex.gateway.removal-commit/writer-profile!)
                                                connections uri view nil)))
                                   writes? (#{"transact" "fence" "settings" "request-index" "protection" "erase"
+                                             "index-declaration" "index-backfill"
                                              "restore-erasure" "removal-per-account" "removal-commit-boundary"
                                              "removal-log-reconcile" "removal-log-rebuild" "removal-replay-rule"
                                              "removal-stamp-required" "removal-policy-copy-drop" "catalogue-retire"} action)]
