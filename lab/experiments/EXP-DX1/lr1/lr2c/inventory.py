@@ -12,7 +12,8 @@
    Other files: lines beginning with a comment marker are skipped.
 2. Lazy lookups, in the gateway's non-test sources, read as code. Every requiring-resolve, anywhere (not only in call
    position): a literal `(requiring-resolve '<symbol>)` must be in the review's list (review1/common.clj lazy-syms), which
-   inventory.clj and served.clj check at run time; any other use must be in INDIRECT (today: account-claims' install
+   inventory.clj and served.clj check at run time, or at the file sites classified in STARTUP_REPORT below. Any other
+   use must be in INDIRECT (today: account-claims' install
    loop, whose targets review1/inventory.clj lists). And every other dynamic lookup or load (resolve, ns-resolve,
    find-var, find-ns, require outside an ns form, load, load-file, load-string) and every unload or unbind (remove-ns,
    ns-unmap, .unbindRoot, :reload), counted per file, must equal DYNAMIC: today's sites, each with its reason (review 1's
@@ -40,6 +41,13 @@ MANIFEST = {
     "lab/experiments/EXP-DX1/n1r/replies2.clj": (1, "not an entry point: the review copy of n1-keys/replies2.clj"),
 }
 GW = "packages/datomic/gateway/src/triplex/gateway/"
+# [DX-MRG5, ruling (g)] Why: a startup report that reads settings and writes nothing.
+# Rejected: adding it to the answer-path preload (the report runs only when the startup flag is set).
+STARTUP_REPORT = {
+    "triplex.gateway.release-profile/print-settings!": ("ha_observer.clj", "main.clj"),
+    "triplex.gateway.removal-commit/worker-complete-ms": ("release_profile.clj",),
+    "triplex.gateway.removal-commit/worker-database-wide": ("release_profile.clj",),
+}
 INDIRECT = {GW + "account_claims.clj": (1, "(alter-var-root (requiring-resolve sym)) over install-sites, at its own load")}
 DYNAMIC = {  # (file, form) -> (count, reason): every site today (review 1, Q1)
     (GW + "main.clj", "require"): (1, "the hook's own require, under REQUIRE_LOCK"),
@@ -145,7 +153,15 @@ def check(repo, out, extra=None, quiet=False):
         for form, rx in FORMS.items():
             k = len(rx.findall(body))
             if k: dynamic[(f, form)] = k
-    new = sorted(set(sites) - listed_syms)
+    startup_report = set()
+    for symbol, expected in STARTUP_REPORT.items():
+        observed = tuple(sorted(sites.get(symbol, ())))
+        if observed == expected:
+            startup_report.add(symbol)
+        else:
+            ok = False
+            say(f"LR2C_INVENTORY startup report DIFFERS {symbol}: found {observed}, manifest {expected}")
+    new = sorted(set(sites) - listed_syms - startup_report)
     gone = sorted(listed_syms - set(sites))
     for f in sorted(set(indirect) | set(INDIRECT)):
         if indirect.get(f, 0) != INDIRECT.get(f, (0,))[0]:
