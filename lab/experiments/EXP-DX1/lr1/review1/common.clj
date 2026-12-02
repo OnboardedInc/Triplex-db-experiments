@@ -17,7 +17,8 @@
     triplex.gateway.attribute-catalogue/open-scope! triplex.gateway.attribute-catalogue/checkpoint!
     triplex.gateway.attribute-catalogue/native-ready
     triplex.gateway.attribute-catalogue/retire! triplex.gateway.attribute-catalogue/retire-locked!
-    triplex.gateway.attribute-catalogue/retirement-ops!
+    triplex.gateway.attribute-catalogue/retirement-ops! triplex.gateway.attribute-catalogue/pending-retirement
+    triplex.gateway.attribute-catalogue/resume-retirement-locked!
     triplex.gateway.attribute-catalogue/ready triplex.gateway.attribute-catalogue/require-ready!
     triplex.gateway.catalogue-write/additions triplex.gateway.catalogue-write/close!
     triplex.gateway.catalogue-write/context triplex.gateway.catalogue-write/observe!

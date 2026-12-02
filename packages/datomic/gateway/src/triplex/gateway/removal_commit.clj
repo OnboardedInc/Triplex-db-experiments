@@ -1970,31 +1970,36 @@
        ((requiring-resolve 'triplex.gateway.attribute-catalogue/ready) name db)
        (or (get policy "pendingBatch") (seq (get policy "pending")) (catalogue-copy-needed? name policy))))
 
+(defn- recover-catalogue-policy-locked! [name conn db]
+  (let [policy (stored-policy db)]
+    (when (catalogue-policy-work? name db policy)
+      (let [after (cond
+                    (get policy "pendingBatch")
+                    (first (finish-catalogue-batch! name conn db (get policy "pendingBatch")))
+
+                    ;; [DX-CAT2] Why: early builds recorded a flat list that can combine several requests.
+                    ;; Rejected: granting any part of a request whose original batch cannot be recovered.
+                    (seq (get policy "pending"))
+                    (first (pending-finish! name conn db (get policy "pending") []))
+
+                    :else db)
+            current (stored-policy after)]
+        ;; [DX-CAT2] Why: the finishing CAS may have landed before the authority copy was published.
+        ;; Rejected: treating an empty pending list as proof that publication happened.
+        (when (catalogue-copy-needed? name current)
+          (if (privacy/record-text name "head.json")
+            (copy-follows! name after)
+            (rebuild-locked! name conn false)))))))
+
 (defn- recover-catalogue-policy! [name conn]
   (let [observed (d/db conn)]
-    (when (catalogue-policy-work? name observed (stored-policy observed))
+    (when (or ((requiring-resolve 'triplex.gateway.attribute-catalogue/pending-retirement) name observed)
+              (catalogue-policy-work? name observed (stored-policy observed)))
       (privacy/guard name
         (fn []
-          (let [db (erase/sync! conn)
-                policy (stored-policy db)]
-            (when (catalogue-policy-work? name db policy)
-              (let [after (cond
-                            (get policy "pendingBatch")
-                            (first (finish-catalogue-batch! name conn db (get policy "pendingBatch")))
-
-                            ;; [DX-CAT2] Why: early builds recorded a flat list that can combine several requests.
-                            ;; Rejected: granting any part of a request whose original batch cannot be recovered.
-                            (seq (get policy "pending"))
-                            (first (pending-finish! name conn db (get policy "pending") []))
-
-                            :else db)
-                    current (stored-policy after)]
-                ;; [DX-CAT2] Why: the finishing CAS may have landed before the authority copy was published.
-                ;; Rejected: treating an empty pending list as proof that publication happened.
-                (when (catalogue-copy-needed? name current)
-                  (if (privacy/record-text name "head.json")
-                    (copy-follows! name after)
-                    (rebuild-locked! name conn false)))))))))))
+          (let [db (erase/sync! conn)]
+            (or ((requiring-resolve 'triplex.gateway.attribute-catalogue/resume-retirement-locked!) name conn db)
+                (recover-catalogue-policy-locked! name conn db))))))))
 
 (defonce ^:private catalogue-recovery-cursor (atom nil))
 

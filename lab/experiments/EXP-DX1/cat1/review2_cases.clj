@@ -266,7 +266,7 @@
           (is (= (dissoc before :attrs) (dissoc (snapshot after) :attrs))))
         (is (= [200 nil] (fixture/outcome (declare! (atom {}) name [":next"]))))))))
 
-(deftest interrupted-retirement-does-not-strand-pending
+(defn interrupted-retirement! [recover!]
   (with-world
     (fn [name conn writer declarer]
       (is (= [200 nil] (fixture/outcome (send! writer name "transact" (frame "retirement-row" ":unrelated" "keep")))))
@@ -288,29 +288,51 @@
           #(send! declarer name "catalogue-retire" {}))
         (is (true? (bounded stopped "retirement intent")))
         (is (= fields (get (removal/stored-policy pending) "pending")))
-        (is (true? (get (json/read-str (privacy/record-text name "catalogue-admission.json")) "retired")))
-        (let [db (d/db conn)]
-          (is (= :triplex.catalog/ready (d/ident db (d/entid db :triplex.catalog/ready)))))
-        (main/removal-start-check! (constantly [name]))
+        (let [db (erase/sync! conn)
+              ready (d/entid db :triplex.catalog/ready)
+              intent (privacy/record-text name "catalogue-admission.json")
+              record (json/read-str intent)
+              head (privacy/record-text name "head.json")]
+          (is (true? (get record "retired")))
+          (is (= :triplex.catalog/ready (d/ident db ready)))
+          ;; [DX-CAT2] Why: old authority data can share a scope name with another native database or generation.
+          ;; Rejected: treating a tombstone at the right path as sufficient to clear native policy.
+          (try
+            (doseq [field ["databaseId" "generation"]]
+              (save-record name "catalogue-admission.json" (json/write-str (assoc record field "other")))
+              (is (nil? (privacy/guard name
+                          #((requiring-resolve 'triplex.gateway.attribute-catalogue/resume-retirement-locked!)
+                            name conn (erase/sync! conn)))))
+              (is (= (d/basis-t db) (d/basis-t (erase/sync! conn)))))
+            (finally (save-record name "catalogue-admission.json" intent)))
+          (recover! name)
+          (let [after (erase/sync! conn)]
+            (is (= :triplex.catalog/retired (d/ident after ready)))
+            (is (not-any? #(contains? (removal/stored-policy after) %) ["pending" "pendingBatch"]))
+            (is (= before (snapshot after)))
+            (is (= head (privacy/record-text name "head.json")))
+            (is (= intent (privacy/record-text name "catalogue-admission.json")))
+            (is (= (inc (count (policy-history pending))) (count (policy-history after)))))
+          (is (= [200 nil] (fixture/outcome
+                            (send! writer name "transact" (frame "resume-save" (first fields) "resumed"))))))))))
+
+(deftest interrupted-retirement-does-not-strand-pending
+  (t/testing "startup only"
+    (interrupted-retirement! #(main/removal-start-check! (constantly [%]))))
+  (t/testing "two worker passes without startup recovery"
+    (interrupted-retirement!
+      (fn [name]
         (let [recover-var (requiring-resolve 'triplex.gateway.removal-commit/recover-catalogue-policy!)
               recover @recover-var
               passes (atom 0)
               polled-twice (promise)]
-          (with-redefs-fn {recover-var (fn [scope db]
-                                         (let [result (recover scope db)]
+          (with-redefs-fn {recover-var (fn [scope conn]
+                                         (let [result (recover scope conn)]
                                            (when (and (= scope name) (= 2 (swap! passes inc)))
                                              (deliver polled-twice true))
                                            result))}
             #(do (envelope/start!)
-                 (bounded polled-twice "two recovery passes"))))
-        (let [after (erase/sync! conn)]
-          (is (not-any? #(contains? (removal/stored-policy after) %) ["pending" "pendingBatch"]))
-          (is (= before (snapshot after))))
-        (is (= [200 nil] (fixture/outcome
-                          (send! writer name "transact" (frame "resume-save" (first fields) "resumed")))))
-        ;; A second legitimate retirement resumes the durable intent, independent of startup.
-        (is (= [200 nil] (fixture/outcome (send! declarer name "catalogue-retire" {}))))
-        (is (not-any? #(contains? (removal/stored-policy (erase/sync! conn)) %) ["pending" "pendingBatch"]))))))
+                 (bounded polled-twice "two recovery passes"))))))))
 
 (deftest option-off-preserves-bounded-checks
   (with-world
