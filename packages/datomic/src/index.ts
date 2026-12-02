@@ -75,6 +75,7 @@ export function makeDatomicRuntime(options: {
 }
 export * from "./codec.js";
 export * from "./DatomicClient.js";
+export { isProtectedAttributePending } from "./DatomicClient.js";
 export { orderedSaveIdentity, wideOrderedSaveIdentity, type OrderedSaveIdentity } from "./orderedSaveIdentity.js";
 export {
   makeDatomicStorageAdapter,

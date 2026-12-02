@@ -45,6 +45,8 @@ import {
 
 export type DatomicWriteClass = "live" | "import" | "activation" | "notice";
 
+const protectedAttributePending = "ProtectedAttributePending";
+
 export class DatomicHttpError extends Error {
   readonly _tag = "DatomicHttpError";
   constructor(
@@ -61,6 +63,21 @@ export class DatomicHttpError extends Error {
     super(message);
   }
 }
+
+/** Identifies a definite save refusal while a protection declaration is pending. */
+export function isProtectedAttributePending(
+  error: unknown,
+): error is DatomicHttpError & {
+  readonly status: 409;
+  readonly code: typeof protectedAttributePending;
+} {
+  return (
+    error instanceof DatomicHttpError &&
+    error.status === 409 &&
+    error.code === protectedAttributePending
+  );
+}
+
 // [DX-W3] Why: a gateway started with TX2_READ_WAIT_LIMIT answers a read beyond its permit queue with 503 "ReadBusy"
 // at once instead of holding a web thread. Reads are idempotent, so the client waits the suggested delay and asks
 // again within the same deadline. Rejected: retrying writes (a write's outcome must stay single) and retrying any 503.
@@ -844,19 +861,35 @@ export class DatomicClient {
                     }
                   : undefined;
               if (sample) observation?.requests.push(sample);
-              if (status < 200 || status >= 300)
+              if (status < 200 || status >= 300) {
+                const code = String(data["code"] ?? "GatewayError");
+                let retryAfterMs =
+                  typeof data["retryAfterMs"] === "number" ? data["retryAfterMs"] : undefined;
+                // [DX-SDK7] Why: expose the gateway's delay for caller-led resubmission.
+                // Rejected: automatic resubmission (the caller owns the original save and its source).
+                if (
+                  retryAfterMs === undefined &&
+                  status === 409 &&
+                  code === protectedAttributePending
+                ) {
+                  const retryAfter = res.headersDistinct["retry-after"];
+                  const seconds = retryAfter?.[0];
+                  if (retryAfter?.length === 1 && seconds !== undefined && /^\d+$/.test(seconds)) {
+                    retryAfterMs = Math.max(1, Math.min(5_000, Number(seconds) * 1_000));
+                  }
+                }
                 reject(
                   new DatomicHttpError(
                     status,
-                    String(data["code"] ?? "GatewayError"),
+                    code,
                     String(data["message"] ?? "Gateway request failed"),
                     typeof data["maximum"] === "number" ? data["maximum"] : undefined,
                     typeof data["route"] === "string" ? data["route"] : undefined,
-                    typeof data["retryAfterMs"] === "number" ? data["retryAfterMs"] : undefined,
+                    retryAfterMs,
                     data["fallback"] === "sweep" || data["fallback"] === "none" ? data["fallback"] : undefined,
                   ),
                 );
-              else {
+              } else {
                 if (sample) this.onRequest?.(sample);
                 resolve(data as T);
               }
