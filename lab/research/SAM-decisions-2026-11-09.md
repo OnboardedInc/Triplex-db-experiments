@@ -1238,3 +1238,10 @@ And, while the plan was being written:
 > How close are we to getting v0.1 completed?
 
 (A question; answered with the steps done and the steps left to the 0.1 tag. No decision in it.)
+
+### 2026-12-02 15:41 EST
+
+> Can we do more with Codex at one time? Are we using Codex Astra, some way to build this faster? What do you need from me? I want, ideally, that we can do the Google sign-in like we're using for other things but the email code is fine. What do you want me to look at? Do you want to look at the access application or something? I don't understand what I'm looking at.
+
+- **Decisions in the message:** the emailed code is acceptable for the docs sign-in; Google sign-in is the preference if it can be had.
+- **Reading (orchestrator's):** "the email code is fine" settles the look at the Access policy: the docs may be deployed behind the application as created (company-domain emails, one-time code). Google sign-in goes on the list for after 0.1 because this Cloudflare account has no Google identity provider and adding one needs credentials only he can create. He wants more done in parallel where it does not wait on the serial merge.
