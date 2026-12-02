@@ -1485,23 +1485,26 @@
     (when (and (not (true? (get policy "sealed"))) (d/entid db :triplex.private/id) (seq (d/datoms db :aevt :triplex.private/id)))
       (privacy/failure! 409 "ProtectionPolicyMismatch" "The data holds sealed values"))))
 
-(defn- verify-restore-authority! [name db state policy-change?]
+(defn- verify-restore-authority! [name db state binding-required?]
   ;; [DX-CAT2] Why: a restore may reuse declarations from this database's verified authority.
   ;; Rejected: using admission or a matching scope name as proof that a log belongs to this database.
   (let [verified (removal-repair/verify-log name)
         id (get (some-> (:wire verified) json/read-str) "databaseId")]
     (when-not (and verified (= verified (dissoc state :pending-seq :pending)))
       (privacy/unavailable!))
-    (when (if (nil? id) policy-change? (not= id (str (.id ^datomic.Database db))))
+    (when (if (nil? id) binding-required? (not= id (str (.id ^datomic.Database db))))
       (privacy/failure! 409 "ProtectionCatalogueNotReady"
                         "The removal authority could not be verified for this native database"))))
 
 (defn prepare-restore! [name conn db]
   (let [state (privacy/cut name db true)
-        policy-change? (when (removal-scope/per-account? db)
-                         (let [have (set (get (stored-policy db) "attributes"))]
-                           (some (complement have) (filter valid-attribute? (:attrs state)))))]
-    (verify-restore-authority! name db state policy-change?)
+        ;; [DX-CAT2] Why: the database-wide policy exists only in the authority.
+        ;; Rejected: assuming an unbound wide head leaves the native policy unchanged (there is no copy to compare).
+        binding-required? (if (removal-scope/per-account? db)
+                            (let [have (set (get (stored-policy db) "attributes"))]
+                              (some (complement have) (filter valid-attribute? (:attrs state))))
+                            true)]
+    (verify-restore-authority! name db state binding-required?)
     ;; [DX-CAT2] Why: retire the old writer coverage before replay, even when the native ID survived.
     ;; Rejected: keeping READY after any portion of the original history may have been replaced.
     ((requiring-resolve 'triplex.gateway.attribute-catalogue/retire-locked!) name conn db)

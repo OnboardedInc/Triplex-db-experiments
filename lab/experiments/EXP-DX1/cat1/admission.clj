@@ -178,6 +178,30 @@
                         (set (map :v (d/datoms (erase/sync! conn) :aevt :triplex.catalog/seen))))))))))))
   (println "DX-CAT2 restore lineage: own policy reinstated, foreign head refused before retirement"))
 
+(defn restore-wide-lineage []
+  (wfix1-regression/in-scope
+   (fn [name conn]
+     (let [send (fn [action body]
+                  (wfix1-regression/outcome (wfix1-regression/route name "v2" action body)))]
+       (expect "initial wide policy" [200 nil] (send "protection" (protection [":initial"])))
+       (let [own (privacy/record-text name "head.json")
+             db (erase/sync! conn)
+             generation (:generation (catalogue/ready name db))]
+         (expect "wide policy is in the authority only" nil (removal/stored-policy db))
+         (@#'privacy/save-record! name "head.json"
+           (json/write-str (-> (json/read-str own)
+                               (dissoc "databaseId")
+                               (assoc "attributes" [":initial" ":foreign"]))))
+         (swap! privacy/cache dissoc name)
+         (refused "unbound wide result" conn #(send "restore-erasure" {}))
+         (expect "wide refusal keeps admission" generation (:generation (catalogue/ready name (erase/sync! conn))))
+         (@#'privacy/save-record! name "head.json" own)
+         (swap! privacy/cache dissoc name)
+         (expect "own wide head restores" [200 nil] (send "restore-erasure" {}))
+         (expect "wide restore retires admission" nil (catalogue/ready name (erase/sync! conn)))
+         (expect "wide restore keeps the authority policy" own (privacy/record-text name "head.json"))))))
+  (println "DX-CAT2 wide restore lineage: bound authority accepted, unbound authority refused"))
+
 (defn moved-back []
   (let [scope-text (scope "moved-back")
         name (get (ok "fresh open" (post 8080 "/v1/db/create" {"scope" scope-text "layout" "lean"})) "db")
@@ -222,7 +246,7 @@
 
 (case (System/getenv "DX_CAT2_ADMISSION_PHASE")
   nil nil
-  "first" (do (race-open-save) (old-and-copied) (restore-lineage) (moved-back))
+  "first" (do (race-open-save) (old-and-copied) (restore-lineage) (restore-wide-lineage) (moved-back))
   "restart" (restart)
   "off-writer" (off-writer)
   (throw (ex-info "Unknown admission phase" {})))
