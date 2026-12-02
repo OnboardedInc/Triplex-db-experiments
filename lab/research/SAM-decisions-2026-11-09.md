@@ -1206,3 +1206,10 @@ And, while the plan was being written:
 
 - **Decision in the message:** use the Chrome DevTools browser tools, not the Chrome extension, to look at the Cloudflare dashboard for the docs sign-in gate.
 - **Reading (orchestrator's):** this covers looking and preparing; the sign-in gate is still shown to him before the docs go live. If that browser is not signed in to Cloudflare, he signs in himself; the orchestrator types no password.
+
+### 2026-12-02 10:17 EST
+
+> also dont you have a login to wrangler cli?
+
+- **Decision in the message:** none stated; a pointer that the Wrangler login on this Mac may be enough for the docs sign-in gate.
+- **Reading (orchestrator's):** check what that login's permissions cover before asking him to sign in anywhere; `wrangler whoami` stays unused.
