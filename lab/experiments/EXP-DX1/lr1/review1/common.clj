@@ -12,6 +12,17 @@
     triplex.gateway.account-claims/on? triplex.gateway.account-claims/plain triplex.gateway.account-claims/route-data
     triplex.gateway.account-claims/route-plan triplex.gateway.account-claims/setting-t triplex.gateway.account-claims/stored-command
     triplex.gateway.account-claims/stored-ids triplex.gateway.account-claims/turn-on! triplex.gateway.at-least/await!
+    ;; [DX-CAT2] The answer-path hook loads these only in the catalogue profile.
+    triplex.gateway.attribute-catalogue/check-declaration! triplex.gateway.attribute-catalogue/check-restore-policy!
+    triplex.gateway.attribute-catalogue/open-scope! triplex.gateway.attribute-catalogue/checkpoint!
+    triplex.gateway.attribute-catalogue/native-ready
+    triplex.gateway.attribute-catalogue/retire! triplex.gateway.attribute-catalogue/retire-locked!
+    triplex.gateway.attribute-catalogue/retirement-ops! triplex.gateway.attribute-catalogue/pending-retirement
+    triplex.gateway.attribute-catalogue/resume-retirement-locked!
+    triplex.gateway.attribute-catalogue/ready triplex.gateway.attribute-catalogue/require-ready!
+    triplex.gateway.catalogue-write/additions triplex.gateway.catalogue-write/close!
+    triplex.gateway.catalogue-write/context triplex.gateway.catalogue-write/observe!
+    triplex.gateway.catalogue-write/open! triplex.gateway.catalogue-write/routed! triplex.gateway.catalogue-write/stats
     triplex.gateway.failures/note! triplex.gateway.group/persisted-account triplex.gateway.import-bound/bound!
     triplex.gateway.import-bound/read-set! triplex.gateway.import-bound/removal-families triplex.gateway.key-pool/provision!
     triplex.gateway.key-pool/take-key-refilled! triplex.gateway.layout-replay/run! triplex.gateway.outcome/decided?
@@ -29,10 +40,15 @@
     ;; symbols: removal-commit, removal-repair and removal-ack (the hook loads them, last), removal-scope, main and
     ;; account-claims' encode (main loads removal-scope and itself; the hook loads account-claims).
     triplex.gateway.account-claims/encode triplex.gateway.main/connection triplex.gateway.main/db-uri
+    triplex.gateway.main/connection-view triplex.gateway.main/connections
+    triplex.gateway.removal-commit/catalogue-writer-profile triplex.gateway.removal-commit/catalogue-writer-required!
+    triplex.gateway.removal-commit/catalogue-writable? triplex.gateway.removal-commit/ensure-catalogue-writer!
+    triplex.gateway.removal-commit/writer-profile!
     triplex.gateway.removal-ack/acknowledged! triplex.gateway.removal-ack/journal
     triplex.gateway.removal-commit/*frame-input* triplex.gateway.removal-commit/*replay-rule*
     triplex.gateway.removal-commit/adopt-policy! triplex.gateway.removal-commit/after-refusal
     triplex.gateway.removal-commit/before-move-back! triplex.gateway.removal-commit/boundary-moved?
+    triplex.gateway.removal-commit/check-restore-policy! triplex.gateway.removal-commit/stored-policy
     triplex.gateway.removal-commit/check-source! triplex.gateway.removal-commit/check-writes!
     triplex.gateway.removal-commit/clear-rows triplex.gateway.removal-commit/complete-pending!
     triplex.gateway.removal-commit/complete-stale! triplex.gateway.removal-commit/consistent?
@@ -49,6 +65,7 @@
     triplex.gateway.removal-commit/served triplex.gateway.removal-commit/stale-counter-ops
     triplex.gateway.removal-commit/staged-check!
     triplex.gateway.removal-commit/stamp-required! triplex.gateway.removal-commit/stamp-required-permitted
+    triplex.gateway.removal-commit/recover-catalogue-policies!
     triplex.gateway.removal-commit/start-check! triplex.gateway.removal-commit/ticket-intent-ops
     triplex.gateway.removal-commit/turn-on! triplex.gateway.removal-commit/turn-on-replay-rule!
     triplex.gateway.removal-commit/typed-failure triplex.gateway.removal-commit/unsealed-declare!
@@ -65,7 +82,14 @@
     (cond (not (contains? (loaded-libs) n)) (if (find-ns n) :mid-load :not-loaded)
           :else (if-let [v (resolve s)] (if (.isBound ^clojure.lang.Var v) :bound :UNBOUND) :MISSING))))
 
-(defn not-bound [] (into (sorted-map) (keep (fn [s] (let [x (sym-state s)] (when (not= x :bound) [(str s) x]))) lazy-syms)))
+(defn not-bound []
+  (let [catalogue? (= "1" (System/getenv "TX2_ATTRIBUTE_CATALOGUE"))]
+    (into (sorted-map)
+          (keep (fn [s]
+                  (when (or catalogue? (not (#{"triplex.gateway.attribute-catalogue" "triplex.gateway.catalogue-write"} (namespace s))))
+                    (let [x (sym-state s)]
+                      (when (not= x :bound) [(str s) x])))))
+          lazy-syms)))
 
 (defn unload! [n]
   (remove-ns n)

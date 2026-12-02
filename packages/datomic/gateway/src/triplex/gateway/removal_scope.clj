@@ -320,6 +320,14 @@
                              [:db/add head :triplex.scope/removal-seq n]
                              ;; [DX-ERA3 F1] nothing declared beyond the log
                              [:db/add head :triplex.scope/removal-intent n]])
+                ops (if privacy/catalogue-enabled?
+                      (if ops
+                        (if back?
+                          (into ops ((requiring-resolve 'triplex.gateway.attribute-catalogue/retirement-ops!) name db))
+                          (do ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db)
+                              ops))
+                        ops)
+                      ops)
                 ;; [DX-ERA3] and every native counter the log does not derive goes back to 0 (a held account or subject
                 ;; left by a removal that never reached its intent, or by an earlier move)
                 counters (when (and ops (not back?))

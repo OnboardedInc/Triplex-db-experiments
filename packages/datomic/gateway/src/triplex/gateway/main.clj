@@ -46,21 +46,35 @@
 (def uri-template (or (System/getenv "DATOMIC_URI_TEMPLATE") "datomic:dev://127.0.0.1:4334/{db}"))
 (defn db-uri [name] (clojure.string/replace uri-template "{db}" name))
 (def connections (atom {}))
+
  ;; [EXP-DX1] Why: opening a connection must not introduce a no-argument sync on a read route.
 ;; Rejected: lazy initial sync inside connection (a cold read would contact the transactor).
  ;; [DX-B7-S3] Why: bind every cached read to its connection generation, even when delete/recreate races an old response.
 ;; Rejected: database name or a lazily recreated config token alone (an old request can republish either).
-(defn connection-view [uri]
-  (or (@connections uri)
-      (locking connections
-        (or (@connections uri)
-            (let [conn (d/connect uri) watch (feed/subscribe! conn (when recent/enabled #(recent/make-state (d/basis-t (trace/span "d/db" "peer-call" (d/db conn)))))) view {:conn conn :generation (Object.) :recent (:recent watch)}]
-              (swap! connections assoc uri view) view)))))
+(defn connection-view
+  ([uri] (connection-view uri false))
+  ([uri created-here?]
+   (or (@connections uri)
+       (locking connections
+         (or (@connections uri)
+             (let [conn (d/connect uri)
+                   profile (cond
+                             privacy/catalogue-enabled?
+                             (do ((requiring-resolve 'triplex.gateway.catalogue-write/open!) conn) nil)
+                             ;; Only the native creation winner can enroll, so a fresh off birth is already known.
+                             created-here? :ordinary
+                             ;; [DX-CAT2] Why: keep profile helpers in the existing late-loaded removal namespace.
+                             ;; Rejected: compiling new helpers before the reader generates the layout replay function's name.
+                             :else ((requiring-resolve 'triplex.gateway.removal-commit/catalogue-writer-profile) (d/db conn)))
+                   watch (feed/subscribe! conn (when recent/enabled #(recent/make-state (d/basis-t (trace/span "d/db" "peer-call" (d/db conn))))))
+                   view {:conn conn :generation (Object.) :recent (:recent watch) :catalogue-writer profile}]
+               (swap! connections assoc uri view) view))))))
 (defn connection [uri] (:conn (connection-view uri)))
 (defn sync-db [uri] (let [result (trace/span "d/sync" "peer-wait" (deref (d/sync (connection uri)) 2000 ::timeout))]
                      (when (= result ::timeout) (throw (ex-info "Sync deadline exceeded" {:status 503 :code "SyncTimeout"}))) result))
 (def scope-name scope/name-for)
 (defn stored-scope [db] (when (d/entid db :triplex.scope/key) (:v (first (d/datoms db :aevt :triplex.scope/key)))))
+
 (defn assert-scope [db scope]
   (when-let [existing (stored-scope db)]
     (when-not (= existing scope) (throw (ex-info "Database name collision" {:status 409 :code "ScopeCollision"})))))
@@ -70,13 +84,14 @@
   ([uri scope] (initialize-scope! uri scope "legacy" false))
   ([uri scope layout] (initialize-scope! uri scope layout true))
   ([uri scope layout head-v2] (initialize-scope! uri scope layout head-v2 false))
-  ([uri scope layout head-v2 strict-clocks]
+  ([uri scope layout head-v2 strict-clocks] (initialize-scope! uri scope layout head-v2 strict-clocks nil))
+  ([uri scope layout head-v2 strict-clocks birth]
   ;; [EXP-DA01] Why: a stale first opener must never reset a writer's position. Rejected: check-then-upsert of the scope header (concurrent initialization race).
   (try
-    (:db-after (trace/span "d/transact" "peer-wait" @(d/transact (connection uri)
-       [{:db/id (d/tempid :db.part/user) :triplex.scope/bootstrap "singleton"}
-        (cond-> {:triplex.scope/key scope :triplex.scope/strict-record-clocks (boolean strict-clocks) :triplex.scope/position 0 :triplex.scope/position-regular true :triplex.scope/rows-version (if (= layout "lean") (if slim-rows? 4 3) 2) :triplex.scope/feed-version 2 :triplex.scope/schema-hash schema/schema-hash}
-          head-v2 (assoc :triplex.scope/head-version 2))])))
+    (let [ops [{:db/id (d/tempid :db.part/user) :triplex.scope/bootstrap "singleton"}
+               (cond-> {:triplex.scope/key scope :triplex.scope/strict-record-clocks (boolean strict-clocks) :triplex.scope/position 0 :triplex.scope/position-regular true :triplex.scope/rows-version (if (= layout "lean") (if slim-rows? 4 3) 2) :triplex.scope/feed-version 2 :triplex.scope/schema-hash schema/schema-hash}
+                 head-v2 (assoc :triplex.scope/head-version 2))]]
+      (:db-after (trace/span "d/transact" "peer-wait" @(d/transact (connection uri) (if birth (conj ops birth) ops)))))
     (catch Exception e
       (let [current (sync-db uri)]
         (assert-scope current scope)
@@ -94,19 +109,29 @@
   ;; Rejected: a no-argument sync for each metadata lookup (the third timed out on the populated 100k scope), or using a stale peer value without sync.
   (let [name (scope-name scope)
         uri (db-uri name)
-        created (d/create-database uri)
-        conn (connection uri)
-        initial (sync-db uri)
-        _ (assert-scope initial scope)
-        existing (some? (stored-scope initial))
+        opened (when privacy/catalogue-enabled?
+                 ((requiring-resolve 'triplex.gateway.attribute-catalogue/open-scope!) name uri scope layout head-v2 strict-clocks))
+        created (if opened (:created opened) (d/create-database uri))
+        conn (if opened (:conn opened) (:conn (connection-view uri created)))
+        initial (if opened (:db opened) (sync-db uri))
+        _ (when-not opened (assert-scope initial scope))
+        _ (when-not opened
+            ((requiring-resolve 'triplex.gateway.removal-commit/ensure-catalogue-writer!)
+             connections uri (connection-view uri) initial))
+        existing (if opened (:existing opened) (some? (stored-scope initial)))
         _ (trace/attribute! :scopeReopen existing)
-        initialized (if existing
+        initialized (if opened
                       initial
-                      (let [after-schema (:db-after (trace/span "d/transact" "peer-wait" @(d/transact conn schema/schema)))]
-                        (assert-scope after-schema scope)
-                        (if (stored-scope after-schema)
-                          after-schema
-                          (initialize-scope! uri scope layout head-v2 strict-clocks))))
+                      (if existing
+                        initial
+                        (let [after-schema (:db-after (trace/span "d/transact" "peer-wait" @(d/transact conn schema/schema)))]
+                          (assert-scope after-schema scope)
+                          (if (stored-scope after-schema)
+                            after-schema
+                            (initialize-scope! uri scope layout head-v2 strict-clocks)))))
+        _ (when-not opened
+            ((requiring-resolve 'triplex.gateway.removal-commit/ensure-catalogue-writer!)
+             connections uri (connection-view uri) initialized))
         schema-ready (if (= schema/schema-hash (:triplex.scope/schema-hash (d/entity initialized [:triplex.scope/key scope])))
                        initialized
                        (do
@@ -135,7 +160,12 @@
 (defn delete-scope! [base scope]
   (let [name (scope-name scope) uri (db-uri name)
         existed (some #{name} (d/get-database-names (db-uri "*")))]
-    (when existed (assert-scope (sync-db uri) scope))
+    (when existed
+      (let [db (sync-db uri)]
+        (assert-scope db scope)
+        (when-not privacy/catalogue-enabled?
+          ((requiring-resolve 'triplex.gateway.removal-commit/ensure-catalogue-writer!)
+           connections uri (connection-view uri) db))))
     ;; [EXP-DA00] Why: releasing the last mem peer may destroy it before delete. Rejected: release-first (selftest-3 returned false).
     (let [deleted (d/delete-database uri)]
       ;; [DX-ERA2 sixth pass, V5] guarded per account (the option on): its removal log and keys leave the authority too.
@@ -143,7 +173,12 @@
       ;; database already gone, retires the log then.
       (when (and removal-scope/enabled (or deleted (not existed))) ((requiring-resolve 'triplex.gateway.removal-repair/retire-log!) name))
       (reach/forget! name)
-      (when-let [view (@connections uri)] (let [conn (:conn view)] (feed/unsubscribe! conn) (d/release conn) (swap! connections dissoc uri)))
+      (when-let [view (@connections uri)]
+        (let [conn (:conn view)]
+          (feed/unsubscribe! conn)
+          (when privacy/catalogue-enabled? ((requiring-resolve 'triplex.gateway.catalogue-write/close!) conn))
+          (d/release conn)
+          (swap! connections dissoc uri)))
         {:db name :deleted deleted})))
 (defn basis
   ([base name] (basis base name nil))
@@ -347,6 +382,7 @@
       (and (= :get request-method) (= uri "/v2/admin/threads")) (response 200 (thread-stats))
       (and (= :post request-method) (= uri "/v2/admin/threads/reset")) (do (reset-thread-peaks!) (response 200 (thread-stats)))
       (= uri "/v2/admin/scan-stats") (response 200 (cond-> (assoc @stats/counts :idMemo (reach/id-memo-stats) :pinnedShortcut (pinned/stats) :readPrefetch (uncached/stats) :entityCache (let [base (entity-cache/stats) extra (recent/stats)] (assoc (merge base extra) :bytes (+ (:bytes base) (:recentBytes extra)))))
+                                                     privacy/catalogue-enabled? (assoc :attributeCatalogue ((requiring-resolve 'triplex.gateway.catalogue-write/stats)))
                                                      ;; [DX-XQ7] Present only with their options on (default off: the answer is as before).
                                                      qr/enabled (assoc :questionReader (qr/stats))
                                                      qr/read-io-enabled (assoc :readIo @qr/read-io)
@@ -579,18 +615,44 @@
     (let [delivery-source (volatile! nil)]
     (try
       (let [[conn db] (trace/span "privacy/current-data" "gateway"
-                        (let [conn (connection (db-uri name))]
+                        (let [uri (db-uri name)
+                              view (connection-view uri)
+                              conn (:conn view)]
                           ;; [DX-S6d] S5 R5-4: every POST to a database closes an older build's window first.
-                          (when (= :post request-method) ((requiring-resolve 'triplex.gateway.account-claims/close-window!) conn))
+                          (when (= :post request-method)
+                            (let [known (:catalogue-writer view)
+                                  profile (when-not privacy/catalogue-enabled?
+                                            (if (#{:ordinary :marked} known)
+                                              known
+                                              ((requiring-resolve 'triplex.gateway.removal-commit/writer-profile!)
+                                               connections uri view nil)))
+                                  writes? (#{"transact" "fence" "settings" "request-index" "protection" "erase"
+                                             "index-declaration" "index-backfill"
+                                             "restore-erasure" "removal-per-account" "removal-commit-boundary"
+                                             "removal-log-reconcile" "removal-log-rebuild" "removal-replay-rule"
+                                             "removal-stamp-required" "removal-policy-copy-drop" "catalogue-retire"} action)]
+                              ;; POST also serves reads. Skip native window maintenance for a read-only peer.
+                              (if (#{:marked :opening} profile)
+                                (when writes?
+                                  (if (= :opening profile) (privacy/unavailable!)
+                                    ((requiring-resolve 'triplex.gateway.removal-commit/catalogue-writer-required!))))
+                                ((requiring-resolve 'triplex.gateway.account-claims/close-window!) conn))))
                           [conn (d/db conn)]))
             ;; [DX-ERA2] A database guarded per account (TX2_REMOVAL_PER_ACCOUNT=1 and the database moved): requests use
             ;; the published cut while another removal is prepared, and writes are fenced on their own accounts.
             per-account (removal-scope/per-account? db)]
         (cond
+          (when privacy/catalogue-enabled?
+            (when (= :post request-method) (= action "catalogue-retire")))
+          (response 200 ((requiring-resolve 'triplex.gateway.attribute-catalogue/retire!) name conn (request-json body)))
+
           (and (= :post request-method) (= action "protection"))
           (let [input (request-json body)]
             ;; [DX-XQ4] A declared attribute is keyed by value; protecting it would make the index a lookup by protected value.
-            (cross-find/refuse-protecting-declared! db input)
+            (when (if privacy/catalogue-enabled?
+                    ((requiring-resolve 'triplex.gateway.attribute-catalogue/ready) name db)
+                    true)
+              (cross-find/refuse-protecting-declared! db input))
             ;; [DX-ERA2 sixth pass, V1] guarded per account: compared with the policy stored in the database, never the log
             (let [declared (if per-account
                              ((requiring-resolve 'triplex.gateway.removal-commit/protect!) name conn input)
@@ -828,19 +890,22 @@
           ;; database-wide rule completing a removal without its client is the owner's decision)
           (when (and (:removal-pending info) (or (not (:authority-fault info)) (per-account? name)))
             (let [target (or (:removal-database info) name)]
-              ((requiring-resolve 'triplex.gateway.removal-commit/complete-pending!) target (connection (db-uri target)))))
+              (when ((requiring-resolve 'triplex.gateway.removal-commit/catalogue-writable?) connections target)
+                ((requiring-resolve 'triplex.gateway.removal-commit/complete-pending!) target (connection (db-uri target))))))
           ;; [DX-ERA2 fifth pass] a delivery refused with an untagged 503 while its source database has a removal pending
           ;; (a source check that does not carry the tag, as the account-ticket line's source-ticket! did): this gateway
           ;; completes the source's removal as the tag would have, so the delivery's next try can pass
           (when (and source (not (:removal-pending info)) (= 503 (:status info)) (= "ErasureFrontierUnavailable" (:code info))
                      (per-account? source) (some? (privacy/pending source)))
-            (try ((requiring-resolve 'triplex.gateway.removal-commit/complete-pending!) source (connection (db-uri source)))
-                 (catch Exception x ((requiring-resolve 'triplex.gateway.failures/note!) "source-completion" source x))))
+            (when ((requiring-resolve 'triplex.gateway.removal-commit/catalogue-writable?) connections source)
+              (try ((requiring-resolve 'triplex.gateway.removal-commit/complete-pending!) source (connection (db-uri source)))
+                   (catch Exception x ((requiring-resolve 'triplex.gateway.failures/note!) "source-completion" source x)))))
           ;; [DX-ERA2 fifth pass, Z2] a missing removal log is rebuilt from the data and the database's policy (locks
           ;; released); this request answers 503 and the next one is served
           (when (:removal-log-missing info)
-            (try ((requiring-resolve 'triplex.gateway.removal-commit/rebuild-log!) name (connection (db-uri name)) {})
-                 (catch Exception x ((requiring-resolve 'triplex.gateway.failures/note!) "log-rebuild" name x))))
+            (when ((requiring-resolve 'triplex.gateway.removal-commit/catalogue-writable?) connections name)
+              (try ((requiring-resolve 'triplex.gateway.removal-commit/rebuild-log!) name (connection (db-uri name)) {})
+                   (catch Exception x ((requiring-resolve 'triplex.gateway.failures/note!) "log-rebuild" name x)))))
           ;; [DX-ERA2 sixth pass, V3] a refusal that carries headers (a declined save carries the current removal stamp)
           ;; [DX-N1, N3] a typed refusal keeps its own message; any other exception answers a fixed text
           ;; [DX-S6] a failure without a status is a refusal only when decided; otherwise 503 OutcomeUnknown, which names
@@ -905,7 +970,10 @@
   ;; [DX-LR2, review F3] Why: the lock requiring-resolve's serialized-require takes, so two callers at once (or a
   ;; lookup beside it) load each file once. Rejected: plain require (two threads in the hook both load every file).
   (locking clojure.lang.RT/REQUIRE_LOCK
-    (doseq [n answer-path-namespaces] (require n))))
+    (doseq [n (if privacy/catalogue-enabled?
+                (conj answer-path-namespaces 'triplex.gateway.attribute-catalogue 'triplex.gateway.catalogue-write)
+                answer-path-namespaces)]
+      (require n))))
 
 (defn removal-start-check!
   "[DX-ERA3 N5, DX-ERA6 eighth pass R5 and (iii)] The removal's start check, over the databases `names` returns: every
@@ -913,6 +981,8 @@
   database's lost removals; with protection-sealed-only, every database protecting attributes unsealed. Runs only
   where one of those is on."
   [names]
+  (when privacy/catalogue-enabled?
+    ((requiring-resolve 'triplex.gateway.removal-commit/recover-catalogue-policies!) (names)))
   (when (or removal-scope/enabled @(requiring-resolve 'triplex.gateway.removal-ack/journal)
             @(requiring-resolve 'triplex.gateway.removal-commit/protection-sealed-only))
     ((requiring-resolve 'triplex.gateway.removal-commit/start-check!) (names) (fn [name] (connection (db-uri name))))))

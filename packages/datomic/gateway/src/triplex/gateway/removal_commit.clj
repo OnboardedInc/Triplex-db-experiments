@@ -1385,6 +1385,46 @@
           worker-database-wide 30000
           :else nil)))
 
+(defn catalogue-writer-profile [db]
+  ;; [DX-CAT2] Why: classify the live mark and scope bootstrap in one lookup before caching a writer profile.
+  ;; Rejected: caching a missing mark on a bare database while another peer is still creating the scope.
+  (let [marks (d/q '[:find [?mark ...]
+                     :where (or-join [?mark]
+                              (and [_ :db/ident :triplex.catalog/ready] [(ground :marked) ?mark])
+                              (and [?a :db/ident :triplex.scope/key] [_ ?a _] [(ground :scope) ?mark]))] db)]
+    (cond (some #{:marked} marks) :marked
+          (some #{:scope} marks) :ordinary
+          :else :opening)))
+
+(defn- remember-writer-profile [views uri conn profile]
+  (let [current (get views uri)]
+    (if (and (identical? conn (:conn current))
+             (not (#{:marked :ordinary} (:catalogue-writer current))))
+      (assoc-in views [uri :catalogue-writer] profile)
+      views)))
+
+(defn writer-profile! [connections uri {:keys [conn catalogue-writer]} db]
+  (if (#{:marked :ordinary} catalogue-writer)
+    catalogue-writer
+    (let [profile (catalogue-writer-profile (or db (d/db conn)))]
+      (when-not (= :opening profile)
+        (swap! connections remember-writer-profile uri conn profile))
+      profile)))
+
+(defn catalogue-writer-required! []
+  (privacy/failure! 409 "CatalogueWriterRequired"
+                    "Start the gateway with TX2_ATTRIBUTE_CATALOGUE=1 or retire catalogue admission before writing."))
+
+(defn ensure-catalogue-writer! [connections uri view db]
+  (when (= :marked (writer-profile! connections uri view db))
+    (catalogue-writer-required!)))
+
+(defn catalogue-writable? [connections name]
+  (or privacy/catalogue-enabled?
+      (let [uri ((requiring-resolve 'triplex.gateway.main/db-uri) name)
+            view ((requiring-resolve 'triplex.gateway.main/connection-view) uri)]
+        (= :ordinary (writer-profile! connections uri view nil)))))
+
 (defn complete-stale!
   "[DX-ERA2 fifth pass] Called by the key-shred worker on every pass (envelope/maintain-keys!). With
   `worker-complete-ms` set, every database whose pending removal is older than it is completed (`complete-pending!`,
@@ -1402,7 +1442,8 @@
               (if-not (contains? @existing name)
                 ((requiring-resolve 'triplex.gateway.failures/note!) "worker-missing-database" name
                  (ex-info "Not in the catalog; skipped (only the delete route retires a log)" {:code "DatabaseNotInCatalog"}))
-                (do (println (json/write-str {"schema" "triplex.removal-worker-completion.v1" "database" name "seq" (get p "seq")
+                (when (catalogue-writable? @(requiring-resolve 'triplex.gateway.main/connections) name)
+                    (println (json/write-str {"schema" "triplex.removal-worker-completion.v1" "database" name "seq" (get p "seq")
                                               "ageMs" (- (System/currentTimeMillis) (long (get p "erasedAt" 0)))}))
                     (complete-pending! name ((requiring-resolve 'triplex.gateway.main/connection)
                                              ((requiring-resolve 'triplex.gateway.main/db-uri) name)))))))
@@ -1451,6 +1492,8 @@
       (let [h (json/read-str (:wire cut))
             ;; [DX-ERA2 seventh pass, X8] only names the protection route accepts
             policy {"attributes" (vec (filter valid-attribute? (get h "attributes"))) "sealed" (true? (get h "sealed"))}]
+        (when privacy/catalogue-enabled?
+          ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db))
         (when (empty? (get policy "attributes"))
           (privacy/failure! 409 "ProtectionPolicyMismatch" "The log's head names no attribute the protection route accepts"))
         (covers! name db policy)
@@ -1655,6 +1698,8 @@
   "One compare-and-set of the stored policy: `extra` appended to its attributes and to its added list. Then the log's
   copy is rewritten from it. Returns the database value after it."
   [name conn db p extra]
+  (when privacy/catalogue-enabled?
+    ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db))
   (let [next (assoc p "attributes" (into (vec (get p "attributes")) extra) "added" (into (vec (get p "added")) extra))]
     ;; [DX-ERA10, finding 5] the policy counter moves in the same transaction: a write planned with the policy before
     ;; this one is refused at the serial point (removal-scope/fence-op) and planned again under this one
@@ -1826,11 +1871,13 @@
   every save of a pending attribute is refused before it is planned (`check-writes!`), and every save planned before
   it fails its fence at the serial point. Returns the database value after it: every value of a pending attribute
   that will ever be stored before the attribute is added is in it."
-  [conn db p attrs]
-  (let [next (assoc p "pending" (into (vec (get p "pending")) (remove (set (get p "pending")) attrs)))]
-    (:db-after (transact! conn (into [[:db/cas (scope/entity db) :triplex.scope/protection-policy (stored-text db) (json/write-str next)]]
-                                     (removal-scope/counter-ops nil [[removal-scope/policy-account
-                                                                      (inc (removal-scope/native-account-seq db removal-scope/policy-account))]]))))))
+  ([conn db p attrs] (pending-add! conn db p attrs nil))
+  ([conn db p attrs batch]
+   (let [next (cond-> (assoc p "pending" (into (vec (get p "pending")) (remove (set (get p "pending")) attrs)))
+                batch (assoc "pendingBatch" batch))]
+     (:db-after (transact! conn (into [[:db/cas (scope/entity db) :triplex.scope/protection-policy (stored-text db) (json/write-str next)]]
+                                      (removal-scope/counter-ops nil [[removal-scope/policy-account
+                                                                       (inc (removal-scope/native-account-seq db removal-scope/policy-account))]])))))))
 
 (defn- pending-finish!
   "The second compare-and-set: `checked` leave the pending list, `add` join the attributes (and the added list). The
@@ -1842,6 +1889,7 @@
         add (vec (remove (set (get p "attributes")) add))
         left (vec (remove (set checked) (get p "pending")))
         next (cond-> (dissoc p "pending")
+               privacy/catalogue-enabled? (dissoc "pendingBatch")
                (seq left) (assoc "pending" left)
                (seq add) (assoc "attributes" (into (vec (get p "attributes")) add) "added" (into (vec (get p "added")) add)))]
     (transact! conn [[:db/cas (scope/entity db) :triplex.scope/protection-policy (stored-text db) (json/write-str next)]])
@@ -1874,6 +1922,101 @@
                                 "tooLarge" (:tooLarge r)})))
     (when (seq bad) (refuse-holding! bad (:tooLarge r) "TX2_PROTECTION_CHECK_ROWS" check-rows))
     [db2 added]))
+
+(defn- catalogue-generation! [name db]
+  ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db))
+
+(defn- catalogue-holding! [name db generation attrs]
+  (let [ready (catalogue-generation! name db)]
+    (when-not (= generation (str (:generation ready)))
+      (privacy/failure! 409 "ProtectionCatalogueNotReady" "The catalogue generation changed during declaration"))
+    ;; [DX-CAT2] Why: the pending transaction freezes writes of these fields at its durable cut.
+    ;; Rejected: using peer-local routing hints or reading current rows (retired assertions still count).
+    (filterv (fn [a] (seq (d/datoms db :eavt (:eid ready) :triplex.catalog/seen a))) attrs)))
+
+(defn- finish-catalogue-batch! [name conn db batch]
+  (let [policy (stored-policy db)
+        fields (get batch "fields")]
+    (when-not (and (string? (get batch "id")) (= batch (get policy "pendingBatch"))
+                   (vector? fields) (seq fields) (= fields (get policy "pending"))
+                   (= (count fields) (count (set fields))) (every? valid-attribute? fields)
+                   (not-any? (set (get policy "attributes")) fields))
+      (privacy/unavailable!))
+    (let [bad (catalogue-holding! name db (get batch "generation") fields)
+          [db added] (pending-finish! name conn db fields (if (seq bad) [] fields))]
+      [db added bad])))
+
+(defn- catalogue-check-and-add! [name conn db policy attrs]
+  (when (or (seq (get policy "pending")) (get policy "pendingBatch")) (privacy/unavailable!))
+  ((requiring-resolve 'triplex.gateway.attribute-catalogue/checkpoint!) name db)
+  ;; [DX-CAT2] Why: bind the complete request to its generation and distinguish two declarations of the same fields.
+  ;; Rejected: inferring batch boundaries from the flat save-refusal list after an interruption.
+  (let [batch {"id" (str (java.util.UUID/randomUUID))
+               "generation" (str (:generation (catalogue-generation! name db)))
+               "fields" attrs}
+        pending (pending-add! conn db policy attrs batch)
+        [db added bad] (finish-catalogue-batch! name conn pending batch)]
+    (when (seq bad) (refuse-holding! bad false nil nil))
+    [db added]))
+
+(defn- catalogue-copy-needed? [name policy]
+  (let [head (some-> (privacy/record-text name "head.json") json/read-str)]
+    (or (nil? head)
+        (not= (get policy "sealed") (get head "sealed"))
+        (some (complement (set (get head "attributes"))) (get policy "attributes")))))
+
+(defn- catalogue-policy-work? [name db policy]
+  (and policy (removal-scope/per-account? db)
+       ((requiring-resolve 'triplex.gateway.attribute-catalogue/ready) name db)
+       (or (get policy "pendingBatch") (seq (get policy "pending")) (catalogue-copy-needed? name policy))))
+
+(defn- recover-catalogue-policy-locked! [name conn db]
+  (let [policy (stored-policy db)]
+    (when (catalogue-policy-work? name db policy)
+      (let [after (cond
+                    (get policy "pendingBatch")
+                    (first (finish-catalogue-batch! name conn db (get policy "pendingBatch")))
+
+                    ;; [DX-CAT2] Why: early builds recorded a flat list that can combine several requests.
+                    ;; Rejected: granting any part of a request whose original batch cannot be recovered.
+                    (seq (get policy "pending"))
+                    (first (pending-finish! name conn db (get policy "pending") []))
+
+                    :else db)
+            current (stored-policy after)]
+        ;; [DX-CAT2] Why: the finishing CAS may have landed before the authority copy was published.
+        ;; Rejected: treating an empty pending list as proof that publication happened.
+        (when (catalogue-copy-needed? name current)
+          (if (privacy/record-text name "head.json")
+            (copy-follows! name after)
+            (rebuild-locked! name conn false)))))))
+
+(defn- recover-catalogue-policy! [name conn]
+  (let [observed (d/db conn)]
+    (when (or ((requiring-resolve 'triplex.gateway.attribute-catalogue/pending-retirement) name observed)
+              (catalogue-policy-work? name observed (stored-policy observed)))
+      (privacy/guard name
+        (fn []
+          (let [db (erase/sync! conn)]
+            (or ((requiring-resolve 'triplex.gateway.attribute-catalogue/resume-retirement-locked!) name conn db)
+                (recover-catalogue-policy-locked! name conn db))))))))
+
+(defonce ^:private catalogue-recovery-cursor (atom nil))
+
+(defn recover-catalogue-policies! [names]
+  (when privacy/catalogue-enabled?
+    (let [work (locking catalogue-recovery-cursor
+                 (let [[earlier later] (split-with (fn [name] (not (pos? (compare name @catalogue-recovery-cursor))))
+                                                   (sort (distinct names)))
+                       selected (vec (take 8 (concat later earlier)))]
+                   (when-let [last-name (peek selected)] (reset! catalogue-recovery-cursor last-name))
+                   selected))]
+      ;; [DX-CAT2] Why: rotate through at most eight scopes per pass, even after a candidate fails.
+      ;; Rejected: scanning application rows or depending on a peer-local queue from the stopped gateway.
+      (doseq [name work]
+        (try (recover-catalogue-policy! name ((requiring-resolve 'triplex.gateway.main/connection)
+                                               ((requiring-resolve 'triplex.gateway.main/db-uri) name)))
+             (catch Exception e ((requiring-resolve 'triplex.gateway.failures/note!) "catalogue-policy-recovery" name e)))))))
 
 ;; [The owner's decision (iii) of 2026-11-25: protected attributes on an unsealed database are refused outside tests]
 ;; false in this pass, true once reviewed (approved; this one line, tested by era2/gate.sh's `flip-iii` arms).
@@ -1975,7 +2118,13 @@
           ;; even if that value was retracted since: a retry is then accepted
           db0 (erase/sync! conn)
           p0 (stored-policy db0)
-          scanned (when p0
+          _ (when privacy/catalogue-enabled?
+              (when (seq (remove (set (get p0 "attributes")) attrs))
+                ;; [DX-CAT2] Why: a peer can lag a checkpoint from another gateway before acquiring the policy guard.
+                ;; Rejected: deciding that a valid concurrent declaration is a restore from an unlocked older cut.
+                (when-not ((requiring-resolve 'triplex.gateway.attribute-catalogue/native-ready) name db0)
+                  ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db0))))
+          scanned (when (and (not privacy/catalogue-enabled?) p0)
                     (into {} (for [a (remove (set (get p0 "attributes")) attrs)] [a (non-string-value db0 a)])))
           ;; a second pass, still before the lock, over what was written during the first, so the lock is held only
           ;; for what is written during this short one
@@ -1986,6 +2135,10 @@
           result
           (privacy/guard name
             (fn []
+              (when privacy/catalogue-enabled?
+                (let [current (erase/sync! conn)]
+                  (when (seq (remove (set (get (stored-policy current) "attributes")) attrs))
+                    (catalogue-generation! name current))))
               (rebuild-locked! name conn false)
               (let [db (erase/sync! conn)
                     p (or (stored-policy db)
@@ -1998,6 +2151,12 @@
                 ;; them all (`notDeclared`). Two callers adding different attributes both succeed (each adds its own
                 ;; under the removal lock, one compare-and-set), and an older service whose list lacks an addition runs
                 (let [extra (vec (remove (set have) attrs))
+                      ready? (if privacy/catalogue-enabled?
+                               ((requiring-resolve 'triplex.gateway.attribute-catalogue/ready) name db)
+                               true)
+                      _ (when-not ready?
+                          (when (seq extra)
+                            ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db)))
                       ;; [DX-ERA6 eighth pass, the owner's decision (iii)] an unsealed database protects nothing new
                       ;; outside tests (refused before anything is added); one that already does keeps working, warned
                       warning (unsealed-protection! name {:attrs have :sealed (true? (get p "sealed"))} attrs sealed?)
@@ -2005,16 +2164,19 @@
                       ;; (not a string) is refused here, to the one caller that asked, before anything is added
                       ;; [DX-ERA6 ninth pass, L1] under the lock: the rows written since the scan at t0 only (an
                       ;; attribute that scan did not cover, the policy then unknown, is scanned whole here)
-                      _ (doseq [a extra]
-                          (when-let [t (if (contains? scanned a)
-                                         (or (get scanned a) (non-string-value-since conn db t0 a))
-                                         (non-string-value db a))]
-                            (refuse-type! a t)))
+                      _ (when-not privacy/catalogue-enabled?
+                          (doseq [a extra]
+                            (when-let [t (if (contains? scanned a)
+                                           (or (get scanned a) (non-string-value-since conn db t0 a))
+                                           (non-string-value db a))]
+                              (refuse-type! a t))))
                       ;; [DX-ERA10, fix 2] an attribute that already holds a value (any type, live or retracted) is
                       ;; refused, 409 ProtectedAttributeHoldsValues, by a check of the history in two compare-and-sets
                       ;; (`check-and-add!`), which also finishes what a stopped declaration left pending
-                      stale (vec (remove (set extra) (get p "pending")))
-                      [db added] (if (or (seq extra) (seq stale)) (check-and-add! name conn db p extra stale) [db []])
+                      [db added] (if privacy/catalogue-enabled?
+                                   (if (seq extra) (catalogue-check-and-add! name conn db p extra) [db []])
+                                   (let [stale (vec (remove (set extra) (get p "pending")))]
+                                     (if (or (seq extra) (seq stale)) (check-and-add! name conn db p extra stale) [db []])))
                       p (stored-policy db)]
                   (cond-> {:database name :attributes (vec (get p "attributes")) :sealed (true? (get p "sealed"))
                            :added added :notDeclared (vec (remove (set attrs) (get p "attributes")))
@@ -2161,10 +2323,17 @@
                                                                                                     (not= k removal-scope/policy-account))] [k 0]))))
     []))
 
+(defn check-restore-policy! [db state]
+  ;; [DX-CAT2] Why: check before replaying native removals or changing counters if restore would enlarge policy.
+  ;; Rejected: accepting a readable authority copy as evidence that the restored rows were covered.
+  (when (removal-scope/per-account? db)
+    ((requiring-resolve 'triplex.gateway.attribute-catalogue/check-restore-policy!) db state (stored-policy db))))
+
 (defn rebuild!
   "After a restored copy guarded per account has replayed the log: every counter from the log, nothing declared beyond
   it, no account held."
   [conn db state]
+  (when privacy/catalogue-enabled? (check-restore-policy! db state))
   ;; [DX-ERA3 N5] never from a log behind the data: that would release accounts that lost a value
   (when-let [b (disagreement db state)] (refuse! b))
   ;; [DX-ERA2 sixth pass] the restore route replays the log's policy additions too (adding is one-way): data restored
