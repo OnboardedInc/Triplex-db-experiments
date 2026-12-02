@@ -30,6 +30,7 @@ function start_peer() {
   local phase=$1
   local switches=(-w /run)
   if [[ $mode == contention ]]; then switches+=(-e TX2_GROUP_COMMIT=1); fi
+  if [[ $phase == off-writer ]]; then switches+=(-e TX2_ATTRIBUTE_CATALOGUE=0); fi
   docker exec -d "${switches[@]}" "$container" bash /run/catalogue-peer.sh start "$phase"
   docker exec "$container" bash /run/catalogue-peer.sh wait
 }
@@ -51,6 +52,14 @@ if [[ $mode == admission || $mode == both ]]; then
   start_peer restart
   run_phase restart
   peer_phase=restart
+  if [[ ${6:-} == profile-check ]]; then
+    docker exec "$container" bash /run/catalogue-peer.sh stop
+    start_peer off-writer
+    run_phase off-writer
+    docker exec "$container" bash /run/catalogue-peer.sh stop
+    start_peer resume
+    peer_phase=resume
+  fi
 fi
 if [[ $mode != admission ]]; then
   docker cp lab/experiments/EXP-DX1/cat1/writers.clj "$container:/run/catalogue-writers.clj"

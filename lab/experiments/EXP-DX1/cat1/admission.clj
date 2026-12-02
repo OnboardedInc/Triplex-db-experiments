@@ -157,10 +157,31 @@
     (expect "restart recognized" (:triplex.catalog/generation original) (:generation (catalogue/ready name (erase/sync! conn))))
     (println "DX-CAT2 restart: generation and first writes retained")))
 
+(defn off-writer []
+  ;; [DX-CAT2] Why: start a real off JVM after this database's marker and first saves are durable.
+  ;; Rejected: checking only a process that already saw the scope with the recording profile.
+  (let [scope-text (scope "race") name (main/scope-name scope-text) conn (connect name)
+        before (erase/sync! conn)
+        state-before (state conn)
+        refusal [409 "CatalogueWriterRequired"]]
+    (expect "observer sees the admitted generation" true (boolean (catalogue/ready name before)))
+    (ok "disabled peer reads the database" (get-route 8082 (str "/v1/db/" name "/basis")))
+    (expect "disabled peer refuses to append" refusal
+            (outcome (post 8082 (route name "transact")
+                           (wfix1-regression/save "uncovered" "acct/a/other" "uncovered" nil))))
+    (expect "disabled peer refuses to open for writing" refusal
+            (outcome (post 8082 "/v1/db/create" {"scope" scope-text "layout" "lean"})))
+    (expect "disabled peer refuses to delete" refusal
+            (outcome (post 8082 "/v1/db/delete" {"scope" scope-text})))
+    (expect "disabled peer leaves the native basis unchanged" (d/basis-t before) (d/basis-t (erase/sync! conn)))
+    (expect "disabled peer leaves rows and policy unchanged" state-before (state conn))
+    (println "DX-CAT2 startup: option-off gateway read and refused writes on the admitted database")))
+
 (case (System/getenv "DX_CAT2_ADMISSION_PHASE")
   nil nil
   "first" (do (race-open-save) (old-and-copied) (moved-back))
   "restart" (restart)
+  "off-writer" (off-writer)
   (throw (ex-info "Unknown admission phase" {})))
 (when (System/getenv "DX_CAT2_ADMISSION_PHASE")
   (shutdown-agents)
