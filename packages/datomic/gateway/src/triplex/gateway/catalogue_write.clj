@@ -1,7 +1,8 @@
 (ns triplex.gateway.catalogue-write
   (:require [datomic.api :as d]
             [triplex.gateway.attribute-catalogue :as catalogue]
-            [triplex.gateway.removal-commit :as removal])
+            [triplex.gateway.removal-commit :as removal]
+            [triplex.gateway.stats :as gateway-stats])
   (:import [datomic Database Datom]
            [java.nio.charset StandardCharsets]
            [java.util IdentityHashMap LinkedHashMap Map$Entry]
@@ -9,6 +10,7 @@
 
 (def max-entries 4096)
 (def max-name-bytes (* 1024 1024))
+(def max-new-names 256)
 (def ^:private sessions (IdentityHashMap.))
 (def ^:private entries (LinkedHashMap. 16 0.75 true))
 (def ^:private retained-bytes (volatile! 0))
@@ -18,7 +20,8 @@
 (defn- count! [kind n] (.add ^LongAdder (counters kind) n))
 (defn stats []
   (locking sessions
-    (into {:entries (.size entries) :nameBytes @retained-bytes}
+    (into {:entries (.size entries) :nameBytes @retained-bytes
+           :firstUseTurnsByAccount (get @gateway-stats/counts :catalogue-first-use-turns {})}
           (map (fn [[k ^LongAdder v]] [k (.sum v)])) counters)))
 
 (defn- discard! [iterator value]
@@ -107,12 +110,20 @@
                                              (removal/valid-attribute? name)
                                              (not (contains? declared name)))
                                     name)))) rows)
+        ;; [DX-CAT2] Why: bound a single writer turn by genuinely unseen names, with room above the 160-name tape.
+        ;; Rejected: capping all fields (a repeat or cold-peer durable hit needs no catalogue operation).
         ops (into [] (comp (remove (fn [name] (seen? context name)))
+                           (take (inc max-new-names))
                            (map (fn [name] [:db/add eid :triplex.catalog/seen name]))) (sort names))]
+    (when (> (count ops) max-new-names)
+      (throw (ex-info (str "One save can introduce at most " max-new-names " new attribute names.")
+                      {:status 400 :code "CatalogueTooManyNewNames" :maximum max-new-names :write-policy true})))
     (count! :ops (count ops))
     ops))
 
-(defn routed! [] (count! :general 1))
+(defn routed! [account]
+  (count! :general 1)
+  (gateway-stats/bump! [:catalogue-first-use-turns (if (keyword? account) (str "(" (name account) ")") account)] 1))
 
 (defn observe! [{:keys [session] :as context} {:keys [db-after tx-data]}]
   ;; [DX-CAT2] Why: learn only membership actually asserted by this physical report. Rejected: planned ops or an ACK alone.

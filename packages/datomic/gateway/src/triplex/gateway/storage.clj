@@ -529,7 +529,8 @@
         (tx-data view input (:scope p))))))
 (defn submit-reference! [conn data input timeline]
   (let [hints (transaction-hints conn data timeline)
-        solo (bound-fn []
+        p (second (first data))
+        solo (bound-fn [account]
                  (swap! timeline assoc :predecessorReady (System/nanoTime))
                  (trace/attribute! :submittedAt (trace/clock))
                  (let [context (trace/transaction-context)
@@ -539,6 +540,11 @@
                        ;; Source: https://docs.datomic.com/clojure/index.html#datomic.api/transact-async
                        ;; Rejected: infer per-commit storage reads from a concurrent process-wide cache delta.
                        options (concat (when hints [:hints hints]) (when (or trace/enabled group/stage-clock (and pred/diagnostic (true? (get input "readProfile")))) [:io-context :triplex.gateway/commit]))
+                       ;; [DX-CAT2] Why: count a first-use turn only when it leaves the queue for native submission.
+                       ;; Rejected: counting plans or writes refused before the scheduler granted a turn.
+                       _ (when (:catalogue-additions p)
+                           ((requiring-resolve 'triplex.gateway.catalogue-write/routed!)
+                            (or account (:account (group/classify (d/db conn) p input)))))
                        future (try (trace/span "d/transact-async" "peer-call" (apply d/transact-async conn (group/instrument data) options))
                                    ;; [DX-R3-P7] Why: a definitive synchronous clock refusal resolves this turn,
                                    ;; just like a failed transaction future; the retry owns the next sequence.
@@ -552,13 +558,13 @@
                                          clojure.lang.IBlockingDeref (deref [_ _ _] (throw e)))
                                        (throw e))))]
                    (swap! timeline assoc :submitted (System/nanoTime)) future))
-        submit (if-not (group/scheduling?) solo
-                 (fn [] (try (let [p (second (first data)) current (d/db conn) work (when (or policy/priority? policy/budget-us) (policy/work p input)) class (group/classify current p input)]
+        submit (if-not (group/scheduling?) (fn [] (solo nil))
+                 (fn [] (try (let [current (d/db conn) work (when (or policy/priority? policy/budget-us) (policy/work p input)) class (group/classify current p input)]
                    (group/submit! conn (merge class work {:id (get input "operationId") :params p :eligible (and (if (:catalogue-additions p) false (not (:bulk p))) (not (and pred/diagnostic (true? (get input "readProfile")))) (group/eligible? current p)
                                                                                      ;; [DX-S6b] A save under the account-ID setting is not grouped.
                                                                                      (not (:triplex/routed (meta input))))
                      :prepare (prepared-for data input p) :data data
-                     :original-data (when group/stage-clock data) :solo solo})))
+                     :original-data (when group/stage-clock data) :solo (fn [] (solo (:account class)))})))
                    (catch Exception e (group/outcome-future (deliver (promise) {:error e}))))))]
     (if-let [client (get input "clientId")]
       (order/enqueue! client (get input "sendSequence") (get input "operationId") submit order/gap-ms order/buffer-limit [conn input])
@@ -808,7 +814,6 @@
           timeline (atom (cond-> {:requestParsed parsed :payloadPrepared start}
                            validated (assoc :payloadValidated validated)))
           report (do (vreset! submitted true)
-                     (when catalogue-solo ((requiring-resolve 'triplex.gateway.catalogue-write/routed!)))
                      (trace/span "peer.transact-await (includes order/network/storage)" "peer-wait" (deref (submit! conn data input timeline subject-plan) 5000 ::timeout)))
           completed (System/nanoTime)
           transact-micros (quot (- completed start) 1000)

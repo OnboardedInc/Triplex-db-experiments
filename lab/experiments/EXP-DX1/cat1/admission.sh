@@ -6,7 +6,7 @@ out=${1:?new evidence directory}
 slot=${2:?prechecked exclusive slot}
 trial=${3:?fresh trial ID}
 mode=${4:-admission}
-[[ $mode == admission || $mode == writers || $mode == cost || $mode == both ]]
+[[ $mode == admission || $mode == writers || $mode == cost || $mode == both || $mode == contention ]]
 : "${DX_DATOMIC_IMAGE_RECEIPT:?verified builder image receipt}"
 : "${TX2_SLOTS_FILE:?slot caps}"
 [[ ! -e $out ]]
@@ -28,7 +28,9 @@ docker cp lab/experiments/EXP-DX1/cat1/peer.sh "$container:/run/catalogue-peer.s
 sha256sum lab/experiments/EXP-DX1/cat1/{admission.clj,admission.sh,peer.sh} lab/experiments/EXP-DX1/wfix1/regression.clj > "$out/source.sha256"
 function start_peer() {
   local phase=$1
-  docker exec -d -w /run "$container" bash /run/catalogue-peer.sh start "$phase"
+  local switches=()
+  if [[ $mode == contention ]]; then switches=(-e TX2_GROUP_COMMIT=1); fi
+  docker exec -d -w /run "${switches[@]}" "$container" bash /run/catalogue-peer.sh start "$phase"
   docker exec "$container" bash /run/catalogue-peer.sh wait
 }
 function run_phase() {
@@ -57,6 +59,7 @@ if [[ $mode != admission ]]; then
   status=0
   phase=cuts
   if [[ $mode == cost ]]; then phase=cost; fi
+  if [[ $mode == contention ]]; then phase=contention; fi
   if [[ $mode == both ]]; then phase=restart-cuts; fi
   docker exec -w /run -e "DX_CAT2_WRITER_PHASE=$phase" "$container" /opt/datomic/bin/run \
     -Xms128m -Xmx400m -XX:MaxMetaspaceSize=512m -XX:MaxDirectMemorySize=128m -XX:+UseSerialGC -Dclojure.main.report=stderr \

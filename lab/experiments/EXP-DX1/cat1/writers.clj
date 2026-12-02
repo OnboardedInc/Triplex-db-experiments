@@ -211,12 +211,80 @@
             (println "DX-CAT2 diagnostic cost" enabled? "first" first-save "repeats" repeats)))
         (finally (main/delete-scope! nil scope))))))
 
+(defn- account-turns [account]
+  (get-in (http/ok "peer counters" (http/get-route 8082 "/v2/admin/scan-stats"))
+          ["attributeCatalogue" "firstUseTurnsByAccount" account] 0))
+
+(defn- diagnostic-frame [id owner fields]
+  (frame id owner (mapv (fn [field] [(str id "-" field) (str ":diagnostic/" field) "value"]) fields)))
+
+(defn- name-limit! []
+  (let [[name conn] (fresh-db "name-limit")
+        input (fn [id fields] (diagnostic-frame id "acct/bound/owner" fields))
+        before (http/state conn)
+        initial-turns (account-turns "bound")
+        [status body :as reply] (send! 8082 name (input "too-many" (range 257)))]
+    (http/expect "one over the limit" [400 "CatalogueTooManyNewNames"] (http/outcome reply))
+    (http/expect "the declared limit" 256 (get body "maximum"))
+    (http/expect "a refused frame did not reach native storage" before (http/state conn))
+    (http/expect "a refused frame took no writer turn" initial-turns (account-turns "bound"))
+    (accepted! 8082 name (input "exact-limit" (range 256)))
+    (oracle/compare-cut! "exact first-use limit" (erase/sync! conn) #{} (set (map #(str ":diagnostic/" %) (range 256))))
+    (accepted! 8082 name (input "mostly-known" (range 257)))
+    (oracle/compare-cut! "known names do not count toward limit" (erase/sync! conn) #{} (set (map #(str ":diagnostic/" %) (range 257))))
+    (http/expect "two native first-use turns" 2 (- (account-turns "bound") initial-turns))
+    (println "DX-CAT2 name bound: exactly 256 accepted, 257 new refused, known names exempt")))
+
+(defn- sample-diagnostic! [name id owner fields]
+  (let [input (diagnostic-frame id owner fields)
+        start (System/nanoTime)
+        reply (accepted! 8082 name input)]
+    (http/expect "receipt binds the probe" id (get reply "operationId"))
+    {:ms (/ (- (System/nanoTime) start) 1e6)
+     :position (parse-long (get-in reply ["position" "v"]))}))
+
+(defn- percentile [samples q]
+  (nth (vec (sort (map :ms samples))) (dec (long (Math/ceil (* q (count samples)))))))
+
+(defn- contention-arm! [looping?]
+  ;; [DX-CAT2] Why: compare the same warmed ten-field workload on two fresh scopes, then prove native overlap.
+  ;; Rejected: labelling two client futures concurrent without checking their physical save positions.
+  (let [[name conn] (fresh-db (if looping? "contention-loop" "contention-idle"))
+        size 100
+        fields (range 10)
+        _ (sample-diagnostic! name "warm" "acct/quiet/person" fields)
+        first-a (account-turns "first")
+        first-b (account-turns "quiet")
+        go (promise)
+        introducing (future
+                      @go
+                      (when looping?
+                        (mapv (fn [i] (sample-diagnostic! name (str "new-" i) "acct/first/person" [(str "new-" i)]))
+                              (range size))))
+        _ (deliver go true)
+        repeated (mapv (fn [i] (sample-diagnostic! name (str "repeat-" i) "acct/quiet/person" fields)) (range size))
+        introduced @introducing
+        turns (- (account-turns "first") first-a)
+        overlap (count (filter #(< (:position (first repeated)) (:position %) (:position (peek repeated))) introduced))
+        wanted (if looping? size 0)
+        names (concat fields (when looping? (map #(str "new-" %) (range size))))]
+    (http/expect "first-use account took its own turns" wanted turns)
+    (http/expect "repeating account took no first-use turns" first-b (account-turns "quiet"))
+    (http/expect "physical save count" (+ 1 size wanted) (store/head-position (erase/sync! conn)))
+    (assert (if looping? (pos? overlap) (zero? overlap)))
+    (oracle/compare-cut! "toy contention" (erase/sync! conn) #{} (set (map #(str ":diagnostic/" %) names)))
+    (println (json/write-str {:kind "toy diagnostic" :otherAccount (if looping? "introducing" "idle")
+                              :repeatSaves (count repeated) :p50Ms (percentile repeated 0.5)
+                              :p99Ms (percentile repeated 0.99) :firstUseTurns turns
+                              :introducedBetweenRepeats overlap}))))
+
 (when-let [phase (System/getenv "DX_CAT2_WRITER_PHASE")]
   (case phase
     ("cuts" "restart-cuts") (do (when (= "restart-cuts" phase) (restart-cut!))
                              (durable-cuts) (group-split!) (cap-case! "entry-cap" 1 100) (cap-case! "byte-cap" 10 10))
     "local" (do (group-split!) (cap-case! "entry-cap" 1 100) (cap-case! "byte-cap" 10 10))
     "cost" (do (cost-arm! false) (cost-arm! true))
+    "contention" (do (name-limit!) (contention-arm! false) (contention-arm! true))
     (throw (ex-info "Unknown writer phase" {})))
   (shutdown-agents)
   (System/exit 0))
