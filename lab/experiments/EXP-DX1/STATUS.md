@@ -8516,3 +8516,27 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   playground API gate, toy scorecard).
 - **Readings at 08:35 EST:** disk 29 GiB free; Docker context `colima`; two Codex agents running.
 - **Order to the tag (unchanged):** merge 7; the release line and the profile as merge 8; `v0.1.0-rc1`.
+
+## 2026-12-02 10:56 EST: the profile's gate rerun finished on the catalogue's final head; an independent check of the profile started
+
+- **Profile (`exp/DX-PRF1-v01-profile` `3e172a33c`, gated head `249a19da4`, evidence `evidence/DX-PRF1/final/`):**
+  catalogue `a2d9b724f` merged without conflicts. Removal suites 1, 3, 4, 5, 6, 7, 8 `EXPECTED_FAILURES OK` with the
+  catalogue on and the case files' grace of 0; suite 2 its two known lines, equal to both controls. Notices
+  `ACT11_WAYON PASS`; journal rule 476 assertions, 0 failures. SDK: 18 files, 66 passed, 0 failed, 0 skipped in each
+  mode (`layout-unsupported` with its documented control). Playground gate exit 0 (13 actions, 18 responses, 27
+  console tool results, 5 Chromium cases). Toy scorecard exit 0 (`:pass 41, :fail 0`). The 17 SDK files pass the
+  formatter.
+- **Open, being checked:** with the whole profile on, the gateway unit suites print `{:test 76, :pass 71206, :fail 7,
+  :error 0}`; all seven lines are in `group_test.clj` and reproduce on the pre-merge head. The three standard
+  variants pass (71,177 assertions, 0 failures). Hypothesis, not yet confirmed: they assert that several subjects'
+  saves share one commit, which the profile's `TX2_GROUP_COMMIT=0` turns off by design. Reviewer `DX-PRF2R` tests it
+  by single-setting runs and checks the profile mechanism (defaults unchanged, one file for every reader, page
+  equals file, evidence bound to source).
+- **Root `pnpm check` in the lab tree stops at 6,338 formatting diagnostics, as before the merge.** The requirement
+  is the exported tree; it is checked at the export from the release candidate.
+- **The SDK's pending-delay change (41 lines) read by the orchestrator: no finding.**
+- **Docs sign-in gate:** the Wrangler login holds `pages:write` and no Access permission, so it can deploy and cannot
+  create the gate; the DevTools browser is not signed in to Cloudflare. Waiting for Sam to sign in there or to
+  create the Access application himself. Nothing deployed.
+- **Disk:** 14 GiB at 10:15; prune, trim and six clean worktrees removed (`evidence/ORCH-disk/`); 25 GiB at 10:56.
+- **Running Codex agents:** `DX-MRG4` (merge 7 gates, SDK live files in progress), `DX-PRF2R`.
