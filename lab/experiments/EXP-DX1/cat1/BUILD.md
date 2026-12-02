@@ -8,7 +8,7 @@ Exact protection declarations are a correctness requirement. The catalogue aims 
 2. Fresh creation and scope bootstrap establish one immutable native generation.
 3. The binding uses the scope name, the native database ID and the deployment's storage incarnation.
 4. New declarations on unadmitted databases return `409 ProtectionCatalogueNotReady`.
-5. Restore and mode changes guard policy enlargement and invalidate readiness on move-back.
+5. Restore verifies the removal authority before reinstating policy and retires admission before replay. Moving back also invalidates readiness.
 6. The save planner puts eligible, previously unseen names in the row's native transaction.
 7. New names select the existing solo general submission.
 8. Staging and group previews have no authority to publish cache entries.
@@ -21,7 +21,7 @@ An enabled gateway enrolls a lean database only when Datomic reports fresh creat
 
 The readiness binding covers the scope's database name, Datomic's native database ID, and `TX2_ATTRIBUTE_CATALOGUE_INCARNATION`. The incarnation is an opaque deployment setting shared by all writers and retained across ordinary restarts. Operators must supply a fresh incarnation before opening an offline restore, copy, or store with a period of uncovered writes. Datomic can preserve its native ID across an in-place restore. The gateway's restore route invalidates the marker before replay, and moving back invalidates it atomically with the mode change. Deployment isolates the database from old gateways, direct peer writers and loaders from the first write.
 
-Unchecked additions to an unenrolled database return `409 ProtectionCatalogueNotReady` through the database-wide route, per-account route, staging, restore, and policy adoption. Existing policy repeats retain their earlier behavior. The intermediate build uses the earlier declaration checks and has a distinct binding format so its writes cannot qualify a database for step 2.
+Unchecked additions to an unenrolled database return `409 ProtectionCatalogueNotReady` through the database-wide route, per-account route, and staging. Existing policy repeats retain their earlier behavior. The intermediate build uses the earlier declaration checks and has a distinct binding format so its writes cannot qualify a database for step 2. The restore and policy adoption rules are described below.
 
 ## Gate results
 
@@ -250,3 +250,9 @@ The unit matrix checks the exact suite summary and JVM exit for all nine runs. F
 The final image receipt binds the gateway to `440571c71`. The later gate-table commit changed documentation. The admission and writer comparisons tie policy, history and reply checks to a fresh stack and the actual saved frames. Both ordering cases tie their native transaction order, policy, authority and row history to their own gateway trial.
 
 The SDK inventory comparator checks the exact live file list, each file's fresh Vitest report, the running gateway's health, and the image and source used by each runner. The direct call-site audit is in `connection-seam/connection-{audit,sites}.txt`. All owned engine slots and test containers were released. [SHA256SUMS](SHA256SUMS) indexes the retained evidence. The final origin ref is in `connection-seam/publication.ref`.
+
+## The restore route
+
+The catalogue-enabled gateway records Datomic's native database ID in the removal authority head when it first publishes protection, or when it rebuilds a missing head from native policy and journal records. In the restore route, under the scope guard, it verifies the authority's logical name, canonical records and seal chain from storage, checks the native ID, and compares the verified head and entries with the cut it will replay. A head bound to another native database is refused before retirement or replay. A legacy head without a native ID can replay removals with unchanged policy. It cannot authorize policy expansion or adoption.
+
+A verified same-database restore retires catalogue admission, replays the published removals and reinstates the valid policy from that authority. Pending removal completion still runs. New declarations return `409 ProtectionCatalogueNotReady`; saves after retirement stop collecting new catalogue names. The [operator rules](OPERATOR-RULES.md) apply even if an offline restore preserves the native ID.

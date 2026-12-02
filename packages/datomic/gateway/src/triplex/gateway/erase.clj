@@ -87,7 +87,10 @@
               (catch Exception e
                 (if (re-find #"TRIPLEX_PROTECTION_MIGRATION_REQUIRED" (str e))
                   (privacy/failure! 409 "ProtectedScopeNeedsMigration" "Declare protection before saving into the scope")
-                  (throw e))))))))
+                  (throw e)))))))
+      ;; [DX-CAT2] Why: bind a newly published authority to the native database that declared the policy.
+      ;; Rejected: assigning an ID when the restore route first reads an existing log.
+      (when privacy/catalogue-enabled? (str (.id ^datomic.Database db))))
     (envelope/provision! name sealed?)
     (merge {:database name :attributes attrs :sealed sealed? :erasure {:seq (:seq (privacy/cut name (sync! conn)))}}
            (when warning {:warning warning})))))
@@ -297,15 +300,11 @@
       ;; [DX-ERA2 sixth pass, F4 of the B2 review] a removal left pending does not stop the replay of the published log
       ;; (its intent is not a published removal); it is completed afterwards by its resend or the gateway
       (let [db (sync! conn)
-            ;; [DX-CAT2] Why: a restored prefix cannot keep the original writer coverage. Rejected: trusting its READY.
-            db (if privacy/catalogue-enabled?
-                 ((requiring-resolve 'triplex.gateway.attribute-catalogue/retire-locked!) name conn db)
-                 db)
-            state (privacy/cut name db true)
+            state (if privacy/catalogue-enabled?
+                    ((requiring-resolve 'triplex.gateway.removal-commit/prepare-restore!) name conn db)
+                    (privacy/cut name db true))
             entries (sort-by #(get % "seq") (vals (:commands state)))]
         (when-not state (privacy/unavailable!))
-        (when privacy/catalogue-enabled?
-          ((requiring-resolve 'triplex.gateway.removal-commit/check-restore-policy!) db state))
         (doseq [entry entries]
           (let [data (sync! conn)
                 eid (d/entid data [:triplex.tx/operation-id (operation-id entry)])]

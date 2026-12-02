@@ -13,7 +13,7 @@
     triplex.gateway.account-claims/route-plan triplex.gateway.account-claims/setting-t triplex.gateway.account-claims/stored-command
     triplex.gateway.account-claims/stored-ids triplex.gateway.account-claims/turn-on! triplex.gateway.at-least/await!
     ;; [DX-CAT2] The answer-path hook loads these only in the catalogue profile.
-    triplex.gateway.attribute-catalogue/check-declaration! triplex.gateway.attribute-catalogue/check-restore-policy!
+    triplex.gateway.attribute-catalogue/check-declaration!
     triplex.gateway.attribute-catalogue/open-scope! triplex.gateway.attribute-catalogue/checkpoint!
     triplex.gateway.attribute-catalogue/native-ready
     triplex.gateway.attribute-catalogue/retire! triplex.gateway.attribute-catalogue/retire-locked!
@@ -48,7 +48,7 @@
     triplex.gateway.removal-commit/*frame-input* triplex.gateway.removal-commit/*replay-rule*
     triplex.gateway.removal-commit/adopt-policy! triplex.gateway.removal-commit/after-refusal
     triplex.gateway.removal-commit/before-move-back! triplex.gateway.removal-commit/boundary-moved?
-    triplex.gateway.removal-commit/check-restore-policy! triplex.gateway.removal-commit/stored-policy
+    triplex.gateway.removal-commit/prepare-restore! triplex.gateway.removal-commit/stored-policy
     triplex.gateway.removal-commit/check-source! triplex.gateway.removal-commit/check-writes!
     triplex.gateway.removal-commit/clear-rows triplex.gateway.removal-commit/complete-pending!
     triplex.gateway.removal-commit/complete-stale! triplex.gateway.removal-commit/consistent?
