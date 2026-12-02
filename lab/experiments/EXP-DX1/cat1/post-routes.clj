@@ -30,36 +30,53 @@
     (equal! (str name " dispatch table exists") true (boolean table))
     (map first (partition 2 (rest table)))))
 
-(defn- literals [condition subject]
-  (keep (fn [form]
-          (when (and (call? '= form) (= 3 (count form)))
-            (let [[_ a b] form]
-              (cond (and (= a subject) (string? b)) b
-                    (and (= b subject) (string? a)) a))))
-        (nodes condition)))
+(defn- literal [form subject]
+  (when (and (call? '= form) (= 3 (count form)))
+    (let [[_ a b] form]
+      (cond (and (= a subject) (string? b)) b
+            (and (= b subject) (string? a)) a))))
 
-(defn- regex-routes [condition]
-  (mapcat (fn [[_ pattern subject :as call]]
-            (equal! "Regex dispatch uses the request path" [true 'uri] [(instance? Pattern pattern) subject])
-            (let [[_ prefix suffix] (re-matches #"(/v[12]/db/).*?\)/(.+)" (str pattern))]
-              (equal! "Recognized database path pattern" true (boolean prefix))
-              (map (fn [route]
-                     (equal! "Recognized route name or operation pattern" true
-                             (or (= "operation/[^/]+" route) (boolean (re-matches #"[a-z][a-z-]*" route))))
-                     (str prefix "{db}/" (if (= "operation/[^/]+" route) "operation/{id}" route)))
-                   (str/split (if (str/starts-with? suffix "(") (subs suffix 1 (dec (count suffix))) suffix) #"\|"))))
-          (filter #(call? 're-matches %) (nodes condition))))
+(defn- regex-routes [[_ pattern subject]]
+  (equal! "Regex dispatch uses the request path" [true 'uri] [(instance? Pattern pattern) subject])
+  (let [[root version db scope suffix] (str/split (str pattern) #"/" 5)]
+    (equal! "Recognized database path pattern" true
+            (and (= "" root) (#{"v1" "v2"} version) (= "db" db)
+                 (= "(?:s-[0-9a-f]{32}|s2-[A-Za-z0-9_-]+)" scope) (seq suffix) true))
+    (map (fn [route]
+           (equal! "Recognized route name or operation pattern" true
+                   (or (= "operation/[^/]+" route) (boolean (re-matches #"[a-z][a-z-]*" route))))
+           (str "/" version "/db/{db}/" (if (= "operation/[^/]+" route) "operation/{id}" route)))
+         (str/split (if (str/starts-with? suffix "(") (subs suffix 1 (dec (count suffix))) suffix) #"\|"))))
+
+(defn- conjuncts [form]
+  (if (or (call? 'and form) (and (call? 'when form) (= 3 (count form))))
+    (mapcat conjuncts (rest form))
+    [form]))
+
+(def ^:private get-method '#{(= :get request-method) (= request-method :get)})
+(def ^:private other-qualifiers
+  '#{(= :post request-method) (= request-method :post)
+     ids/enabled batch/enabled sweep/enabled privacy/catalogue-enabled? removal-scope/enabled
+     (clojure.core/deref (requiring-resolve 'triplex.gateway.removal-commit/replay-rule))
+     (clojure.core/deref (requiring-resolve 'triplex.gateway.removal-commit/stamp-required-permitted))})
 
 (defn- post-routes [source handler subject prefix]
-  ;; [DX-CAT2] Why: every dispatch arm must have a recognized route shape and a disposition.
-  ;; Rejected: checking additions against a second list maintained independently of the actual dispatch.
+  ;; [DX-CAT2] Why: treat GET as exclusive only when it is a mandatory conjunct, and reject unknown selectors.
+  ;; Rejected: searching inside arbitrary predicates (a GET-or-POST arm can look GET-only).
   (into #{}
         (mapcat (fn [condition]
-                  (when-not (or (= :else condition)
-                                (some #{'(= :get request-method) '(= request-method :get)} (nodes condition)))
-                    (let [routes (concat (map #(str prefix %) (literals condition subject)) (regex-routes condition))]
-                      (equal! (str handler " dispatch arm has a route") true (boolean (seq routes)))
-                      routes))))
+                  (when-not (= :else condition)
+                    (let [terms (conjuncts condition)
+                          paths (vec (keep (fn [term]
+                                             (if-let [path (literal term subject)]
+                                               [(str prefix path)]
+                                               (cond
+                                                 (call? 're-matches term) (regex-routes term)
+                                                 (or (get-method term) (other-qualifiers term)) nil
+                                                 :else (throw (ex-info "Unrecognized dispatch predicate" {:handler handler :term term})))))
+                                           terms))]
+                      (equal! (str handler " dispatch arm has one route selector") 1 (count paths))
+                      (when-not (some get-method terms) (first paths))))))
         (dispatch source handler)))
 
 (defn- early-writes [source]
