@@ -78,11 +78,11 @@ Startup and the existing key-maintenance worker each inspect up to eight scopes 
 
 The merge with `4e357e546` completed without conflicts at `31853f8d3`. The neutralizing command printed `NEUTRAL_WORDS changed 3`, and `--check` exited 0 with `NEUTRAL_WORDS would change 0`. The merged-head admission, restart, and writer checks each exited 0. The smaller local group and eviction gate also exited 0. Evidence is under `step3/neutral-{rewrite,check}.log`, `step3/merged-admission/{source,first.exit,restart.exit,writers.exit}` and `step3/merged-local.log`.
 
-This step keeps the SDK's existing pending response and delay. Automatic retry is outside the version 0.1 contract.
+The pending response remains `409 ProtectedAttributePending` with `Retry-After: 1`. Automatic SDK retry is outside the version 0.1 contract.
 
 The orders comparator binds its two peers and independent native reader to one fresh owned volume, verifies the running image and hashes its driver files. Its order assertions compare the actual native row and policy transaction IDs, the two HTTP refusal codes and delay, and the sealed write's native bytes. Its recovery assertions use a fresh boundary marker from the producer in that same stack, read the stored batch at the marker's native cut, stop the identified fixture JVM, and then poll Datomic and the authority with no later client request. Each arm requires the exact terminal policy and authority, unchanged row-history bytes, and exactly two policy changes. Every mismatch terminates its phase with nonzero status.
 
-The pending-first case selects the existing optimistic sealed-write route on the held peer through the fixture's shared-key-store capability. The file-backed route normally holds the scope lock until the save finishes. The first disk run reached the clear-first checks and then timed out because that lock prevented the pending transaction from starting. The fixture still uses the real native writer, Datomic policy fence, file authority, and stored envelopes. This case does not exercise a PostgreSQL authority deployment. See `step3/orders-2/{orders.log,orders.exit}`.
+The pending-first case selects the existing optimistic sealed-write route on the held peer through the fixture's shared-key-store capability and runs the declaration through the production Ring handler in a separate JVM. The file-backed route normally holds the scope lock until the save finishes. The first disk run reached the clear-first checks and then timed out because that lock prevented the pending transaction from starting. The fixture uses the real native writer, Datomic policy fence, file authority, and stored envelopes. PostgreSQL authority remains unverified. See `step3/orders-2/{orders.log,orders.exit}`.
 
 The startup case runs the production startup check on a fresh memory database from the archived gateway source. It first witnesses an exact native pending batch, proves the periodic worker was never started, and then requires the same terminal policy, authority, and row bytes as the worker cases.
 
@@ -105,10 +105,14 @@ The identity comparator against the merged base `31853f8d3` exited 0 in all 14 s
 | Plain SDK live coverage | Inventory comparator exit 0. All 18 files and 66 tests passed with zero skips. | `sdk-plain-verified.{json,exit}` |
 | Save-wire SDK live first batch | Exit 0 with `TRIPLEX_DATOMIC_FAST_PATHS=save-wire`. Sixteen files and 61 tests passed with zero skips. | `sdk-wire-core-1.{log,exit}`, `sdk-live/wire-core-1/wire/{counts.json,exits}` |
 | Save-wire SDK history grouping | Exit 0. One file and one test passed with zero skips, covering both 1,000-world cases and their pinned cuts. | `sdk-wire-history-1.{log,exit}`, `sdk-live/wire-history-1/wire/{counts.json,exits,history-grouping.test.ts.log}` |
+| Save-wire SDK layout differential | Exit 0. One file and four tests passed with zero skips, including all 300 layout scenarios. | `sdk-wire-layout-1.{log,exit}`, `sdk-live/wire-layout-1/wire/{counts.json,exits,layout-differential.test.ts.log}` |
+| Save-wire SDK live coverage | Inventory comparator exit 0. All 18 files and 66 tests passed with zero skips. | `sdk-wire-verified.{json,exit}` |
 
 The option-off comparators read the same fixed tapes against independently loaded merged-base and candidate sources. They bind the JVM and Datomic jar, compare the recorded reply bytes and native summaries, verify each authority chain, and require the SDK sources and counted native call totals to agree. The corrected image and the SDK's forced three-package build are recorded in `step3/final-image-2.json` and `step3/sdk-build-3.log`.
 
 The acceptance contract and its pins remain unchanged.
+
+The branch stops at step 3. The six SDK stacks released their reservations and removed their private volumes. The remote branch reference is recorded in `step3/publication.ref`.
 
 ## Evidence checks
 
