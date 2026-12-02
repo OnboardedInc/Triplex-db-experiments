@@ -6,6 +6,7 @@
             [triplex.gateway.lean :as lean]
             [triplex.gateway.main :as main]
             [triplex.gateway.privacy :as privacy]
+            [triplex.gateway.removal-scope :as removal-scope]
             [triplex.gateway.selftest :as rows]
             [triplex.gateway.storage :as storage]
             [wfix1-regression :as fixture]))
@@ -58,14 +59,41 @@
         (is (nil? (on-ready (str name "-copy") initial)))
         (is (= [200 nil] (save! name (frame "covered" "acct/alpha/covered" ":review/covered"))))
         (is (some? (member @(d/sync conn) ":review/covered")))
-        (with-redefs [privacy/catalogue-enabled? false]
-          (is (= [200 nil] (save! name (frame "uncovered" "acct/beta/uncovered" ":review/uncovered")))))
-        (let [db @(d/sync conn)
-              row (:v (first (d/index-range db :triplex.entity/row (storage/row-prefix "uncovered") nil)))]
-          (is (= ":review/uncovered" (:attribute (lean/decode row))))
-          (is (nil? (member db ":review/uncovered")))
-          (is (< (:basis birth) (d/basis-t db)))
-          (is (= (dissoc birth :basis) (dissoc (on-ready name db) :basis))))))))
+        (let [before @(d/sync conn)]
+          (with-redefs [privacy/catalogue-enabled? false main/connections (atom {})]
+            (is (= [409 "CatalogueWriterRequired"] (save! name (frame "uncovered" "acct/beta/uncovered" ":review/uncovered")))))
+          (let [db @(d/sync conn)]
+            (is (= (d/basis-t before) (d/basis-t db)))
+            (is (nil? (lean/by-id db "uncovered")))
+            (is (nil? (member db ":review/uncovered")))
+            (is (< (:basis birth) (d/basis-t db)))
+            (is (= (dissoc birth :basis) (dissoc (on-ready name db) :basis)))))))))
+
+(deftest retirement-and-checkpoint
+  ;; [DX-CAT2] Why: compare an earlier native cut of the same lifetime against newer separately stored evidence.
+  ;; Rejected: calling an arbitrary copied marker proof of rollback on a matching native database ID.
+  (with-redefs [removal-scope/enabled true]
+    (fixture/in-scope
+      (fn [name conn]
+        (let [declare (fn [fields] (fixture/outcome (fixture/route name "v1" "protection"
+                                                                  {"attributes" fields "sealed" false})))
+              ready #(on-ready name %)]
+          (is (= [200 nil] (declare [":review/initial"])))
+          (is (= [200 nil] (fixture/outcome (fixture/route name "v1" "removal-per-account" {}))))
+          (let [early @(d/sync conn)]
+            (is (some? (ready early)))
+            (is (= [200 nil] (save! name (frame "checkpoint-row" "acct/alpha/covered" ":review/seen"))))
+            (is (= [200 nil] (declare [":review/initial" ":review/add"])))
+            (let [late @(d/sync conn)]
+              (is (some? (ready late)))
+              (is (nil? (ready (d/as-of late (d/basis-t early)))))
+              (is (= [200 nil] (fixture/outcome (fixture/route name "v1" "catalogue-retire" {}))))
+              (let [retired @(d/sync conn)]
+                (is (nil? (d/entid retired :triplex.catalog/ready)))
+                (is (nil? (ready late)))
+                (is (= [409 "ProtectionCatalogueNotReady"] (declare [":review/new"])))
+                (with-redefs [privacy/catalogue-enabled? false main/connections (atom {})]
+                  (is (= [200 nil] (save! name (frame "after-retire" "acct/beta/after" ":review/ordinary")))))))))))))
 
 (deftest off-born-reopen
   ;; [DX-CAT2RB] Why: verify the first-open guard on a database actually created through the off path.
@@ -128,7 +156,7 @@
                 (finally (deliver release true))))))))))
 
 (let [cases (if (= "off" (System/getenv "DX_CAT2RB_MODE"))
-              [#'cold-off] [#'writer-profile-transition #'off-born-reopen #'two-account-turns])
+              [#'cold-off] [#'writer-profile-transition #'off-born-reopen #'retirement-and-checkpoint #'two-account-turns])
       counters (binding [t/*report-counters* (ref t/*initial-report-counters*)]
                  (t/test-vars cases)
                  @t/*report-counters*)]

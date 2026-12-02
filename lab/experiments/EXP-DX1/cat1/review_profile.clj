@@ -25,12 +25,15 @@
     (rows/row-input {"operationId" id "sourceK" (dec position) "position" position
                      "rows" [row] "newIds" [id] "claims" []})))
 
-(defn submit! [name input]
+(defn request! [method uri input]
   (let [wire (.getBytes ^String (json/write-str input) StandardCharsets/UTF_8)
-        reply (main/handler {:request-method :post :uri (str "/v1/db/" name "/transact")
+        reply (main/handler {:request-method method :uri uri
                              :body (ByteArrayInputStream. wire)})
         body (:body reply)]
     [(:status reply) (json/read-str (if (string? body) body (String. ^bytes body StandardCharsets/UTF_8)))]))
+
+(defn submit! [name input]
+  (request! :post (str "/v1/db/" name "/transact") input))
 
 (defn accepted-tx! [name input]
   (let [[status payload] (submit! name input)]
@@ -63,24 +66,37 @@
          (finally (main/delete-scope! nil scope)))))
 
 (defn profile-transition! [name conn uri]
-  (let [ready (requiring-resolve 'triplex.gateway.attribute-catalogue/ready)]
+  (let [ready (requiring-resolve 'triplex.gateway.attribute-catalogue/ready)
+        route (str "/v1/db/" name "/")]
     (check! "Admitted at birth" true (boolean (ready name (main/sync-db uri))))
     (let [control (save! name 1 "control" ":review/control")
           db (main/sync-db uri)]
       (check-row! conn db control "control")
       (check! "Control membership shares the row's transaction" control (membership-tx db ":review/control")))
-    (let [first-use (with-redefs [privacy/catalogue-enabled? false]
-                      (save! name 2 "first-use" ":review/profile"))
-          db (main/sync-db uri)]
-      (check-row! conn db first-use "first-use")
-      (check! "Prior birth is still admitted upon re-enable" true (boolean (ready name db)))
-      (check! "First row's field has no membership" nil (membership-tx db ":review/profile"))
-      (println "DX-CAT2RA: option-off save left an admitted database missing its first field")
-      (let [second-use (save! name 3 "second-use" ":review/profile")
-            db (main/sync-db uri)]
-        (check-row! conn db second-use "second-use")
-        (check! "Membership first appears on second use" second-use (membership-tx db ":review/profile"))
-        (println "DX-CAT2RA: membership first appeared on the second physical save")))))
+    (let [before (main/sync-db uri)
+          profile @#'main/catalogue-writer-profile
+          lookups (atom 0)]
+      (with-redefs-fn {#'privacy/catalogue-enabled? false
+                       #'main/connections (atom {})
+                       #'main/catalogue-writer-profile (fn [db] (swap! lookups inc) (profile db))}
+        (fn []
+          (check! "Off peer still reads" 200 (first (request! :get (str route "basis") nil)))
+          (doseq [[status body] [(submit! name (frame 2 "first-use" ":review/profile"))
+                                 (request! :post (str route "fence") {"operationId" "first-use"})
+                                 (request! :post (str route "protection") {"attributes" [":review/profile"]})]]
+            (check! "Off writer refused" [409 "CatalogueWriterRequired"] [status (get body "code")]))
+          (check! "Only the first connect checks the marked scope" 1 @lookups)))
+      (let [db (main/sync-db uri)]
+        (check! "Disabled peer did not advance the native cut" (d/basis-t before) (d/basis-t db))
+        (check! "Disabled peer left no row, claim or membership" [nil nil nil]
+                [(d/entid db [:triplex.tx/operation-id "first-use"])
+                 ((requiring-resolve 'triplex.gateway.lean/by-id) db "first-use")
+                 (membership-tx db ":review/profile")])
+        (check! "The recorded profile stays admitted" true (boolean (ready name db))))
+      (let [tx (save! name 2 "first-covered" ":review/profile") db (main/sync-db uri)]
+        (check-row! conn db tx "first-covered")
+        (check! "First successful save carries membership" tx (membership-tx db ":review/profile")))
+      (println "DX-CAT2RA: off peer read and refused writes at one lookup without moving the native cut"))))
 
 (defn compact-first! [name conn uri]
   ;; [DX-CAT2RA] Why: prove a frame the scheduler could group is sent solo with its first-name operation.

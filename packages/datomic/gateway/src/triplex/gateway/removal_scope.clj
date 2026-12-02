@@ -323,8 +323,7 @@
                 ops (if privacy/catalogue-enabled?
                       (if ops
                         (if back?
-                          (let [op ((requiring-resolve 'triplex.gateway.attribute-catalogue/invalidation) db)]
-                            (if op (conj ops op) ops))
+                          (into ops ((requiring-resolve 'triplex.gateway.attribute-catalogue/retirement-ops!) name db))
                           (do (when-not ((requiring-resolve 'triplex.gateway.removal-commit/stored-policy) db)
                                 ((requiring-resolve 'triplex.gateway.attribute-catalogue/require-ready!) name db))
                               ops))

@@ -14,7 +14,9 @@
     triplex.gateway.account-claims/stored-ids triplex.gateway.account-claims/turn-on! triplex.gateway.at-least/await!
     ;; [DX-CAT2] The answer-path hook loads these only in the catalogue profile.
     triplex.gateway.attribute-catalogue/check-declaration! triplex.gateway.attribute-catalogue/check-restore-policy!
-    triplex.gateway.attribute-catalogue/open-scope! triplex.gateway.attribute-catalogue/invalidation
+    triplex.gateway.attribute-catalogue/open-scope! triplex.gateway.attribute-catalogue/checkpoint!
+    triplex.gateway.attribute-catalogue/retire! triplex.gateway.attribute-catalogue/retire-locked!
+    triplex.gateway.attribute-catalogue/retirement-ops!
     triplex.gateway.attribute-catalogue/ready triplex.gateway.attribute-catalogue/require-ready!
     triplex.gateway.catalogue-write/additions triplex.gateway.catalogue-write/close!
     triplex.gateway.catalogue-write/context triplex.gateway.catalogue-write/observe!
@@ -36,6 +38,7 @@
     ;; symbols: removal-commit, removal-repair and removal-ack (the hook loads them, last), removal-scope, main and
     ;; account-claims' encode (main loads removal-scope and itself; the hook loads account-claims).
     triplex.gateway.account-claims/encode triplex.gateway.main/connection triplex.gateway.main/db-uri
+    triplex.gateway.main/catalogue-writable?
     triplex.gateway.removal-ack/acknowledged! triplex.gateway.removal-ack/journal
     triplex.gateway.removal-commit/*frame-input* triplex.gateway.removal-commit/*replay-rule*
     triplex.gateway.removal-commit/adopt-policy! triplex.gateway.removal-commit/after-refusal

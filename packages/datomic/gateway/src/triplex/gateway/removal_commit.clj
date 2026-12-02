@@ -1402,7 +1402,9 @@
               (if-not (contains? @existing name)
                 ((requiring-resolve 'triplex.gateway.failures/note!) "worker-missing-database" name
                  (ex-info "Not in the catalog; skipped (only the delete route retires a log)" {:code "DatabaseNotInCatalog"}))
-                (do (println (json/write-str {"schema" "triplex.removal-worker-completion.v1" "database" name "seq" (get p "seq")
+                (when (or privacy/catalogue-enabled?
+                          ((requiring-resolve 'triplex.gateway.main/catalogue-writable?) name))
+                    (println (json/write-str {"schema" "triplex.removal-worker-completion.v1" "database" name "seq" (get p "seq")
                                               "ageMs" (- (System/currentTimeMillis) (long (get p "erasedAt" 0)))}))
                     (complete-pending! name ((requiring-resolve 'triplex.gateway.main/connection)
                                              ((requiring-resolve 'triplex.gateway.main/db-uri) name)))))))
@@ -1907,6 +1909,7 @@
 
 (defn- catalogue-check-and-add! [name conn db policy attrs]
   (when (or (seq (get policy "pending")) (get policy "pendingBatch")) (privacy/unavailable!))
+  ((requiring-resolve 'triplex.gateway.attribute-catalogue/checkpoint!) name db)
   ;; [DX-CAT2] Why: bind the complete request to its generation and distinguish two declarations of the same fields.
   ;; Rejected: inferring batch boundaries from the flat save-refusal list after an interruption.
   (let [batch {"id" (str (java.util.UUID/randomUUID))

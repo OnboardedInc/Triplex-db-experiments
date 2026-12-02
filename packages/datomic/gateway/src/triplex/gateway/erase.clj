@@ -72,6 +72,8 @@
     (privacy/register! name attrs sealed?
       (fn []
         (let [current (sync! conn) ident :triplex.privacy/declare-v2]
+          (when privacy/catalogue-enabled?
+            ((requiring-resolve 'triplex.gateway.attribute-catalogue/check-declaration!) name current attrs sealed? (some? staged-position)))
           (when-not (privacy/enabled? current)
             (try
               (install-cut-guard! conn current)
@@ -297,8 +299,7 @@
       (let [db (sync! conn)
             ;; [DX-CAT2] Why: a restored prefix cannot keep the original writer coverage. Rejected: trusting its READY.
             db (if privacy/catalogue-enabled?
-                 (let [op ((requiring-resolve 'triplex.gateway.attribute-catalogue/invalidation) db)]
-                   (if op (:db-after @(d/transact conn [op])) db))
+                 ((requiring-resolve 'triplex.gateway.attribute-catalogue/retire-locked!) name conn db)
                  db)
             state (privacy/cut name db true)
             entries (sort-by #(get % "seq") (vals (:commands state)))]
