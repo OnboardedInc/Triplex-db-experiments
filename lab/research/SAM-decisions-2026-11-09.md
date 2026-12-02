@@ -1219,3 +1219,9 @@ And, while the plan was being written:
 > hows it going?
 
 (A question; answered with the state of merge 7, merge 8 and the docs sign-in gate. No decision in it. He also set the session's effort level to medium.)
+
+### 2026-12-02 12:17 EST
+
+> can yu not use wrangler for the pages.dev?
+
+(A question; answered: Wrangler can deploy the site to the Pages project; it cannot create the sign-in gate, because its login holds no Access permission and offers none to request. No decision in it.)
