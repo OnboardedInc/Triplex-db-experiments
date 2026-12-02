@@ -29,6 +29,21 @@ Put all facts in a subject's save in one `Triples.transact`. Give the save a `co
 
 **Playground saves.** Set `expectedPosition` to the position returned by `current`, and supply a `commandId`. The service checks the assertion IDs from that commit with `EntityState`. After `StaleSave`, read again before preparing a new save. Reusing an ID with a different request returns `CommandReused`. [Local tools](/tools)
 
+## Handle a pending protection declaration
+
+HTTP 409 `ProtectedAttributePending` means the gateway refused the save while a field's protection declaration was pending. The SDK returns the refusal to your application without resubmitting the save. Use `isProtectedAttributePending` from `@triplex-build/triplex-datomic` on the gateway error or on the `cause` of a `Triples.transact` write error. The error exposes `retryAfterMs` when the gateway includes a delay.
+
+```ts check
+import { isProtectedAttributePending } from "@triplex-build/triplex-datomic";
+
+export function pendingDelay(cause: unknown): number | undefined {
+  if (isProtectedAttributePending(cause)) return cause.retryAfterMs;
+  return undefined;
+}
+```
+
+If your application chooses to retry, wait for the suggested delay and resubmit the same save with the original `commandId`. [Removal on request](/removal)
+
 ## Configure a Datomic layer for your program
 
 Use `makeDatomicRuntime` from `@triplex-build/triplex-datomic` with the host's gateway URL and select the database scope. A scope identifies the database for the program. This example constructs a layer for a test scope and prints its runtime name. Constructing the layer here makes no gateway request. [Architecture](/architecture)

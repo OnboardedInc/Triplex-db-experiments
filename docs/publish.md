@@ -25,7 +25,9 @@ Later saves can change a subject's current status. The background job reads all 
 2. **Poll.** Call `release` with the same account, the `releaseId` and the subject you want to inspect. Compare `progress.written` with `progress.total`. The reply's `position` starts at activation and follows the latest background write, while `receipt.position` stays at activation.
 3. **Check the state.** `writing` means the job is still running. An empty `records` array can mean the chosen subject's answer has yet to be written. `complete` means the playground finished writing the account's answers. `failed` means it stopped with an error name in `progress.error`.
 
-**Wait on `PublishBusy`.** The playground can refuse another Publish while any activation is committing or the same account is writing answers. Poll the running release once you have its ID. Active progress lives in the playground process. Resuming after restart and how the release candidate's shared feed and notices behave remain unverified. [Measured results](/current-state)
+**Wait on `PublishBusy`.** The playground can refuse another Publish while any activation is committing or the same account is writing answers. Poll the running release once you have its ID. Active progress lives in the playground process. Restarting clears that in-memory progress.
+
+Publish with live traffic, including answer and notice completion and shared feed lag. Measured after the release candidate. [Measured results](/current-state)
 
 ## Move the console's live reference
 

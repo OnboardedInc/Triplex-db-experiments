@@ -31,6 +31,9 @@ investigations.
 [Connect an MCP client](docs/agents.md) ·
 [Security](SECURITY.md)
 
+The hosted documentation accepts Onboarded email addresses only. Sign in with the one-time
+code sent to your email address.
+
 Triplex stores what is true, what was true, which versioned rules governed each write, and what
 work the data implies. One store answers "what does this record look like today", "what did we
 believe last Tuesday", "who changed it and under which policy", and "what tasks should exist right
@@ -342,8 +345,8 @@ Employer.attributes.name.key; // ":employer/name"
 Employer.attributes.name.assertion("Acme", { validFrom: Date.now() });
 ```
 
-The attribute owns its global identity and value type. The entity type owns how it uses that
-attribute—requiredness, cardinality, uniqueness, and reference-target constraints. Those nodes can
+The attribute owns its global identity and value type. The entity type sets requiredness,
+cardinality, uniqueness, and reference-target constraints for that attribute. Those nodes can
 be committed with forms, policies, routines, and other application-defined config into one
 content-addressed release.
 
@@ -373,8 +376,8 @@ to reopen expiry-driven work without polling the whole database. Read-only overl
 hypothetical facts without mutating the source store or journal.
 
 - [Local actions and Console tools](docs/tools.md)
-- [Compliance host demo](examples/compliance-host) — config, facts, feed catch-up, reconciliation,
-  hypothetical planning, and expiry-driven reopening in one standalone scenario
+- The [compliance host demo](examples/compliance-host) shows config, facts, feed catch-up,
+  reconciliation, hypothetical planning, and expiry-driven reopening in one standalone scenario.
 
 ## Explorer dashboard
 

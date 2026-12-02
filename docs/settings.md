@@ -1,10 +1,11 @@
 # Playground startup settings
 
-Set the ports, fixture and memory when you start the playground. The playground API and the read and write gateways listen on loopback, the network interface that accepts requests from the same machine. [Getting started](/getting-started)
+Set the ports, fixture and memory when you start the playground. The API, Console and both gateways listen on IPv4 loopback, so they accept requests from the same machine. [Getting started](/getting-started)
 
 | Setting                         | Default | What it changes                                                                                                                                |
 | ------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--port`                        | `4186`  | Local API and playground page port                                                                                                             |
+| `--console-port`                | `4187`  | Browser Console port                                                                                                                           |
 | `--write-port`                  | `8486`  | Write gateway port                                                                                                                             |
 | `--read-port`                   | `8487`  | Read gateway port                                                                                                                              |
 | `--memory-scale`                | `1`     | Laptop stack memory multiplier. Accepts `1`, `2` or `4`.                                                                                       |
@@ -21,16 +22,16 @@ Set the ports, fixture and memory when you start the playground. The playground 
 
 Stop and start the playground to change ports, memory or fixture size. Stopping removes the playground database. Start with a fresh fixture to repeat a save walkthrough.
 
-The laptop configuration sets PostgreSQL `synchronous_commit` to `on` at each memory multiplier. Its read gateway uses the portable CPU and cache budget in the release profile. [Release profile](/profile)
+The laptop launcher uses the release settings for the gateways and SDK. It gives the read gateway two cores, a 32 MiB object cache and 12 read permits. The server profile uses three assigned cores and a 3,072 MiB object cache with the same permit count.
+
+The launcher starts PostgreSQL with `synchronous_commit=on` at every memory multiplier. The stack's configuration check reads it back with `SHOW synchronous_commit`. [Release profile](/profile)
 
 ## Release profile settings
 
 <!-- release-profile -->
 
-## To confirm at the release candidate
+## Save and removal settings
 
-- **Console listener.** The portable playground branch adds `--console-port` with default `4187`. Confirm it is present in the final launcher and binds only to loopback.
-- **Pinned-read options and reader.** Confirm `TX2_PINNED_SHORTCUT` and `TX2_PINNED_CUT_LOOKUP` are on in the deployed reader. Check the effective reader settings, including cache, cores and how many requests may read at once.
-- **One commit per subject's save.** Check which writer and database settings select it. Read back a save with several fields and its receipt.
-- **Per-account removal and attribute catalogue.** Check both on the same database. Record the catalogue's requirements for new databases, its effective state, and which worker and removal authority the launcher configures.
-- **Local and server settings.** Record which server choices the candidate's laptop launcher uses. Read back PostgreSQL's `synchronous_commit` on the running candidate.
+`TX2_SUBJECT_SAVE=1` and `TRIPLEX_DATOMIC_ORDERED_SAVES=1` select the subject writer for eligible saves on the lean database layout. `TX2_GROUP_COMMIT=0` keeps saves in separate commits. A save that first uses a field commits alone when the attribute catalogue is on, even if grouping is enabled. [SDK example](/sdk)
+
+The playground declares protection and enables the per-account removal rule in a separate, newly created lean database for its removal example. Both gateways use the same local Docker volume for the removal authority. The playground sets the key deletion grace period to zero for the example. The profile disables timed completion of pending removals and disables database-wide completion. [Removal on request](/removal)

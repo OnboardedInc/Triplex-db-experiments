@@ -38,4 +38,4 @@ The playground branch uses a separate demo database for its removal walkthrough 
 2. **Request removal.** Call `erase` with that example's `accountId` and `personId`. The fixture's historical field name `personId` holds a subject ID.
 3. **Check the result.** Compare the marker in `records` with the receipt. The reply includes `originalPosition`, the position used for the readback.
 
-Removal with live saves, reads, the feed and Publish at one billion records remains unverified on the release candidate. [Roadmap](/roadmap)
+Removal with live saves, reads, the feed and Publish at one billion records. Measured after the release candidate. [Roadmap](/roadmap)
