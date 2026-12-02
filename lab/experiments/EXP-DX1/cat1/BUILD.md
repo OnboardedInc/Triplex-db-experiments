@@ -84,6 +84,8 @@ The orders comparator binds its two peers and independent native reader to one f
 
 The startup case runs the production startup check on a fresh memory database from the archived gateway source. It first witnesses an exact native pending batch, proves the periodic worker was never started, and then requires the same terminal policy, authority, and row bytes as the worker cases.
 
+The identity comparator against the merged base `31853f8d3` exited 0 in all 14 settings. With the option off, all 80 keys were byte-identical. With it on, every setting exposed the four existing keys `triplex.gateway.removal-commit/commit-code`, `commit-ident`, `replay-rule-attr`, and `stamp-required-attr`, with no moves or removals. See `step3/identities-1/{refs,settings}` and `step3/identities-1.{log,exit}`.
+
 The acceptance contract and its pins remain unchanged.
 
 ## Evidence checks

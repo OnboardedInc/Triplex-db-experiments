@@ -85,11 +85,13 @@
 (defn- terminal! [name conn before attributes]
   (let [state (http/state conn)
         policy (:policy state)
-        authority (stored-copy name)]
+        authority (stored-copy name)
+        prior (:policy before)
+        newly-added (remove (set (get prior "attributes")) attributes)
+        expected (cond-> prior
+                   (seq newly-added) (assoc "attributes" attributes "added" (into (vec (get prior "added")) newly-added)))]
     (http/expect "every row byte and logical head preserved" (dissoc before :policy) (dissoc state :policy))
-    (http/expect "all-and-only requested fields added" attributes (get policy "attributes"))
-    (http/expect "pending list cleared" nil (get policy "pending"))
-    (http/expect "pending batch cleared" nil (get policy "pendingBatch"))
+    (http/expect "all-and-only requested fields added and pending cleared" expected policy)
     (http/expect "authority copy attributes" attributes (get authority "attributes"))
     (http/expect "authority copy seal" [name true] ((juxt #(get % "database") #(get % "sealed")) authority))))
 
@@ -185,6 +187,7 @@
 (defn- recovery! []
   (let [[name conn] (new-scope! phase true)
         attrs [(str ":" phase) ":second-member"]
+        _ (writers/accepted! 8080 name (writers/write-one "preserved" owner ":unchanged"))
         _ (when (= phase "stop-mixed") (writers/accepted! 8080 name (writers/write-one "stored-mixed" owner ":second-member")))
         before (http/state conn)
         before-policies (count (policy-history (erase/sync! conn)))
@@ -239,9 +242,11 @@
   "orders" (do (clear-first!)
       (pending-first!)
       (let [[name conn] (new-scope! "unenrolled" false)
-            before (http/state conn)]
+            before (http/state conn)
+            history (policy-history (erase/sync! conn))]
         (http/expect "unenrolled declaration" http/not-ready (http/outcome (declare-on 8080 name [":new"])))
-        (http/expect "unenrolled scope never marked pending" before (http/state conn)))
+        (http/expect "unenrolled policy and rows" before (http/state conn))
+        (http/expect "unenrolled scope never marked pending" history (policy-history (erase/sync! conn))))
       (println "DX-CAT2 orders: no pending policy on an unadmitted scope"))
   ("stop-clean" "stop-mixed" "stop-copy") (recovery!)
   "startup" (startup!)
