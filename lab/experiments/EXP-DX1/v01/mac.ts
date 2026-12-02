@@ -6,9 +6,9 @@ import { defaultCreditMode } from "../jvm1/launch.mjs";
 import { parseCredits } from "./server-workload.ts";
 import { barrierRoot, isWriter } from "./profile.ts";
 import { cleanSource, packageBytes } from "./source.ts";
-import { newRunTape, parseCardTape } from "./production-card.ts";
+import { newRunTape, parseCardTape, writerOptionsSet } from "./production-card.ts";
 import { readerFromEnvironment } from "./card-reader.ts";
-import { releaseProfile } from "../../../../profiles/v0.1.mjs";
+import { gatewayEnvironment, releaseProfile, sdkEnvironment } from "../../../../profiles/v0.1.mjs";
 
 const [action, commit, argument, writerArg, creditArg, ageArg] = process.argv.slice(2);
 assert(process.platform === "darwin" && commit && argument && path.isAbsolute(argument));
@@ -42,6 +42,7 @@ const readerEnv = useRelease ? {
   DX_V01_READER: "tuned",
   DX_V01_READ_PERMITS: process.env.DX_V01_READ_PERMITS ?? releaseProfile.settings.TX2_READ_PERMITS!.value,
 } : process.env;
+const product = process.env.DX_S2_PRODUCT ?? (useRelease ? sdkEnvironment().TRIPLEX_DATOMIC_ORDERED_SAVES : undefined);
 const env = {
   ...Object.fromEntries(["PATH", "LANG", "LC_ALL", "HOME"].flatMap((name) =>
     process.env[name] ? [[name, process.env[name]]] : [],
@@ -64,7 +65,7 @@ const env = {
   // [DX-CARD2] The tuned reader setting (v01/card-reader.ts), passed to the toy stack and the toy card.
   ...Object.fromEntries((["DX_V01_READER", "DX_V01_READ_PERMITS"] as const).flatMap((name) => readerEnv[name] ? [[name, readerEnv[name]]] : [])),
   // [DX-S2] Every toy-card save through the product's path (0 or 1: the SDK's orderedSaves off or on).
-  ...(process.env.DX_S2_PRODUCT ? { DX_S2_PRODUCT: process.env.DX_S2_PRODUCT } : {}),
+  ...(product ? { DX_S2_PRODUCT: product } : {}),
 };
 const reader = readerFromEnvironment(readerEnv);
 const command = (bin: string, args: string[]) => execFileSync(bin, args, { env, stdio: "inherit" });
@@ -122,6 +123,7 @@ if (action === "--packages") {
     if (action === "--fixture") {
       const { writeAdoptedCard } = await import("./adopted-card.ts");
       writeAdoptedCard({ source: commit, age, writer, creditMode, toy: true, campaign, tape: parseCardTape(env.DX_V01_TAPE), reader,
+        ...(useRelease ? { writerOptions: writerOptionsSet({ ...gatewayEnvironment("write"), DX_S2_PRODUCT: product }) } : {}),
         out: fixture, forecast: "Mac diagnostics from the SCALE1 loader fixture." });
     }
   }

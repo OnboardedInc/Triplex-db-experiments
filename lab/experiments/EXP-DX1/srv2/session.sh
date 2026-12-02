@@ -121,6 +121,8 @@ if [[ $SESSION == srv6 && $step != finish ]]; then
   if [[ $step == catalogue-pair ]]; then unset DX_RELEASE_CATALOGUE; fi
   profile_permits=$(node "$repo/profiles/v0.1.mjs" server-permits)
   export CARD_PERMITS=${CARD_PERMITS:-$profile_permits}
+  profile_sdk=$(node "$repo/profiles/v0.1.mjs" sdk-env)
+  while IFS= read -r setting; do export "$setting"; done <<< "$profile_sdk"
 fi
 if [[ $SESSION == srv4 ]]; then
   # [DX-SRV5] Why: one machine and the reviewed opt-in read build are the SRV4 contract.

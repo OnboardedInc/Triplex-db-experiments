@@ -54,6 +54,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const [, , command, role, copy] = process.argv;
   if (command === "server-permits") {
     console.log(releaseProfile.settings.TX2_READ_PERMITS?.value);
+  } else if (command === "sdk-env") {
+    for (const [key, value] of Object.entries(sdkEnvironment())) console.log(`${key}=${value}`);
   } else if (
     command === "server-gateway" &&
     (role === "read" || role === "write") &&
@@ -68,7 +70,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       env.TX2_READ_PERMITS = process.env.DX_READ_PERMITS;
     for (const [key, value] of Object.entries(env)) console.log(`${key}=${value}`);
   } else {
-    throw new Error("Use server-permits or server-gateway read|write archived|new");
+    throw new Error("Use server-permits, sdk-env or server-gateway read|write archived|new");
   }
 }
 

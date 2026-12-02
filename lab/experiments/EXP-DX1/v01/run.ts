@@ -146,6 +146,7 @@ const child = spawn("timeout", ["--kill-after=" + budget.cleanup + "m", String(a
   ...aged.map((v) => v ?? ""), txJvm, wal, values.arm ?? "", String(startedAt), forecast, String(windowSeconds), creditMode, writeJvm, ...pgdata], {
   stdio: ["ignore", fd, fd],
   env: Object.fromEntries([...["PATH", "LANG", "LC_ALL", "HOME", "DX_V01_BUILD_RECEIPT", "AGE_JAVA", "AGE_DATOMIC_HOME", "DX_W1_SERIAL_APPLY", "PREP1_LOOKUP_EVERY", "DX_DRY_RUN_FIRST_OFFER",
+    "DX_RELEASE_CATALOGUE", "TRIPLEX_DATOMIC_ORDERED_SAVES",
     // [DX-S1] Writer options (default off) for the card's server arms; before this they were dropped here, so a card
     // launched with them set ran without them. The card records them and checks the writers' readback.
     ...writerOptionNames,

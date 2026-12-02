@@ -250,6 +250,7 @@ function setup(compact: boolean) {
     ...(scorecardTape && scorecardTape !== "saturday" ? { scorecardTape } : {}),
     ...(scorecardReader ? { scorecardReader } : {}),
     ...(scorecardProduct ? { scorecardProduct } : {}),
+    ...(releaseGateways ? { scorecardRelease: true } : {}),
     crossCheck: !!writeOptionsAttempt && process.env.DX_THIN1_CROSSCHECK === "1",
     gwPolicy, readMode, peerGc, smallHeap, seedFeed, rowWire,
     memoryPoints, nativePools,
@@ -330,6 +331,7 @@ function bind() {
       ...(attempt.scorecardTape ? { scorecardTape: attempt.scorecardTape } : {}),
       ...(attempt.scorecardReader ? { scorecardReader: attempt.scorecardReader } : {}),
       ...(attempt.scorecardProduct ? { scorecardProduct: attempt.scorecardProduct } : {}),
+      ...(attempt.scorecardRelease ? { scorecardRelease: true } : {}),
       crossCheck: attempt.crossCheck === true,
       compact: !!attempt.compact,
       census: attempt.census, cohort: attempt.cohort,
@@ -416,6 +418,13 @@ if (action === "--guest") {
     const { parseCredits } = await import("../v01/server-workload.ts");
     if (stack.managed.scorecardTape) process.env.DX_V01_TAPE = stack.managed.scorecardTape;
     if (stack.managed.scorecardProduct) process.env.DX_S2_PRODUCT = stack.managed.scorecardProduct;
+    if (stack.managed.scorecardRelease) {
+      // [DX-PRF1] Why: the toy driver verifies the actual writer's settings against this run's profile.
+      // Rejected: comparing the configured writer with the client's legacy defaults.
+      const settings = gatewayEnvironment("write");
+      for (const key of ["TX2_SUBJECT_WIDE", "TX2_SUBJECT_HINTS", "TX2_GENERAL_PREFETCH"])
+        process.env[key] = settings[key];
+    }
     const { adoptedToy } = await import("../v01/adopted.ts");
     const { readResidentMappings } = await import("./heap-residency.ts");
     const readyBy = Date.now() + 45_000;
