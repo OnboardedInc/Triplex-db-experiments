@@ -1,6 +1,5 @@
 (ns triplex.gateway.group-test
   (:require [clojure.test :refer :all] [clojure.walk] [clojure.data.json :as json] [datomic.api :as d]
-            [triplex.gateway.attribute-catalogue :as catalogue] [triplex.gateway.privacy :as privacy]
             [triplex.gateway.group :as group] [triplex.gateway.main :as main] [triplex.gateway.storage :as storage]
             [triplex.gateway.journal :as journal] [triplex.gateway.reach :as reach] [triplex.gateway.selftest :as fixture]))
 
@@ -42,8 +41,20 @@
          {:outcome :ok :position (Long/parseLong (get-in r [:position "v"]))
           :clock (get-in r [:recordedAt "v"]) :size (or (:groupSize r) 1) :t (get-in r [:t "v"])})
        (catch Exception e {:outcome (:code (ex-data e)) :diagnostic (mapv str (take-while some? (iterate #(when % (ex-cause %)) e)))})))
+(defn- catalogue-ready [name db]
+  ((requiring-resolve 'triplex.gateway.attribute-catalogue/native-ready) name db))
+
+(defn- with-catalogue [incarnation f]
+  ;; [DX-PRF1] Why: resolve catalogue vars only when the fixture runs, after the gateway namespaces load.
+  ;; Rejected: requiring them in the ns form, which changes the generated stored-function names in the paired gate.
+  (with-redefs-fn {(requiring-resolve 'triplex.gateway.privacy/catalogue-enabled?) true
+                  (requiring-resolve 'triplex.gateway.attribute-catalogue/incarnation) incarnation
+                  #'group/enabled true
+                  #'main/uri-template (or (System/getenv "W1_PROOF_URI") "datomic:mem://{db}")}
+    f))
+
 (defn- seed-catalogue! [name conn]
-  (when privacy/catalogue-enabled?
+  (when @(requiring-resolve 'triplex.gateway.privacy/catalogue-enabled?)
     ;; [DX-PRF1] Why: commit a real warm-up save and copy its field membership into the empty fixture.
     ;; Rejected: advancing the fixture's logical head, which would change its frozen receipts and reads.
     (let [key (json/write-str ["triplex-scope-v1" "test" "test" (str (java.util.UUID/randomUUID)) 0])
@@ -53,8 +64,8 @@
         (with-redefs [group/enabled false]
           (assert (= :ok (:outcome (invoke warm warm-conn (input (stages 0)))))))
         (let [db (d/db warm-conn)
-              source (:eid (catalogue/native-ready warm db))
-              target (:eid (catalogue/native-ready name (d/db conn)))
+              source (:eid (catalogue-ready warm db))
+              target (:eid (catalogue-ready name (d/db conn)))
               members (mapv :v (d/datoms db :eavt source :triplex.catalog/seen))]
           (assert (and source target (some #{":v"} members)))
           @(d/transact conn (mapv (fn [field] [:db/add target :triplex.catalog/seen field]) members)))
@@ -203,8 +214,7 @@
           (finally (deliver release true)))))))
 
 (deftest catalogue-first-use-then-group
-  (with-redefs [privacy/catalogue-enabled? true catalogue/incarnation "group-first-use" group/enabled true
-                main/uri-template (or (System/getenv "W1_PROOF_URI") "datomic:mem://{db}")]
+  (with-catalogue "group-first-use" (fn []
     (let [key (json/write-str ["triplex-scope-v1" "test" "test" (str (java.util.UUID/randomUUID)) 0])
           name (:db (main/create-scope! nil key "lean" true true))
           conn (main/connection (main/db-uri name))
@@ -213,7 +223,7 @@
           sizes #(mapv (fn [r] (or (:groupSize r) 1)) %)
           txs #(mapv :t %)
           members (fn [db]
-                    (let [eid (:eid (catalogue/native-ready name db))]
+                    (let [eid (:eid (catalogue-ready name db))]
                       (mapv #(count (filter :added (d/datoms (d/history db) :eavt eid :triplex.catalog/seen %)))
                             fields)))]
       (try
@@ -232,10 +242,9 @@
           (is (= [3 3 3] (sizes later)))
           (is (apply = (txs later)))
           (is (= [1 1 1] (members (d/db conn)))))
-        (finally (main/delete-scope! nil key))))))
+        (finally (main/delete-scope! nil key)))))))
 (deftest catalogue-shared-first-use-then-group
-  (with-redefs [privacy/catalogue-enabled? true catalogue/incarnation "group-shared-first-use" group/enabled true
-                main/uri-template (or (System/getenv "W1_PROOF_URI") "datomic:mem://{db}")]
+  (with-catalogue "group-shared-first-use" (fn []
     (let [key (json/write-str ["triplex-scope-v1" "test" "test" (str (java.util.UUID/randomUUID)) 0])
           name (:db (main/create-scope! nil key "lean" true true))
           conn (main/connection (main/db-uri name))
@@ -245,7 +254,7 @@
           tx #(get-in % [:t "v"])
           receipt #(select-keys % [:operationId :position :recordedAt :t])
           additions (fn [db]
-                      (let [eid (:eid (catalogue/native-ready name db))]
+                      (let [eid (:eid (catalogue-ready name db))]
                         (->> (d/datoms (d/history db) :eavt eid :triplex.catalog/seen field)
                              (filter :added)
                              (mapv #(str (d/tx->t (:tx %)))))))]
@@ -269,7 +278,7 @@
             (is (= [3 3 3] (mapv :groupSize later)))
             (is (and (some? (tx (first later))) (apply = (map tx later))))
             (is (= [first-t] (additions (d/db conn))))))
-        (finally (main/delete-scope! nil key))))))
+        (finally (main/delete-scope! nil key)))))))
 (deftest fair-with-causality
   (let [e (fn [a id predecessors] {:account a :id id :eligible true :keys #{} :predecessors predecessors :token (promise)})
         a (e "a" "a0" []) b (e "b" "b0" [(:token a)])
