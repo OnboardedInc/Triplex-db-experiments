@@ -8489,3 +8489,30 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Order to the tag:** the catalogue's restore fix with suites 6 and 7 as its gate; merge 7; then the release line
   and the profile as merge 8 with the profile-on gate; `v0.1.0-rc1`.
 - **Running Codex agents:** `DX-CAT2` (the restore fix).
+
+## 2026-12-02 08:37 EST: the catalogue's restore defect fixed; merge 7 running its gates again; the profile taking the fix
+
+- **Catalogue (`exp/DX-CAT2-attribute-catalogue-build` `a2d9b724f`, reported 08:33 EST):** with the catalogue on, a
+  restore now checks the removal authority against the database's own ID and seal chain, retires the database's
+  catalogue admission, reinstates the whole policy and replays every removal. Saves continue without recording new
+  catalogue names; new declarations answer `409 ProtectionCatalogueNotReady`; a database-wide restore needs an
+  authority head that carries the database's ID. Its gates (`evidence/DX-CAT2/restore-route-final/`): removal suites
+  1, 3, 4, 5, 6, 7, 8 under the per-account rule `comparator=0`; suite 2 its two known derived-copies lines; suite 6
+  under the database-wide rule `comparator=0`; gateway unit matrix exit 0; 18 SDK live files, 66 tests in each mode,
+  0 skipped.
+- **Suite 7 under the database-wide rule exits 1, and the catalogue did not cause it (checked by the orchestrator):**
+  its comparator file holds 921 unexpected lines with the same fingerprint (`6f8926faf524`) on the catalogue's head
+  and on merge 4's base, head and incoming runs (`evidence/DX-MRG1/era10/removal-7-{base,head,incoming}`). The lines
+  are 196 each of "the removal completes", "nothing is pending once the removal answered" and "after it, fresh
+  derived writes commit", 130 each of the two policy-behind cases, and 70 "schedule stopped ... not-an-entity".
+  Suite 7's cases were written for the per-account rule. **Not analysed line by line; it goes on the release page as
+  a limit of the rule that is off in the 0.1 profile.** My note of 2026-12-01 17:31 that every database-wide line is
+  "an unrelated save prepared before the removal commits" holds for the earlier suites, not for suite 7.
+- **Merge 7 (`DX-MRG4`, resumed 08:33 EST):** takes `a2d9b724f` on top of the local catalogue merge, the SDK merge and
+  ruling (e); every gate again because gateway source changed; one more dictated sentence about restores in the
+  readiness section.
+- **Profile (`DX-PRF1`, resumed after it):** merges `a2d9b724f`, sets the case files' grace of 0 in its runner, reruns
+  the profile-on gate (unit suites, removal suites 1 to 8, notices, journal rule, 18 live files both modes,
+  playground API gate, toy scorecard).
+- **Readings at 08:35 EST:** disk 29 GiB free; Docker context `colima`; two Codex agents running.
+- **Order to the tag (unchanged):** merge 7; the release line and the profile as merge 8; `v0.1.0-rc1`.
