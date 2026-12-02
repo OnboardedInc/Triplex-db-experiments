@@ -8374,3 +8374,47 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   the nightly window's rule (quit Chrome, Slack, Paste at 19:00) will be applied tonight unless one is frontmost.
 - **Running Codex agents:** `DX-MRG1` (merge 4), `DX-CAT2`, `DX-BLD1`, `DX-ORD7`. The journal rule's save-wire
   live step waits for memory room in the script queue.
+
+## 2026-12-01 22:11 EST: merge 4 of 8 on the one branch, merge 5 in its gates; the journal rule's gates complete; catalogue steps 1 to 3 built; the hand-over rehearsed
+
+- **One branch `exp/DX-INT1` is `d5f5a7bd4`** (the removal option fixes with the declaration fixes, every option
+  off; remote read 20:57): no conflicts; `LIVE_SUM OK files 18 expected 18` and `LIVE_TESTS total 66 passed 66 failed
+  0 skipped 0` in both modes; SDK differential 26 `EQUAL` under ruling (d); 80 keys equivalent, 0 new; `**Per card:
+  pass.**`; `NEUTRAL_WORDS would change 0`. **Correction of the 17:31 entry:** eight removal suites still print
+  `EXPECTED_FAILURES MISMATCH database-wide`, byte for byte on base, head and the incoming branch; every unexpected
+  line is the oracle "an unrelated save prepared before the removal commits" under the database-wide rule, that
+  rule's known property; they pass it under the per-account rule and stay red until the profile commit.
+- **Merge 5 (notices, `db10b8379`) is running:** held gate passed; 200 forms waiting for its slot. The branch
+  gained the count reader's second check and its case (`ACT11_COUNT_READER account PASS`), committed by the
+  orchestrator after the builder's session was ended seconds before its commit (diff and three logs read).
+- **Journal rule (`exp/DX-RT2-journal-text-protected` `6640e48ff`): every gate has run** from the script queue
+  (`evidence/DX-RT2d/gates-table.md`, 27 steps). Head against base `756bea034`: 13 and 5 live files equal file by
+  file in both modes (the head's plain `reach` timed out once at 600 s under load average 22 and passed alone in
+  441 s; both listed); the 13 over the protected transport equal, with `commit-fast` failing one test on both
+  sides alike (`promise resolved … instead of rejecting`: a finding on the one branch, not on this line); SDK
+  request comparison 26 `EQUAL`, 0 `DIFFER`, call maps empty; 0 of the rule's refusal message in 14 recordings;
+  identities 0 moved of 72 in 14 settings. The page's fourth-pass section was completed by the orchestrator from
+  the builder's draft. **Recheck:** three reviewer sessions were ended by the filter; one published the fixture
+  ruling (`exp/DX-RT2I-shapes-recheck` `48f5ae944`: the old fixture is test-only, the change is right, the hybrid
+  error follows from it); the orchestrator read the 46-line change (`b54586bc5`) and confirms the four conditions.
+  Not done: independent new cases per condition through the HTTP route. **Decision (orchestrator, put to Sam):
+  queue as merge 6 on this evidence.** Known and listed for 0.2: other malformed journal shapes from raw callers
+  still mark the feed irregular instead of being refused; a marked database cannot be cleared.
+- **Catalogue (`exp/DX-CAT2-attribute-catalogue-build`):** steps 1 and 2 (`6b7c423bd`): same-transaction
+  recording confirmed by an independent decoder; 80 keys equal in 14 settings with the option off; 18 live files,
+  66 tests per mode with it on; toy counts as predicted (10 lookups, 10 facts, 1 general turn on first use; all
+  zero over 1,000 repeats). Step 3 (`d9738d517`): the declaration reads membership at the pending commit; the
+  worker and startup finish a stopped batch; orders, admission, writers and option-off gates pass. Code review of
+  steps 1 and 2 (`74514a98b`, `bb53a0a9a`): High, coverage can be interrupted unnoticed (a gateway started with
+  the option off on an admitted database; an in-place restore); Medium, a first-use save takes the writer alone.
+  Both are with the builder now, plus the ordering gate under the PostgreSQL authority.
+- **Release line (`exp/DX-REL4-release-line` `7f921a623`):** playground data with account-prefixed IDs, question
+  index filled at start (436 entries, about 0.1 s), 27 of 27 console tools with real results, 5 Chromium tests, new
+  8.53 MB snapshot under a new key; **dress rehearsal passed**: the exported tree started on a plain Docker daemon
+  with no lab script by following its README (85 s; first try failed on the daemon selection and was fixed);
+  README rewritten (48 lines). Kept tree: `handover/rehearsal-2` in the durable project folder.
+- **Lab:** images pruned and the VM trimmed twice more (18 to 38 GiB at 20:58); swap 22 to 24 GB used, memory free
+  37 to 50%; at 19:00 no app was closed (Slack was frontmost, memory had eased).
+- **Open for Sam:** no automatic SDK retry in 0.1 (A, in use); the read-order rule (A, in use); 2 ms catalogue
+  limit; merge 6 on the evidence above.
+- **Running Codex agents:** `DX-MRG1` (merge 5), `DX-CAT2` (review findings).
