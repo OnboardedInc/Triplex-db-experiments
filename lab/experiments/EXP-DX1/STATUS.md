@@ -8586,3 +8586,16 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Merge 7 (`DX-MRG4`):** catalogue gates passing in order (unit matrix, admission, orders, the second review's
   cases, index routes); the first admission run's exit 1 was the agent's own too-short trial ID, kept as evidence,
   and the rerun with a valid ID printed every mark.
+
+## 2026-12-02 12:21 EST: the docs sign-in gate exists; nothing deployed yet
+
+- **Access application "Triplex DB docs" created in Sam's Cloudflare account through the DevTools browser he signed
+  in to:** destinations `triplexdb.pages.dev` and `*.triplexdb.pages.dev`; policy: his existing reusable policy
+  (allow, emails ending in the company domain, login by one-time code); session 24 hours.
+- **Difference from the plan:** the account has no Google identity provider (only the one-time code and Cloudflare's
+  own), so sign-in is by emailed code, not Google. Adding Google needs an OAuth client he would create; put to him.
+- **Checked from outside without signing in:** both the production address and a preview-style subdomain answer
+  `302` to the Access login page.
+- **The Wrangler login holds `pages:write` and no Access permission:** it deploys the site; it could not have made
+  the gate.
+- Sam looks at the policy before the docs are deployed (after the release candidate and the private repository).
