@@ -151,7 +151,8 @@ const child = spawn("timeout", ["--kill-after=" + budget.cleanup + "m", String(a
     ...readQueueOptionNames]
     .flatMap((name) => process.env[name] ? [[name, process.env[name]]] : []), ["DX_V01_PROFILE", profile], ["DX_V01_TAPE", cardTape],
     ...readerEnvironment(reader),
-    ...(crossIndex === "off" ? [] : [["DX_CROSS_INDEX", "1"], ["DX_CROSS_INDEX_DECLARATION_SHA256", crossIndexSha256]])]),
+    ...(crossIndex === "off" ? (process.env.DX_RELEASE_CATALOGUE ? [["DX_CROSS_INDEX", "0"]] : [])
+      : [["DX_CROSS_INDEX", "1"], ["DX_CROSS_INDEX_DECLARATION_SHA256", crossIndexSha256]])]),
 });
 fs.closeSync(fd);
 const stop = () => child.kill("SIGTERM");

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
-/** @typedef {{value: string, reader: "both" | "reader" | "writer", description: string, record: string}} Setting */
+/** @typedef {{value: string, reader: "both" | "reader" | "writer" | "SDK", description: string, record: string}} Setting */
 /** @typedef {{name: string, settings: Record<string, Setting>, reader: {server: {cores: number, cpus: string, cacheMiB: 3072}, playground: {cores: number, cacheMiB: 32}, record: string}} ReleaseProfile */
 
 // [DX-PRF1] Why: launchers and documentation read the same checked-in values.
@@ -23,6 +24,36 @@ export function gatewayEnvironment(role, { archived = false } = {}) {
   );
   if (archived) env.TX2_ATTRIBUTE_CATALOGUE = "0";
   return { ...env, TX2_RELEASE_PROFILE: releaseProfile.name, TX2_RELEASE_GATEWAY_ROLE: role };
+}
+
+export function sdkEnvironment() {
+  return Object.fromEntries(
+    Object.entries(releaseProfile.settings)
+      .filter(([, setting]) => setting.reader === "SDK")
+      .map(([key, setting]) => [key, setting.value]),
+  );
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const [, , command, role, copy] = process.argv;
+  if (command === "server-permits") {
+    console.log(releaseProfile.settings.TX2_READ_PERMITS?.value);
+  } else if (
+    command === "server-gateway" &&
+    (role === "read" || role === "write") &&
+    (copy === "archived" || copy === "new")
+  ) {
+    const env = gatewayEnvironment(role, { archived: copy === "archived" });
+    // [DX-PRF1] Why: preserve the explicitly paired question arms and permit sweeps in the server session.
+    // Rejected: changing both comparison arms to the profile setting.
+    if (process.env.DX_CROSS_INDEX === "0" || process.env.DX_CROSS_INDEX === "1")
+      env.TX2_CROSS_INDEX = process.env.DX_CROSS_INDEX;
+    if (role === "read" && process.env.DX_READ_PERMITS)
+      env.TX2_READ_PERMITS = process.env.DX_READ_PERMITS;
+    for (const [key, value] of Object.entries(env)) console.log(`${key}=${value}`);
+  } else {
+    throw new Error("Use server-permits or server-gateway read|write archived|new");
+  }
 }
 
 /** @param {string} markdown */

@@ -9,6 +9,7 @@ import { memoryPlan } from "../int1/memory-plan.ts";
 import { nodeImage, pgImage } from "../v01/source.ts";
 import { isWriter } from "../v01/profile.ts";
 import { parseReader } from "../v01/card-reader.ts";
+import { gatewayEnvironment } from "../../../../profiles/v0.1.mjs";
 
 const [action, supplied, mode, rung, out, guestNode] = process.argv.slice(2);
 const scorecard = process.env.DX_V01_MAC_FIXTURE === "1";
@@ -17,7 +18,7 @@ assert(!readStudy || scorecard || (action === "--guest" && process.env.DX_V01_FI
 const realistic = process.env.DX_REAL1_MAC_FIXTURE === "1";
 assert(!realistic || !scorecard);
 const holder = realistic ? (process.env.DX_REAL1_MAC_HOLDER ?? "DX-REAL1") : scorecard ? (process.env.DX_V01_MAC_HOLDER ?? "DX-V01") : "DX-THIN1";
-assert((realistic && holder === "DX-REAL1") || holder === "DX-THIN1" || (scorecard && ["DX-V01", "DX-RD1"].includes(holder)));
+assert((realistic && holder === "DX-REAL1") || holder === "DX-THIN1" || (scorecard && ["DX-V01", "DX-RD1", "DX-PRF1"].includes(holder)));
 const integrated = [
   "int1-thin",
   "int1-deep",
@@ -207,6 +208,9 @@ function setup(compact: boolean) {
   const scorecardTape = writeOptionsAttempt ? (process.env.DX_V01_TAPE ?? "saturday") : undefined;
   // [DX-CARD2] The card's reader setting for its toy (v01/card-reader.ts); recorded for the guest as the tape is.
   const scorecardReader = writeOptionsAttempt ? parseReader(process.env.DX_V01_READER, process.env.DX_V01_READ_PERMITS) : undefined;
+  const releaseGateways = writeOptionsAttempt && process.env.DX_V01_RELEASE_PROFILE === "1"
+    ? Buffer.from(JSON.stringify({ write: gatewayEnvironment("write"), read: gatewayEnvironment("read") })).toString("base64url")
+    : undefined;
   // [DX-S2] Every toy-card save through the product's path (0 or 1), recorded for the guest as the tape is.
   const scorecardProduct = writeOptionsAttempt ? process.env.DX_S2_PRODUCT : undefined;
   assert(scorecardProduct === undefined || scorecardProduct === "0" || scorecardProduct === "1");
@@ -226,6 +230,7 @@ function setup(compact: boolean) {
       (readStudy ? " -Ddxthin.readStudy=yes" : "") +
       // [DX-CARD2] The card's tuned reader on the toy: both pinned options, the early filter and the read permits.
       (scorecardReader ? " -Ddxthin.cardReader=tuned" + (scorecardReader.readPermits ? " -Ddxthin.readPermits=" + scorecardReader.readPermits : "") : "") +
+      (releaseGateways ? " -Ddxthin.releaseGateways=" + releaseGateways : "") +
       (nativePools ? " -Ddxthin.nativePools=yes -XX:NativeMemoryTracking=summary" : "") + " -XX:+ExitOnOutOfMemoryError -Ddxthin.run=" +
       nonce +
       " -Ddxthin.secret=" +

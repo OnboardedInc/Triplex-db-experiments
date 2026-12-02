@@ -262,6 +262,8 @@ if (role === "write") {
   }
 }
 const gateway = (label: "write" | "read", secondary = false) => {
+  const release = property("releaseGateways");
+  const effectiveProfile = release ? JSON.parse(Buffer.from(release, "base64url").toString("utf8"))[label] : undefined;
   // [DX-INT1] Why: run two independent gateway JVMs inside one normally reserved cgroup when using the compact Mac stack. The existing gateway startup and handler run for both.
   // Rejected: combining the two RSS measurements, lowering the manager's disk forecast, or starting a process outside the slot.
   let entry = ["-m", "triplex.gateway.main"];
@@ -313,6 +315,12 @@ const gateway = (label: "write" | "read", secondary = false) => {
       ...(campaign && label === "write" ? {
         TX2_INT1_WRITE_READBACK: "1", TX2_PREDECESSOR_LOOKUP: "0", TX2_SMALL_ROWS: "0", TX2_GROUP_STAGE_CLOCK: "1",
         TX2_GROUP_COMMIT: "0", TX2_LIVE_PRIORITY: "0", TX2_FIELD_COALESCE: "0", TX2_GROUP_REUSE_PREPARED: "0",
+      } : {}),
+      ...(effectiveProfile ? {
+        ...effectiveProfile,
+        TRIPLEX_ERASURE_DIRECTORY: path.join(dir, "removal-authority"),
+        TX2_ATTRIBUTE_CATALOGUE_INCARNATION: nonce,
+        ...(label === "read" && property("readPermits") ? { TX2_READ_PERMITS: property("readPermits")! } : {}),
       } : {}),
     },
   );

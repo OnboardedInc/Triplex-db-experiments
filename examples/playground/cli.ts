@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { loadFixture } from "./fixture.ts";
 import type { Reply } from "./actions.ts";
 import { dockerClient, loopback, memoryScale, port, repo, Stack } from "./stack.ts";
+import { sdkEnvironment } from "../../profiles/v0.1.mjs";
 
 const usage = `pnpm playground start [--port 4186] [--console-port 4187] [--write-port 8486] [--read-port 8487] [--memory-scale 1|2|4] [--larger | --tier NAME --data SOURCE [--replay]]
 pnpm playground stop
@@ -197,6 +198,7 @@ async function start() {
   if (new Set(explicit).size !== explicit.length)
     throw new Error("Use a different port for each listener");
   const { openInstance } = await import("./instance.ts");
+  Object.assign(process.env, sdkEnvironment());
   const containerPrefix = process.env["PLAYGROUND_CONTAINER_PREFIX"] ?? "tx2-dxplay1";
   if (!/^tx2-[a-z0-9]{1,18}$/.test(containerPrefix))
     throw new Error("Invalid playground container prefix");
@@ -414,6 +416,7 @@ async function consoleMcp() {
   if (!owner?.consolePort || !pidExists(owner.pid))
     throw new Error("Run pnpm playground start first");
   const { connectionFile } = await import("./console.ts");
+  Object.assign(process.env, sdkEnvironment());
   process.env["TRIPLEX_DEMO_STATE"] = connectionFile(state);
   process.env["TRIPLEX_CONSOLE_URL"] = `http://${loopback}:${owner.consolePort}`;
   await import("../demo-mcp/src/mcp.ts");

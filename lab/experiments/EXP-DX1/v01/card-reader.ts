@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { releaseProfile } from "../../../../profiles/v0.1.mjs";
 
 // [DX-CARD2] Why: the tuned pinned reader measured at 1 billion on 2026-11-23 (rd1/PINNED-1B.md: three reader cores,
 // 6 GiB heap, 3 GiB read cache, both pinned read options with the early filter, client batches of up to eight, the
@@ -31,7 +32,7 @@ export const readerFromEnvironment = (env: NodeJS.ProcessEnv) => parseReader(env
  * cache in a 6 GiB heap; the card's reader differs from them in heap size only.
  */
 export const readerLaunch = (reader: CardReader | undefined) =>
-  reader ? { readTuned: true, readCacheMiB: 3072 as const, readHeapThird: true } : {};
+  reader ? { readTuned: true, readCacheMiB: releaseProfile.reader.server.cacheMiB, readHeapThird: true } : {};
 
 /**
  * The stack options (stack/up.sh) of the tuned reader as the tuned arms ran it (v01/study-server.ts): both pinned
@@ -40,7 +41,9 @@ export const readerLaunch = (reader: CardReader | undefined) =>
  */
 export function readerStackOptions(reader: CardReader | undefined): Record<string, string> {
   if (!reader) return {};
-  return { DX_PINNED_SHORTCUT: "1", DX_PINNED_CUT_LOOKUP: "1", DX_RD1_READ_FILTER: "1", DX_RD1_READ_PROFILE: "1",
+  const { settings } = releaseProfile;
+  return { DX_PINNED_SHORTCUT: settings.TX2_PINNED_SHORTCUT!.value, DX_PINNED_CUT_LOOKUP: settings.TX2_PINNED_CUT_LOOKUP!.value,
+    DX_RD1_READ_FILTER: settings.TX2_READ_FILTER_EARLY!.value, DX_RD1_READ_PROFILE: "1",
     ...(reader.readPermits ? { DX_READ_PERMITS: String(reader.readPermits) } : {}) };
 }
 

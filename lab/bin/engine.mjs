@@ -54,7 +54,7 @@ function scorecardOutput(options, info) {
   const output = options['scorecard-output'];
   const holder = process.env.DX_V01_MAC_HOLDER ?? 'DX-V01';
   const image = holder === 'DX-RD1' ? /^tx2-dxthin-rd1:[a-f0-9]{16}$/ : /^tx2-dxthin-managed:/;
-  if (process.platform !== 'darwin' || !['DX-V01', 'DX-THIN1', 'DX-RD1'].includes(holder) || options.holder !== holder ||
+  if (process.platform !== 'darwin' || !['DX-V01', 'DX-THIN1', 'DX-RD1', 'DX-PRF1'].includes(holder) || options.holder !== holder ||
       info.lane !== 'datomic' || info.mode !== 'exclusive' ||
       !process.env.TX2_EXCLUSIVE_VOLUME_ID || !image.test(info.laneConf.image) ||
       typeof output !== 'string' || !output.startsWith(path.join(REPO, 'runs', 'DX-V01') + path.sep) ||

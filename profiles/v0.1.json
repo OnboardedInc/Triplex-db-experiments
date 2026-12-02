@@ -19,6 +19,30 @@
       "description": "Use ordered assertion IDs on the subject writer.",
       "record": "SCORECARD-1B-production-S, Run settings"
     },
+    "TX2_SUBJECT_WIDE": {
+      "value": "1",
+      "reader": "writer",
+      "description": "Allow the subject writer to handle wide saves.",
+      "record": "RELEASE-0.1, recovered A4; SRV2 A4 product options"
+    },
+    "TX2_SUBJECT_HINTS": {
+      "value": "1",
+      "reader": "writer",
+      "description": "Use the subject hints when planning a save.",
+      "record": "RELEASE-0.1, recovered A4; SRV2 A4 product options"
+    },
+    "TX2_GENERAL_PREFETCH": {
+      "value": "1",
+      "reader": "writer",
+      "description": "Fetch the general writer's required rows together.",
+      "record": "RELEASE-0.1, recovered A4; SRV2 A4 product options"
+    },
+    "TRIPLEX_DATOMIC_ORDERED_SAVES": {
+      "value": "1",
+      "reader": "SDK",
+      "description": "Have the SDK build ordered subject saves where eligible.",
+      "record": "S2 product save gate; RELEASE-0.1, recovered A4"
+    },
     "TX2_PREDECESSOR_LOOKUP": {
       "value": "1",
       "reader": "writer",
