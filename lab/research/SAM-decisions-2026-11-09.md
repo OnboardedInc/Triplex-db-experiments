@@ -1199,3 +1199,10 @@ And, while the plan was being written:
 
 - **Decisions in the message:** the last step of the version 0.1 plan is a hand-over on his Mac: the playground running locally from the release and opened for him, usable; the final message links the private cleaned-up repository (with a good README) and the docs site; the docs address should be `triplexdb.pages.dev` if that name is available, otherwise a close one.
 - **Reading (orchestrator's):** "run the local playground again" means the released playground started from a clean clone of the private repository, not the lab's console toy; the lab's console on its usual port stays as it is unless he says otherwise. The Access policy in front of the docs is still shown to him before the site goes live (his earlier answer).
+
+### 2026-12-02 10:15 EST
+
+> Instead of using the Chrome extension could you just open using the Chrome DevTools MCP server to look at stuff?
+
+- **Decision in the message:** use the Chrome DevTools browser tools, not the Chrome extension, to look at the Cloudflare dashboard for the docs sign-in gate.
+- **Reading (orchestrator's):** this covers looking and preparing; the sign-in gate is still shown to him before the docs go live. If that browser is not signed in to Cloudflare, he signs in himself; the orchestrator types no password.
