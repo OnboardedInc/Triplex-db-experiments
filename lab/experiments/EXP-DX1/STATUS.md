@@ -8451,3 +8451,41 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   change), the release line, the profile commit with its profile-on gate, then `v0.1.0-rc1`.
 - **Lab:** free disk 25 GiB at 00:34; finished worktrees removed.
 - **Running Codex agents:** `DX-CAT2` (second review's findings), `DX-PRF1` (profile).
+
+## 2026-12-02 05:59 EST: merge 7 held; the profile is built and its gate found one real defect (restores with the catalogue on)
+
+- **One branch `exp/DX-INT1` is still `e6133a151`** (six merges; the three faults closed).
+- **Merge 7 (catalogue `49b534ebe` with the SDK's wait-time change), `DX-MRG4`:** merged locally without conflicts.
+  Passed: 80 keys in 15 settings (`DX-S3_IDENTS_COMPARE equal`), `PAIRED7_VERDICT OK`, SDK differential 26 `EQUAL`
+  with four empty maps, load race, stack-free SDK, name check. **Ruling (e):** the two listener sites in the test
+  fixture `packages/datomic/test/fixtures/pending-delay.clj` are classified in the load fix's manifest as a test
+  fixture's wrapper around the gateway's own listener start (read by the orchestrator: same options passed through,
+  one test path intercepted, no second listener); `LR2C_INVENTORY OK`, `LR2C_PLANT OK`, the negative control still
+  catches a planted site. **Then stopped at the gateway unit suites:** all three merged settings errored at
+  `feed_test.clj:88` (the catalogue's handler reached the database by a direct call past the seam tests stub); the
+  base passes 76 tests, 71,177 assertions. Fixed by the catalogue's builder in product code (`0979cb2bb`: the
+  handler uses `main/connection`); the unit matrix is now one of the catalogue's own gates. Merge 7 is held for the
+  next item.
+- **Profile (`exp/DX-PRF1-v01-profile` `3036325fe`):** one checked-in file read by the playground, the console, the
+  docs, the toy scorecard and the server scripts; gateway defaults unchanged. On: one commit per subject's save,
+  both pinned-read options, the tuned reader (12 permits), the per-account removal rule, the catalogue
+  (provisional), the cross-subject question routes. **Off, each with the seventh removal review's reason:** the
+  separate replay permission (a stored save sent again after a removal is refused where it should be recognised as
+  a duplicate) and the timed completion worker (its acknowledgement record is incomplete on four of ten routes).
+  Gates with the profile on: toy scorecard pass; the three faults checked; export 0 diagnostics after one exact
+  exception (the keyword `::bad` read as IPv6); 18 SDK live files and 66 tests in both modes (`layout-unsupported`
+  asserts a built-in default and is run with the two lean settings off); the exported tree's gate (13 actions, 27
+  console tools, 5 Chromium tests, effective settings equal to the file).
+- **Removal suites under the profile, by setting (`evidence/DX-PRF1/bisect/TABLE.md`):** suites 1, 3, 8 pass.
+  **Suites 6 and 7 pass with the catalogue off and fail with it on** (42 and 193 unexpected lines: after a data
+  restore the policy does not hold every attribute added before the restore, and an acknowledged removal's values
+  are answered again): a defect of the catalogue's restore handling, which refuses to enlarge the policy on a
+  database that is not admitted. Rule given to its builder: a restore reinstates the whole policy from the verified
+  log of the same database and replays every removal; it retires admission; only a log of another lineage stays
+  refused. **Suites 4 and 5 failed in every variant and on `e6133a151` alone, and that was the runner:** it did not
+  set `TRIPLEX_ERASURE_SHRED_GRACE_MS=0`, so keys were inside the default five-minute grace when the cases looked;
+  with it set both pass under the per-account rule (1,980 and 2,237 oracles, 0 failed). Suite 2 keeps its two
+  derived-copies lines (0.2).
+- **Order to the tag:** the catalogue's restore fix with suites 6 and 7 as its gate; merge 7; then the release line
+  and the profile as merge 8 with the profile-on gate; `v0.1.0-rc1`.
+- **Running Codex agents:** `DX-CAT2` (the restore fix).
