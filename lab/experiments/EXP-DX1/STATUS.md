@@ -8743,3 +8743,37 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   `DEMO READY head=28309866 records=1000251169 t=62888918`, total 906 s; the stack line shows the profile's reader
   (cores 5,6,11, cache 3072m). Prediction held. Spend at the end of S1: USD 0.33.
 - **P1 launched at 13:09 EST.**
+
+## 2026-12-03 16:17 EST: server session 6, state after four hours: Publish, the question index and commit latency measured; removal rerunning; seven script faults found on the machine
+
+- **P1 Publish (third launch, exit 0):** 100,000 subjects, 12 windows, 120 Publish calls, 120 inside 1 s; 0 refused,
+  0 read or visibility failures. First correct answer p50 32 to 60 ms at 3.5 and 23.5 saves/s, 104 and 105 ms at
+  39.4 (prediction 30 to 80; falsifier 120). Save p99 with Publish at most 1.19x its control. Read p99 1.53x and
+  1.54x in two of six pairs (bar 1.5x): **accepted for 0.1 by Sam at 13:44.** At 39.4 saves/s the control itself
+  does not keep up (save p99 in seconds, not every offer acknowledged). One control window (rolling, 23.5) has a
+  save p99 of 768 ms, unexplained.
+- **R removal, first launch: exit 1, not measured.** The declaration of two fields on the aged copy was refused,
+  `409 ProtectionCheckTooLarge`: the 1 billion archive predates the catalogue and the per-account check stops at
+  2,000,000 rows; the step had no way to raise the bound. **Corrected framing (Sam, 14:05): this is a limit of the
+  lab's test archive, not of the product; a database made with the 0.1 profile has the catalogue.** Sam at 14:06:
+  fix the scripts and retry it.
+- **D commit latency, first launch: exit 1** ("Start the sequential campaign with arm 1": the step runs card part 2
+  alone; a dry run is exempt from that rule).
+- **Q1 (exit 0):** `backfill done: 17934000 entries, 4483 batches, 2032.2 s`; sample check 10 of 10 accounts, 0
+  differences; prediction (1,850 to 2,260 s) held.
+- **Script fixes (`DX-SRV9`, lab only, reviewed by `DX-SRV9R`: guards byte-identical, product diff empty), tagged
+  `v0.1.0-rc4` (`7fe6d1743`), checked out on the machine.** Re-staging built for the new commit; its bring-up check
+  exited 1 because it reused the first staging's working copy, which holds 80 records from the first check; the
+  sealed original is untouched and every step copies from it.
+- **D commit latency on rc4: exit 0** (15:13 to 16:09 EST; part 2 alone, rates 50, 235, 394, 620 rows/s, 300 s
+  cells). Numbers are being rendered from the evidence by `DX-RES1`; the headline uses a fixed field tape and the
+  rated cells the production tape, to be labelled so.
+- **R removal on rc4 launched 16:10 EST** through the staged check with the bound at the copy's size; the scan's
+  duration at this size is unknown (earlier forecast 21 to 105 minutes; step ceiling 100).
+- **Script faults found on the machine so far (none in the product):** a lock file only an older script created;
+  a failed step's evidence folder blocking its retry; the declaration bound; removal's clean-up leaving containers;
+  the card's part rule; a prepared copy not discarded after a failure; staging's reuse of a written working copy.
+- **Spend at 16:10 EST: USD 3.62.** Machine never idle beyond one minute; timer healthy.
+- **Docs:** a second, guided version by a Fable agent at Sam's request (branch `exp/DX-DOC6-guided-docs`); three
+  rounds of his feedback on voice recorded in the decisions file. **Names:** "person" renamed to "subject" in the
+  playground, Console and demo tools (`exp/DX-SUBJ1-subject-names`), gates being completed.
