@@ -8691,3 +8691,18 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   containers (it needed IPv6-enabled bridge endpoints for a Datomic loopback test there; hosted did not).
 - **Hosted run 4 on the private repository: success** (`649b03b38`). `v0.1.0-rc2` tagged on the one branch
   (`590fe0188`: rc1 plus three test files, no product source) and on the private repository's `main`.
+
+## 2026-12-03 09:57 EST: rental approved; nothing ordered: two of the plan's preconditions are not met yet
+
+- **Sam, 09:55:** the last server session may be rented under the cap.
+- **First action after the gap:** `servers-list` returns no servers.
+- **Mac dry run of plan 4 on `v0.1.0-rc2`:** exit 0; the over-budget refusals print
+  (`evidence/ORCH-srv6/`).
+- **Precondition not met (found before ordering):** the plan says the reviewed session drivers go on the branch
+  before the tag. `v0.1.0-rc2` lacks `srv4/` (the self-delete timer, first-action check) and `srv5/`, and seven
+  driver files changed on both the session branch (`bec6a8c6c`) and the release line (the profile check's fixes).
+  `DX-SRV7` merges them (lab files only), with the timer's tests, both plans' dry runs and the profile probes as
+  gates; then an independent check and a lab-only tag.
+- **Precondition not met:** the plan requires a reading of the orchestrator's usage and reset time before each
+  order (nothing above 80% or in the last 24 hours of a usage week). The tool that read it is not available in
+  this session; asked Sam for the reading.
