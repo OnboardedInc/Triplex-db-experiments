@@ -65,8 +65,11 @@ else {
     assert(stat.isFile() && stat.uid === 0 && (stat.mode & 0o077) === 0, "Use a root-owned private file");
   }
   if (step !== "finish") {
+    // [DX-SRV7] Why: validate the tag before constructing its full Git ref.
+    // Rejected: selecting a specific release candidate in the driver.
+    assert.match(settings.RELEASE_TAG ?? "", /^v[0-9]+\.[0-9]+\.[0-9]+-rc[1-9][0-9]*$/, "Set RELEASE_TAG in the private settings");
     assert(git("rev-parse", "HEAD") === settings.COMMIT &&
-      git("rev-parse", "refs/tags/v0.1.0-rc1^{commit}") === settings.COMMIT, "Run from the release candidate checkout");
+      git("rev-parse", "--verify", `refs/tags/${settings.RELEASE_TAG}^{commit}`) === settings.COMMIT, "Run from the release candidate checkout");
     git("merge-base", "--is-ancestor", settings.COMMIT, "origin/exp/DX-INT1");
     assert(!git("status", "--porcelain"), "Use a clean release checkout");
     assert(fs.readFileSync("/run/srv4-self-delete/verified", "utf8").trim() === "HTTP 200");

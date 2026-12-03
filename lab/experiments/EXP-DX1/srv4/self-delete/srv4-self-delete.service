@@ -1,0 +1,12 @@
+# [DX-SRV4] One check of the self-delete triggers (lab/experiments/EXP-DX1/srv4/self-delete/self-delete.sh).
+[Unit]
+Description=SRV4 self-delete: delete this rented machine at its deadline, after 30 idle minutes or at the spend limit
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/srv4-self-delete run
+# A run never waits on a slow evidence copy for more than 15 minutes (the script's own limit) plus the delete call.
+TimeoutStartSec=1200
+Nice=-5

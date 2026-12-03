@@ -55,7 +55,8 @@ export const sundayProfile = launchProfile("server", releasePair
   ? { readTuned: true, readHeapThird: true, readCacheMiB: releaseProfile.reader.server.cacheMiB }
   : {});
 if (releasePair) applyReaderCpu(sundayProfile["gw-r"], "server");
-export type SundayPair = { primary: ColdSeed; standby: ColdSeed; scope: string };
+export const agedSundayProfile = releasePair ? sundayProfile : launchProfile("server", { readTuned: true, readCacheMiB: 3072 });
+export type SundayPair = { primary: ColdSeed; standby: ColdSeed; scope: string; agedHead?: number };
 export class SyncPair {
   readonly latch: string;
   readonly primaryData: string;
@@ -706,7 +707,10 @@ export class SyncPair {
   }
   async gateway(role: "write" | "read" | "write-b", site: Site, storage: SqlRole, grouped = false) {
     const s = this.s;
-    const profile = sundayProfile[role === "read" ? "gw-r" : "gw-w"];
+    // [DX-SRV6] Why: the billion-record pair uses the release reader on both
+    // peers. Rejected: keeping the historical one-core Sunday reader.
+    const launch = this.sunday?.agedHead ? agedSundayProfile : sundayProfile;
+    const profile = launch[role === "read" ? "gw-r" : "gw-w"];
     await s.start(
       role,
       site,
@@ -727,6 +731,13 @@ export class SyncPair {
               ...Object.entries(selectedWriter("per-person-ordered"))
                 .filter(([key]) => key.startsWith("TX2_") && key !== "TX2_LOAD1_PRIORITY" && key !== "TX2_LOAD2_TIMING")
                 .map(([key, value]) => key + "=" + value),
+              ...(this.sunday?.agedHead && role === "read" ? ["TX2_READ_PREFETCH=1"] : []),
+              ...(this.sunday?.agedHead && !releasePair ? [
+                "TX2_PINNED_SHORTCUT=1", "TX2_PINNED_CUT_LOOKUP=1", "TX2_READ_FILTER_EARLY=1",
+                ...(role === "read" ? ["TX2_READ_PERMITS=12"] : []),
+                "TX2_REMOVAL_PER_ACCOUNT=1", "TX2_REMOVAL_SUBJECT_CHECK=1", "TX2_REMOVAL_COMMIT_BOUNDARY=1",
+                "TX2_ATTRIBUTE_CATALOGUE=0",
+              ] : []),
             ].flatMap((setting) => ["-e", setting])
           : ["-e", "TX2_GROUP_COMMIT=" + Number(grouped)]),
         ...(this.sunday && releasePair
@@ -749,11 +760,12 @@ export class SyncPair {
   }
   async checkServerProfile() {
     if (!this.sunday) return;
+    const launch = this.sunday.agedHead ? agedSundayProfile : sundayProfile;
     for (const [role, profile] of [
       ["active", sundayProfile.tx],
       ["standby", sundayProfile.tx],
-      ["write", sundayProfile["gw-w"]],
-      ["read", sundayProfile["gw-r"]],
+      ["write", launch["gw-w"]],
+      ["read", launch["gw-r"]],
     ] as const) {
       await this.checkJvm(role, profile);
     }
@@ -979,7 +991,7 @@ export class SyncPair {
     }
     if (this.sunday) {
       this.nextWriter ||= await this.gateway("write-b", this.s.b, "target");
-      await this.checkJvm("write-b", sundayProfile["gw-w"]);
+      await this.checkJvm("write-b", (this.sunday?.agedHead ? agedSundayProfile : sundayProfile)["gw-w"]);
     }
   }
   async probeOldDiskBoot() {

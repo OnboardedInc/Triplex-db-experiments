@@ -7,7 +7,7 @@ import { Stack, type Site } from "../ha1/stack.ts";
 import type { Row } from "../scale1/decision/field-save.ts";
 import { checkAdoptedPeer, type AdoptedSeed } from "../v01/adopt.ts";
 import { checkOldRestart } from "./faults.ts";
-import { SyncPair, sundayProfile, type SundayPair } from "./pair.ts";
+import { SyncPair, agedSundayProfile, sundayProfile, type SundayPair } from "./pair.ts";
 import { lsn, wait } from "./supervisor.ts";
 import { recoveryOptionsOn } from "./recovery-options.ts";
 import {
@@ -48,8 +48,10 @@ export async function sundayCase(
     cell,
     seedSha256: seed.primary.sha256,
     cluster: seed.primary.cluster,
+    agedHead: seed.agedHead ?? null,
   };
   e.write("sunday-inputs", bindings);
+  const profile = seed.agedHead ? agedSundayProfile : sundayProfile;
   const sizes: [Role, number, string][] = [
     ["tool", 256, "9"],
     ["pg", sundayProfile.pg.memoryMiB, sundayProfile.pg.cpus],
@@ -57,7 +59,7 @@ export async function sundayCase(
     ...(["active", "standby", "write", "read", "write-b"] as const).map(
       (role): [Role, number, string] => {
         const p =
-          sundayProfile[
+          profile[
             role === "active" || role === "standby" ? "tx" : role === "read" ? "gw-r" : "gw-w"
           ];
         return [role, p.memoryMiB, p.cpus!];
@@ -85,12 +87,13 @@ export async function sundayCase(
     await pair.service();
     await pair.checkServerProfile();
     const original = new DatomicClient(pair.writer, 20000);
-    const originalReceipts = await checkAdoptedPeer(original, seed.origin, seedPosition).finally(
+    const head = seed.agedHead ?? seedPosition;
+    const originalReceipts = await checkAdoptedPeer(original, seed.origin, head).finally(
       () => original.close(),
     );
     e.write("sunday-origin", { ...bindings, originalReceipts });
     reader = new DatomicClient(pair.reader, 5500);
-    assert.equal((await reader.basis(ac.db)).position.v, String(seedPosition));
+    assert.equal((await reader.basis(ac.db)).position.v, String(head));
     for (const role of ["pg", "target"] as const)
       assert.equal(
         await pair.sql(
@@ -111,7 +114,7 @@ export async function sundayCase(
     await pair.walSample("before-offers");
     await pair.recordWalSource("before-offers");
     e.write("sunday-before-offers", { ...bindings, beforeOffers, walSamples: pair.walSamples });
-    traffic = await sundayTraffic(e, pair.route!, reader, seed.scope, cell.rate);
+    traffic = await sundayTraffic(e, pair.route!, reader, seed.scope, cell.rate, head);
     const flow = traffic;
     assert.equal(flow.db, ac.db);
     await sleep(12250);
@@ -266,6 +269,13 @@ export async function sundayCase(
     }
     const result = {
       ...boundary,
+      ...(seed.agedHead ? {
+        protectedReceiptMsByAccount: Array.from({ length: 10 }, (_, account) => {
+          const answers = flow.rows.filter(row => row.kind === "save" && row.ordinal % 10 === account &&
+            row.receipt && row.end >= routedAt && row.epoch === newEpoch);
+          return answers.length ? Math.min(...answers.map(row => row.end - faultAt)) : null;
+        }),
+      } : {}),
       sender: {
         offered: flow.rows.filter((r) => r.kind === "save").length,
         lastSecondOffered: recent.length,

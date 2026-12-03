@@ -32,10 +32,28 @@ for (const acct of ["account-003", "account-001", "account-002"])
       { op: "assert", entityId: `acct/${acct}/pl:${pad(i + k)}:p0`, entityType: "Placement", attribute: ":placement/x", value: { type: "string", value: "p" }, validFrom: 0 },
     ]).flat(), { actor: "xq7-dry" })));
 const old = Number((await writer.basis(db)).position.v);
+// [DX-SRV4] DX_XQ7_PLAN=index: the stack runs with DX_CROSS_INDEX=1; declare the server's deep-6 declaration and backfill
+// it here, as xq1/server.ts backfill does on the server copy, so the index route answers the count on this toy.
+if (process.env.DX_XQ7_PLAN === "index") {
+  const post = async (route: string, body: unknown) => {
+    const r = await fetch(`${writeUrl}/v2/db/${db}/${route}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const answer = await r.json();
+    assert.equal(r.status, 200, `${route}: ${JSON.stringify(answer)}`);
+    return answer;
+  };
+  await post("index-declaration", JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "../xq1/declarations/deep-6.json"), "utf8")));
+  const built: any = await post("index-backfill", { batchDatoms: 4000, expectHead: old });
+  console.log("[xq7-dry] index backfilled: " + JSON.stringify({ added: built.added, batches: built.batches, sealed: built.sealed }));
+}
 const ready = { version: "triplex-demo-ready/1", prefix, database: db, writePort: Number(new URL(writeUrl).port), readPort: Number(new URL(readUrl).port) };
 fs.writeFileSync(path.join(out, "ready.json"), JSON.stringify(ready));
 execFileSync("node", ["--no-warnings", "--experimental-transform-types", path.join(import.meta.dirname, "server.ts"), path.join(out, "ready.json"), path.join(out, "server"), questionUrl],
-  { stdio: "inherit", env: { ...process.env, DX_XQ7_OLD: String(old), DX_XQ7_SERVER_SUBJECTS: "1000", DX_XQ7_WINDOW_S: "5", DX_XQ7_HOT: "200" } });
+  { stdio: "inherit", env: { ...process.env, DX_XQ7_OLD: String(old), DX_XQ7_SERVER_SUBJECTS: "1000", DX_XQ7_WINDOW_S: "5", DX_XQ7_HOT: "200",
+    ...(process.env.DX_XQ7_PLAN === "index" ? { DX_XQ7_WARM: "1" } : {}) } });
 await rt.dispose();
-await writer.delete(scope);
+// [DX-SRV4] A new client for the cleanup: the first one's kept-alive socket sat idle through server.ts's run (minutes
+// with the index plan) and the gateway had closed it ("socket hang up" on the delete, SRV4's first toy run).
 writer.close();
+const cleanup = new datomic.DatomicClient(writeUrl, 600_000);
+await cleanup.delete(scope);
+cleanup.close();

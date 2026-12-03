@@ -1050,6 +1050,7 @@ template="datomic:sql://{db}?jdbc:postgresql://$prefix-pg:5432/datomic?user=dato
 erase_env=()
 erase_mount=()
 gateway_main=triplex.gateway.main
+erase_arg=''
 if [[ -n ${pg_data:-} ]]; then
   [[ -n ${DX_ERASE2_SCOPE:-} && -n ${DX_ERASE2_FIELD:-} && -n ${DX_ERASE_TOKEN:-} && -n ${TRIPLEX_ERASURE_WRAPPING_KEY:-} ]]
   docker exec "$prefix-pg" psql -Xq -v ON_ERROR_STOP=1 -U postgres -d postgres     -c 'CREATE DATABASE removal_authority OWNER datomic'
@@ -1060,9 +1061,32 @@ if [[ -n ${pg_data:-} ]]; then
   erase_env=(-e DX_ERASE2_SCOPE -e DX_ERASE2_FIELD -e DX_ERASE_TOKEN -e TRIPLEX_ERASURE_WRAPPING_KEY
     -e TRIPLEX_ERASURE_SHRED_GRACE_MS=0 -e TX2_REMOVAL_COST_READBACK=1
     -e "TRIPLEX_ERASURE_JDBC=$authority_jdbc")
-  [[ -n ${TX2_PROTECTION_CHECK_STAGED_ROWS:-} ]] && erase_env+=(-e TX2_PROTECTION_CHECK_STAGED_ROWS)
+  # [DX-SRV5] Why: the disposable full-size scan needs a stated row bound. Rejected: a wider public-route bound.
+  if [[ -n ${DX_PROTECTION_CHECK_STAGED_ROWS:-} ]]; then
+    [[ $DX_PROTECTION_CHECK_STAGED_ROWS =~ ^[1-9][0-9]{0,11}$ ]] || exit 2
+    erase_env+=(-e "TX2_PROTECTION_CHECK_STAGED_ROWS=$DX_PROTECTION_CHECK_STAGED_ROWS")
+  elif [[ -n ${TX2_PROTECTION_CHECK_STAGED_ROWS:-} ]]; then
+    erase_env+=(-e TX2_PROTECTION_CHECK_STAGED_ROWS)
+  fi
   erase_mount=(-v "$repo/lab/experiments/EXP-DX1/erase1:/erase1:ro")
-  gateway_main=erase1
+  gateway_main=erase1 erase_arg=gateway
+fi
+# [DX-SRV4] DX_ERASE_STAGING=1: the staged-copy path above (the trusted staging route `erase1/erase1.clj`, the
+# PostgreSQL removal authority and key store, the K block's counters) on an ordinary stack without a staged copy, for
+# the K block's Mac toy gate (srv4/protect/gate.sh). Needs DX_ERASE2_SCOPE, DX_ERASE2_FIELD and DX_ERASE_TOKEN; a fresh
+# wrapping key when none is given. Unset: unchanged. Rejected: DX_ERASURE_SQL (it has no trusted route to declare).
+if [[ ${DX_ERASE_STAGING:-0} == 1 ]]; then
+  [[ -z ${pg_data:-} && ${DX_ERASURE_SQL:-0} != 1 && -n ${DX_ERASE2_SCOPE:-} && -n ${DX_ERASE2_FIELD:-} && -n ${DX_ERASE_TOKEN:-} ]] ||
+    { echo "up.sh: DX_ERASE_STAGING needs DX_ERASE2_SCOPE, DX_ERASE2_FIELD and DX_ERASE_TOKEN, without a staged copy or DX_ERASURE_SQL" >&2; exit 2; }
+  docker exec "$prefix-pg" psql -Xq -v ON_ERROR_STOP=1 -U postgres -d postgres -c 'CREATE DATABASE removal_authority OWNER datomic'
+  authority_jdbc=${template#*\?}
+  authority_jdbc=${authority_jdbc/\/datomic\?/\/removal_authority\?}
+  TRIPLEX_ERASURE_WRAPPING_KEY=${TRIPLEX_ERASURE_WRAPPING_KEY:-$(openssl rand -base64 32)}
+  export TRIPLEX_ERASURE_WRAPPING_KEY
+  erase_env=(-e DX_ERASE2_SCOPE -e DX_ERASE2_FIELD -e DX_ERASE_TOKEN -e TRIPLEX_ERASURE_WRAPPING_KEY
+    -e TRIPLEX_ERASURE_SHRED_GRACE_MS=0 -e TX2_REMOVAL_COST_READBACK=1 -e "TRIPLEX_ERASURE_JDBC=$authority_jdbc")
+  erase_mount=(-v "$repo/lab/experiments/EXP-DX1/erase1:/erase1:ro")
+  gateway_main=erase1 erase_arg=gateway
 fi
 # [DX-ERA2] Why: measure removal on request with the production removal authority (PostgreSQL, shared by both gateways,
 # its advisory lock and pooled value keys) on an ordinary toy stack. A fresh wrapping key per stack lives only in the
@@ -1403,14 +1427,14 @@ for role in "${gateway_roles[@]}"; do
     role_network=(--network "container:$prefix-hold") ports=()
   fi
   docker run -d --pull never --restart on-failure:10 --name "$prefix-gw-$role" ${stack_labels[@]+"${stack_labels[@]}"} "${role_network[@]}" ${network_tuning[@]+"${network_tuning[@]}"} --cpuset-cpus "$cpu" --memory "$mem" --memory-swap "$mem" \
-    ${ports[@]+"${ports[@]}"} ${tail1_env[@]+"${tail1_env[@]}"} "${trace_env[@]}" ${field_policy[@]+"${field_policy[@]}"} -e "TRIPLEX_TRACE_JFR=$role_jfr" -e "TRIPLEX_TRACE_PROCESS=gw-$role" "${trace_mount[@]}" -e "DATOMIC_JAVA_OPTS=${role_java}${spec_java}${role_trace_java}${final_flags}" -e DATOMIC_EXT_CLASSPATH=/opt/gateway/src${pg_data:+:/erase1} \
+    ${ports[@]+"${ports[@]}"} ${tail1_env[@]+"${tail1_env[@]}"} "${trace_env[@]}" ${field_policy[@]+"${field_policy[@]}"} -e "TRIPLEX_TRACE_JFR=$role_jfr" -e "TRIPLEX_TRACE_PROCESS=gw-$role" "${trace_mount[@]}" -e "DATOMIC_JAVA_OPTS=${role_java}${spec_java}${role_trace_java}${final_flags}" -e DATOMIC_EXT_CLASSPATH=/opt/gateway/src${erase_arg:+:/erase1} \
     -e "TRIPLEX_LAYOUT_REPLAY=$([[ $role == w ]] && echo ${DX_LAYOUT_REPLAY:-0} || echo 0)" -e "TX2_SLIM_ROWS=${DX_SLIM_ROWS:-0}" -e "TX2_REV_AEVT=${DX_REV_AEVT:-0}" -e "TX2_COMMIT_HINTS=${DX_COMMIT_HINTS:-false}" -e "DATOMIC_URI_TEMPLATE=$template&ApplicationName=triplex-gw-$role" -e "GATEWAY_SOURCE_SHA256=$gateway_hash" \
     -e "TX2_ENTITY_CACHE_BYTES=$entity_cache_bytes" -e "TX2_ID_CACHE_ENTRIES=${DX_ID_CACHE_ENTRIES:-2097152}" -e "TX2_ID_CACHE_BYTES=${DX_ID_CACHE_BYTES:-536870912}" \
     -e "TX2_REACH_SESSION_ENTRIES=${DX_GW_SESSION_ENTRIES:-1000000}" \
     -e "TX2_PINNED_SHORTCUT=${DX_PINNED_SHORTCUT:-0}" -e "TX2_PINNED_CUT_LOOKUP=${DX_PINNED_CUT_LOOKUP:-0}" \
     -v "$([[ $mode == r && -n ${DX_GATEWAY_SRC_READ:-} ]] && echo "$DX_GATEWAY_SRC_READ" || echo "$src"):/opt/gateway:ro" -v "$attempt/config:/dxh1:ro" ${spec_mount[@]+"${spec_mount[@]}"} \
     ${release_env[@]+"${release_env[@]}"} ${erase_env[@]+"${erase_env[@]}"} ${erase_mount[@]+"${erase_mount[@]}"} ${xq3_mount[@]+"${xq3_mount[@]}"} \
-    --entrypoint /opt/datomic/bin/run "$image" ${gw_startup_read[@]+"${gw_startup_read[@]}"} -m "$gateway_main" ${pg_data:+gateway} >/dev/null
+    --entrypoint /opt/datomic/bin/run "$image" ${gw_startup_read[@]+"${gw_startup_read[@]}"} -m "$gateway_main" ${erase_arg:+$erase_arg} >/dev/null
   ok=false
   health_deadline=$((SECONDS + 180))
   while (( SECONDS < health_deadline )); do

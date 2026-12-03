@@ -1,0 +1,12 @@
+# [DX-SRV4] Every minute from one minute after boot, whatever the last run's result.
+[Unit]
+Description=SRV4 self-delete, every minute
+
+[Timer]
+OnBootSec=60
+OnUnitActiveSec=60
+AccuracySec=5s
+Unit=srv4-self-delete.service
+
+[Install]
+WantedBy=timers.target

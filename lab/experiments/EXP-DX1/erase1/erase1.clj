@@ -22,6 +22,33 @@
 (def plans (atom nil))
 (def server-scope (System/getenv "DX_ERASE2_SCOPE"))
 (def server-field (System/getenv "DX_ERASE2_FIELD"))
+;; [DX-SRV4] DX_ERASE2_FIELD may name several attributes, comma-separated (the K block protects two task fields).
+(def server-fields (when server-field (vec (remove str/blank? (str/split server-field #",")))))
+
+;; [DX-SRV4] Counters for the K block (srv4/protect): the database-wide lock (privacy/guard: acquisitions, time waiting
+;; for it, time holding it) and the removal authority's reads (authority-sql/read-frontier: one per request that reads
+;; the frontier from PostgreSQL). Installed by wrapping the two vars at load; the work they do is unchanged.
+;; Rejected: a span (the PostgreSQL lock has none) or sampling pg_stat_activity alone (it misses short holds).
+(def k-counters (atom {:guardAcquisitions 0 :guardWaitMicros 0 :guardHoldMicros 0 :guardMaxWaitMicros 0
+                       :authorityReads 0 :authorityReadMicros 0}))
+(defn- micros [^long start] (quot (- (System/nanoTime) start) 1000))
+(alter-var-root #'privacy/guard
+  (fn [guard]
+    (fn [name work]
+      (let [asked (System/nanoTime)]
+        (guard name (fn []
+                      (let [waited (micros asked) held (System/nanoTime)]
+                        (try (work)
+                             (finally
+                               (swap! k-counters (fn [c] (-> c (update :guardAcquisitions inc) (update :guardWaitMicros + waited)
+                                                             (update :guardHoldMicros + (micros held))
+                                                             (update :guardMaxWaitMicros max waited)))))))))))))
+(alter-var-root (requiring-resolve 'triplex.gateway.authority-sql/read-frontier)
+  (fn [read]
+    (fn [scope]
+      (let [start (System/nanoTime)]
+        (try (read scope)
+             (finally (swap! k-counters #(-> % (update :authorityReads inc) (update :authorityReadMicros + (micros start))))))))))
 (defn check! [ok message] (when-not ok (throw (ex-info message {}))))
 (defn until [x] (let [v (deref x 480000 ::timeout)] (check! (not= ::timeout v) "Native operation timed out") v))
 (defn wall-ms [] (let [t (Instant/now)] (+ (* 1000.0 (.getEpochSecond t)) (/ (.getNano t) 1e6))))
@@ -311,7 +338,26 @@
                                                      (not (privacy/enabled? db)))
                                                 "Expected an unopened sealed seed with shared removal storage")
                                         (erase/declare! (scope-name! input) conn db
-                                                        {"attributes" [server-field] "sealed" true} position))
+                                                        {"attributes" server-fields "sealed" true} position))
+                 ;; [DX-SRV4] The K block's readings (srv4/protect/run.ts).
+                 "k-counters" @k-counters
+                 "k-sealed" (let [db (d/db conn) a (d/entid db :triplex.private/id)]
+                              {:t (d/basis-t db) :sealedValues (if a (reduce (fn [n _] (inc n)) 0 (d/datoms db :aevt a)) 0)})
+                 ;; [DX-SRV5] Why: the frame and save need clocks at the native writer to prove overlap.
+                 ;; Rejected: tracing only the window between two HTTP replies.
+                 "srv5-native-entry" (let [ts (get input "ts") db (d/db conn)]
+                                        (check! (and server-scope (= server-scope (get input "scope"))
+                                                     (= "1" (System/getenv "TX2_GROUP_QUEUE_CLOCK"))
+                                                     (vector? ts) (<= 1 (count ts) 3)
+                                                     (every? #(and (integer? %) (pos? %) (<= % (d/basis-t db))) ts))
+                                                "Expected native clocks from the staged probe")
+                                        (mapv (fn [t] (scope/value db (d/t->tx t) :triplex.diagnostic/native-entry)) ts))
+                 "k-tx-diff" (let [from (long (get input "fromT")) to (long (get input "toT"))
+                                   db (d/db conn)
+                                   txs (vec (d/tx-range (d/log conn) from (inc to)))]
+                               {:transactions (count txs)
+                                :datoms (frequencies (for [tx txs d (:data tx)]
+                                                       (str (or (d/ident db (:a d)) (:a d)) (if (:added d) " +" " -"))))})
                  "parallel-writer" (do
                                      (load-file "/erase1-writer-check/regression.clj")
                                      (load-file "/erase1/parallel.clj")
@@ -342,8 +388,14 @@
                         {:cutoff (.getTime cutoff) :callMs (/ (- (System/nanoTime) clock) 1e6)})
                  (throw (ex-info "Unknown diagnostic operation" {})))))))
         (catch Throwable e
-          (.printStackTrace e)
-          (main/response 500 {:error (.getMessage e)}))))))
+          ;; [DX-SRV5] Why: the staged-declaration probe must observe the product's typed refusal.
+          ;; Rejected: treating a generic gateway failure as a measured declaration scan.
+          (let [{:keys [status code]} (ex-data e)]
+            (if (and (= uri "/erase1/server-protection") (= status 409)
+                     (contains? #{"ProtectedAttributeHoldsValues" "ProtectionCheckTooLarge"} code))
+              (main/response status {:code code})
+              (do (.printStackTrace e)
+                  (main/response 500 {:error (.getMessage e)})))))))))
 
 (defn -main [mode]
   (case mode

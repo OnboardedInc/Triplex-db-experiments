@@ -42,7 +42,7 @@ allowed=" SESSION MACHINE COMMIT BUILD OUT_ROOT SCRATCH WAL_ROOT PRICE_PER_HOUR 
   WAL_DEVICE STAGE_CARD_DRY CARD_PERMITS CARD_PARTS VERIFY_SAMPLES REBUILD_DRY_RUN DEMO_TRACE A1_VARIANTS A1_PINS
   A1_SEATS PERMITS_LINE PUBLISH_BESIDE DEMO_TRACE_COMPONENTS READ_OPTIONS_REF STAGED_ROW_LIMIT
   SRV6_LEDGER SRV6_LOSS_CONFIG SRV6_NOTICES_REF SRV6_CATALOGUE_REF SRV6_CATALOGUE_DRIVER SRV6_CATALOGUE_DRIVER_SHA256
-  SRV6_CATALOGUE_MARGIN_MS "
+  SRV6_CATALOGUE_MARGIN_MS RELEASE_TAG "
 allowed=" $(echo $allowed) "
 settings_sha256=$( (command -v sha256sum >/dev/null && sha256sum "$settings" || shasum -a 256 "$settings") | cut -d' ' -f1)
 while IFS= read -r line || [[ -n $line ]]; do
@@ -113,8 +113,12 @@ export SRV2_STEP=$step   # [DX-SRV4] the step's name inside the functions that s
 . "$here/lib.sh"
 if [[ $SESSION == srv6 && $step != finish ]]; then
   require_srv4_timer
+  # [DX-SRV7] Why: bind the operator's release tag to this checkout and dispatch.
+  # Rejected: a tag literal in the driver, which becomes stale at the next candidate.
+  need RELEASE_TAG
+  [[ $RELEASE_TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc[1-9][0-9]*$ ]] || exit 2
   [[ ${SRV6_DISPATCH:-} == "$step" && $(git -C "$repo" rev-parse HEAD) == "$COMMIT" &&
-     $(git -C "$repo" rev-parse 'refs/tags/v0.1.0-rc1^{commit}') == "$COMMIT" ]] || exit 2
+     $(git -C "$repo" rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}") == "$COMMIT" ]] || exit 2
   [[ $CARD_PARTS == 2 && $PUBLISH_BESIDE == 1 &&
      $STAGE_CARD_DRY == 0 && $REBUILD_DRY_RUN == on ]] || exit 2
   export TRIPLEX_DATOMIC_FAST_PATHS=save-wire DX_REMOVAL_SUBJECT_CHECK=1 DX_REMOVAL_COMMIT_BOUNDARY=1
@@ -122,7 +126,10 @@ if [[ $SESSION == srv6 && $step != finish ]]; then
   # [DX-PRF1] Why: the aged seal uses legacy declarations, but both arms still start with the release settings.
   # Rejected: admitting a restored copy to the new-database catalogue or changing the DC driver's paired arms.
   export DX_RELEASE_CATALOGUE=archived
-  if [[ $step == catalogue-pair ]]; then unset DX_RELEASE_CATALOGUE; fi
+  if [[ $step == catalogue-pair ]]; then
+    unset DX_RELEASE_CATALOGUE
+    export DX_REMOVAL_PER_ACCOUNT=1 DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 DX_RD1_READ_FILTER=1
+  fi
   profile_sdk=$(node "$repo/profiles/v0.1.mjs" sdk-env)
   while IFS= read -r setting; do export "$setting"; done <<< "$profile_sdk"
 fi
@@ -314,10 +321,10 @@ demo_up() {  # bring-up of the sealed working copy with the given options; print
   # [DX-SRV4] Tracing (DEMO_TRACE, default summary; SRV3 ran the demo with tracing forced off) with only the recorders in
   # DEMO_TRACE_COMPONENTS (default gateway: the gateway's own spans; summary alone would also log every PostgreSQL
   # statement's duration and run JFR on the transactor and gateways, too much beside 256 readers), and, on the backfilled
-  # copy, DEMO_INDEXED_COPY=1 (its native t and datom count are above the seal's; demo/server-up.sh).
+  # copy, DEMO_INDEXED_COPY=1 (its native t and datom count are above the seal's).
   env "$@" DEMO_ROOT="$DEMO_ROOT" DEMO_ORIGINAL="${DEMO_ORIGINAL_OVERRIDE:-$AGED_PGDATA_SOURCE}" DEMO_HANDOFF="$AGE_HANDOFF_JSON" \
     DEMO_TRACE_LEVEL="${DEMO_TRACE:-summary}" TRIPLEX_TRACE_COMPONENTS="${DEMO_TRACE_COMPONENTS:-gateway}" \
-    ${DEMO_ORIGINAL_OVERRIDE:+DEMO_INDEXED_COPY=1} bash demo/server-up.sh --reset
+    ${DEMO_ORIGINAL_OVERRIDE:+DEMO_INDEXED_COPY=1} bash lab/experiments/EXP-DX1/srv2/demo-up.sh --reset
   scan_stats "$OUT_ROOT/$SRV2_STEP/scan-stats-start.json"
 }
 demo_down() {  # [DX-SRV4] the readers' scan-stats (the read guard's counters among them) and the stack's traces first
@@ -403,7 +410,7 @@ case $step in
 spend)
   read -r s r < <(spend_now); echo "session spend USD $s; machines running $r; no new step past USD $STOP_NEW_STEP; delete at USD $DELETE_AT"; exit 0;;
 check)  # settings and scripts only; no stack
-  plan_dry lab/experiments/EXP-DX1/v01/build.ts demo/server-up.sh demo/server-down.sh lab/bin/scorecard.mjs \
+  plan_dry lab/experiments/EXP-DX1/v01/build.ts demo/server-up.sh lab/experiments/EXP-DX1/srv2/demo-up.sh demo/server-down.sh lab/bin/scorecard.mjs \
     lab/experiments/EXP-DX1/v01/study-server.sh lab/experiments/EXP-DX1/actv-lazy/join/held-server.sh \
     lab/experiments/EXP-DX1/actv-lazy/act7/prepare-copy.sh lab/experiments/EXP-DX1/rd5/second-reader.sh \
     lab/experiments/EXP-DX1/xq1/server.ts lab/experiments/EXP-DX1/xq3/server.ts lab/experiments/EXP-DX1/xq6/server.ts \
@@ -560,7 +567,7 @@ b5|q3)  # the index save pair: card parts CARD_PARTS, index off and on, on copie
       for x in off on; do c=; [[ \$x == on ]] && c=lab/experiments/EXP-DX1/xq1/declarations/deep-6.json
         PART_SOURCE=$SCRATCH/backfilled CROSS=\${c:-off} EXTRA='$comparison_product_opts' card_parts $OUT_ROOT/$step/pair-\$x '$card_parts_list' 1B production-S-noburst server-32 300 tuned; done"; fi;;
 b6)  # the agreement gate at 1 billion: bring-up 3 on the backfilled copy, index against the exact sweep, account-003
-  if ((dry)); then run_step -- plan_dry lab/experiments/EXP-DX1/xq10/server.ts demo/server-up.sh
+  if ((dry)); then run_step -- plan_dry lab/experiments/EXP-DX1/xq10/server.ts lab/experiments/EXP-DX1/srv2/demo-up.sh
   else server_env; run_step -- bash -c "set -e; $(declare -f demo_up demo_down scan_stats need)
       DEMO_ORIGINAL_OVERRIDE=$SCRATCH/backfilled demo_up DX_CROSS_INDEX=1 DX_SWEEP=1 DX_SWEEP_SHAPES=all DX_SWEEP_PERMITS=6 DX_SWEEP_PER_ACCOUNT=6 DX_ID_LISTS=1
       $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq10/server.ts $DEMO_ROOT/ready.json $OUT_ROOT/b6/xq10-1b account-003

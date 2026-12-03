@@ -141,9 +141,9 @@ export function windows(
   };
 }
 
-async function prefill(reader: DatomicClient, db: string) {
+async function prefill(reader: DatomicClient, db: string, head: number) {
   const fields = new Map<string, Row[]>();
-  const basis = { recordedPosition: seedPosition, validAt: SEED_VALID_FROM };
+  const basis = { recordedPosition: head, validAt: SEED_VALID_FROM };
   await Promise.all(
     Array.from({ length: 10 }, (_, account) =>
       (async () => {
@@ -158,7 +158,7 @@ async function prefill(reader: DatomicClient, db: string) {
               )
               .sort((a, b) => a.attribute.localeCompare(b.attribute));
             assert.equal(own.length, 3);
-            assert.deepEqual(
+            if (head === seedPosition) assert.deepEqual(
               own.map((r) => [r.attribute, r.value_string]),
               own.map((_, n) => [field(n), fieldValue(i + j, 0, n, 0).value]),
             );
@@ -177,6 +177,7 @@ export async function sundayTraffic(
   reader: DatomicClient,
   scope: string,
   saveRate: (typeof writeRates)[number],
+  head = seedPosition,
 ) {
   const db = "s2-" + Buffer.from(scope).toString("base64url");
   const writer = new DatomicClient(route.url, wireMs, undefined, { saveWire: true });
@@ -184,9 +185,9 @@ export async function sundayTraffic(
     const opened = await writer.create(scope, "lean", true, 120000);
     assert(opened.db === db && !opened.created && opened.strictRecordClocks === true);
     const before = await writer.basis(db);
-    assert.equal(before.position.v, String(seedPosition));
+    assert.equal(before.position.v, String(head));
     const [fields, readKeys] = await Promise.all([
-      prefill(reader, db),
+      prefill(reader, db, head),
       Promise.all(
         Array.from({ length: 10 }, (_, account) =>
           Promise.all(
@@ -285,7 +286,7 @@ export async function sundayTraffic(
             const prior = fields.get(entity)!;
             const run = { id, account, subject, orderedToken: orderedSaveIdentity().token };
             const { input } = expectedSave(run, { width, version: id }, prior);
-            input.sourceK = Math.max(seedPosition, ...prior.map((row) => row.recorded_position));
+            input.sourceK = Math.max(head, ...prior.map((row) => row.recorded_position));
             log("request", {
               id,
               digest: hash(JSON.stringify(input)),

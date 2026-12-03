@@ -16,6 +16,7 @@ import { scaleHost, startScaleStack } from "../../scale1/bench.ts";
 import { launchProfile } from "../../jvm1/launch.mjs";
 import { stackOptions } from "../../v01/profile.ts";
 import { cleanSource, verifyBuild } from "../../v01/source.ts";
+import { applyReaderCpu, releaseProfile } from "../../../../../profiles/v0.1.mjs";
 
 const { values } = parseArgs({ options: {
   commit: { type: "string" }, pgdata: { type: "string" }, "aged-bundle": { type: "string" }, "aged-bundle-sha256": { type: "string" },
@@ -53,7 +54,12 @@ const attempt = randomUUID(), slot = "tx2-dxscale1-removal-" + attempt.slice(0, 
 const stackDir = path.join(out, "stack");
 fs.mkdirSync(stackDir);
 // The card's tuned reader (three cores, 3 GiB cache) and both pinned-read options, as xq1/server.ts runs it.
-const policy = launchProfile("server", { readTuned: true, readCacheMiB: 3072 });
+// [DX-SRV7] Why: use the session's release placement for removal while retaining the Plan 3 comparison.
+// Rejected: fixing the release run to the historical reader's cache and process placement.
+const releaseReader = process.env.SRV6_PROFILE === "1";
+const policy = launchProfile("server", { readTuned: true, readCacheMiB: releaseReader ? releaseProfile.reader.server.cacheMiB : 3072,
+  ...(releaseReader ? { readHeapThird: true } : {}) });
+if (releaseReader) applyReaderCpu(policy["gw-r"], "server");
 fs.writeFileSync(path.join(out, "input.json"), JSON.stringify({ source, writer, slot, attempt, database: bundle.database,
   head: bundle.logicalHead, fields: values.fields, pgData, probe, stagedRows: values["staged-rows"],
   startedAt: new Date().toISOString() }, null, 2) + "\n");
@@ -61,6 +67,7 @@ let code = 1;
 try {
   const { engines } = startScaleStack(stackDir, slot, source, false, {
     ...stackOptions(writer, attempt), DX_PINNED_SHORTCUT: "1", DX_PINNED_CUT_LOOKUP: "1", DX_RD1_READ_FILTER: "1",
+    ...(releaseReader && process.env.CARD_PERMITS ? { DX_READ_PERMITS: process.env.CARD_PERMITS } : {}),
     DX_ERASE2_SCOPE: scope, DX_ERASE2_FIELD: values.fields!, DX_ERASE_TOKEN: token,
     TRIPLEX_ERASURE_WRAPPING_KEY: randomBytes(32).toString("base64"),
     ...(probe === "frame" ? { DX_GROUP_QUEUE_CLOCK: "1" } : {}),

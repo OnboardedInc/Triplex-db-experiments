@@ -11,6 +11,7 @@ import { stackOptions } from "../../v01/profile.ts";
 import { cleanSource, verifyBuild } from "../../v01/source.ts";
 import { runHeld } from "./held-campaign.ts";
 import { openAgedBundle } from "../act7/aged.ts";
+import { applyReaderCpu, releaseProfile } from "../../../../../profiles/v0.1.mjs";
 
 const [source, image, imagePin, transferPin, templateDir, preparedDir, walDir, output, fair, rolling, width, credits, importPolicy] =
   process.argv.slice(2);
@@ -74,9 +75,14 @@ const slot = "tx2-dxscale1-publish-" + randomUUID().slice(0, 12).replace("-", ""
 // [DX-LOAD2] Why: the fewer-index-jobs arm raises only the memory-index threshold and its maximum, nothing else.
 // Rejected: changing heap, object cache or cores in the same arm (one variable per arm).
 const memoryIndex = process.env.DX_LOAD2_MEMORY_INDEX;
+const releaseReader = process.env.SRV6_PROFILE === "1";
 const baseProfile = launchProfile(heldProfile, {
   jvm: "j21-g1", txJvm: "j25-zgc", ...(fair ? { writeJvm: "j25-zgc" as const } : {}),
+  // [DX-SRV6] Why: Publish runs beside the release reader and saves.
+  // Rejected: keeping the historical one-core reader in the release comparison.
+  ...(releaseReader ? { readTuned: true, readCacheMiB: releaseProfile.reader.server.cacheMiB, readHeapThird: true } : {}),
 });
+if (releaseReader) applyReaderCpu(baseProfile["gw-r"], "server");
 let indexSuffix = "";
 if (memoryIndex) {
   const [threshold, max] = memoryIndex.split(",");
@@ -176,7 +182,11 @@ process.once("SIGTERM", () => {
   process.exit(124);
 });
 try {
-  const { engines } = startScaleStack(out, slot, source, false, stackOptions("per-person-ordered", attempt), {
+  const { engines } = startScaleStack(out, slot, source, false, {
+    ...stackOptions("per-person-ordered", attempt),
+    ...(releaseReader ? { DX_READ_PREFETCH: "1",
+      ...(process.env.CARD_PERMITS ? { DX_READ_PERMITS: process.env.CARD_PERMITS } : {}) } : {}),
+  }, {
     policy,
     prepared: { data: prepared, wal },
   });
