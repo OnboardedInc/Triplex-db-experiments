@@ -1354,3 +1354,14 @@ And, while the plan was being written:
 - I want a Fable agent on medium to redo the architecture page to make that be a magnum opus style: "Here's how Datomic works in full." Put that at the very top of the reference and operations.
 - Move architecture to the top and make that be the full explainer of everything.
 - Anywhere that you're using an ASCII diagram, can you make an SVG diagram instead?"
+
+## 2026-12-03 16:4x EST: Sam, verbatim (he pasted a side answer of mine about runtime entity types after it; not copied here)
+
+"Also, I feel like missing from the Getting Started is: is there anything around dynamically creating things at runtime?
+I think the entity types in the console need to be. I think there should be two parts of entity types and releases, and there should be two subpages under entity types and releases:
+1. Explains the entity types themselves. It should be entity types and releases and it should explain the idea of how entity types work and releases, etc., at a theoretical level.
+2. It should say there are two ways to do it:
+- You can define entities at compilation time by defining them in the code.
+- You can define entities and releases at runtime. Manage entities at runtime should be its own page underneath entity types and releases.
+The first page should be manage entity types in code and that should be the first page that explains that.
+Does that make sense? Play it back to me real quick but this is what I'm asking about. This is a huge benefit of how this stuff works. We should definitely talk about it."
