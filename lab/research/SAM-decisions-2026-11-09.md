@@ -1282,3 +1282,9 @@ And, while the plan was being written:
 
 - **Decision in the message:** the removal step may be fixed (session scripts) and retried in this session, after the step now running.
 - **Reading (orchestrator's):** this covers script fixes that let a planned step run; it is not permission to tune the product or its settings to improve a number. The fix goes through the same path as the others: lab files only, a new lab-only tag, a fresh checkout on the machine.
+
+### 2026-12-03 14:18 EST
+
+> How close are we to being done? It's just these two tests and then you have to write the docs or something or what's next?
+
+(A question; answered with the remaining steps to the 0.1 tag. No decision in it.)
