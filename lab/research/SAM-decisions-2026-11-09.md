@@ -1294,3 +1294,14 @@ And, while the plan was being written:
 > Where are the docs? I can't see them. Are they already linked somewhere?
 
 (A question; answered with the docs address, how its sign-in works, and a local copy served on the Mac. No decision in it.)
+
+### 2026-12-03 14:37 EST
+
+> https://elixir.hexdocs.pm/introduction.html [screenshot of the Elixir docs sidebar: a Getting Started section from Introduction through Debugging, then Cheatsheets, then Mix & OTP] I want you to have a Fable agent redo all documentation. I like how brief it is but I want something that's closer to the Getting Started part. There should be a whole Getting Started section that really walks you through it in the same style as the Elixir docs.
+>
+> Can you try and make me another version that has it in this style, one that really lays out exactly how it works and then lays out the types, etc., with the same pen level of detail, clarity, and granularity?
+>
+> Look through the docs and you can see how the gang started. Something that looks like this image. Really have the agent read through by going next page, next page, next page and reading through those docs, or even downloading the docs entirely because there's the LLMs .txt file. I wanted to rebuild the docs with that level of clarity.
+
+- **Decisions in the message:** a second version of the documentation, written by a Fable agent (named by him for this request; the project's Codex-only rule stands for everything else), modelled on the Elixir docs' Getting Started section: a guided sequence of pages that walks through how the store works, then its types and the rest, at that level of detail and clarity; the agent reads the Elixir docs page by page or from their llms.txt first.
+- **Reading (orchestrator's):** "another version" means the current 18 pages stay until he has compared; the new version is built beside them and shown to him locally before anything is deployed. Brevity per page is kept; the change is the guided, cumulative structure with runnable examples.
