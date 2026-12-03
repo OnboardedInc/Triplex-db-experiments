@@ -1,10 +1,19 @@
 import { mkdir, open, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { attrs, currentAt, earlyAt, expected, loadFixture, personAt } from "./fixture.ts";
-import { catalogs, personId, profiles, token, type Profile } from "./model.ts";
+import {
+  attrs,
+  currentAt,
+  earlyAt,
+  expected,
+  fixtureDigest,
+  loadFixture,
+  subjectAt,
+} from "./fixture.ts";
+import { catalogs, subjectId, profiles, token, type Profile } from "./model.ts";
 import {
   manifestReader,
   maxManifestBytes,
+  RemoteManifestNotFound,
   saves,
   scaledDailySaves,
   type Frame,
@@ -22,7 +31,8 @@ export type Checkpoint = {
   middle: number;
 };
 export type SnapshotManifest = {
-  version: 4;
+  version: 5;
+  fixtureSha256: string;
   format: "postgres17-custom";
   datomic: string;
   codec: string;
@@ -42,6 +52,18 @@ export const middleAt = earlyAt + 18 * dayMs - 1;
 const chunkSize = 64 * 2 ** 20;
 export const tierName = /^[a-z][a-z0-9-]{0,38}$/;
 const digest = /^[a-f0-9]{64}$/;
+export const publicPlayground = "https://pub-ce341b872a624227b638159be9f32a71.r2.dev";
+export const hostedSmokeTier = "r2-smoke-v3";
+
+// [DX-SUBJ1] Why: the launcher needs the smoke snapshot key before the dump is built or uploaded.
+// Rejected: a mutable tier-only key (it would offer the wrong dataset from another checkout).
+export function hostedSmokePrefix() {
+  return `v0.1/${hostedSmokeTier}/${fixtureDigest()}`;
+}
+
+export function hostedSmokeSource() {
+  return `${publicPlayground}/${hostedSmokePrefix()}/`;
+}
 const chunkName = (index: number, width = 5) =>
   "postgres-" + String(index).padStart(width, "0") + ".dump-part";
 
@@ -110,7 +132,7 @@ function* events(
                     (account.count - 1 || 1))) %
                 account.count;
           if (include && !include(account, n)) continue;
-          const root = personId(account, n);
+          const root = subjectId(account, n);
           const child = account.shape === "deep" && i % 6 !== 0;
           const key = (day * maxDailySaves + i) * 32 + accountIndex * 16;
           const text = Array.from({ length: 16 }, (_, j) => token(key + j)).join("-");
@@ -153,7 +175,7 @@ export function snapshotSeed(plan: SeedPlan) {
       for (const account of accounts) {
         for (const subject of catalogs(account)) yield { kind: "catalog", subject };
         for (let n = 0; n < account.count; n++)
-          yield { kind: "person", person: personAt(account, n) };
+          yield { kind: "subject", subject: subjectAt(account, n) };
       }
       yield* events(plan, accounts);
     },
@@ -167,10 +189,10 @@ export function snapshotSamples(plan: SeedPlan) {
     accounts.map((a) => [a.id, new Set([0, Math.floor(a.count / 2), a.count - 1])]),
   );
   const cuts = [earlyAt, middleAt, currentAt].map((at) => {
-    const byPerson = new Map<string, ExpectedRows>();
+    const bySubject = new Map<string, ExpectedRows>();
     for (const a of accounts)
       for (const n of sample.get(a.id)!) {
-        const p = personAt(a, n, plan === "small");
+        const p = subjectAt(a, n, plan === "small");
         const fields: ExpectedRows = new Map([[p.id, new Map(Object.entries(expected(p, at)))]]);
         for (const subject of p.owned)
           fields.set(
@@ -182,17 +204,17 @@ export function snapshotSamples(plan: SeedPlan) {
               ]),
             ),
           );
-        byPerson.set(p.id, fields);
+        bySubject.set(p.id, fields);
       }
-    return { at, byPerson };
+    return { at, bySubject };
   });
   if (plan !== "small")
     for (const event of events(plan, accounts, (a, n) => sample.get(a.id)!.has(n)))
       if (event.kind === "save")
         for (const cut of cuts) {
           if (event.validAt > cut.at) continue;
-          const person = event.target.split("/", 3).join("/");
-          const expected = cut.byPerson.get(person)?.get(event.target);
+          const subject = event.target.split("/", 3).join("/");
+          const expected = cut.bySubject.get(subject)?.get(event.target);
           if (!expected) throw new Error("Sample save target was not generated");
           for (const [key, value] of Object.entries(event.changes)) expected.set(key, value);
         }
@@ -204,7 +226,8 @@ export function parseSnapshot(bytes: Buffer, tier: string): SnapshotManifest {
   const manifest = JSON.parse(bytes.toString("utf8")) as SnapshotManifest;
   if (
     !manifest ||
-    manifest.version !== 4 ||
+    manifest.version !== 5 ||
+    manifest.fixtureSha256 !== fixtureDigest() ||
     manifest.format !== "postgres17-custom" ||
     manifest.datomic !== datomicVersion ||
     !digest.test(manifest.codec) ||
@@ -246,6 +269,20 @@ export async function openSnapshot(
   return readSnapshot(reader, tier);
 }
 
+export async function openHostedSmoke(cache: string, signal?: AbortSignal) {
+  let reader: Awaited<ReturnType<typeof manifestReader>>;
+  try {
+    reader = await manifestReader(hostedSmokeSource(), cache, signal);
+  } catch (error) {
+    // [DX-SUBJ1] Why: the unpublished built-in smoke tier should still start with the committed fixture.
+    // Rejected: falling back on a failed object read or digest check (it would hide an incomplete upload).
+    if (!(error instanceof RemoteManifestNotFound)) throw error;
+    signal?.throwIfAborted();
+    return loadFixture();
+  }
+  return readSnapshot(reader, hostedSmokeTier);
+}
+
 export async function readSnapshot(
   reader: Awaited<ReturnType<typeof manifestReader>>,
   tier: string,
@@ -258,7 +295,7 @@ export async function readSnapshot(
 export async function writeSnapshot(
   from: string,
   destination: string,
-  metadata: Omit<SnapshotManifest, "objects" | "version" | "format" | "datomic">,
+  metadata: Omit<SnapshotManifest, "objects" | "version" | "format" | "datomic" | "fixtureSha256">,
 ) {
   if (!tierName.test(metadata.tier)) throw new Error("Invalid snapshot tier name");
   await mkdir(destination);
@@ -283,7 +320,8 @@ export async function writeSnapshot(
     await source.close();
   }
   const manifest = {
-    version: 4,
+    version: 5,
+    fixtureSha256: fixtureDigest(),
     format: "postgres17-custom",
     datomic: datomicVersion,
     ...metadata,

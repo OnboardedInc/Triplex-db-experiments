@@ -35,7 +35,8 @@ export function AccountPage() {
         actions={
           r && (
             <span className="text-muted-foreground text-sm tabular-nums">
-              {n(r.people)} subjects, numbers {r.firstPerson} to {n(r.firstPerson + r.people - 1)}
+              {n(r.subjects)} subjects, numbers {r.firstSubject} to{" "}
+              {n(r.firstSubject + r.subjects - 1)}
             </span>
           )
         }
@@ -62,8 +63,8 @@ export function SubjectsList({
   const navigate = useNavigate();
   const connection = useConnection();
   const r = connection.data?.roster.find((x) => x.account === account);
-  const first = r?.firstPerson ?? 0;
-  const last = r ? r.firstPerson + r.people - 1 : 0;
+  const first = r?.firstSubject ?? 0;
+  const last = r ? r.firstSubject + r.subjects - 1 : 0;
   const from = Math.max(first, Number(fromParam ?? first) || first);
   const [go, setGo] = useState("");
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -172,7 +173,7 @@ export function SubjectsList({
           )}
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground tabular-nums">
-              {n(from)} to {n(from + count - 1)} of {n(r?.people ?? 0)}
+              {n(from)} to {n(from + count - 1)} of {n(r?.subjects ?? 0)}
             </span>
             <div className="flex gap-2">
               <Button

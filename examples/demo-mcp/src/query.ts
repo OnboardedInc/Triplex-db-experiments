@@ -403,14 +403,14 @@ export function runQuery(
 /**
  * An example question from demo/console/questions.json, moved to another account and subject (the examples are written
  * for subject 50000 of account-003 on the 1 billion database; the toy has a few subjects per account). Positions in a
- * basis become the database's sealed head; a subject list becomes the first `people` subjects from `subject`.
+ * basis become the database's sealed head; a subject list becomes up to the account size, starting at `subject`.
  */
 export function adaptExample<T extends { query: object; from: object | string; basis?: object }>(
   ex: T,
   account: string,
   subject: number,
   sealedHead: number,
-  people: number,
+  subjectCount: number,
 ): T {
   const pad = (n: number) => String(n).padStart(8, "0");
   const text = JSON.stringify(ex)
@@ -427,7 +427,7 @@ export function adaptExample<T extends { query: object; from: object | string; b
     const n = out.from.subjects.subjects.length;
     out.from.subjects.subjects = [...Array(n).keys()]
       .map((i) => subject + i)
-      .filter((x) => x < people);
+      .filter((x) => x < subjectCount);
   }
   if (out.basis?.position !== undefined) out.basis.position = sealedHead;
   return out;

@@ -29,7 +29,7 @@ const int = (minimum: number, maximum = Number.MAX_SAFE_INTEGER): Schema => ({
   maximum,
 });
 const accountId = text(32);
-const person = { accountId, personId: text(80) };
+const subject = { accountId, subjectId: text(80) };
 const position = int(0);
 const commandId: Schema = { ...text(100), pattern: "^[A-Za-z0-9:_-]+$" };
 const state: Schema = { type: "string", enum: ["Active", "Review"] };
@@ -44,7 +44,7 @@ const changes: Schema = {
   ),
   minProperties: 1,
 };
-const save = object({ ...person, commandId, expectedPosition: position, changes });
+const save = object({ ...subject, commandId, expectedPosition: position, changes });
 
 type Definition = { title: string; description: string; schema: Schema };
 export const actions = {
@@ -53,29 +53,29 @@ export const actions = {
     description: "List fixture scopes, counts, dates and native query examples.",
     schema: object({}),
   },
-  people: {
-    title: "People",
-    description: "List people in an account with a numeric offset.",
+  subjects: {
+    title: "Subjects",
+    description: "List subjects in an account with a numeric offset.",
     schema: object({ accountId, offset: position, limit: int(1, 200) }, ["accountId"]),
   },
   current: {
     title: "Read current",
     description:
-      "Read a person's values at a fresh recorded position and the demo's current business time.",
-    schema: object(person),
+      "Read a subject's values at a fresh recorded position and the demo's current business time.",
+    schema: object(subject),
   },
   earlier: {
     title: "Read earlier",
     description: "Read an exact earlier cut and compare it to current values.",
-    schema: object({ ...person, position, validAt: position }, ["accountId", "personId"]),
+    schema: object({ ...subject, position, validAt: position }, ["accountId", "subjectId"]),
   },
   history: {
-    title: "Person journal",
+    title: "Subject journal",
     description:
-      "Page through one person's transactions, newest first. Pass both cursor fields on the next page.",
-    schema: object({ ...person, snapshotPosition: position, beforePosition: position }, [
+      "Page through one subject's transactions, newest first. Pass both cursor fields on the next page.",
+    schema: object({ ...subject, snapshotPosition: position, beforePosition: position }, [
       "accountId",
-      "personId",
+      "subjectId",
     ]),
   },
   feed: {
@@ -93,7 +93,7 @@ export const actions = {
   save: {
     title: "Save fields",
     description:
-      "Atomically edit a person at the observed position. Resend the exact request with the same commandId to recover the receipt.",
+      "Atomically edit a subject at the observed position. Resend the exact request with the same commandId to recover the receipt.",
     schema: save,
   },
   duplicate: {
@@ -106,18 +106,18 @@ export const actions = {
     title: "Publish release",
     description:
       "Publish a policy and read a first answer at its receipt position. Poll release to watch materialization.",
-    schema: object({ ...person, label: text(80), reviewStatus: state }),
+    schema: object({ ...subject, label: text(80), reviewStatus: state }),
   },
   release: {
     title: "Release progress",
     description: "Read a release's progress and one materialized answer when available.",
-    schema: object({ ...person, releaseId: text(140) }),
+    schema: object({ ...subject, releaseId: text(140) }),
   },
   erase: {
     title: "Remove the protected example",
     description:
       "Remove the invented protected value listed in accounts.removalExample and read its marker at the original cut.",
-    schema: object(person),
+    schema: object(subject),
   },
   native: {
     title: "Run Datomic Datalog",
@@ -128,7 +128,7 @@ export const actions = {
   load: {
     title: "Run laptop load",
     description:
-      "Run a bounded read/write exercise and return observed p50 and p99. Saves target a dedicated synthetic person.",
+      "Run a bounded read/write exercise and return observed p50 and p99. Saves target a dedicated synthetic subject.",
     schema: object({
       savesPerSecond: int(0, 8),
       readsPerSecond: int(0, 20),
@@ -140,7 +140,7 @@ export const actions = {
 export type Action = keyof typeof actions;
 export type Payload = {
   accountId?: string;
-  personId?: string;
+  subjectId?: string;
   commandId?: string;
   offset?: number;
   limit?: number;

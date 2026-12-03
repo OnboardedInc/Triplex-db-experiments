@@ -42,12 +42,12 @@ export const stateFile = () =>
   process.env["TRIPLEX_DEMO_STATE"] ?? join(homedir(), ".triplex-demo", "connection.json");
 
 export type Connection = {
-  version: "triplex-demo-connection/1";
+  version: "triplex-demo-connection/2";
   kind: "1b" | "toy";
   playground?: {
     validAt: number;
     actionUrl?: string;
-    removalExample?: { account: string; subject: number; personId: string };
+    removalExample?: { account: string; subject: number; subjectId: string };
   };
   unavailableTools?: Record<string, string>;
   database: string;
@@ -59,7 +59,7 @@ export type Connection = {
   headAtBringUp: number;
   physicalTAtBringUp: number;
   sealed: { head: number; physicalT: number; records: number };
-  roster: { account: string; namespace: string; firstPerson: number; people: number }[];
+  roster: { account: string; namespace: string; firstSubject: number; subjects: number }[];
   clocks: Record<string, unknown> | null;
   /** Latest record time a fresh peer read at bring-up (the database's own record clock). */
   lastRecordedAtBringUp?: number | null;
@@ -74,7 +74,7 @@ export type Connection = {
 
 export function loadConnection(file = stateFile()): Connection {
   const c = JSON.parse(readFileSync(file, "utf8")) as Connection;
-  if (c.version !== "triplex-demo-connection/1" || !/^s2-[A-Za-z0-9_-]+$/.test(c.database))
+  if (c.version !== "triplex-demo-connection/2" || !/^s2-[A-Za-z0-9_-]+$/.test(c.database))
     throw new Error(`Not a demo connection file: ${file}. Run demo/connect.sh first.`);
   if ("s2-" + Buffer.from(c.scope).toString("base64url") !== c.database)
     throw new Error("Connection file scope and database differ");
@@ -274,12 +274,12 @@ export class Demo {
     const account = this.account(accountInput);
     if (
       !Number.isSafeInteger(subjectNumber) ||
-      subjectNumber < account.firstPerson ||
-      subjectNumber >= account.firstPerson + account.people
+      subjectNumber < account.firstSubject ||
+      subjectNumber >= account.firstSubject + account.subjects
     )
       throw new DemoError(
         "UnknownSubject",
-        `${account.account} has subjects ${account.firstPerson} to ${account.firstPerson + account.people - 1}`,
+        `${account.account} has subjects ${account.firstSubject} to ${account.firstSubject + account.subjects - 1}`,
       );
     const ns = account.namespace;
     // [DX-BLD1] Why: match the generated fixture's keys at the same gateways.
@@ -357,7 +357,7 @@ export class Demo {
     return this.measure(async () => {
       const { position, t } = await this.head();
       const c = this.connection;
-      const subjects = c.roster.reduce((n, r) => n + r.people, 0);
+      const subjects = c.roster.reduce((n, r) => n + r.subjects, 0);
       return {
         kind: c.playground
           ? "the playground database (working copy)"
@@ -419,8 +419,8 @@ export class Demo {
         accounts: this.connection.roster.map((r) => ({
           account: r.account,
           namespace: r.namespace,
-          subjects: r.people,
-          subjectNumbers: `${r.firstPerson} to ${r.firstPerson + r.people - 1}`,
+          subjects: r.subjects,
+          subjectNumbers: `${r.firstSubject} to ${r.firstSubject + r.subjects - 1}`,
           ...(rows
             ? {
                 directoryFound: rows.some(
@@ -442,9 +442,9 @@ export class Demo {
   findSubjects(accountInput: string | number, from: number, count: number) {
     return this.measure(async () => {
       const account = this.account(accountInput);
-      const last = Math.min(account.firstPerson + account.people, from + count);
+      const last = Math.min(account.firstSubject + account.subjects, from + count);
       const chosen = [];
-      for (let m = Math.max(from, account.firstPerson); m < last; m++)
+      for (let m = Math.max(from, account.firstSubject); m < last; m++)
         chosen.push(this.subjectIds(account.account, m));
       const { position } = await this.head();
       const rows = await this.reader.rows(this.db, {
@@ -460,7 +460,7 @@ export class Demo {
             subject: p.subjectNumber,
             subjectId: p.root,
             status:
-              one(this.connection.playground ? ":person/status" : ":placement/status")
+              one(this.connection.playground ? ":subject/status" : ":placement/status")
                 ?.value_string ?? null,
             placements: own.filter((r) => r.attribute === ":person/placement").length,
             lastRecordedAt: iso(Math.max(...own.map((r) => r.recorded_at))),
@@ -905,7 +905,7 @@ export class Demo {
               (t) =>
                 t.entityId === w.root &&
                 t.attribute ===
-                  (this.connection.playground ? ":person/status" : ":placement/status"),
+                  (this.connection.playground ? ":subject/status" : ":placement/status"),
             )?.value.value ?? null,
         })),
         totalFacts: found.worlds.reduce((n, w) => n + w.triples.length, 0),
@@ -1243,7 +1243,7 @@ export class Demo {
             done: false,
             reason: "This playground has no protected removal example.",
           };
-        if (example.personId !== p.root)
+        if (example.subjectId !== p.root)
           return {
             ...result,
             done: false,
@@ -1260,7 +1260,7 @@ export class Demo {
         const response = await fetch(url + "/api/erase", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ accountId: example.account, personId: example.personId }),
+          body: JSON.stringify({ accountId: example.account, subjectId: example.subjectId }),
           redirect: "error",
           signal: AbortSignal.timeout(30_000),
         });

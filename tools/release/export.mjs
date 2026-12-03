@@ -114,7 +114,7 @@ function readManifest(bytes) {
       !Number.isSafeInteger(fixture.seed) || !Array.isArray(fixture.accounts) ||
       !fixture.accounts.length || fixture.accounts.some((account) => !isRecord(account) ||
         ["id", "name", "shape"].some((key) => typeof account[key] !== "string" || !account[key]) ||
-        ["people", "catalog"].some((key) => !Number.isSafeInteger(account[key]) || account[key] < 0))))
+        ["subjects", "catalog"].some((key) => !Number.isSafeInteger(account[key]) || account[key] < 0))))
     throw new Error("invalid fixture pins or inventory");
 
   const dockerContexts = value.dockerContexts ?? {};

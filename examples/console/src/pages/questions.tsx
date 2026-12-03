@@ -411,6 +411,8 @@ function conditionToDraft(c: Record<string, unknown>): Draft {
 }
 
 // ---- the example questions: the product's own list (design of 2026-11-24, section 3), on this database's layout ------
+// [DX-SUBJ1] Why: the benchmark presets use the attribute keys stored by SCALE1 in the toy and sealed demo.
+// Rejected: renaming those keys in the presets (the sealed database would answer a different question).
 
 type Example = {
   id: string;

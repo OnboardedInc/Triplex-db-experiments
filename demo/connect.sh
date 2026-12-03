@@ -35,7 +35,7 @@ if [[ $state == "$dir/connection.json" ]]; then control=$dir/tunnel.sock; else c
 if [[ -S $control ]]; then "${ssh_base[@]}" -S "$control" -O exit "$target" >/dev/null 2>&1 || true; rm -f "$control"; fi
 
 ready=$("${ssh_base[@]}" -o ConnectTimeout=15 "$target" "$ready_cmd")
-read -r remote_w remote_r < <(node -e 'const r = JSON.parse(process.argv[1]); if (r.version !== "triplex-demo-ready/1" || !r.workingCopy) throw Error("Server is not ready"); console.log(r.writePort, r.readPort)' "$ready")
+read -r remote_w remote_r < <(node -e 'const r = JSON.parse(process.argv[1]); if (r.version !== "triplex-demo-ready/2" || !r.workingCopy) throw Error("Server is not ready"); console.log(r.writePort, r.readPort)' "$ready")
 
 # Two free local ports, never the lab's reserved ones.
 read -r local_w local_r < <(node -e '
@@ -60,7 +60,7 @@ const writeUrl = `http://127.0.0.1:${w}`, readUrl = `http://127.0.0.1:${r}`;
       server: Number(res.headers.get("x-tx2-gateway-micros")) / 1000 }; };
   await get(writeUrl + "/health"); await get(readUrl + "/health");
   const wb = await get(`${writeUrl}/v1/db/${x.database}/basis`), rb = await get(`${readUrl}/v1/db/${x.database}/basis`);
-  const connection = { version: "triplex-demo-connection/1", kind: x.kind, database: x.database, scope: x.scope,
+  const connection = { version: "triplex-demo-connection/2", kind: x.kind, database: x.database, scope: x.scope,
     writeUrl, readUrl, workingCopy: x.workingCopy === true, recordsAtBringUp: x.recordsAtBringUp, headAtBringUp: x.head,
     physicalTAtBringUp: x.physicalT, sealed: x.sealed, roster: x.roster, clocks: x.clocks ?? null,
     lastRecordedAtBringUp: x.lastRecordedAt ?? null, loaderPositionRows: x.loaderPositionRows === true,

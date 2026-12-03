@@ -12,7 +12,7 @@ import { attrs, expected, fixtureBytes, generate, loadFixture } from "./fixture.
 import { rpc } from "./mcp.ts";
 
 test("committed fixture JSON regenerates byte for byte with deep, wide and dated synthetic data", async () => {
-  const bytes = await readFile(new URL("./people.json.gz", import.meta.url));
+  const bytes = await readFile(new URL("./subjects.json.gz", import.meta.url));
   // [DX-CI2] Why: compare exact JSON bytes across zlib builds; loadFixture verifies the shipped gzip digest.
   // Rejected: comparing gzip buffers (the encoding varies and a failing assertion diffs thousands of bytes).
   assert(
@@ -22,21 +22,21 @@ test("committed fixture JSON regenerates byte for byte with deep, wide and dated
   const { fixture } = loadFixture();
   const [deep, wide, ...small] = fixture.accounts;
   assert(deep && wide && small.length === 3);
-  const person = deep.people[0]!;
+  const subject = deep.subjects[0]!;
   for (const account of fixture.accounts) {
     const prefix = `acct/${account.id}/`;
-    for (const [index, root] of account.people.entries()) {
+    for (const [index, root] of account.subjects.entries()) {
       assert.equal(root.id, prefix + "pl:" + String(index + 1).padStart(8, "0"));
       assert.equal(expected(root, fixture.earlyAt)[attrs.account], prefix + "directory");
     }
-    for (const entity of [...account.catalog, ...account.people.flatMap((p) => p.owned)]) {
+    for (const entity of [...account.catalog, ...account.subjects.flatMap((p) => p.owned)]) {
       assert(entity.id.startsWith(prefix));
       for (const [, value, kind] of entity.facts) {
         if (kind === "ref") assert(value.startsWith(prefix));
       }
     }
   }
-  assert(person.owned.reduce((n, e) => n + e.facts.length, 0) >= 140);
+  assert(subject.owned.reduce((n, e) => n + e.facts.length, 0) >= 140);
   for (const kind of [
     "/placement:",
     "/task:",
@@ -46,11 +46,11 @@ test("committed fixture JSON regenerates byte for byte with deep, wide and dated
     "/file:",
     "/verification:",
   ])
-    assert(person.owned.some((row) => row.id.includes(kind)));
-  assert.equal(Object.keys(expected(wide.people[0]!, fixture.currentAt)).length, 4);
+    assert(subject.owned.some((row) => row.id.includes(kind)));
+  assert.equal(Object.keys(expected(wide.subjects[0]!, fixture.currentAt)).length, 4);
   assert.notEqual(
-    expected(person, fixture.earlyAt)[attrs.note],
-    expected(person, fixture.currentAt)[attrs.note],
+    expected(subject, fixture.earlyAt)[attrs.note],
+    expected(subject, fixture.currentAt)[attrs.note],
   );
   assert.equal(fixture.currentAt - fixture.earlyAt, 36 * 86_400_000);
 });
@@ -69,6 +69,15 @@ test("OpenAPI and MCP list the same validated actions", async () => {
   assert.deepEqual(
     Object.keys(openapi().paths),
     Object.keys(actions).map((name) => "/api/" + name),
+  );
+  assert.equal(result.tools.length, 13);
+  assert(Object.hasOwn(openapi().paths, "/api/subjects"));
+  assert.deepEqual(
+    inputFor("current", { accountId: "deep-1", subjectId: "acct/deep-1/pl:00000001" }),
+    {
+      accountId: "deep-1",
+      subjectId: "acct/deep-1/pl:00000001",
+    },
   );
   assert.throws(() => inputFor("save", { changes: JSON.parse('{"__proto__":"no"}') }), /Invalid/);
   assert.throws(
@@ -104,7 +113,7 @@ test("sample bundle verifies all objects and resumes using a byte range", async 
         generationMs: performance.now() - started,
         maxRssKiB: process.resourceUsage().maxRSS,
         groups: Object.fromEntries(
-          ["catalog", "people", "events"].map((prefix) => {
+          ["catalog", "subjects", "events"].map((prefix) => {
             const files = manifest.objects.filter((e) => e.file.startsWith(prefix + "-"));
             return [
               prefix,

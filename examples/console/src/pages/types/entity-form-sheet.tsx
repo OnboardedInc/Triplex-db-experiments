@@ -80,8 +80,8 @@ function RefPicker({
     const ok =
       r &&
       /^\d+$/.test(num) &&
-      Number(num) >= r.firstPerson &&
-      Number(num) < r.firstPerson + r.people;
+      Number(num) >= r.firstSubject &&
+      Number(num) < r.firstSubject + r.subjects;
     return (
       <div className="space-y-1">
         <div className="flex gap-2">
@@ -120,7 +120,7 @@ function RefPicker({
           {value || "a subject by account and number"}
           {num && !ok && r && (
             <span className="text-destructive ml-2 font-sans">
-              {acct} has subjects {r.firstPerson} to {r.firstPerson + r.people - 1}
+              {acct} has subjects {r.firstSubject} to {r.firstSubject + r.subjects - 1}
             </span>
           )}
         </div>

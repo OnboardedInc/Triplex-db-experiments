@@ -184,7 +184,7 @@ export function AppSidebar() {
                             <NavLink to={`/accounts/${r.account}`}>
                               <span>{r.account}</span>
                               <span className="text-muted-foreground ml-auto text-xs tabular-nums">
-                                {n(r.people)}
+                                {n(r.subjects)}
                               </span>
                             </NavLink>
                           </SidebarMenuSubButton>

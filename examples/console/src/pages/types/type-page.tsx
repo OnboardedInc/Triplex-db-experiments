@@ -312,7 +312,7 @@ function SubjectEntities() {
           <SelectContent>
             {defaults.accounts.map((a) => (
               <SelectItem key={a.account} value={a.account}>
-                {a.account} ({n(a.people)} subjects)
+                {a.account} ({n(a.subjects)} subjects)
               </SelectItem>
             ))}
           </SelectContent>

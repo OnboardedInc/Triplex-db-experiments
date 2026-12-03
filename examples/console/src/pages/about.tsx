@@ -80,7 +80,7 @@ function Identity() {
               </>
             )}
             <Row label="Subjects and accounts">
-              {n(c.subjects ?? c.roster.reduce((a, r) => a + r.people, 0))} subjects in{" "}
+              {n(c.subjects ?? c.roster.reduce((a, r) => a + r.subjects, 0))} subjects in{" "}
               {c.roster.length} accounts
             </Row>
             <Row label="Sealed head">

@@ -309,7 +309,7 @@ test("accepts only the reviewed gzip and scans its decoded JSON", (t) => {
   const data = {
     version: 2, seed: 9, earlyAt: 1, currentAt: 2,
     accounts: [{ id: "invented-1", name: "Invented 1", shape: "small", count: 0,
-      clients: 1, jobTypes: 1, people: [], catalog: [] }],
+      clients: 1, jobTypes: 1, subjects: [], catalog: [] }],
     release: { label: "One", reviewStatus: "Review" },
   };
   function writeFixture(updatePin) {
@@ -319,7 +319,7 @@ test("accepts only the reviewed gzip and scans its decoded JSON", (t) => {
     f.write(checksum, sha256 + "  invented.json.gz\n");
     if (updatePin) f.manifest.fixture = {
       path, checksum, sha256, version: 2, seed: 9,
-      accounts: [{ id: "invented-1", name: "Invented 1", shape: "small", people: 0, catalog: 0 }],
+      accounts: [{ id: "invented-1", name: "Invented 1", shape: "small", subjects: 0, catalog: 0 }],
     };
   }
   writeFixture(true);

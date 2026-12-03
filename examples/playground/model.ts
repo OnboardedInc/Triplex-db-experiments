@@ -3,7 +3,7 @@ export type Fact = readonly [
   value: string,
   kind?: "ref" | "integer" | "boolean",
 ];
-export type Subject = { id: string; facts: Fact[] };
+export type SeedEntity = { id: string; facts: Fact[] };
 export type Shape = "deep" | "wide" | "small";
 export type Profile = {
   id: string;
@@ -16,7 +16,7 @@ export type Profile = {
 
 export const seed = 0x51ac09;
 
-// [DX-PLAY1] Why: index-addressed inputs make a shard and a person reproducible independently.
+// [DX-PLAY1] Why: index-addressed inputs make a shard and a subject reproducible independently.
 // Rejected: one stateful RNG that requires walking millions of prior employees to resume a shard.
 export function draw(index: number) {
   let x = (seed + Math.imul(index + 1, 0x9e3779b9)) | 0;
@@ -29,10 +29,10 @@ export function draw(index: number) {
 export const token = (i: number) => draw(i).toString(36).padStart(7, "0");
 // [DX-BLD1] Why: account ranges and the Console's numbered lookup share the loader's ID shape.
 // Rejected: a second ID for each subject, which would double-count it in cross-subject reads.
-export const personId = (account: Profile, n: number) =>
+export const subjectId = (account: Profile, n: number) =>
   `acct/${account.id}/pl:${String(n + 1).padStart(8, "0")}`;
 export const accountEntity = (account: Profile) => `acct/${account.id}/directory`;
-export const personName = (account: Profile, n: number) =>
+export const subjectName = (account: Profile, n: number) =>
   "Vexari " + token(n + accountSeed(account)).toUpperCase();
 export const accountSeed = (account: Profile) => Number(account.id.split("-").at(-1)) * 8_000_000;
 export const fact = (a: string, v: string): Fact => [a, v];
@@ -63,7 +63,7 @@ const fieldsPerSubtask = 3;
 const maxSubtasks = 6;
 const form = (a: Profile, i: number) => catalogId(a, "form", i % formCount);
 
-export function* catalogs(a: Profile): Generator<Subject> {
+export function* catalogs(a: Profile): Generator<SeedEntity> {
   const directory = accountEntity(a);
   yield {
     id: directory,
@@ -115,9 +115,9 @@ export function* catalogs(a: Profile): Generator<Subject> {
   }
 }
 
-export function* ownedSubjects(a: Profile, n: number): Generator<Subject> {
+export function* ownedSubjects(a: Profile, n: number): Generator<SeedEntity> {
   if (a.shape === "wide") return;
-  const id = personId(a, n),
+  const id = subjectId(a, n),
     key = n + accountSeed(a);
   const deep = a.shape === "deep";
   const count = (whole: number, tenths: number) => whole + (n % 10 < tenths ? 1 : 0);

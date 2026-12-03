@@ -4,13 +4,13 @@
 import fs from "node:fs";
 const [readyFile, stateFile] = process.argv.slice(2);
 const x = JSON.parse(fs.readFileSync(readyFile, "utf8"));
-if (x.version !== "triplex-demo-ready/1" || !x.workingCopy) throw new Error("The server is not ready on a working copy");
+if (x.version !== "triplex-demo-ready/2" || !x.workingCopy) throw new Error("The server is not ready on a working copy");
 const writeUrl = `http://127.0.0.1:${x.writePort}`, readUrl = `http://127.0.0.1:${x.readPort}`;
 for (const url of [writeUrl, readUrl]) {
   const res = await fetch(url + "/health", { signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error("A gateway is not healthy: " + res.status);
 }
-const connection = { version: "triplex-demo-connection/1", kind: x.kind, database: x.database, scope: x.scope,
+const connection = { version: "triplex-demo-connection/2", kind: x.kind, database: x.database, scope: x.scope,
   writeUrl, readUrl, workingCopy: x.workingCopy === true, recordsAtBringUp: x.recordsAtBringUp, headAtBringUp: x.head,
   physicalTAtBringUp: x.physicalT, sealed: x.sealed, roster: x.roster, clocks: x.clocks ?? null,
   lastRecordedAtBringUp: x.lastRecordedAt ?? null, loaderPositionRows: x.loaderPositionRows === true,

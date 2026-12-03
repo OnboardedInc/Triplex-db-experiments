@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # [DX-DEMO1] Build the Mac toy "original" for demo/server-up.sh --toy: a fresh stack in the lab VM, the 1 billion
-# database's layout at a few people per account (examples/demo-mcp/src/toy-load.ts), aged by AGE1's own loader code,
+# database's layout at a few subjects per account (examples/demo-mcp/src/toy-load.ts), aged by AGE1's own loader code,
 # a clean PostgreSQL shutdown,
 # then a byte copy into the volume tx2-dxdemo1-toy-original and a toy handoff with the head, t and record count a
 # fresh peer reads. Diagnostic only; nothing here is a timing result.
-#   bash demo/toy/build-toy.sh [PEOPLE_PER_ACCOUNT=12]
+#   bash demo/toy/build-toy.sh [SUBJECTS_PER_ACCOUNT=12]
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -77,10 +77,10 @@ docker run --rm --pull never --network none -v "$prefix-pg-data:/from:ro" -v "$o
   postgres:17-alpine -euc 'pg_controldata /from | grep -Eq "^Database cluster state:[[:space:]]+shut down$"; cp -a /from/. /to/'
 node -e '
   const [toy, id, aged] = process.argv.slice(1, 4).map((x) => JSON.parse(x));
-  const b = { version: "triplex-demo-toy/1", database: toy.database, scope: toy.scope, logicalHead: id.logicalHead,
+  const b = { version: "triplex-demo-toy/2", database: toy.database, scope: toy.scope, logicalHead: id.logicalHead,
     physicalT: id.physicalT, records: id.records, roster: toy.roster, loaderPositionRows: true,
     clocks: { ...toy.clocks, agedSaves: aged.saves, lastRecordedAt: aged.lastRecordedAt, lastTransaction: aged.lastTransaction },
-    agedBy: "AGE1 tape and adoption at 5cda4ab20 (demo/toy/aged_live.clj)", seedFacts: toy.seedFacts, people: toy.people };
+    agedBy: "AGE1 tape and adoption at 5cda4ab20 (demo/toy/aged_live.clj)", seedFacts: toy.seedFacts, subjects: toy.subjects };
   if (b.logicalHead !== toy.clocks.seedHead + aged.saves) throw Error("peer head is not the seed head plus the aged saves");
   require("fs").writeFileSync(process.argv[4], JSON.stringify(b, null, 2) + "\n");' "$toy" "$identity" "$aged" "$root/original/handoff.json"
 shasum -a 256 "$root/original/handoff.json" | cut -d' ' -f1 > "$root/original/handoff.json.sha256"

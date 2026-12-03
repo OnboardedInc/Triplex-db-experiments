@@ -382,7 +382,7 @@ export function QueryPage() {
                         const info = defaults.of(a);
                         const n =
                           info && (Number(subject) < info.first || Number(subject) > info.last)
-                            ? String(info.first + Math.floor(info.people / 2))
+                            ? String(info.first + Math.floor(info.subjects / 2))
                             : subject;
                         setAccount(a);
                         setSubject(n);
