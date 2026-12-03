@@ -8706,3 +8706,21 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Precondition not met:** the plan requires a reading of the orchestrator's usage and reset time before each
   order (nothing above 80% or in the last 24 hours of a usage week). The tool that read it is not available in
   this session; asked Sam for the reading.
+
+## 2026-12-03 11:01 EST: session drivers and guards on the one branch after two rounds of independent review; `v0.1.0-rc3` (lab files only)
+
+- **`DX-SRV7` merged the session branch with the release candidate** (11 conflicted files, lab only); the independent
+  check (`DX-SRV7R`) said fix first twice and fit on the third pass (`17206ffb1`).
+- **Found and fixed before any order:** the `DELETE_AT` setting had no effect in the `srv6` dispatch (zero signals at
+  USD 39.00 in a stand-in); the self-delete timer treated HTTP 202 as deleted and never asked again; Q2's main
+  reader started with the old one-core placement; S1 lost its summary trace; a dispatch admitted before the
+  stop-and-delete marker could still start its worker (two launches interleaved). Now: new work refused from USD
+  36 forecast; running step stopped and marker written at about USD 38.46 accrued (one machine) or 37.91 (two);
+  the timer keeps asking and deleting until the provider confirms absence; admission, worker start, loss-order
+  clearance and marker publication share one lock.
+- **Marks on `17206ffb1`:** timer tests 33 of 33; four interleaving tests; both dry runs with their refusals; profile
+  probes; 87 neighbouring tests; bootstrap refuses a missing or inactive timer; non-`lab` diff against rc2 empty.
+- **`exp/DX-INT1` and the tag `v0.1.0-rc3` are at `17206ffb1`.** The private repository stays at rc2 (same tree
+  outside `lab/`).
+- **Not verifiable on the Mac:** the provider's real answers, the system timer's cadence, the full-size steps.
+- **Before any order:** the usage reading (asked of Sam at 09:57; the reading tool is not available here).
