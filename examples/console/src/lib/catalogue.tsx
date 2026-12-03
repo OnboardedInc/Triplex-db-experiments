@@ -31,7 +31,7 @@ export function useTools() {
 /** The command that registers the MCP server with Claude Code, run from the repository root. */
 export const REGISTER_COMMAND = "claude mcp add triplex-demo -- node examples/demo-mcp/src/mcp.ts";
 
-export type AccountInfo = { account: string; first: number; last: number; people: number };
+export type AccountInfo = { account: string; first: number; last: number; subjects: number };
 
 /**
  * The accounts of the connected database and the default subject every screen starts from, read from the
@@ -57,7 +57,7 @@ export function useDefaults() {
       account: a.account,
       first,
       last: m ? Number(m[2]) : first + a.subjects - 1,
-      people: a.subjects,
+      subjects: a.subjects,
     };
   });
   const chosen = accounts[2] ?? accounts[0];
@@ -65,7 +65,7 @@ export function useDefaults() {
     ready: Boolean(chosen),
     accounts,
     account: chosen?.account,
-    subject: chosen ? chosen.first + Math.floor(chosen.people / 2) : undefined,
+    subject: chosen ? chosen.first + Math.floor(chosen.subjects / 2) : undefined,
     of: (account: string) => accounts.find((a) => a.account === account),
   };
 }

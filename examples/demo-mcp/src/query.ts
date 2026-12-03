@@ -15,6 +15,7 @@ import { Context, Effect, Layer, Option } from "effect";
 import { KvTriples, Triples, type Triple } from "@triplex-build/triplex";
 import { validateDatalogQuery } from "@triplex-build/triplex/datalog";
 import { makeDatomicQueryExecutor } from "@triplex-build/triplex-datomic";
+import { subjectAttribute } from "../../shared/console-attributes.ts";
 import { resolveBasis, type Basis } from "./entities.ts";
 import { DemoError } from "./errors.ts";
 import { approvedQuery } from "./guard.ts";
@@ -403,20 +404,24 @@ export function runQuery(
 /**
  * An example question from demo/console/questions.json, moved to another account and subject (the examples are written
  * for subject 50000 of account-003 on the 1 billion database; the toy has a few subjects per account). Positions in a
- * basis become the database's sealed head; a subject list becomes the first `people` subjects from `subject`.
+ * basis become the database's sealed head; a subject list becomes up to the account size, starting at `subject`.
  */
 export function adaptExample<T extends { query: object; from: object | string; basis?: object }>(
   ex: T,
   account: string,
   subject: number,
   sealedHead: number,
-  people: number,
+  subjectCount: number,
+  subjectAttributeNamespace?: string,
 ): T {
   const pad = (n: number) => String(n).padStart(8, "0");
   const text = JSON.stringify(ex)
     .replaceAll("acct/account-003/", `acct/${account}/`)
     .replaceAll('"account-003"', JSON.stringify(account))
-    .replaceAll(":00050000", ":" + pad(subject));
+    .replaceAll(":00050000", ":" + pad(subject))
+    .replaceAll('":subject/placement"', () =>
+      JSON.stringify(subjectAttribute("placement", subjectAttributeNamespace)),
+    );
   const out = JSON.parse(text) as T & {
     from: { subject?: { subject?: number }; subjects?: { subjects: number[] } };
     basis?: { position?: number };
@@ -427,7 +432,7 @@ export function adaptExample<T extends { query: object; from: object | string; b
     const n = out.from.subjects.subjects.length;
     out.from.subjects.subjects = [...Array(n).keys()]
       .map((i) => subject + i)
-      .filter((x) => x < people);
+      .filter((x) => x < subjectCount);
   }
   if (out.basis?.position !== undefined) out.basis.position = sealedHead;
   return out;

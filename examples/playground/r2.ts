@@ -6,9 +6,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Readable } from "node:stream";
-import { openSnapshot } from "./snapshot.ts";
+import { hostedSmokePrefix, hostedSmokeTier, openSnapshot, publicPlayground } from "./snapshot.ts";
 
-export const publicPlayground = "https://pub-ce341b872a624227b638159be9f32a71.r2.dev";
 const bucket = "triplex-playground-data";
 type ObjectInfo = { key: string; bytes: number; sha256: string };
 
@@ -97,7 +96,10 @@ async function publish(dir: string, tier: string, commands: boolean) {
     const manifestPath = join(dir, "manifest.json");
     const manifest = await readFile(manifestPath);
     assert.equal(createHash("sha256").update(manifest).digest("hex"), bundle.checksum);
-    const prefix = "v0.1/" + tier + "/" + bundle.checksum.slice(0, 16);
+    const prefix =
+      tier === hostedSmokeTier
+        ? hostedSmokePrefix()
+        : "v0.1/" + tier + "/" + bundle.checksum.slice(0, 16);
     const objects = bundle.manifest.objects.map(({ file, bytes, sha256 }, i) => ({
       item: { key: prefix + "/" + file, bytes, sha256 },
       path: bundle.inputs[i]!,

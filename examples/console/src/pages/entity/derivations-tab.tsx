@@ -187,7 +187,8 @@ export function DerivationsTab({ target }: { target: Target }) {
         />
         {answer?.derivation.pinnedTo && (
           <span className="text-muted-foreground text-xs">
-            pinned to release <span className="font-mono">{answer.derivation.pinnedTo.label}</span>
+            pinned to configuration version{" "}
+            <span className="font-mono">{answer.derivation.pinnedTo.label}</span>
           </span>
         )}
       </div>

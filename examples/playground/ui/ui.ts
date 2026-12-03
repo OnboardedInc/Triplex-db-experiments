@@ -17,11 +17,14 @@ const historyCursor: { snap: number | undefined; before: number | undefined } = 
   before: undefined,
 };
 const pendingChanges = () => ({
-  ":person/status": select("status").value,
-  ...(note.value.trim() ? { ":person/note": note.value } : {}),
+  ":subject/status": select("status").value,
+  ...(note.value.trim() ? { ":subject/note": note.value } : {}),
 });
 
-const person = () => ({ accountId: select("account").value, personId: select("person").value });
+const selectedSubject = () => ({
+  accountId: select("account").value,
+  subjectId: select("subject").value,
+});
 const print = (target: string, value: unknown) => {
   el(target).textContent = JSON.stringify(value, null, 2);
 };
@@ -91,9 +94,17 @@ async function call(action: string, request: Entry = {}) {
   return (await res.json()) as Entry;
 }
 
+function showPosition(reply: Entry) {
+  el("position").textContent = reply["policyRunId"]
+    ? `Policy activation position ${reply["activationPosition"]} · Last answer write position ${cellText(reply["lastAnswerWritePosition"])}`
+    : reply["position"] == null
+      ? ""
+      : "Position " + reply["position"];
+}
+
 function show(title: string, request: Entry, reply: Entry) {
   el("result-title").textContent = title;
-  el("position").textContent = reply["position"] == null ? "" : "Position " + reply["position"];
+  showPosition(reply);
   el("status-line").classList.toggle("error", !reply["ok"]);
   el("status-line").textContent = reply["error"]
     ? reply["error"].code + " · " + reply["error"].message
@@ -107,6 +118,7 @@ function show(title: string, request: Entry, reply: Entry) {
   timing(el("timings"), reply["timings"]);
   const diff = el("diff");
   diff.replaceChildren();
+  if (reply["policyRunId"]) append(diff, "p", "Policy run ID " + reply["policyRunId"]);
   if (reply["diff"]) {
     append(diff, "h3", "Changes since earlier cut");
     table(append(diff, "div"), reply["diff"]);
@@ -132,26 +144,28 @@ async function action(name: string, title: string, request: Entry) {
 }
 
 async function current() {
-  const reply = await action("current", "Current values", person());
+  const reply = await action("current", "Current values", selectedSubject());
   if (!reply?.["ok"]) return;
   position = reply["position"];
-  const state = reply["records"].find((row: Entry) => row["attribute"] === ":person/status")?.value;
+  const state = reply["records"].find(
+    (row: Entry) => row["attribute"] === ":subject/status",
+  )?.value;
   if (state) select("status").value = state;
   note.value = String(
-    reply["records"].find((row: Entry) => row["attribute"] === ":person/note")?.value ?? "",
+    reply["records"].find((row: Entry) => row["attribute"] === ":subject/note")?.value ?? "",
   );
 }
 
-async function people(offset: number) {
+async function subjects(offset: number) {
   const version = ++lastSelection;
   position = stalePosition = undefined;
   button("stale").disabled = true;
   historyCursor.snap = historyCursor.before = undefined;
-  const reply = await call("people", { accountId: select("account").value, limit: 100, offset });
+  const reply = await call("subjects", { accountId: select("account").value, limit: 100, offset });
   if (version !== lastSelection) return;
   page = offset;
   nextOffset = reply["nextOffset"];
-  select("person").replaceChildren(
+  select("subject").replaceChildren(
     ...reply["records"].map((p: Entry) => option(p["name"], p["id"])),
   );
   button("previous").disabled = page === 0;
@@ -162,10 +176,10 @@ async function people(offset: number) {
 async function save(mode: "save" | "duplicate" | "stale") {
   if (position === undefined || (mode === "stale" && stalePosition === undefined)) return;
   const request = {
-    ...person(),
+    ...selectedSubject(),
     commandId: crypto.randomUUID(),
     expectedPosition: mode === "stale" ? stalePosition : position,
-    changes: mode === "stale" ? { ":person/note": "Stale trial" } : pendingChanges(),
+    changes: mode === "stale" ? { ":subject/note": "Stale trial" } : pendingChanges(),
   };
   const title =
     mode === "duplicate"
@@ -199,7 +213,7 @@ async function watchFeed() {
       fromT = reply["nextT"];
       const changed = reply["records"].map((row: Entry) => ({
         t: row["t"],
-        kind: row["kind"],
+        "Event type": row["kind"],
         commands: row["transaction"]?.commandIds?.join(", "),
         changes: row["transaction"]?.changes?.length,
         position: row["transaction"]?.positions?.at(-1),
@@ -224,42 +238,60 @@ async function watchFeed() {
 }
 
 let releaseGeneration = 0;
+function showProgress(reply: Entry) {
+  const { state, written, total, backgroundMs } = reply["progress"];
+  const status =
+    state === "writing"
+      ? `Writing answers, ${written} of ${total}`
+      : state === "complete"
+        ? `Answers written, ${written} of ${total}`
+        : `Answer writing stopped, ${written} of ${total}`;
+  el("progress").textContent =
+    status +
+    " · first answer " +
+    millis(reply["firstAnswerMs"]) +
+    (backgroundMs === undefined ? "" : " · background " + millis(backgroundMs));
+}
+
 async function followRelease(id: string, subject: Entry, rev: number) {
   const gen = ++releaseGeneration;
   while (gen === releaseGeneration) {
-    const request = { ...subject, releaseId: id };
+    const request = { ...subject, policyRunId: id };
     const reply = await call("release", request);
     if (gen !== releaseGeneration) return;
     if (!reply["ok"]) {
       el("progress").textContent = reply["error"].message;
       return;
     }
-    const p = reply["progress"];
-    el("progress").textContent =
-      p.state +
-      " · " +
-      p.written +
-      " / " +
-      p.total +
-      " answers · first answer " +
-      millis(reply["firstAnswerMs"]) +
-      (p.backgroundMs === undefined ? "" : " · background " + millis(p.backgroundMs));
-    if (p.state === "complete" || p.state === "failed") {
-      if (rev === displayRevision) show("Materialized release answer", request, reply);
+    showProgress(reply);
+    if (reply["progress"].state !== "writing") {
+      if (rev === displayRevision)
+        show(
+          reply["records"].length ? "Stored policy answer" : "Policy run progress",
+          request,
+          reply,
+        );
       return;
     }
+    // [DX-LBL1] Why: each batch advances the write position while the first answer still displays.
+    // Rejected: repainting the whole result on each poll (the selected subject may still be waiting for its answer).
+    if (rev === displayRevision) showPosition(reply);
     await new Promise((resolve) => setTimeout(resolve, 400));
   }
 }
 
 button("current").onclick = () => void current();
-button("earlier").onclick = () => void action("earlier", "Earlier values", person());
+button("earlier").onclick = () => void action("earlier", "Earlier values", selectedSubject());
 button("history").onclick = async () => {
   const args =
     historyCursor.before === undefined
-      ? person()
-      : { ...person(), snapshotPosition: historyCursor.snap, beforePosition: historyCursor.before };
-  const reply = await action("history", "Person journal", args);
+      ? selectedSubject()
+      : {
+          ...selectedSubject(),
+          snapshotPosition: historyCursor.snap,
+          beforePosition: historyCursor.before,
+        };
+  const reply = await action("history", "Subject journal", args);
   historyCursor.snap = reply?.["position"];
   historyCursor.before = reply?.["nextBeforePosition"] ?? undefined;
   button("history").textContent =
@@ -278,16 +310,15 @@ button("feed").onclick = () => {
   }
 };
 button("publish").onclick = async () => {
-  const subject = person();
-  const result = await action("publish", "First release answer", {
+  const subject = selectedSubject();
+  const result = await action("publish", "First policy answer", {
     ...subject,
     label: input("release-label").value,
     reviewStatus: select("review-status").value,
   });
   if (result?.["ok"]) {
-    el("progress").textContent =
-      "First answer " + millis(result["firstAnswerMs"]) + " · background writing started";
-    void followRelease(result["releaseId"], subject, displayRevision).catch(() => {
+    showProgress(result);
+    void followRelease(result["policyRunId"], subject, displayRevision).catch(() => {
       el("progress").textContent = "Progress request failed";
     });
   } else if (result?.["error"]) {
@@ -302,17 +333,17 @@ button("load").onclick = () =>
     readsPerSecond: Number(input("reads").value),
     seconds: Number(input("seconds").value),
   });
-select("account").onchange = () => void people(0);
-select("person").onchange = () => {
+select("account").onchange = () => void subjects(0);
+select("subject").onchange = () => {
   stalePosition = undefined;
   button("stale").disabled = true;
   historyCursor.snap = historyCursor.before = undefined;
   button("history").textContent = "Journal";
   void current();
 };
-button("previous").onclick = () => void people(Math.max(0, page - 100));
+button("previous").onclick = () => void subjects(Math.max(0, page - 100));
 button("next").onclick = () => {
-  if (nextOffset != null) void people(nextOffset);
+  if (nextOffset != null) void subjects(nextOffset);
 };
 
 async function initialize() {
@@ -328,18 +359,18 @@ async function initialize() {
     new Date(reply["currentAt"]).toISOString().slice(0, 10);
   const removal = reply["removalExample"];
   if (removal) {
-    const { accountId, personId } = removal;
+    const { accountId, subjectId } = removal;
     el("erase-reason").textContent = "Uses a separate, invented value in the playground key store.";
     button("erase").disabled = false;
     button("erase").onclick = () =>
-      void action("erase", "Removal receipt", { accountId, personId });
+      void action("erase", "Removal receipt", { accountId, subjectId });
   }
   const baseline = reply["firstRelease"];
   if (baseline?.schema?.label)
-    el("progress").textContent = "Seeded release · " + baseline.schema.label;
+    el("progress").textContent = "Seeded policy run · " + baseline.schema.label;
   select("account").replaceChildren(
     ...reply["records"].map((a: Entry) =>
-      option(a["name"] + " · " + a["shape"] + " · " + a["people"], a["id"]),
+      option(a["name"] + " · " + a["shape"] + " · " + a["subjects"], a["id"]),
     ),
   );
   for (const example of reply["examples"]) {
@@ -349,7 +380,7 @@ async function initialize() {
     };
   }
   el<HTMLTextAreaElement>("query").value = reply["examples"][0].query;
-  await people(0);
+  await subjects(0);
 }
 void initialize().catch((error: Error) => {
   el("status-line").textContent = error.message;

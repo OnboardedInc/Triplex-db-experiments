@@ -76,6 +76,7 @@ export type Catalogue = {
 export type Connection = {
   kind: "toy" | "1b";
   playground?: { validAt: number };
+  subjectAttributeNamespace?: string;
   database: string;
   label?: string;
   file?: string;
@@ -83,7 +84,7 @@ export type Connection = {
   recordsAtBringUp: number;
   headAtBringUp: number;
   sealed: { head: number; physicalT?: number; records: number };
-  roster: { account: string; namespace: string; firstPerson: number; people: number }[];
+  roster: { account: string; namespace: string; firstSubject: number; subjects: number }[];
   subjects?: number;
   recordTimeRange?: { first: string | null; lastAtBringUp: string | null };
   pinnedReads?: { shortcut?: boolean; cutLookup?: boolean } | null;

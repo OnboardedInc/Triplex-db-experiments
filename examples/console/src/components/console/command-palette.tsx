@@ -151,7 +151,7 @@ export function CommandPalette({
                 onSelect={() => go(`/accounts/${r.account}`)}
               >
                 {r.account}
-                <CommandShortcut>{n(r.people)} subjects</CommandShortcut>
+                <CommandShortcut>{n(r.subjects)} subjects</CommandShortcut>
               </CommandItem>
             ))}
           </CommandGroup>

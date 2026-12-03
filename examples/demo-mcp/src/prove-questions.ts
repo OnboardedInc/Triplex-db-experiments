@@ -473,9 +473,9 @@ check("protected scope created", created.db === pdb);
 await opener.declareProtection(pdb, [PROT], false);
 const N = 12;
 const pconn: Connection = {
-  version: "triplex-demo-connection/1", kind: "toy", database: pdb, scope, writeUrl: conn.writeUrl, readUrl: conn.readUrl, workingCopy: true,
+  version: "triplex-demo-connection/2", kind: "toy", database: pdb, scope, writeUrl: conn.writeUrl, readUrl: conn.readUrl, workingCopy: true,
   recordsAtBringUp: 0, headAtBringUp: 0, physicalTAtBringUp: 0, sealed: { head: 0, physicalT: 0, records: 0 },
-  roster: ["account-003", "account-0031"].map((account) => ({ account, namespace: `acct/${account}/`, firstPerson: 0, people: N })),
+  roster: ["account-003", "account-0031"].map((account) => ({ account, namespace: `acct/${account}/`, firstSubject: 0, subjects: N })),
   clocks: null, connectedAt: new Date().toISOString(),
 };
 const pdemo = new Demo(pconn);
@@ -486,7 +486,7 @@ const assertOp = (e: string, attribute: string, value: object) => ({ op: "assert
 for (const a of ["account-003", "account-0031"]) {
   const ops: object[] = [];
   for (let i = 0; i < N; i++) {
-    ops.push(assertOp(sid(a, i), ":person/name", S(`${a} subject ${i}`)), assertOp(sid(a, i), ":person/status", S(i % 3 ? "active" : "paused")));
+    ops.push(assertOp(sid(a, i), ":subject/name", S(`${a} subject ${i}`)), assertOp(sid(a, i), ":subject/status", S(i % 3 ? "active" : "paused")));
     for (const k of [0, 1]) ops.push(assertOp(`acct/${a}/tk:${pad(i)}:${k}`, ":task/status", S((i + k) % 2 ? "pending" : "complete")));
     if (a === "account-003") ops.push(assertOp(sid(a, i), PROT, S(`IDN-${9000 + i}`)));
   }
@@ -526,7 +526,7 @@ for (const [label, input] of [
   // [DX-XQ9] Every position the new shapes add.
   ["is not", { where: [{ attribute: PROT, op: "ne", value: "IDN-9003" }] }],
   ["contains, any case", { where: [{ attribute: PROT, op: "contains", value: "idn", caseInsensitive: true }] }],
-  ["in an any-of group", { anyOf: [[{ attribute: ":person/status", op: "exists" }], [{ attribute: PROT, op: "exists" }]] }],
+  ["in an any-of group", { anyOf: [[{ attribute: ":subject/status", op: "exists" }], [{ attribute: PROT, op: "exists" }]] }],
   ["in a related entity's condition", { where: [{ op: "has", related: { prefix: "pl:", link: "key" }, where: [{ attribute: PROT, op: "exists" }] }] }],
   ["as the reference that ties related entities", { where: [{ op: "has", related: { prefix: "pl:", link: { ref: PROT } } }] }],
   ["as the order of a top N", { result: "top", order: { by: PROT, type: "text" }, limit: 3 }],
@@ -539,7 +539,7 @@ for (const [label, input] of [
 
 // A removal on request between two pages: the question stays exact at its position; a fresh one is exact at the head.
 {
-  const q = { account: "account-003", kind: { prefix: "pl:", shape: "pl:{8 digits}" }, where: [{ attribute: ":person/status", op: "eq", value: "active" }], result: "list", columns: [":person/name"], basis: { position: PP, validAt: iso(V_NOW) } };
+  const q = { account: "account-003", kind: { prefix: "pl:", shape: "pl:{8 digits}" }, where: [{ attribute: ":subject/status", op: "eq", value: "active" }], result: "list", columns: [":subject/name"], basis: { position: PP, validAt: iso(V_NOW) } };
   const idsBefore = await tool("list_ids", { account: "account-003", prefix: "pl:", shape: "pl:{8 digits}" }, pdemo);
   let removals = 0;
   const pages = await allPages(q, {

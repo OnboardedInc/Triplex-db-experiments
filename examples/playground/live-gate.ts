@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Reply } from "./actions.ts";
 import { attrs, loadFixture } from "./fixture.ts";
-import { personId, personName } from "./model.ts";
+import { subjectId, subjectName } from "./model.ts";
 import { manifestReader } from "./bundle.ts";
 import { parseSnapshot, snapshotProfiles, snapshotSamples, type SeedPlan } from "./snapshot.ts";
 import { setTimeout as delay } from "node:timers/promises";
@@ -22,11 +22,11 @@ export async function liveGate(
   const { plan = "small", cwd = repo } = options;
   const accounts = snapshotProfiles(plan);
   const account = accounts[0]!;
-  const person = { id: personId(account, 0), name: personName(account, 0) };
+  const root = subjectId(account, 0);
   const samples = snapshotSamples(plan);
-  const initial = samples[0]!.byPerson.get(person.id)!;
-  const latest = samples.at(-1)!.byPerson.get(person.id)!;
-  const subject = { accountId: account.id, personId: person.id };
+  const initial = samples[0]!.bySubject.get(root)!;
+  const latest = samples.at(-1)!.bySubject.get(root)!;
+  const subject = { accountId: account.id, subjectId: root };
   const observed = new Map<string, { reply: Reply; status: number }>();
   const run = async (action: string, input: object = {}, status = 200, key = action) => {
     const response = await fetch(url + "/api/" + action, {
@@ -45,22 +45,22 @@ export async function liveGate(
   const catalog = await run("accounts");
   assert.equal(catalog["fixtureSha256"], checksum);
   assert.deepEqual(
-    catalog["records"].map((a: Row) => [a["id"], a["people"]]),
+    catalog["records"].map((a: Row) => [a["id"], a["subjects"]]),
     accounts.map((a) => [a.id, a.count]),
   );
   assert.ok(catalog["firstRelease"]?.receipt?.txId);
-  const people = await run("people", { accountId: account.id });
+  const subjects = await run("subjects", { accountId: account.id });
   assert.deepEqual(
-    people["records"],
+    subjects["records"],
     Array.from({ length: Math.min(100, account.count) }, (_, i) => ({
-      id: personId(account, i),
-      name: personName(account, i),
+      id: subjectId(account, i),
+      name: subjectName(account, i),
     })),
   );
   const rootFields = (reply: Row) =>
     Object.fromEntries(
       reply["records"]
-        .filter((row: Row) => row["entityId"] === person.id)
+        .filter((row: Row) => row["entityId"] === root)
         .map((row: Row) => [row["attribute"], row["value"]]),
     );
   const current = await run("current", subject);
@@ -88,15 +88,13 @@ export async function liveGate(
   const history = await run("history", subject);
   assert(history["records"].length >= 4);
   assert(
-    history["records"].every((tx: Row) =>
-      tx["changes"].every((c: Row) => c["entityId"] === person.id),
-    ),
+    history["records"].every((tx: Row) => tx["changes"].every((c: Row) => c["entityId"] === root)),
   );
   assert(
     history["records"][0].changes.some(
       (change: Row) =>
         change["attribute"] === attrs.note &&
-        change["value"]?.value === latest.get(person.id)!.get(attrs.note),
+        change["value"]?.value === latest.get(root)!.get(attrs.note),
     ),
   );
   const checkpoint = await run("feed", {}, 200, "feed-start");
@@ -148,7 +146,7 @@ export async function liveGate(
     reviewStatus: "Review",
   });
   assert.deepEqual(release["records"], [
-    { personId: person.id, status: "Review", decision: "Review required" },
+    { subjectId: root, status: "Review", decision: "Review required" },
   ]);
   let materialized;
   for (let i = 0; i < 20; i++) {
@@ -166,11 +164,11 @@ export async function liveGate(
   assert(erased?.txId && erased.position > erasure["originalPosition"]);
   assert.deepEqual(
     erased.identities.map(({ entity, attribute }: Row) => [entity, attribute]),
-    [[person.id, attribute]],
+    [[root, attribute]],
   );
   assert.deepEqual(erasure["records"], [
     {
-      entityId: person.id,
+      entityId: root,
       attribute,
       value: {
         type: "erased",
@@ -182,13 +180,13 @@ export async function liveGate(
   ]);
   const erasedAgain = await run("erase", subject, 200, "erase-retry");
   assert.deepEqual(erasedAgain["receipt"], erased);
-  const other = personId(account, 1);
+  const other = subjectId(account, 1);
   const native = await run("native", {
-    query: `[:find ?first ?second :in $ $rules :where [?a :triplex.entity/id ${JSON.stringify(person.id)}] [?b :triplex.entity/id ${JSON.stringify(other)}] [?a :triplex.entity/id ?first] [?b :triplex.entity/id ?second] [?fa :f/live ?a] [?fb :f/live ?b] [?fa :f/attr ?name] [?fb :f/attr ?name] [?name :triplex.attr/key ":person/name"]]`,
+    query: `[:find ?first ?second :in $ $rules :where [?a :triplex.entity/id ${JSON.stringify(root)}] [?b :triplex.entity/id ${JSON.stringify(other)}] [?a :triplex.entity/id ?first] [?b :triplex.entity/id ?second] [?fa :f/live ?a] [?fb :f/live ?b] [?fa :f/attr ?name] [?fb :f/attr ?name] [?name :triplex.attr/key ":subject/name"]]`,
   });
   assert.deepEqual(
     native["records"].map((pair: Row[]) => pair.map((value) => value["v"])),
-    [[person.id, other]],
+    [[root, other]],
   );
   const load = await run("load", { seconds: 1, savesPerSecond: 1, readsPerSecond: 2 });
   assert.equal(load["label"], "Laptop diagnostic");
@@ -289,7 +287,7 @@ export async function consoleGate(url: string, cwd = repo) {
     position: number;
   };
   assert.equal(read.status, 200, JSON.stringify(answer));
-  assert.equal(answer.subjectId, personId(account, 0));
+  assert.equal(answer.subjectId, subjectId(account, 0));
   assert.deepEqual(
     answer.facts.map((fact) => fact.value),
     ["Synthetic-gate-edit"],

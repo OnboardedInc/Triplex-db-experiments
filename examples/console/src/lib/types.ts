@@ -199,6 +199,7 @@ export type Release = {
   objects: number;
   types?: string[];
   refs: string[];
+  wasPublished?: true;
   position?: number;
 };
 export type ListReleases = {

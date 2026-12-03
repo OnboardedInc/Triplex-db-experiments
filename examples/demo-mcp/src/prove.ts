@@ -173,9 +173,9 @@ const storeHeavy = await repeat(4, "6 store heavy", "query", { query: { find: ["
 row("A store-source question on a heavily saved entity", "0.2 to 5 s", "It reads the full history: 225 ms warm, 4.4 s cold (recorded).", "Keep the label.", 200, 5000, Infinity, storeHeavy[0]?.["timing"]?.serverMs ?? null,
   `first ${storeHeavy[0]?.["timing"]?.serverMs} ms, then ${ms(storeHeavy.slice(1)).join(", ")} ms (${ids.heavyTask})`);
 const examples = JSON.parse(readFileSync(join(import.meta.dirname, "../../../demo/console/questions.json"), "utf8")) as { name: string; query: object; from: object | string; basis?: object; explain?: boolean; expect?: string }[];
-const people = conn.roster.find((r) => r.account === account)!.people;
+const subjectCount = conn.roster.find((r) => r.account === account)!.subjects;
 for (const original of examples) {
-  const ex = adaptExample(original, account, subject, conn.sealed.head, people);
+  const ex = adaptExample(original, account, subject, conn.sealed.head, subjectCount, conn.subjectAttributeNamespace);
   const out = await tool(`6 example: ${ex.name}`, "query", { query: ex.query, from: ex.from, ...(ex.basis ? { basis: ex.basis } : {}), ...(ex.explain ? { explain: true } : {}) });
   check(`example question runs as designed: ${ex.name}`, ex.expect === "refused" ? String(out["error"]).startsWith("QueryRefused") : !out["error"], out["error"] ?? `${out["total"]} bindings`);
 }
@@ -242,7 +242,7 @@ check("the review read as a subject reaches the worker record it points to", asS
 // ---- 10. the remaining tools ----------------------------------------------------------------------------------------
 await tool("10", "list_accounts", {});
 await tool("10", "find_subjects", { account, from: subject, count: 5 });
-await tool("10", "read_many_subjects", { account, subjects: [...Array(16).keys()].map((i) => subject + i).filter((n) => n < people) });
+await tool("10", "read_many_subjects", { account, subjects: [...Array(16).keys()].map((i) => subject + i).filter((n) => n < subjectCount) });
 await tool("10", "read_subject_at", { account, subject: heavySubject, at: "2025-06-01T00:00:00Z" });
 const feed = await tool("10", "change_feed", { after: Number(summary["head"]), limit: 50 });
 check("the change feed after the head at the start shows the proof's changes with actor proof", feed["transactions"]?.some((t: any) => t.actor === "proof") === true, `${feed["transactions"]?.length} transactions`);
@@ -259,7 +259,7 @@ const openTasks = { name: "open-tasks", query: { find: ["?task", "?progress"], w
 // The first subject from the demo's on that still has an open task (a rehearsal completes one per run).
 let derivedSubject = subject;
 let derived = await tool("10b derivation", "evaluate_derivation", { derivation: openTasks, account, subject });
-while (!derived["candidates"]?.length && derivedSubject + 1 < people && derivedSubject < subject + 16)
+while (!derived["candidates"]?.length && derivedSubject + 1 < subjectCount && derivedSubject < subject + 16)
   derived = await tool("10b derivation", "evaluate_derivation", { derivation: openTasks, account, subject: ++derivedSubject });
 const firstOpen = derived["candidates"]?.[0]?.identity?.["?task"] as string | undefined;
 if (firstOpen) {

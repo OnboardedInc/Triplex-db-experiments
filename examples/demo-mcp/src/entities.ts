@@ -121,13 +121,16 @@ async function liveType(demo: Demo, typeName: string) {
   const { store } = await configOf(demo).load();
   const live = snapshotFor(store, "live");
   if (!live)
-    throw new DemoError("NoRelease", "No release on live yet. Define an entity type first.");
+    throw new DemoError(
+      "NoRelease",
+      "No published configuration version yet. Define an entity type first.",
+    );
   const compiled = await compile(live);
   const descriptor = compiled.entities.find((e) => e.entityType === typeName);
   if (!descriptor)
     throw new DemoError(
       "UnknownType",
-      `${typeName} is not an entity type in the live release ${live.label} (${compiled.entities.map((e) => e.entityType).join(", ")})`,
+      `${typeName} is not an entity type in the published configuration version ${live.label} (${compiled.entities.map((e) => e.entityType).join(", ")})`,
     );
   if (typeName === "Subject")
     throw new DemoError(
@@ -502,7 +505,7 @@ export function readEntity(
         ? {}
         : {
             kindFromId: parsed?.prefix ?? null,
-            note: "This record came from the bulk import, which did not tag records with a type; its kind (task, profile, file) is read from its ID.",
+            note: "This record came from the bulk import, which did not tag records with a type; its ID prefix identifies the record family, such as task, profile or file.",
           }),
       account: parsed?.account ?? null,
       number: parsed?.number ?? null,

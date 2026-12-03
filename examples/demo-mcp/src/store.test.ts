@@ -1,0 +1,234 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { ConfigStore } from "@triplex-build/triplex/config";
+import { releaseAttributeKey } from "../../shared/console-attributes.ts";
+import { DemoError } from "./errors.ts";
+import { adaptExample } from "./query.ts";
+import { configOf } from "./releases.ts";
+import { Demo, loadConnection, type Connection, type Target } from "./store.ts";
+import { errorOf, runTool } from "./tools.ts";
+
+test("version attribute names start with a letter after the slash", () => {
+  assert.equal(releaseAttributeKey.test(":subject/note"), true);
+  assert.equal(releaseAttributeKey.test(":subject/1"), false);
+});
+
+test("move_live accepts either version ID spelling or matching IDs", async (t) => {
+  const demo = Object.assign(Object.create(Demo.prototype) as Demo, {
+    connection: { workingCopy: true },
+    scope: '["triplex-scope-v1","test","test","test",0]',
+    writer: { cacheOptions: {}, rowObservers: new Set() },
+  });
+  // An empty store proves which ID reached the real version lookup without needing a gateway.
+  const config = configOf(demo);
+  t.mock.method(config, "load", async () => ({ store: { snapshots: [] } }));
+  for (const input of [
+    { snapshotId: "sha256-original" },
+    { versionId: "sha256-preferred" },
+    { versionId: "sha256-matching", snapshotId: "sha256-matching" },
+  ]) {
+    const id = input.versionId ?? input.snapshotId;
+    await assert.rejects(runTool("move_live", input, "console", demo), (error) => {
+      assert.deepEqual(errorOf(error), {
+        error: { code: "UnknownRelease", message: `No version ${id}. See list_releases.` },
+      });
+      return true;
+    });
+  }
+});
+
+test("move_live refuses missing or conflicting version IDs before reading configuration", async () => {
+  const demo = Object.assign(Object.create(Demo.prototype) as Demo, {
+    connection: {},
+    requireWorkingCopy: () => assert.fail("Invalid IDs reached the version lookup"),
+  });
+  for (const input of [{}, { versionId: "sha256-first", snapshotId: "sha256-second" }]) {
+    await assert.rejects(
+      runTool("move_live", input, "console", demo),
+      (error) => errorOf(error).error.code === "InvalidInput",
+    );
+  }
+});
+
+test("list_releases marks only versions recorded in the live pointer's history", async (t) => {
+  const live = ConfigStore.entityId.ref("live");
+  const target = ConfigStore.System.attribute.target;
+  const row = (versionId: string, entity = live) => ({
+    entity_id: entity,
+    attribute: target,
+    value_string: ConfigStore.entityId.snapshot(versionId),
+  });
+  const reader = {
+    rows: t.mock.fn(async (db: string, input: unknown) => {
+      assert.equal(db, "test-db");
+      assert.deepEqual(input, {
+        entityIds: [live],
+        history: true,
+        basis: { recordedPosition: 7, validAt: 11 },
+      });
+      return [row("A"), row("C"), row("B", ConfigStore.entityId.ref("test"))];
+    }),
+  };
+  const demo = Object.assign(Object.create(Demo.prototype) as Demo, {
+    connection: {},
+    db: "test-db",
+    scope: '["triplex-scope-v1","test","test","test",0]',
+    writer: { cacheOptions: {}, rowObservers: new Set() },
+    reader,
+    head: async () => ({ position: 7 }),
+    validNow: () => 11,
+  });
+  const snapshots = ["A", "B", "C"].map((id, seq) => ({
+    id,
+    seq,
+    label: id,
+    root: { children: [] },
+    parentId: null,
+  }));
+  const store = { snapshots, refs: new Map([["live", "C"]]) };
+  t.mock.method(configOf(demo), "load", async () => ({ store }));
+  const versions = async (input: Record<string, unknown>) => {
+    const result = (await runTool("list_releases", input, "console", demo)) as {
+      releases: { id: string; wasPublished?: true }[];
+    };
+    return result.releases.map((version) => [version.id, version.wasPublished ?? null]);
+  };
+  const generic = [
+    ["C", null],
+    ["B", null],
+    ["A", null],
+  ];
+  assert.deepEqual(await versions({}), generic);
+  assert.equal(reader.rows.mock.callCount(), 0);
+  assert.deepEqual(await versions({ includePublicationHistory: true }), [
+    ["C", true],
+    ["B", null],
+    ["A", true],
+  ]);
+  t.mock.method(reader, "rows", async () => {
+    throw new Error("History unavailable");
+  });
+  assert.deepEqual(await versions({ includePublicationHistory: true }), generic);
+});
+
+const placementExample = {
+  from: "store",
+  query: {
+    find: ["?placement"],
+    where: [["acct/account-003/pl:00050000", ":subject/placement", "?placement"]],
+  },
+};
+
+test("question examples use the connected layout's placement attribute", () => {
+  assert.deepEqual(adaptExample(placementExample, "example", 1, 5, 9, "archive").query.where, [
+    ["acct/example/pl:00000001", ":archive/placement", "?placement"],
+  ]);
+  assert.deepEqual(adaptExample(placementExample, "example", 1, 5, 9).query.where, [
+    ["acct/example/pl:00000001", ":subject/placement", "?placement"],
+  ]);
+});
+
+test("existing and newly converted v2 archive connections read the same placement", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "triplex-console-connection-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const scope = JSON.stringify(["triplex-scope-v1", "review", "review", "review", 0]);
+  const previous: Connection = {
+    version: "triplex-demo-connection/2",
+    kind: "1b",
+    database: "s2-" + Buffer.from(scope).toString("base64url"),
+    scope,
+    writeUrl: "http://127.0.0.1:0",
+    readUrl: "http://127.0.0.1:0",
+    workingCopy: true,
+    recordsAtBringUp: 9,
+    headAtBringUp: 7,
+    physicalTAtBringUp: 7,
+    sealed: { head: 7, physicalT: 7, records: 9 },
+    roster: [{ account: "example", namespace: "acct/example/", firstSubject: 0, subjects: 1 }],
+    clocks: null,
+    connectedAt: new Date(0).toISOString(),
+  };
+  const current = { ...previous, subjectAttributeNamespace: "person" };
+  const root = "acct/example/pl:00000000";
+  const attribute = ":person/placement";
+
+  for (const [name, shape] of [
+    ["previous", previous],
+    ["current", current],
+  ] as const) {
+    const file = join(directory, `${name}.json`);
+    await writeFile(file, JSON.stringify(shape));
+    const connection = loadConnection(file);
+    const demo = Object.assign(Object.create(Demo.prototype) as Demo, {
+      connection,
+      db: connection.database,
+      head: async () => ({ position: 7 }),
+      reader: {
+        rows: async (
+          db: string,
+          input: { entityIds: string[]; basis: { recordedPosition: number } },
+        ) => {
+          assert.equal(db, connection.database);
+          assert.deepEqual(input.entityIds, [root]);
+          assert.equal(input.basis.recordedPosition, 7);
+          return [{ entity_id: root, attribute, recorded_at: 0 }];
+        },
+      },
+    });
+    const answer = await demo.findSubjects("example", 0, 1);
+    assert.equal(answer.subjects[0]?.placements, 1, name);
+    assert.deepEqual(
+      adaptExample(placementExample, "example", 0, 7, 1, connection.subjectAttributeNamespace).query
+        .where,
+      [[root, attribute, "?placement"]],
+      name,
+    );
+  }
+});
+
+const target: Target = {
+  entity: "acct/deep-1/pl:00000001",
+  account: "deep-1",
+  subjectNumber: 1,
+  kind: "root",
+};
+const reachedRead = new Error("Reached the first gateway read after attribute validation");
+
+function demoBeforeFirstRead(): Demo {
+  return Object.assign(Object.create(Demo.prototype) as Demo, {
+    connection: { workingCopy: true },
+    liveRows: () => {
+      throw reachedRead;
+    },
+  });
+}
+
+for (const attribute of [":subject/note", ":subject/account-note", ":subject/membership"]) {
+  test(`admits ${attribute} to the write path`, async () => {
+    await assert.rejects(
+      demoBeforeFirstRead().saveFacts(target, { [attribute]: "test" }),
+      (error) => error === reachedRead,
+    );
+  });
+}
+
+for (const attribute of [
+  ":subject/account",
+  ":subject/member",
+  ":tenant/x",
+  ":_x/y",
+  ":db/x",
+  ":f/x",
+  ":console/x",
+  ":triplex-example/x",
+]) {
+  test(`refuses ${attribute} before reading or writing`, async () => {
+    await assert.rejects(
+      demoBeforeFirstRead().saveFacts(target, { [attribute]: "test" }),
+      (error) => error instanceof DemoError && error.code === "InvalidAttribute",
+    );
+  });
+}

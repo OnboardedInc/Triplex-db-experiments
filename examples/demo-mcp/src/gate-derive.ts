@@ -40,10 +40,10 @@ const derivation = {
   identity: ["?task"],
 };
 // The first subject from --subject on that still has an open task (each run completes one).
-const people = conn.roster.find((x) => x.account === account)!.people;
+const subjectCount = conn.roster.find((x) => x.account === account)!.subjects;
 let subject = Number(arg("--subject", "9"));
 let tool1 = await call("evaluate_derivation", { derivation, account, subject });
-while (!tool1["candidates"].length && subject + 1 < people)
+while (!tool1["candidates"].length && subject + 1 < subjectCount)
   tool1 = await call("evaluate_derivation", { derivation, account, subject: ++subject });
 const root = demo.subjectIds(account, subject).root;
 

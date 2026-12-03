@@ -126,6 +126,7 @@ fi
 step check-handoff
 if [[ $toy == 1 ]]; then
   [[ -f $handoff && -s $handoff.sha256 && $(shasum -a 256 "$handoff" | cut -d' ' -f1) == "$(cat "$handoff.sha256")" ]]
+  node -e 'if (require(process.argv[1]).version !== "triplex-demo-toy/2") throw Error("Rebuild the toy handoff before starting")' "$handoff"
   docker volume inspect "$original" >/dev/null
 else
   [[ $(sha256sum "$handoff" | cut -d' ' -f1) == "$handoff_pin" ]]
@@ -250,11 +251,15 @@ node -e '
   const fs = require("fs");
   const [file, handoff, kind, prefix, database, head, t, records, scorecard, fresh, timings, pw, pr, identity, memory, copy, pinned, questions] = process.argv.slice(1);
   const b = JSON.parse(fs.readFileSync(handoff, "utf8"));
-  const ready = { version: "triplex-demo-ready/1", kind, prefix, database, scope: b.scope,
+  // [DX-SUBJ1] Why: the sealed SCALE1 handoff supplies an immutable roster.
+  // Rejected: rewriting the handoff (its checksum binds it to the dated run).
+  const roster = kind === "1b" ? b.roster.map(({ account, namespace, firstPerson, people }) =>
+    ({ account, namespace, firstSubject: firstPerson, subjects: people })) : b.roster;
+  const ready = { version: "triplex-demo-ready/2", kind, prefix, database, scope: b.scope,
     writePort: Number(pw), readPort: Number(pr), workingCopy: true,
     head: Number(head), physicalT: Number(t), recordsAtBringUp: Number(records),
     sealed: { head: b.logicalHead, physicalT: b.physicalT, records: b.records },
-    roster: b.roster, clocks: b.clocks ?? null, lastRecordedAt: JSON.parse(identity).lastRecordedAt,
+    roster, clocks: b.clocks ?? null, lastRecordedAt: JSON.parse(identity).lastRecordedAt,
     loaderPositionRows: kind === "1b" || b.loaderPositionRows === true,
     memory: JSON.parse(memory), pinnedReads: JSON.parse(pinned), questionRoutes: JSON.parse(questions), workingCopyMadeAt: copy ? JSON.parse(copy).madeAt : null, freshCopy: fresh === "1", scorecardCheck: scorecard === "skipped" || scorecard === "toy-handoff" ? scorecard : JSON.parse(scorecard),
     startedAt: new Date().toISOString(),

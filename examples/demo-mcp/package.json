@@ -8,6 +8,7 @@
   "scripts": {
     "mcp": "node src/mcp.ts",
     "console": "node src/page.ts",
+    "test": "node --test src/store.test.ts",
     "gate:catalogue": "node src/gate-catalogue.ts",
     "typecheck": "tsc --noEmit",
     "gate:g12": "node src/gate-g12.ts",

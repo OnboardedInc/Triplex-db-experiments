@@ -6,13 +6,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
-import { actions, inputFor, openapi } from "./actions.ts";
+import { ActionError, actions, inputFor, openapi } from "./actions.ts";
 import { generateBundle, openBundle, minuteSaves } from "./bundle.ts";
 import { attrs, expected, fixtureBytes, generate, loadFixture } from "./fixture.ts";
 import { rpc } from "./mcp.ts";
+import { Playground } from "./service.ts";
+import { snapshotProfiles } from "./snapshot.ts";
 
 test("committed fixture JSON regenerates byte for byte with deep, wide and dated synthetic data", async () => {
-  const bytes = await readFile(new URL("./people.json.gz", import.meta.url));
+  const bytes = await readFile(new URL("./subjects.json.gz", import.meta.url));
   // [DX-CI2] Why: compare exact JSON bytes across zlib builds; loadFixture verifies the shipped gzip digest.
   // Rejected: comparing gzip buffers (the encoding varies and a failing assertion diffs thousands of bytes).
   assert(
@@ -22,21 +24,21 @@ test("committed fixture JSON regenerates byte for byte with deep, wide and dated
   const { fixture } = loadFixture();
   const [deep, wide, ...small] = fixture.accounts;
   assert(deep && wide && small.length === 3);
-  const person = deep.people[0]!;
+  const subject = deep.subjects[0]!;
   for (const account of fixture.accounts) {
     const prefix = `acct/${account.id}/`;
-    for (const [index, root] of account.people.entries()) {
+    for (const [index, root] of account.subjects.entries()) {
       assert.equal(root.id, prefix + "pl:" + String(index + 1).padStart(8, "0"));
       assert.equal(expected(root, fixture.earlyAt)[attrs.account], prefix + "directory");
     }
-    for (const entity of [...account.catalog, ...account.people.flatMap((p) => p.owned)]) {
+    for (const entity of [...account.catalog, ...account.subjects.flatMap((p) => p.owned)]) {
       assert(entity.id.startsWith(prefix));
       for (const [, value, kind] of entity.facts) {
         if (kind === "ref") assert(value.startsWith(prefix));
       }
     }
   }
-  assert(person.owned.reduce((n, e) => n + e.facts.length, 0) >= 140);
+  assert(subject.owned.reduce((n, e) => n + e.facts.length, 0) >= 140);
   for (const kind of [
     "/placement:",
     "/task:",
@@ -46,11 +48,11 @@ test("committed fixture JSON regenerates byte for byte with deep, wide and dated
     "/file:",
     "/verification:",
   ])
-    assert(person.owned.some((row) => row.id.includes(kind)));
-  assert.equal(Object.keys(expected(wide.people[0]!, fixture.currentAt)).length, 4);
+    assert(subject.owned.some((row) => row.id.includes(kind)));
+  assert.equal(Object.keys(expected(wide.subjects[0]!, fixture.currentAt)).length, 4);
   assert.notEqual(
-    expected(person, fixture.earlyAt)[attrs.note],
-    expected(person, fixture.currentAt)[attrs.note],
+    expected(subject, fixture.earlyAt)[attrs.note],
+    expected(subject, fixture.currentAt)[attrs.note],
   );
   assert.equal(fixture.currentAt - fixture.earlyAt, 36 * 86_400_000);
 });
@@ -70,6 +72,15 @@ test("OpenAPI and MCP list the same validated actions", async () => {
     Object.keys(openapi().paths),
     Object.keys(actions).map((name) => "/api/" + name),
   );
+  assert.equal(result.tools.length, 13);
+  assert(Object.hasOwn(openapi().paths, "/api/subjects"));
+  assert.deepEqual(
+    inputFor("current", { accountId: "deep-1", subjectId: "acct/deep-1/pl:00000001" }),
+    {
+      accountId: "deep-1",
+      subjectId: "acct/deep-1/pl:00000001",
+    },
+  );
   assert.throws(() => inputFor("save", { changes: JSON.parse('{"__proto__":"no"}') }), /Invalid/);
   assert.throws(
     () => inputFor("load", { savesPerSecond: -1, readsPerSecond: 0, seconds: 1 }),
@@ -77,6 +88,83 @@ test("OpenAPI and MCP list the same validated actions", async () => {
   );
   assert.equal(minuteSaves(1425), 1408);
   assert.equal(minuteSaves(1439), 2364);
+});
+
+test("policy run polling accepts either ID spelling and reports both positions", async () => {
+  const account = snapshotProfiles("small")[0]!;
+  const subject = { accountId: account.id, subjectId: `acct/${account.id}/pl:00000001` };
+  const receipt = { position: 7 };
+  const answer = { subjectId: subject.subjectId, decision: "Review required" };
+  const run = { id: "policy-run", account, receipt, written: 0, writePosition: 7 };
+  const playground = Object.assign(Object.create(Playground.prototype) as Playground, {
+    accounts: new Map([[account.id, account]]),
+    releases: new Map([[run.id, run]]),
+    rows: async (entity: string, position: number) => {
+      assert(entity.endsWith(`/${subject.subjectId}`));
+      assert.equal(position, 9);
+      return [{ value_string: JSON.stringify(answer) }];
+    },
+  });
+  const before = await playground.execute(
+    "release",
+    inputFor("release", { ...subject, policyRunId: run.id }),
+  );
+  assert.equal(before.position, 7);
+  assert.equal(before["activationPosition"], 7);
+  assert.equal(before["lastAnswerWritePosition"], null);
+  assert.deepEqual(before.records, []);
+  run.written = 1;
+  run.writePosition = 9;
+  for (const ids of [
+    { releaseId: run.id },
+    { policyRunId: run.id },
+    { policyRunId: run.id, releaseId: run.id },
+  ]) {
+    const reply = await playground.execute("release", inputFor("release", { ...subject, ...ids }));
+    assert.equal(reply["releaseId"], run.id);
+    assert.equal(reply["policyRunId"], run.id);
+    assert.equal(reply.receipt, receipt);
+    assert.equal(reply["activationPosition"], 7);
+    assert.equal(reply.position, 9);
+    assert.equal(reply["lastAnswerWritePosition"], 9);
+    assert.deepEqual(reply.records, [answer]);
+  }
+});
+
+test("policy run polling refuses missing or conflicting IDs", () => {
+  const subject = { accountId: "deep-1", subjectId: "acct/deep-1/pl:00000001" };
+  for (const ids of [{}, { policyRunId: "first-run", releaseId: "second-run" }]) {
+    assert.throws(
+      () => inputFor("release", { ...subject, ...ids }),
+      (error) =>
+        error instanceof ActionError && error.code === "InvalidInput" && error.status === 400,
+    );
+  }
+});
+
+test("policy application reports which busy condition stopped it", async () => {
+  const [account, other] = snapshotProfiles("small");
+  assert(account && other);
+  const accountId = account.id;
+  const subjectId = `acct/${accountId}/pl:00000001`;
+  const publishing = new Set([other.id]);
+  const running = new Map<string, Promise<void>>();
+  const playground = Object.assign(Object.create(Playground.prototype) as Playground, {
+    accounts: new Map([[accountId, account]]),
+    publishing,
+    running,
+  });
+  const apply = () =>
+    playground.execute("publish", { accountId, subjectId, label: "Test", reviewStatus: "Review" });
+  const busy = (message: string) => (error: unknown) =>
+    error instanceof ActionError &&
+    error.status === 409 &&
+    error.code === "PublishBusy" &&
+    error.message === message;
+  await assert.rejects(apply(), busy("A policy application is already starting"));
+  publishing.clear();
+  running.set(accountId, Promise.resolve());
+  await assert.rejects(apply(), busy("Answers are still being written for this account"));
 });
 
 test("sample bundle verifies all objects and resumes using a byte range", async () => {
@@ -104,7 +192,7 @@ test("sample bundle verifies all objects and resumes using a byte range", async 
         generationMs: performance.now() - started,
         maxRssKiB: process.resourceUsage().maxRSS,
         groups: Object.fromEntries(
-          ["catalog", "people", "events"].map((prefix) => {
+          ["catalog", "subjects", "events"].map((prefix) => {
             const files = manifest.objects.filter((e) => e.file.startsWith(prefix + "-"));
             return [
               prefix,

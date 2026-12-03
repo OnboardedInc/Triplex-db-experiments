@@ -1,15 +1,17 @@
 // [DX-CON1] The five configuration tools: list_entity_types, describe_entity_type, define_entity_type, list_releases,
 // move_live. Each reads Triplex's own records through config.ts (no scan) and answers in Triplex's terms: a type is
 // config nodes in an immutable, content-addressed release; `test` and `live` are refs; rollback moves a ref.
-// Why: the console says "Commit release" and "Move live" (ConfigStore.commit and setRef), never "Publish", which in
-// this project means release activation. Rejected: storing types anywhere but Triplex's own configuration records.
+// [DX-LBL1] Why: the Console creates versions with ConfigStore.commit and publishes them with setRef.
+// Rejected: calling the ref change policy application (it does not calculate answers).
 import {
   Attribute,
   type ConfigNode,
+  ConfigStore,
   EntityType,
   InMemoryConfigStore,
 } from "@triplex-build/triplex/config";
 import { Effect } from "effect";
+import { releaseAttributeKey } from "../../shared/console-attributes.ts";
 import {
   compile,
   Config,
@@ -19,7 +21,7 @@ import {
   valueTypeOf,
 } from "./config.ts";
 import { DemoError } from "./errors.ts";
-import type { Demo } from "./store.ts";
+import { isReservedAttribute, type Demo } from "./store.ts";
 
 type Store = InMemoryConfigStore.InMemoryConfigStore;
 type Snapshot = InMemoryConfigStore.ConfigSnapshot;
@@ -36,8 +38,6 @@ export function configOf(demo: Demo) {
 
 export const LOADER_PREFIXES = new Set(["pl", "wk", "i9", "sec", "doc", "page", "directory"]);
 export const kebab = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
-const reservedAttribute = /^:(_|subject\/|tenant\/|triplex|f\/|db\/|console\/)/;
-const attributeKey = /^:[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
 export const VALUE_TYPES = [
   "text",
   "number",
@@ -152,7 +152,9 @@ export function listEntityTypes(demo: Demo, ref: "live" | "test" = "live") {
         createdByAccount: t.name === "Subject" ? null : (counts[t.name] ?? {}),
         ...(t.name === "Subject" ? { note: subjectNote } : {}),
       })),
-      ...(s ? {} : { note: `No release on ${ref} yet. Define the first entity type.` }),
+      ...(s
+        ? {}
+        : { note: `No configuration version on ${ref} yet. Define the first entity type.` }),
       configurationReads: discovery.reads,
       position,
     };
@@ -163,12 +165,12 @@ export function describeEntityType(demo: Demo, name: string, ref: "live" | "test
   return demo.measure(async (): Promise<Record<string, unknown> & { position: number }> => {
     const { store } = await configOf(demo).load();
     const s = snapshotFor(store, ref);
-    if (!s) throw new DemoError("NoRelease", `No release on ${ref} yet`);
+    if (!s) throw new DemoError("NoRelease", `No configuration version on ${ref} yet`);
     const t = (await describeTypes(store, s)).find((x) => x.name === name);
     if (!t)
       throw new DemoError(
         "UnknownType",
-        `${name} is not an entity type in release ${s.label} (${ref}). Types: ${[...typeNamesOf(s)].join(", ")}`,
+        `${name} is not an entity type in version ${s.label} (${ref}). Types: ${[...typeNamesOf(s)].join(", ")}`,
       );
     const { position } = await demo.head();
     return {
@@ -299,22 +301,22 @@ async function defineOnce(
       Attribute.Use<Attribute.AnyDefinition, boolean, "one" | "many">
     > = {};
     for (const a of input.attributes) {
-      if (!attributeKey.test(a.key))
+      if (!releaseAttributeKey.test(a.key))
         throw new DemoError(
           "InvalidInput",
           `${a.key}: an attribute key is a lowercase keyword such as :review/outcome`,
         );
-      if (reservedAttribute.test(a.key))
+      if (isReservedAttribute(a.key))
         throw new DemoError(
           "Reserved",
-          `${a.key}: attributes beginning :_, :subject/, :tenant/, :triplex, :f/, :db/ or :console/ are reserved`,
+          `${a.key}: :subject/account, :subject/member and attributes beginning :_, :tenant/, :triplex, :f/, :db/ or :console/ are reserved`,
         );
       if (keys.has(a.key)) throw new DemoError("InvalidInput", `${a.key} appears twice`);
       keys.add(a.key);
       if (a.valueType === "ref" && !known.has(a.refTarget ?? ""))
         throw new DemoError(
           "UnknownType",
-          `${a.key}: refTarget ${a.refTarget} is not a type in the release (${[...known].join(", ")})`,
+          `${a.key}: refTarget ${a.refTarget} is not a type in the version (${[...known].join(", ")})`,
         );
       const def = definition(a);
       const prior = existing.find((n) => n.kind === Attribute.KIND && n.key === a.key);
@@ -340,7 +342,7 @@ async function defineOnce(
     const objects = [...existing.filter((n) => !replacing.has(slot(n))), ...subject, ...nodes];
     const label = input.label?.trim() || `${kebab(name)}-${(base?.seq ?? 0) + 1}`;
     if (label.length > 80)
-      throw new DemoError("InvalidInput", "A release label has at most 80 characters");
+      throw new DemoError("InvalidInput", "A version label has at most 80 characters");
     const committed = await config.commit(label, objects, snapshotFor(store, "test")?.id ?? null);
     const after = committed.store;
     const changes = base ? InMemoryConfigStore.changesBetween(after, base, committed.snapshot) : [];
@@ -379,16 +381,52 @@ async function defineOnce(
       receipt,
       liveReceipt,
       note:
-        "One transaction recorded the release and moved test. " +
-        (liveReceipt ? "A second moved live to it." : "live did not move."),
+        "One transaction created the version and updated test. " +
+        (liveReceipt
+          ? "A second transaction published the version."
+          : "The published version stayed the same."),
       position: liveReceipt?.position ?? receipt.position,
     };
   }
 }
 
-export function listReleases(demo: Demo, limit = 20, compare?: [string, string]) {
+export function listReleases(
+  demo: Demo,
+  limit = 20,
+  compare?: [string, string],
+  includePublicationHistory = false,
+) {
   return demo.measure(async (): Promise<Record<string, unknown> & { position: number }> => {
     const { store } = await configOf(demo).load();
+    let difference: unknown;
+    if (compare) {
+      const [a, b] = compare.map((id) => InMemoryConfigStore.snapshotById(store, id));
+      if (!a || !b) throw new DemoError("UnknownRelease", "Give two version IDs from this list");
+      difference = InMemoryConfigStore.changesBetween(store, a, b).map((c) => ({
+        change:
+          c._tag === "ObjectAdded" ? "added" : c._tag === "ObjectRemoved" ? "removed" : "changed",
+        kind: c.kind,
+        key: c.key,
+      }));
+    }
+    const { position } = await demo.head();
+    const liveRef = ConfigStore.entityId.ref("live");
+    const targetAttribute = ConfigStore.System.attribute.target;
+    // [DX-LBL1] Why: only stored live-ref targets prove publication. Rejected: using version order (test-only versions can be skipped).
+    const history = includePublicationHistory
+      ? await demo.reader
+          .rows(demo.db, {
+            entityIds: [liveRef],
+            history: true,
+            basis: { recordedPosition: position, validAt: demo.validNow() },
+          })
+          .catch(() => [])
+      : [];
+    const published = new Set(
+      history
+        .filter((row) => row.entity_id === liveRef && row.attribute === targetAttribute)
+        .map((row) => row.value_string),
+    );
     const refsOf = (id: string) => ["test", "live"].filter((r) => store.refs.get(r) === id);
     const releases = [...store.snapshots]
       .reverse()
@@ -401,19 +439,8 @@ export function listReleases(demo: Demo, limit = 20, compare?: [string, string])
         objects: s.root.children.length,
         types: [...typeNamesOf(s)],
         refs: refsOf(s.id),
+        ...(published.has(ConfigStore.entityId.snapshot(s.id)) ? { wasPublished: true } : {}),
       }));
-    let difference: unknown;
-    if (compare) {
-      const [a, b] = compare.map((id) => InMemoryConfigStore.snapshotById(store, id));
-      if (!a || !b) throw new DemoError("UnknownRelease", "Give two release IDs from this list");
-      difference = InMemoryConfigStore.changesBetween(store, a, b).map((c) => ({
-        change:
-          c._tag === "ObjectAdded" ? "added" : c._tag === "ObjectRemoved" ? "removed" : "changed",
-        kind: c.kind,
-        key: c.key,
-      }));
-    }
-    const { position } = await demo.head();
     return {
       refs: {
         test: releaseOf(snapshotFor(store, "test")),
@@ -434,10 +461,10 @@ export function moveLive(demo: Demo, snapshotId: string) {
     const { store } = await config.load();
     const target = InMemoryConfigStore.snapshotById(store, snapshotId);
     if (!target)
-      throw new DemoError("UnknownRelease", `No release ${snapshotId}. See list_releases.`);
+      throw new DemoError("UnknownRelease", `No version ${snapshotId}. See list_releases.`);
     const before = snapshotFor(store, "live");
     if (before?.id === target.id)
-      throw new DemoError("AlreadyLive", `live already points to ${target.label}`);
+      throw new DemoError("AlreadyLive", `${target.label} is already the published version`);
     const { receipt } = await config.moveLive(target.id);
     return {
       receipt,
@@ -445,7 +472,7 @@ export function moveLive(demo: Demo, snapshotId: string) {
       after: releaseOf(target),
       typesBefore: [...typeNamesOf(before)],
       typesAfter: [...typeNamesOf(target)],
-      note: "No fact and no earlier receipt changed. Moving live changes the release that new writes are pinned to.",
+      note: "New typed saves use the published version. Publishing calculates nothing.",
       position: receipt.position,
     };
   });

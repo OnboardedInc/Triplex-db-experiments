@@ -8,18 +8,20 @@
             [triplex.gateway.scope :as scope]
             [triplex.gateway.storage :as storage]))
 
-(defn -main [name seed-head-text people-text per-account-text saves-text out]
-  (let [seed-head (Long/parseLong seed-head-text) people (Long/parseLong people-text)
+(defn -main [name seed-head-text subjects-text per-account-text saves-text out]
+  (let [seed-head (Long/parseLong seed-head-text) subjects (Long/parseLong subjects-text)
         per-account (Long/parseLong per-account-text) saves (Long/parseLong saves-text)
         {:keys [conn]} (adopt/scope-db name name)
         db (deref (d/sync conn) 60000 nil)
         clock (scope/max-recorded-at db (scope/entity db))
-        ;; AGE1's ledger order: interleaved active sample, then one probe and one idle person per account.
+        ;; AGE1's ledger order: interleaved active sample, then one probe and one idle subject per account.
         actives (for [j (range per-account), account (range 10)]
-                  (adopt/subject! db seed-head clock account (quot (* j (- people 2)) per-account)))
-        probes (map #(adopt/subject! db seed-head clock % (- people 2)) (range 10))
-        idle (map #(adopt/subject! db seed-head clock % (dec people)) (range 10))
+                  (adopt/subject! db seed-head clock account (quot (* j (- subjects 2)) per-account)))
+        probes (map #(adopt/subject! db seed-head clock % (- subjects 2)) (range 10))
+        idle (map #(adopt/subject! db seed-head clock % (dec subjects)) (range 10))
         active (* 10 per-account)
+        ;; [DX-SUBJ1] Why: this map is handed to the pinned AGE1 tape in its input format.
+        ;; Rejected: renaming its input key (the pinned tape still destructures it).
         pop {:seed-head seed-head :origin-clock clock :active active :people (+ active 20)
              :adopted (vec (concat actives probes idle)) :round-ms (quot tape/day-ms 3)
              :probes {7 {:owner (+ active 3) :width 2 :fields {} :prior nil}}}]
@@ -30,10 +32,10 @@
                      [(:operationId reply) (get-in reply [:position "v"])])
           (throw (ex-info "AGE1 save receipt differs" {:n n :reply (str reply)})))))
     (let [last-command (tape/command pop (dec saves))]
-      (spit out (json/write-str {:active active :people people :seedHead seed-head :saves saves
+      (spit out (json/write-str {:active active :subjects subjects :seedHead seed-head :saves saves
                                  :lastOperation (:operation last-command) :lastTransaction (:tx last-command)
                                  :lastRecordedAt (:clock last-command)
-                                 :owners (map (fn [s] {:account (:account s) :person (:local s)}) (:adopted pop))})))
+                                 :owners (map (fn [s] {:account (:account s) :subject (:local s)}) (:adopted pop))})))
     (println "aged-live saves" saves)
     (shutdown-agents)
     (System/exit 0)))

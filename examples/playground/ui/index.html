@@ -18,14 +18,14 @@
       <div class="intro">
         <div>
           <h1>Explore the fact store</h1>
-          <p>Read a person at two points in time, try a save, and follow the changes.</p>
+          <p>Read a subject at two points in time, try a save, and follow the changes.</p>
         </div>
         <div class="pickers">
           <label>Account<select id="account"></select></label>
-          <label>Person<select id="person"></select></label>
+          <label>Subject<select id="subject"></select></label>
           <div class="pagination">
-            <button id="previous" aria-label="Previous people">←</button
-            ><button id="next" aria-label="Next people">→</button>
+            <button id="previous" aria-label="Previous subjects">←</button
+            ><button id="next" aria-label="Next subjects">→</button>
           </div>
         </div>
       </div>
@@ -55,17 +55,24 @@
             <p id="erase-reason" class="meta"></p>
           </section>
           <section>
-            <h2>Release</h2>
+            <h2>Policy</h2>
             <label
-              >Release name<input id="release-label" maxlength="80" value="Circuit trial"
+              >Policy name<input id="release-label" maxlength="80" value="Circuit trial"
             /></label>
             <label
-              >Flag people with status<select id="review-status">
+              >Flag subjects with status<select id="review-status">
                 <option>Review</option>
                 <option>Active</option>
               </select></label
             >
-            <button id="publish">Publish</button>
+            <button id="publish">Apply policy to account</button>
+            <p class="meta">
+              Applying a policy selects it for the account and stores one answer per subject. Every
+              answer in a policy run is calculated from the facts at the policy activation position,
+              including answers stored later. Each stored batch has its own write position.
+              Publishing a configuration version only selects it for new saves and calculates
+              nothing.
+            </p>
             <p id="progress" class="meta"></p>
           </section>
           <section>

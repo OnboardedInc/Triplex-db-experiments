@@ -116,7 +116,7 @@ import { EntityId, KvTriples, Triples, ref, string } from "@triplex-build/triple
 
 const program = Effect.gen(function* () {
   const triples = yield* Triples;
-  const alice = EntityId.make("person:alice");
+  const alice = EntityId.make("subject:alice");
   const acme = EntityId.make("company:acme");
 
   const tx = yield* triples.transact(
@@ -124,15 +124,15 @@ const program = Effect.gen(function* () {
       {
         op: "assert",
         entityId: alice,
-        entityType: "Person",
-        attribute: ":person/name",
+        entityType: "Subject",
+        attribute: ":subject/name",
         value: string("Alice"),
       },
       {
         op: "assert",
         entityId: alice,
-        entityType: "Person",
-        attribute: ":person/employer",
+        entityType: "Subject",
+        attribute: ":subject/employer",
         value: ref(acme),
       },
       {
@@ -145,7 +145,7 @@ const program = Effect.gen(function* () {
     ],
     {
       actor: "user:ben",
-      commandId: "create-person:alice",
+      commandId: "create-subject:alice",
       correlationId: "request:123",
     },
   );
@@ -153,10 +153,10 @@ const program = Effect.gen(function* () {
   const facts = yield* triples.entity(alice);
 
   const { results } = yield* triples.query({
-    find: ["?personName", "?companyName"],
+    find: ["?subjectName", "?companyName"],
     where: [
-      ["?person", ":person/name", "?personName"],
-      ["?person", ":person/employer", "?company"],
+      ["?subject", ":subject/name", "?subjectName"],
+      ["?subject", ":subject/employer", "?company"],
       ["?company", ":company/name", "?companyName"],
     ],
   });

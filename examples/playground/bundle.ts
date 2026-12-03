@@ -8,29 +8,31 @@ import { pipeline } from "node:stream/promises";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { createGunzip, createGzip } from "node:zlib";
-import { attrs, currentAt, earlyAt, personAt, type Person } from "./fixture.ts";
+import { attrs, currentAt, earlyAt, fixtureDigest, subjectAt, type Subject } from "./fixture.ts";
 import {
   catalogs,
   draw,
-  personId,
+  subjectId,
   profiles,
   seed,
   token,
   type Profile,
-  type Subject,
+  type SeedEntity,
 } from "./model.ts";
 import { hash } from "./stack.ts";
 
 export type VerifiedObject = { file: string; bytes: number; sha256: string };
 export const maxManifestBytes = 6 * 2 ** 20;
+export const bundleVersion = 3;
 type ObjectEntry = VerifiedObject & { records: number };
 export type Frame =
-  | { kind: "catalog"; subject: Subject }
-  | { kind: "person"; person: Person }
+  | { kind: "catalog"; subject: SeedEntity }
+  | { kind: "subject"; subject: Subject }
   | { kind: "save"; id: string; target: string; validAt: number; changes: Record<string, string> }
   | { kind: "release"; account: string; validAt: number; label: string; reviewStatus: string };
 export type Manifest = {
-  version: 2;
+  version: typeof bundleVersion;
+  fixtureSha256: string;
   tier: "full" | "sample";
   seed: number;
   earlyAt: number;
@@ -42,7 +44,7 @@ export type Manifest = {
 const shard = 50_000;
 const dayMs = 86_400_000;
 const cap = 5_000_000_000;
-const filename = /^(catalog|people|events)-\d{2}-\d{3}\.ndjson\.gz$/;
+const filename = /^(catalog|subjects|events)-\d{2}-\d{3}\.ndjson\.gz$/;
 const keyOf = (kind: string, account: number, page: number) =>
   `${kind}-${String(account).padStart(2, "0")}-${String(page).padStart(3, "0")}.ndjson.gz`;
 
@@ -87,7 +89,7 @@ export function* saves(
         const base = (day * 2 * 1440 + min * 2 + idx) * 2400 + save;
         const n = scaled && first ? 0 : ((draw(base) % active) * 7919 + day * 1901) % account.count;
         if (!include(account, n)) continue;
-        const root = personId(account, n);
+        const root = subjectId(account, n);
         const rootEdit = idx === 1 || save % 6 === 0;
         const target = rootEdit ? root : root + "/placement:1/task:1/subtask:1/field:1";
         const text = Array.from({ length: 16 }, (_, i) => token(Math.imul(base, 17) + i)).join("-");
@@ -133,7 +135,8 @@ export async function generateBundle(directory: string, sample = false): Promise
   await mkdir(directory);
   const accounts = profiles(!sample);
   const manifest: Manifest = {
-    version: 2,
+    version: bundleVersion,
+    fixtureSha256: fixtureDigest(),
     tier: sample ? "sample" : "full",
     seed,
     earlyAt,
@@ -170,11 +173,11 @@ export async function generateBundle(directory: string, sample = false): Promise
     await emit(keyOf("catalog", i, 0), category());
     const group = account.shape === "deep" ? 4000 : shard;
     for (let first = 0; first < account.count; first += group) {
-      function* people() {
+      function* subjects() {
         for (let n = first; n < Math.min(first + group, account.count); n++)
-          yield { kind: "person", person: personAt(account, n) } as const;
+          yield { kind: "subject", subject: subjectAt(account, n) } as const;
       }
-      await emit(keyOf("people", i, first / group), people());
+      await emit(keyOf("subjects", i, first / group), subjects());
     }
   }
   for (let d = 1; d <= 35; d++) {
@@ -198,7 +201,8 @@ function parseManifest(content: Buffer) {
   if (content.length > 128_000) throw new Error("Bundle manifest is too large");
   const m = JSON.parse(content.toString("utf8")) as Manifest;
   if (
-    m.version !== 2 ||
+    m.version !== bundleVersion ||
+    m.fixtureSha256 !== fixtureDigest() ||
     !["full", "sample"].includes(m.tier) ||
     m.seed !== seed ||
     m.earlyAt !== earlyAt ||
@@ -225,7 +229,7 @@ function parseManifest(content: Buffer) {
   for (const [i, a] of m.accounts.entries()) {
     expected.push(keyOf("catalog", i, 0));
     const group = a.shape === "deep" ? 4000 : shard;
-    for (let n = 0; n < Math.ceil(a.count / group); n++) expected.push(keyOf("people", i, n));
+    for (let n = 0; n < Math.ceil(a.count / group); n++) expected.push(keyOf("subjects", i, n));
   }
   for (let d = 1; d <= 35; d++) expected.push(keyOf("events", 0, d));
   if (JSON.stringify(m.objects.map((e) => e.file)) !== JSON.stringify(expected))
@@ -293,6 +297,8 @@ async function fetchObject(base: URL, dir: string, entry: VerifiedObject, signal
   return path;
 }
 
+export class RemoteManifestNotFound extends Error {}
+
 export async function manifestReader(source: string, cache: string, signal?: AbortSignal) {
   const remote = /^https?:\/\//.test(source) ? new URL(source) : undefined;
   if (
@@ -311,7 +317,12 @@ export async function manifestReader(source: string, cache: string, signal?: Abo
           redirect: "error",
           ...(signal ? { signal } : {}),
         });
-        if (!res.ok || !res.body) throw new Error("Cannot fetch the playground bundle manifest");
+        if (!res.ok || !res.body) {
+          await res.body?.cancel();
+          if (res.status === 404)
+            throw new RemoteManifestNotFound("The hosted playground manifest is unavailable (404)");
+          throw new Error("Cannot fetch the playground bundle manifest");
+        }
         const buffers = [];
         let length = 0;
         for await (const bytes of Readable.fromWeb(res.body as never)) {

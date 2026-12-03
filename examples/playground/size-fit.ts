@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { realDailySaves as fullDaily, scaledDailySaves } from "./bundle.ts";
-import { personAt } from "./fixture.ts";
+import { subjectAt } from "./fixture.ts";
 import { catalogs } from "./model.ts";
 import { snapshotProfiles, type Shape } from "./snapshot.ts";
 
@@ -73,10 +73,10 @@ const shapeData = (plan: Shape) => {
   for (const account of snapshotProfiles(plan)) {
     for (const subject of catalogs(account)) initialFacts += subject.facts.length;
     const cycle = Array.from({ length: Math.min(10, account.count) }, (_, n) => {
-      const person = personAt(account, n);
+      const subject = subjectAt(account, n);
       return (
-        Object.keys(person.edits[0]!.changes).length +
-        person.owned.reduce((n, subject) => n + subject.facts.length, 0)
+        Object.keys(subject.edits[0]!.changes).length +
+        subject.owned.reduce((n, subject) => n + subject.facts.length, 0)
       );
     });
     initialFacts +=

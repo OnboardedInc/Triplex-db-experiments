@@ -167,7 +167,7 @@ const s13 = await call("Removal on request", `Remove subject ${subject}'s protec
 }
 
 // 14: across subjects
-const subjects = Array.from({ length: 16 }, (_, i) => (big ? 50_000 : 0) + i).filter((m) => m < roster.people);
+const subjects = Array.from({ length: 16 }, (_, i) => (big ? 50_000 : 0) + i).filter((m) => m < roster.subjects);
 const s14 = await call("Many subjects at one cut", `Read subjects ${subjects[0]} to ${subjects.at(-1)} of ${account} together at one exact position.`, "read_many_subjects", { account, subjects });
 check(s14, s14.out.subjects.length === subjects.length && s14.out.totalFacts > 0, `${subjects.length} subjects, ${s14.out.totalFacts} facts, one cut`);
 

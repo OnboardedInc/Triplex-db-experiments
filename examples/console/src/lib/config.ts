@@ -44,7 +44,16 @@ export const valueTypeWords: Record<string, string> = {
   enumOf: "enum",
   ref: "ref",
 };
-export const RESERVED_ATTRIBUTE = /^:(_|subject\/|tenant\/|triplex|f\/|db\/|console\/)/;
+const reservedAttributePrefix = /^:(_|tenant\/|triplex|f\/|db\/|console\/)/;
+// [DX-SUBJ1] Why: Console forms follow the write guard for subject identity fields.
+// Rejected: reserving the full subject namespace (it blocks editing a playground note).
+export function isReservedAttribute(attribute: string) {
+  return (
+    attribute === ":subject/account" ||
+    attribute === ":subject/member" ||
+    reservedAttributePrefix.test(attribute)
+  );
+}
 export const LOADER_PREFIXES = ["pl", "wk", "i9", "sec", "doc", "page", "directory"];
 export const kebab = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 

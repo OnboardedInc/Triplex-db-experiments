@@ -41,7 +41,7 @@ async function pass(scheme) {
   await page.waitForFunction(
     () => {
       const k = document.querySelector('[data-testid="kind-picker"]');
-      return k && !/Reading the kinds|^Kind$/.test(k.textContent ?? "");
+      return k && !/Reading ID prefixes|^ID prefix$/.test(k.textContent ?? "");
     },
     null,
     { timeout: 30_000 },

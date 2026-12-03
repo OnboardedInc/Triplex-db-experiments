@@ -40,10 +40,10 @@ export async function labPrefix(checkout: string, host: string, context?: string
     slot: string;
     worktree: string;
   };
-  // [DX-INT1] Why: the integration smoke gate uses the same live reservation checks with its own holder.
-  // Rejected: impersonating the playground builder for the integrated round trip.
+  // [DX-LBL1] Why: both naming gates use their own live, source-bound reservations.
+  // Rejected: reusing another builder's holder and obscuring the owner of the running stack.
   if (
-    !["DX-PLAY1", "DX-THIN1", "DX-BLD1"].includes(owner.holder) ||
+    !["DX-PLAY1", "DX-THIN1", "DX-BLD1", "DX-SUBJ1", "DX-LBL1"].includes(owner.holder) ||
     owner.lane !== "datomic" ||
     !/^s[123]$/.test(owner.slot) ||
     owner.experiment !== "DX-PLAY1-playground" ||

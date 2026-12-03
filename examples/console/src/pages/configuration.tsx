@@ -1,5 +1,4 @@
-// [DX-CON1] Configuration (DESIGN.md 8.11): releases and refs, compare two releases, move live. It always reads the
-// current configuration. The console never says "Publish": it says Commit release and Move live.
+// [DX-LBL1] Why: publishing selects the configuration for new saves. Rejected: calling it policy application (it calculates no answers).
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -31,6 +30,7 @@ import {
 import { useTool, useToolMutation } from "@/hooks/use-tool";
 import { useTools } from "@/lib/catalogue";
 import { useDescribedTypes } from "@/lib/config";
+import { publishVersionLabel } from "@/lib/publication";
 import { receiptToast } from "@/lib/receipt";
 import type { ListReleases, MoveLive, Release, ReleaseRef } from "@/lib/types";
 
@@ -100,8 +100,8 @@ function Objects({ types }: { types: string[] }) {
         ]}
       />
       <p className="text-muted-foreground text-xs">
-        The logical objects of the release live points to, read through describe_entity_type for
-        each type.
+        The logical objects of the published version, read through describe_entity_type for each
+        type.
       </p>
     </div>
   );
@@ -116,7 +116,13 @@ export function ConfigurationPage() {
   const compare = params.get("compare")?.split(",") as [string, string] | undefined;
   const q = useTool<ListReleases>(
     "list_releases",
-    { limit: 20, compare },
+    {
+      limit: 20,
+      compare,
+      includePublicationHistory: tools.accepts("list_releases", "includePublicationHistory")
+        ? true
+        : undefined,
+    },
     { enabled: tools.has("list_releases"), keepPrevious: true },
   );
   const move = useToolMutation<MoveLive>("move_live");
@@ -138,7 +144,7 @@ export function ConfigurationPage() {
     },
     {
       accessorKey: "id",
-      header: "Release ID",
+      header: "Version ID",
       cell: (c) => (
         <Mono className="break-normal whitespace-nowrap">{short(c.row.original.id)}</Mono>
       ),
@@ -172,32 +178,35 @@ export function ConfigurationPage() {
     {
       id: "actions",
       header: "",
-      cell: (c) => (
-        <span className="flex justify-end gap-1">
-          {live && c.row.original.id !== live.id && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 text-xs"
-              onClick={() => setParams({ compare: `${c.row.original.id},${live.id}` })}
-            >
-              Compare
-            </Button>
-          )}
-          {!c.row.original.refs.includes("live") && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 text-xs"
-              onClick={() => setConfirm(c.row.original)}
-              disabled={!tools.has("move_live")}
-              data-testid="move-live"
-            >
-              Move live here
-            </Button>
-          )}
-        </span>
-      ),
+      cell: (c) => {
+        const label = publishVersionLabel(c.row.original);
+        return (
+          <span className="flex justify-end gap-1">
+            {live && c.row.original.id !== live.id && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => setParams({ compare: `${c.row.original.id},${live.id}` })}
+              >
+                Compare
+              </Button>
+            )}
+            {label && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => setConfirm(c.row.original)}
+                disabled={!tools.has("move_live")}
+                data-testid="move-live"
+              >
+                {label}
+              </Button>
+            )}
+          </span>
+        );
+      },
     },
   ];
   const a = compare && q.data?.releases.find((r) => r.id === compare[0]);
@@ -209,12 +218,15 @@ export function ConfigurationPage() {
         title="Configuration"
         actions={<Button onClick={() => sheets.openNewType()}>New entity type</Button>}
       >
-        Releases of the whole configuration, immutable and content-addressed; test and live are
-        refs.
+        Each configuration version is immutable. Publishing a version only selects it for new saves
+        and calculates nothing. Applying a policy to an account selects the policy and stores one
+        answer per subject. Every answer in a policy run is calculated from the facts at the policy
+        activation position, including answers stored later. Each stored batch has its own write
+        position.
       </PageTitle>
       <Tabs value={tab} onValueChange={(t) => setParams({ tab: t })}>
         <TabsList>
-          <TabsTrigger value="releases">Releases</TabsTrigger>
+          <TabsTrigger value="releases">Versions</TabsTrigger>
           <TabsTrigger value="objects">Objects</TabsTrigger>
         </TabsList>
         <TabsContent value="releases" className="mt-4 space-y-4">
@@ -226,7 +238,7 @@ export function ConfigurationPage() {
           ) : q.isPending ? (
             <TableSkeleton />
           ) : !q.data?.releases.length ? (
-            <EmptyState title="No release yet.">
+            <EmptyState title="No configuration version yet.">
               <Button onClick={() => sheets.openNewType()}>New entity type</Button>
             </EmptyState>
           ) : (
@@ -240,13 +252,14 @@ export function ConfigurationPage() {
               <DataTable columns={columns} data={q.data.releases} dense rowKey={(r) => r.id} />
               {q.data.total !== undefined && q.data.total > q.data.releases.length && (
                 <p className="text-muted-foreground text-xs">
-                  The newest {q.data.releases.length} of {q.data.total} releases.
+                  The newest {q.data.releases.length} of {q.data.total} versions.
                 </p>
               )}
               {moved && (
                 <div className="rounded-md border p-3 text-sm" data-testid="moved">
                   <div className="font-medium">
-                    live moved from {moved.before?.label ?? "none"} to {moved.after.label}
+                    Published version {moved.after.label}
+                    {moved.before ? ` (previously ${moved.before.label})` : ""}
                   </div>
                   <div>
                     Types before: {moved.typesBefore.join(", ") || "none"}. Types after:{" "}
@@ -284,17 +297,13 @@ export function ConfigurationPage() {
                   )}
                 </div>
               )}
-              <p className="text-muted-foreground text-xs">
-                Moving live changes the release that new writes are pinned to. It changes no fact
-                and no earlier receipt.
-              </p>
             </>
           )}
           {move.error && (move.error as { code?: string }).code === "AlreadyLive" ? (
             <Refused reason={(move.error as Error).message} />
           ) : move.error && /Conflict/.test((move.error as { code?: string }).code ?? "") ? (
             <ErrorAlert
-              error={new Error("live moved while you were looking. Reload.")}
+              error={new Error("The published version changed. Reload.")}
               onRetry={() => q.refetch()}
             />
           ) : move.error ? (
@@ -312,11 +321,10 @@ export function ConfigurationPage() {
       <AlertDialog open={Boolean(confirm)} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Move live to {confirm?.label}?</AlertDialogTitle>
+            <AlertDialogTitle>{confirm && publishVersionLabel(confirm)}?</AlertDialogTitle>
             <AlertDialogDescription>
-              live points to {live?.label}. After the move, new typed writes are pinned to{" "}
-              {confirm?.label}, whose types are {confirm?.types?.join(", ") || "none"}. No fact and
-              no earlier receipt changes.
+              New typed saves will use version {confirm?.label}, whose types are{" "}
+              {confirm?.types?.join(", ") || "none"}. Publishing calculates nothing.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -330,7 +338,7 @@ export function ConfigurationPage() {
                   {
                     onSuccess: (answer) => {
                       setMoved(answer);
-                      receiptToast(answer as never, `live moved to ${answer.after.label}`, () =>
+                      receiptToast(answer as never, `Published version ${answer.after.label}`, () =>
                         navigate("/journal"),
                       );
                     },
@@ -338,7 +346,7 @@ export function ConfigurationPage() {
                 )
               }
             >
-              Move live
+              {confirm && publishVersionLabel(confirm)}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -80,8 +80,8 @@ function RefPicker({
     const ok =
       r &&
       /^\d+$/.test(num) &&
-      Number(num) >= r.firstPerson &&
-      Number(num) < r.firstPerson + r.people;
+      Number(num) >= r.firstSubject &&
+      Number(num) < r.firstSubject + r.subjects;
     return (
       <div className="space-y-1">
         <div className="flex gap-2">
@@ -120,7 +120,7 @@ function RefPicker({
           {value || "a subject by account and number"}
           {num && !ok && r && (
             <span className="text-destructive ml-2 font-sans">
-              {acct} has subjects {r.firstPerson} to {r.firstPerson + r.people - 1}
+              {acct} has subjects {r.firstSubject} to {r.firstSubject + r.subjects - 1}
             </span>
           )}
         </div>
@@ -403,7 +403,7 @@ export function EntityFormSheet({
             New {init?.type} in {account}
           </SheetTitle>
           <SheetDescription>
-            The form is generated from the type in the live release.
+            The form is generated from the type in the published configuration version.
           </SheetDescription>
         </SheetHeader>
         <div className="space-y-4 px-4">
@@ -534,7 +534,7 @@ export function EntityFormSheet({
                       acct/{account}/{typeKebab}:{pad8(next)}
                     </span>
                     {summary?.createdByAccount ? "" : " (the number is assigned at commit)"}.
-                    Written under release {release?.label ?? "live"}.
+                    Written under version {release?.label ?? "live"}.
                   </FieldDescription>
                 </Field>
               </FieldGroup>
@@ -562,8 +562,8 @@ export function EntityFormSheet({
                 <p className="text-muted-foreground mt-1 text-xs">
                   Computed in the console from the type. The server writes the facts with their
                   entity type and replaces the type's counter in one transaction, pinned to the
-                  release live points to; the counter's observed state is the precondition, so two
-                  creates at once cannot take one number.
+                  published configuration version. The counter's observed state is the precondition,
+                  so two creates at once cannot take one number.
                 </p>
               </div>
             </TabsContent>

@@ -1,5 +1,4 @@
-// [DX-CON1] New entity type (DESIGN.md 8.5): define a type and commit a release, seeing what the release will contain
-// first. Edit type opens the same sheet filled in. The console never says "Publish".
+// [DX-LBL1] Why: creating a version and publishing it are distinct choices. Rejected: one label for both operations (publishing is optional).
 import { formatDatalog } from "@/lib/datalog-format";
 import { useEffect, useMemo } from "react";
 import { useNavigate } from "react-router";
@@ -34,10 +33,11 @@ import { ErrorAlert, NotInCatalogue, Refused } from "@/components/console/states
 import { useToolMutation } from "@/hooks/use-tool";
 import { ToolError } from "@/lib/api";
 import { useDefaults, useTools } from "@/lib/catalogue";
+import { releaseAttributeKey } from "../../../../shared/console-attributes.ts";
 import {
+  isReservedAttribute,
   kebab,
   LOADER_PREFIXES,
-  RESERVED_ATTRIBUTE,
   useDescribedTypes,
   useTypes,
   VALUE_TYPES,
@@ -131,9 +131,9 @@ export function NewTypeSheet({ init, onClose }: { init: NewTypeInit | null; onCl
     const seen = new Set<string>();
     v.attributes.forEach((a, i) => {
       if (!a.key) return;
-      if (!/^:[a-z][a-z0-9-]*\/[a-z0-9-]+$/.test(a.key))
+      if (!releaseAttributeKey.test(a.key))
         out[`a${i}`] = "An attribute is a keyword such as :review/outcome.";
-      else if (RESERVED_ATTRIBUTE.test(a.key)) out[`a${i}`] = "This attribute name is reserved.";
+      else if (isReservedAttribute(a.key)) out[`a${i}`] = "This attribute name is reserved.";
       else if (seen.has(a.key)) out[`a${i}`] = "This attribute is listed twice.";
       else {
         const prior = existing.get(a.key);
@@ -193,7 +193,7 @@ export function NewTypeSheet({ init, onClose }: { init: NewTypeInit | null; onCl
     if (!ready) return;
     define.mutate(input, {
       onSuccess: (answer) => {
-        receiptToast(answer as never, `Release ${answer.release.label} committed`, () =>
+        receiptToast(answer as never, `Created version ${answer.release.label}`, () =>
           navigate("/journal"),
         );
         onClose();
@@ -208,7 +208,7 @@ export function NewTypeSheet({ init, onClose }: { init: NewTypeInit | null; onCl
         <SheetHeader>
           <SheetTitle>{init?.edit ? `Edit ${init.name}` : "New entity type"}</SheetTitle>
           <SheetDescription>
-            Define a type and commit it as a new immutable configuration release.
+            Define a type and save it in a new immutable configuration version.
           </SheetDescription>
         </SheetHeader>
         {!tools.has("define_entity_type") ? (
@@ -365,7 +365,7 @@ export function NewTypeSheet({ init, onClose }: { init: NewTypeInit | null; onCl
             </div>
             <FieldGroup>
               <Field>
-                <FieldLabel>Release label</FieldLabel>
+                <FieldLabel>Version label</FieldLabel>
                 <Input
                   {...form.register("label")}
                   placeholder={v.name ? `${kebab(v.name)}-<sequence>` : "reviews-1"}
@@ -378,7 +378,7 @@ export function NewTypeSheet({ init, onClose }: { init: NewTypeInit | null; onCl
                 render={({ field }) => (
                   <div className="flex items-center gap-2">
                     <Switch id="move-live" checked={field.value} onCheckedChange={field.onChange} />
-                    <Label htmlFor="move-live">Also move live to this release</Label>
+                    <Label htmlFor="move-live">Also publish this version</Label>
                   </div>
                 )}
               />
@@ -387,7 +387,7 @@ export function NewTypeSheet({ init, onClose }: { init: NewTypeInit | null; onCl
               className="bg-muted/40 space-y-1 rounded-md border p-3 text-sm"
               data-testid="will-commit"
             >
-              <div className="font-medium">What will be committed</div>
+              <div className="font-medium">What the version will contain</div>
               {added.length > 0 && (
                 <div>
                   <span className="font-mono">+ attribute</span>{" "}
@@ -398,7 +398,7 @@ export function NewTypeSheet({ init, onClose }: { init: NewTypeInit | null; onCl
                 <div>
                   <span className="font-mono">= attribute</span>{" "}
                   <span className="font-mono text-xs">{kept.join(", ")}</span>, already in the
-                  release
+                  version
                 </div>
               )}
               {v.name && (
@@ -416,9 +416,9 @@ export function NewTypeSheet({ init, onClose }: { init: NewTypeInit | null; onCl
                 </div>
               )}
               <div className="text-muted-foreground text-xs">
-                One transaction records the release and moves test
-                {v.moveLive ? "; a second moves live to it" : "; live does not move"}. Computed in
-                the console; the server's answer lists the objects exactly.
+                One transaction creates the version and updates test.
+                {v.moveLive ? " A second transaction publishes the version." : ""} The server
+                returns the exact list of objects.
               </div>
             </div>
             <details className="text-xs">
@@ -428,7 +428,9 @@ export function NewTypeSheet({ init, onClose }: { init: NewTypeInit | null; onCl
               </pre>
             </details>
             {define.slow && (
-              <p className="text-muted-foreground text-sm">Committing on the general writer.</p>
+              <p className="text-muted-foreground text-sm">
+                Creating the version on the general writer.
+              </p>
             )}
             {err &&
             /AttributeTypeFixed|Reserved|UnknownType|InvalidInput|Refused/.test(err.code) ? (
@@ -452,7 +454,7 @@ export function NewTypeSheet({ init, onClose }: { init: NewTypeInit | null; onCl
             data-testid="commit-release"
           >
             {define.isPending && <Spinner />}
-            Commit release
+            Create version
           </Button>
         </SheetFooter>
       </SheetContent>

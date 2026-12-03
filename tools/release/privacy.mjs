@@ -133,7 +133,7 @@ export const privacyRules = new Set([...Object.keys(rules), "email", "ipv4", "ip
 const record = (value) => value && typeof value === "object" && !Array.isArray(value);
 const strings = (value) => record(value) && Object.values(value).every((entry) => typeof entry === "string");
 const keys = (value, names) => record(value) && Object.keys(value).sort().join(" ") === names;
-const subject = (value) => keys(value, "facts id") && typeof value.id === "string" &&
+const seedEntity = (value) => keys(value, "facts id") && typeof value.id === "string" &&
   Array.isArray(value.facts) && value.facts.every((fact) =>
     Array.isArray(fact) && (fact.length === 2 || fact.length === 3) &&
     fact.every((part) => typeof part === "string"));
@@ -158,16 +158,16 @@ function validateFixture(path, bytes, fixture, checksum, issue) {
         data.accounts.length !== fixture.accounts.length) throw new Error();
     for (const [index, account] of data.accounts.entries()) {
       const expected = fixture.accounts[index];
-      if (!keys(account, "catalog clients count id jobTypes name people shape") ||
+      if (!keys(account, "catalog clients count id jobTypes name shape subjects") ||
           account.id !== expected.id || account.name !== expected.name || account.shape !== expected.shape ||
-          account.count !== expected.people || !Number.isSafeInteger(account.clients) ||
+          account.count !== expected.subjects || !Number.isSafeInteger(account.clients) ||
           !Number.isSafeInteger(account.jobTypes) || !Array.isArray(account.catalog) ||
-          account.catalog.length !== expected.catalog || !account.catalog.every(subject) ||
-          !Array.isArray(account.people) || account.people.length !== expected.people ||
-          !account.people.every((person) => keys(person, "edits id name owned") &&
-            typeof person.id === "string" && typeof person.name === "string" &&
-            Array.isArray(person.owned) && person.owned.every(subject) &&
-            Array.isArray(person.edits) && person.edits.every((edit) =>
+          account.catalog.length !== expected.catalog || !account.catalog.every(seedEntity) ||
+          !Array.isArray(account.subjects) || account.subjects.length !== expected.subjects ||
+          !account.subjects.every((subject) => keys(subject, "edits id name owned") &&
+            typeof subject.id === "string" && typeof subject.name === "string" &&
+            Array.isArray(subject.owned) && subject.owned.every(seedEntity) &&
+            Array.isArray(subject.edits) && subject.edits.every((edit) =>
               keys(edit, "changes validAt") && Number.isSafeInteger(edit.validAt) && strings(edit.changes))))
         throw new Error();
     }

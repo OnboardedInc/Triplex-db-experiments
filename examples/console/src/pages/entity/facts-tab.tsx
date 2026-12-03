@@ -206,7 +206,7 @@ export function FactsTab({
           <div className="flex flex-wrap items-center gap-2">
             <Mono className="text-sm">{selected}</Mono>
             <span className="text-muted-foreground text-xs">
-              kind: {kindOf(selected)}
+              Record family {kindOf(selected)}
               {entityType && entityType !== "untyped" ? "" : ", read from the ID"}
             </span>
             <Badge variant="outline" className="ml-auto">

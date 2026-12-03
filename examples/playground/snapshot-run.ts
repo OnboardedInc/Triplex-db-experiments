@@ -11,7 +11,7 @@ import {
   writeSnapshot,
   type SeedPlan,
 } from "./snapshot.ts";
-import { personId } from "./model.ts";
+import { subjectId } from "./model.ts";
 import type { StackOptions } from "./stack.ts";
 
 type Options = Omit<StackOptions, "directory"> & {
@@ -99,11 +99,11 @@ export async function runSnapshot(options: Options) {
     });
     const ready = await restored.ready;
     const account = snapshotProfiles(plan)[0]!;
-    const person = personId(account, 0);
+    const subject = subjectId(account, 0);
     const response = await fetch(restored.server.url + "/api/current", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ accountId: account.id, personId: person }),
+      body: JSON.stringify({ accountId: account.id, subjectId: subject }),
       signal: AbortSignal.timeout(20_000),
     });
     assert.equal(response.status, 200);
@@ -113,9 +113,9 @@ export async function runSnapshot(options: Options) {
     };
     assert.equal(data.position, checkpoint.head);
     const root = Object.fromEntries(
-      data.records.filter((r) => r.entityId === person).map((r) => [r.attribute, r.value]),
+      data.records.filter((r) => r.entityId === subject).map((r) => [r.attribute, r.value]),
     );
-    const expected = snapshotSamples(plan).at(-1)!.byPerson.get(person)!.get(person)!;
+    const expected = snapshotSamples(plan).at(-1)!.bySubject.get(subject)!.get(subject)!;
     assert.deepEqual(root, Object.fromEntries(expected));
     const firstReadMs = performance.now() - restoreStart;
     const databaseBytes = await restored.stack.databaseBytes();
