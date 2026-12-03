@@ -7,14 +7,26 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const [dependencies, evidence] = process.argv.slice(2).map((arg) => resolve(arg));
 const root = resolve(import.meta.dirname, "../..");
-const candidate = "74b0327fb7453c158bf4e0e835d5fc0c8ddba5a3";
+const candidate = "6c305ddf1a383248df1b8259902d4530acb87abc";
+const dependencySource = "74b0327fb7453c158bf4e0e835d5fc0c8ddba5a3";
 const previous = "5ecebd1622dd4f300298fb39bdb139cd52369e89";
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
 const fromRoot = (path) => join(root, path);
-assert.equal(readFileSync(join(dependencies, "SOURCE"), "utf8").trim(), candidate);
+assert.equal(readFileSync(join(dependencies, "SOURCE"), "utf8").trim(), dependencySource);
+git(
+  "diff",
+  "--exit-code",
+  dependencySource,
+  candidate,
+  "--",
+  "packages",
+  "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+);
 git("diff", "--exit-code", candidate, "--", ".", ":(exclude)lab/verify/");
 
-// [DX-SUBJ1R] Why: run the candidate's methods using its existing exported dependencies.
+// [DX-SUBJ1R] Why: run the candidate's methods using the unchanged dependencies from a verified export.
 // Rejected: installing dependencies or starting an engine (the checks use in-memory IO).
 registerHooks({
   resolve(specifier, context, next) {
@@ -65,6 +77,11 @@ function convert(source, rev, label) {
     encoding: "utf8",
   });
   assert.match(message, /^CONNECTED LOCALLY 1b: head 7, records 9, pinned reads \{\}/);
+  if (source === oldConverter)
+    assert.equal(
+      Object.hasOwn(JSON.parse(readFileSync(output, "utf8")), "subjectAttributeNamespace"),
+      false,
+    );
   const connection = loadConnection(output);
   assert.equal(connection.version, "triplex-demo-connection/2");
   assert.deepEqual(connection.roster, normalizedRoster);
@@ -79,26 +96,78 @@ console.log(
 );
 
 const previousV2 = convert(oldConverter, 2, "previous-v2");
-assert.equal(previousV2.subjectAttributeNamespace, undefined);
+assert.equal(previousV2.subjectAttributeNamespace, "person");
+const playgroundFile = join(directory, "playground-v2.json");
+writeFileSync(
+  playgroundFile,
+  JSON.stringify({
+    ...previousV2,
+    subjectAttributeNamespace: undefined,
+    kind: "toy",
+    playground: { validAt: 1 },
+  }),
+);
+assert.equal(loadConnection(playgroundFile).subjectAttributeNamespace, "subject");
+writeFileSync(
+  playgroundFile,
+  JSON.stringify({
+    ...previousV2,
+    subjectAttributeNamespace: "archive",
+  }),
+);
+assert.equal(loadConnection(playgroundFile).subjectAttributeNamespace, "archive");
+console.log(
+  "Saved v2 defaults distinguish playground from archive and preserve explicit namespaces",
+);
+
 const examples = JSON.parse(readFileSync(fromRoot("demo/console/questions.json"), "utf8"));
-const sample = examples.find((e) =>
+const samples = examples.filter((e) =>
   e.query.where.some((value) => Array.isArray(value) && value[1] === ":subject/placement"),
 );
-assert.ok(sample);
-function exampleAttribute(connection) {
-  return adaptExample(sample, account, subject, 7, 1, connection.subjectAttributeNamespace).query
-    .where[0][1];
+assert.equal(samples.length, 2);
+function exampleClauses(connection) {
+  return samples.map(
+    (sample) =>
+      adaptExample(sample, "account-003", subject, 7, 1, connection.subjectAttributeNamespace).query
+        .where[0],
+  );
 }
-const legacyAttribute = exampleAttribute(converted[0]);
-assert.equal(legacyAttribute, ":person/placement");
-assert.equal(exampleAttribute(converted[1]), legacyAttribute);
+const legacyAttribute = ":person/placement";
+const archivedClauses = [
+  ["acct/account-003/pl:00000000", legacyAttribute, "?placement"],
+  ["?subject", legacyAttribute, "?placement"],
+];
+for (const connection of [...converted, previousV2])
+  assert.deepEqual(exampleClauses(connection), archivedClauses);
+const originalExamples = JSON.parse(git("show", previous + ":demo/console/questions.json"));
+for (const sample of samples) {
+  const archived = originalExamples.find((example) => example.name === sample.name);
+  assert.ok(archived);
+  const adapted = adaptExample(
+    sample,
+    "account-003",
+    50000,
+    7,
+    100000,
+    previousV2.subjectAttributeNamespace,
+  );
+  assert.deepEqual(adapted.query, archived.query);
+}
+const toyInstructions = readFileSync(fromRoot("demo/toy/README-FOR-CONSOLE.md"), "utf8");
+for (const clause of archivedClauses) {
+  const quotedClause = `\`[${clause.map((term) => JSON.stringify(term)).join(", ")}]\``;
+  assert.ok(toyInstructions.includes(quotedClause), quotedClause);
+}
+console.log("Both example clauses agree with the toy instructions and use :person/placement");
 
 async function placements(connection) {
   const demo = Object.assign(Object.create(Demo.prototype), {
     connection,
+    db: connection.database,
     head: async () => ({ position: 7 }),
     reader: {
-      rows: async (_database, input) => {
+      rows: async (database, input) => {
+        assert.equal(database, connection.database);
         assert.deepEqual(input.entityIds, ["acct/example/pl:00000000"]);
         assert.equal(input.basis.recordedPosition, 7);
         return [{ entity_id: input.entityIds[0], attribute: legacyAttribute, recorded_at: 0 }];
@@ -110,12 +179,11 @@ async function placements(connection) {
 const previousCount = await placements(previousV2);
 const currentCount = await placements(converted[1]);
 assert.equal(currentCount, 1);
-const previousAttribute = exampleAttribute(previousV2);
 console.log(
   "Existing v2 connection:",
   previousCount,
   "archived placement(s); example key",
-  previousAttribute,
+  exampleClauses(previousV2)[0][1],
 );
 console.log(
   "New v2 connection:",
@@ -152,8 +220,4 @@ assert.equal(
   currentCount,
   "Existing v2 connection changed the archived placement count",
 );
-assert.equal(
-  previousAttribute,
-  legacyAttribute,
-  "Existing v2 connection changed the archived example key",
-);
+console.log("Independent archive compatibility checks completed");

@@ -92,6 +92,12 @@ reference to `Subject`, decided-on date) on `live`. Read the exact answers from 
 DESIGN.md 4.3. `columns[]` carry `note: "exact integer, evaluated as a number"` where it applies; `cursor` pages at the
 first page's position; `timing.consoleMs` is the console's evaluation time.
 
+The Console presets select the stored placement attribute automatically. For direct MCP `query` calls on the toy or the
+1 billion archive, replace `:subject/placement` with `:person/placement` in these two `where` clauses:
+
+- **This subject's tasks and their progress**, using toy subject 0: `["acct/account-003/pl:00000000", ":person/placement", "?placement"]`
+- **Tasks not complete, per subject**: `["?subject", ":person/placement", "?placement"]`
+
 **Step 3 (published): `change_feed` additions.** `entity` (that entity's transactions newest first, `before` to page
 back with the returned `nextBefore`), `actor`, `summary: true` with `after` (who changed since: `subjects[]` with
 `subject`, `account`, `root`, `transactions`, `factsChanged`, `lastPosition`; `transactionsRead`, `complete`,
