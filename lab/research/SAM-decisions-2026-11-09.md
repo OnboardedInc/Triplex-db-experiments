@@ -1379,3 +1379,9 @@ If we look at all the ways that Ben's talked about stuff and if we look at the T
 ## 2026-12-03 (about 16:50 EST): Sam, verbatim
 
 "Is there? I like the new sidebar group but why recipes? Is there something else besides recipes we could use because they're not really recipes? They're more like, call it, feature guides. That's better. I like your plan for these. Let's go at all those where you said"
+
+## 2026-12-03 (about 17:05 EST): Sam, verbatim
+
+"Wait it should be able to use its Granola connector. It has one. Also can you explain what "kind" means, two things, and how you're going to suggest it? What's activation position? What's activation again? I think I want to go with version instead of release and I think publish is better than make live. What are you saying about an account action that activates a policy and calculates every subject's answer? Can you explain that to me too? Just lay it out for me a little bit more but this is great stuff I think."
+
+Decisions in it: the noun is "version" (not "release"); the verb for making a version the one in use is "publish" (not "make live").
