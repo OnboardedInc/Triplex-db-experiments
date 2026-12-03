@@ -8808,3 +8808,11 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Machine deleted through the provider connector; server list read back empty; session key deleted; firewall deleted; archive bucket kept. Rented 4 h 50 min; the machine's counter read USD 5.28 against the USD 40 cap.
 - **Measured at 1 billion in this session:** Publish; index backfill; commit latency; removal on request (with one removal under load); question agreement (11 comparisons). **Not measured:** notices after a removal (read error), index cost on saves, catalogue cost, machine loss (left out).
 - Rename: the four test failures did not reproduce in 18 isolated runs on the branch and the base; both live runs green at `74b0327fb`; reviewer recheck running.
+
+## 2026-12-03 17:57 EST: docs section and names; rename at its second recheck; label change started
+
+- **Owner's decisions today:** the saved set of definitions is a "version" (not "release"); putting one into use is "publish" (not "make live"); the playground's account action is "Apply policy to account" (orchestrator's recommendation after a naming review of the owner's meeting notes; the owner asked what it does and was told it stores answers). Sidebar group "Feature guides". One Opus agent at xhigh for a final cohesion pass.
+- **Docs branch** `exp/DX-DOC6-guided-docs` `c80e6a377`: 37 pages. Page 10 is now "Entity types and versions" with two subpages (in code, at runtime); four benefit call-outs; the cohesion pass is running.
+- **Rename** `exp/DX-SUBJ1-subject-names` `6c305ddf1`: recheck findings fixed (older v2 connection files, direct MCP examples); second recheck running.
+- **DX-LBL1** (builder) started from the rename head: Console and playground labels and tool descriptions to the decided names, aliases only where cheap (`versionId`, `policyRunId`, `activationPosition`, `lastAnswerWritePosition`), nothing removed.
+- Order from here: recheck fit, merge rename and labels into the one branch with rc5's lab line, tag, upload the hosted snapshot, export, private repo CI, re-capture the docs' examples on a dedicated playground, independent fact review of the docs, release page numbers, tag 0.1.0, hand-over.
