@@ -1340,3 +1340,9 @@ And, while the plan was being written:
 
 - **Decisions in the message:** the illustrative passage given to the docs agent (the "Everything you store in Triplex is a fact about some subject..." opening) is approved as the voice. Beyond informing, each page states the "so what": the benefit, the contrast with what the reader would expect (for example from an ordinary database), and what is interesting about the behaviour.
 - **Reading (orchestrator's):** the "so what" is stated literally, as a consequence the reader can check in an example, not as praise of the product.
+
+### 2026-12-03 16:32 EST
+
+> Are the docs site updates all done from this round or are they still working?
+
+(A question; answered: the third pass is finished and served locally; two follow-ups remain. No decision in it.)
