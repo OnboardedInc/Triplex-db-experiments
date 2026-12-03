@@ -76,6 +76,7 @@ export type Catalogue = {
 export type Connection = {
   kind: "toy" | "1b";
   playground?: { validAt: number };
+  subjectAttributeNamespace?: string;
   database: string;
   label?: string;
   file?: string;

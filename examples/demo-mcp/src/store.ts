@@ -35,6 +35,7 @@ import {
   type DatomicRequestSample,
 } from "@triplex-build/triplex-datomic";
 import { Effect, Layer, ManagedRuntime, Scheduler } from "effect";
+import { subjectAttribute } from "../../shared/console-attributes.ts";
 import { DemoError } from "./errors.ts";
 import { GuardedClient } from "./guard.ts";
 
@@ -50,6 +51,7 @@ export type Connection = {
     removalExample?: { account: string; subject: number; subjectId: string };
   };
   unavailableTools?: Record<string, string>;
+  subjectAttributeNamespace?: string;
   database: string;
   scope: string;
   writeUrl: string;
@@ -460,6 +462,7 @@ export class Demo {
         entityIds: chosen.map((p) => p.root),
         basis: { recordedPosition: position, validAt: this.validNow() },
       });
+      const placement = subjectAttribute("placement", this.connection.subjectAttributeNamespace);
       return {
         account: account.account,
         subjects: chosen.map((p) => {
@@ -471,7 +474,7 @@ export class Demo {
             status:
               one(this.connection.playground ? ":subject/status" : ":placement/status")
                 ?.value_string ?? null,
-            placements: own.filter((r) => r.attribute === ":person/placement").length,
+            placements: own.filter((r) => r.attribute === placement).length,
             lastRecordedAt: iso(Math.max(...own.map((r) => r.recorded_at))),
           };
         }),

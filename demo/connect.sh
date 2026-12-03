@@ -11,6 +11,8 @@
 #
 # The address is never written into the repository; keep it in ~/.triplex-demo/server (one line, the IP or host name).
 set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+converter=$here/server/connection.mjs
 dir=$HOME/.triplex-demo
 mkdir -p "$dir"; chmod 700 "$dir"
 toy=0
@@ -35,7 +37,12 @@ if [[ $state == "$dir/connection.json" ]]; then control=$dir/tunnel.sock; else c
 if [[ -S $control ]]; then "${ssh_base[@]}" -S "$control" -O exit "$target" >/dev/null 2>&1 || true; rm -f "$control"; fi
 
 ready=$("${ssh_base[@]}" -o ConnectTimeout=15 "$target" "$ready_cmd")
-read -r remote_w remote_r < <(node -e 'const r = JSON.parse(process.argv[1]); if (r.version !== "triplex-demo-ready/2" || !r.workingCopy) throw Error("Server is not ready"); console.log(r.writePort, r.readPort)' "$ready")
+ports=$(node --input-type=module -e '
+  import { pathToFileURL } from "node:url";
+  const { readReady } = await import(pathToFileURL(process.argv[1]).href);
+  const ready = readReady(process.argv[2]);
+  console.log(ready.writePort, ready.readPort);' "$converter" "$ready")
+read -r remote_w remote_r <<< "$ports"
 
 # Two free local ports, never the lab's reserved ones.
 read -r local_w local_r < <(node -e '
@@ -49,10 +56,12 @@ read -r local_w local_r < <(node -e '
 "${ssh_base[@]}" -M -S "$control" -f -N -o ExitOnForwardFailure=yes \
   -L "127.0.0.1:$local_w:127.0.0.1:$remote_w" -L "127.0.0.1:$local_r:127.0.0.1:$remote_r" "$target"
 
-node - "$ready" "$local_w" "$local_r" "$state" <<'NODE'
-const fs = require("fs");
-const [ready, w, r, file] = process.argv.slice(2);
-const x = JSON.parse(ready);
+node --input-type=module - "$converter" "$ready" "$local_w" "$local_r" "$state" <<'NODE'
+import fs from "node:fs";
+import { pathToFileURL } from "node:url";
+const [converter, ready, w, r, file] = process.argv.slice(2);
+const { connectionFromReady, readReady } = await import(pathToFileURL(converter).href);
+const x = readReady(ready);
 const writeUrl = `http://127.0.0.1:${w}`, readUrl = `http://127.0.0.1:${r}`;
 (async () => {
   const get = async (url) => { const t = performance.now(); const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
@@ -60,11 +69,7 @@ const writeUrl = `http://127.0.0.1:${w}`, readUrl = `http://127.0.0.1:${r}`;
       server: Number(res.headers.get("x-tx2-gateway-micros")) / 1000 }; };
   await get(writeUrl + "/health"); await get(readUrl + "/health");
   const wb = await get(`${writeUrl}/v1/db/${x.database}/basis`), rb = await get(`${readUrl}/v1/db/${x.database}/basis`);
-  const connection = { version: "triplex-demo-connection/2", kind: x.kind, database: x.database, scope: x.scope,
-    writeUrl, readUrl, workingCopy: x.workingCopy === true, recordsAtBringUp: x.recordsAtBringUp, headAtBringUp: x.head,
-    physicalTAtBringUp: x.physicalT, sealed: x.sealed, roster: x.roster, clocks: x.clocks ?? null,
-    lastRecordedAtBringUp: x.lastRecordedAt ?? null, loaderPositionRows: x.loaderPositionRows === true,
-    memory: x.memory ?? null, pinnedReads: x.pinnedReads ?? null, workingCopyMadeAt: x.workingCopyMadeAt ?? null, readyAt: x.startedAt ?? null, connectedAt: new Date().toISOString() };
+  const connection = connectionFromReady(x, writeUrl, readUrl);
   fs.writeFileSync(file + ".tmp", JSON.stringify(connection, null, 2) + "\n", { mode: 0o600 });
   fs.renameSync(file + ".tmp", file);
   console.log(`CONNECTED ${x.kind === "1b" ? "1 billion database" : "toy database"}: head ${wb.body.position.v} (read gateway ${rb.body.position.v}), ` +
