@@ -80,6 +80,9 @@ export function loadConnection(file = stateFile()): Connection {
     throw new Error(`Not a demo connection file: ${file}. Run demo/connect.sh first.`);
   if ("s2-" + Buffer.from(c.scope).toString("base64url") !== c.database)
     throw new Error("Connection file scope and database differ");
+  // [DX-SUBJ1] Why: saved v2 files predate the namespace and already identify playground databases.
+  // Rejected: requiring a reconnect (a Console-only restart reuses the saved connection).
+  c.subjectAttributeNamespace ??= c.playground ? "subject" : "person";
   return c;
 }
 
