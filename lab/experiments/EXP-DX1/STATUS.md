@@ -8777,3 +8777,10 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Docs:** a second, guided version by a Fable agent at Sam's request (branch `exp/DX-DOC6-guided-docs`); three
   rounds of his feedback on voice recorded in the decisions file. **Names:** "person" renamed to "subject" in the
   playground, Console and demo tools (`exp/DX-SUBJ1-subject-names`), gates being completed.
+
+## 2026-12-03 16:35 EST: rename gates read; one red gate sent back; removal still running
+
+- **Rename (DX-SUBJ1, resume 1):** branch head `a92197ce9`. Green: source install and build, 10 unit checks, Console Chromium 5, playground start and stop with all 13 actions at 200, exported install, build and `pnpm check`, hosted snapshot built and verified (8,527,718 bytes, not uploaded). Red: the extended Console tools run stopped at tool 17 of 27 because the Console write guard reserves the whole `:subject/` namespace and the playground's fields now live there.
+- **Ruling:** the guard reserves `:subject/account` and `:subject/member` exactly (the two names the product gives meaning to); other reserved prefixes unchanged. Builder resumed (resume 2) to make the change, add cases and rerun the red gate, the export and the checks.
+- **Cloud session:** removal on rc4 is in its staged history check (841 s at 16:34 EST); timer healthy; spend USD 4.07 of 39.
+- **Docs:** third pass at `f141f7530`; local preview restarted on port 4189.
