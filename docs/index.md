@@ -8,9 +8,12 @@ Triplex 0.1 stores facts about subjects. A subject is the record those facts des
 an invented onboarding record with a status. Version 0.1 keeps its accounts in one Datomic database.
 Datomic is the database engine, and PostgreSQL stores its records on disk.
 
+The hosted documentation accepts Onboarded email addresses only. Sign in with the one-time code
+sent to your email address.
+
 The playground runs the browser Console and a local application programming interface (API) from
 one checkout. The API lets a local client read or change a subject. The checkout includes the small
-data set. A larger optional release data set is still pending. [Getting started](/getting-started)
+data set. The launcher can also load a prepared data set from an external source. [Getting started](/getting-started)
 
 ## Read and edit a subject in the Console
 

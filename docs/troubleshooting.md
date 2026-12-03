@@ -22,10 +22,10 @@ data set is in the checkout. The launcher prints the ready addresses after the C
 
 ## Choose a different port
 
-| Startup error                               | What to do                                                                                                                                |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `Use a different port for each listener`    | Give the playground API, Console, write gateway and read gateway different ports. A [gateway](/console) sends requests to Datomic.        |
-| `EADDRINUSE` when the playground API starts | Choose a free port with `--port`. The API and Console use local listeners. Docker binds the two gateway ports. [Port settings](/settings) |
+| Startup error                            | What to do                                                                                                                                                       |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Use a different port for each listener` | Give the playground API, Console, write gateway and read gateway different ports. A [gateway](/console) sends requests to Datomic.                               |
+| A playground port is in use              | Pass `0` to the option for that listener to choose a free port. The API, Console, write gateway and read gateway each have an option. [Port settings](/settings) |
 
 ## Stop an incomplete start and retry
 
@@ -36,14 +36,12 @@ data set is in the checkout. The launcher prints the ready addresses after the C
 3. Fix the cause shown in the first terminal. Run `pnpm playground start` again. The lab restart
    returned HTTP 200 from `/health` and reloaded the original note.
 
-## To confirm at the release candidate
+## Diagnose download, Docker and stop errors
 
-| Unverified symptom                                                                     | What to check                                                                                                                          |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Datomic download or checksum error                                                     | Check the connection for downloads and the reported file. The checksum checks that the downloaded bytes match the expected file.       |
-| Download, extraction or image build reports a space error                              | Check free disk space on the host and inside Docker. Building the image needs room for the unpacked distribution and the images.       |
-| Docker command fails because Docker is stopped                                         | Check that Docker is running and that the terminal uses the local daemon, the process that owns the containers.                        |
-| Stop cannot reach the launcher, or reports that the run directory is being initialized | If the first terminal is active, press **Ctrl+C** there and wait for cleanup. Try stop again once initialization or shutdown finishes. |
-
-An ordinary laptop with Docker still needs the clean startup and stop check in
-[Getting started](/getting-started#to-confirm-at-the-release-candidate).
+| What you see                                               | What to do                                                                                                               |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Datomic download returns an HTTP error                     | Check the download connection and use the status code in the error to diagnose the failure.                              |
+| `Datomic distribution checksum mismatch`                   | The downloaded bytes differ from the pinned checksum. Retry after checking the download connection.                      |
+| Download, extraction or image build runs out of disk space | Check free disk space on the host and inside Docker. The unpacked distribution and Docker images both need space.        |
+| Docker reports it cannot connect to the daemon             | Start Docker and check that the terminal selects the local Docker service. [Settings](/settings)                         |
+| Stop cannot reach the launcher or the run has no owner yet | Press **Ctrl+C** in the terminal running the playground and wait for cleanup. Run `pnpm playground stop` again to check. |

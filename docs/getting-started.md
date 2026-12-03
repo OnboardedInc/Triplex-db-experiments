@@ -32,15 +32,15 @@ and prepares the Docker images. It seeds the database by writing the small inven
 from the checkout, then builds the question index for names and statuses before the Console opens.
 The lab run indexed 436 entries at position 89. That step took about 0.11 seconds.
 
-The lab run with assigned ports printed these lines.
+The Console and API listen on IPv4 loopback. The launcher prints the default ports and the paths below.
 
-| Startup line          | What to use it for                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------------ |
-| `Triplex Console:`    | Open the browser Console.                                                                              |
-| `Triplex playground:` | Use this address for the local application programming interface (API) or the compact playground page. |
-| `OpenAPI:`            | Read the machine-readable list of operations and their inputs, such as the fields for `current`.       |
-| `MCP:`                | Connect a [Model Context Protocol client](/agents) to the playground actions over HTTP.                |
-| `claude mcp add`      | Register the separate Console tools [over standard input and output](/agents).                         |
+| Startup line          | Default address or command              | What to use it for                                                    |
+| --------------------- | --------------------------------------- | --------------------------------------------------------------------- |
+| `Triplex Console:`    | Port `4187`, path `/`                   | Open the browser Console.                                             |
+| `Triplex playground:` | Port `4186`, path `/`                   | Use the local API or the compact playground page.                     |
+| `OpenAPI:`            | Port `4186`, path `/openapi.json`       | Read the list of API operations and their inputs.                     |
+| `MCP:`                | Port `4186`, path `/mcp`                | Connect a [Model Context Protocol client](/agents) over HTTP.         |
+| `claude mcp add`      | `triplex-playground-console` tool group | Register the Console tools [over standard input and output](/agents). |
 
 [Read a subject through the local API](/local-api) · [Diagnose startup](/troubleshooting)
 
@@ -54,15 +54,7 @@ The lab run with assigned ports printed these lines.
    pnpm playground stop
    ```
 
-The lab stop printed `Stopped the playground and removed its database.` Both local addresses
-stopped responding. The lists of the run's Docker containers, volumes, network and built image
-were empty. A second stop with no active run prints `The playground is stopped.`
-
-Stopping removes the local database and your edits. A Docker volume is where the database keeps
-its files for that run.
-
-## To confirm at the release candidate
-
-- Start from a clean clone of the private release on an ordinary laptop with Docker and no lab
-  reservation. Confirm that the default addresses and connection lines match the release launcher.
-- Stop that run and confirm the message and the deletion of its local database and Docker resources.
+The stop command closes both local listeners and removes the run's Docker containers, volumes,
+network and built image. This deletes the local database and your edits. The command prints
+`Stopped the playground and removed its database.` after cleanup. A stop with no active run
+prints `The playground is stopped.`

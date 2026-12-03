@@ -1,6 +1,8 @@
 # Measured results and known limits
 
-The 0.1 release decision accepts the earlier performance results as close enough for internal use. Open performance targets move to 0.2. These tests ran on dedicated physical servers. A matched scorecard at both database sizes on the release candidate remains unmeasured.
+The 0.1 release decision accepts the earlier performance results as close enough for internal use. Open performance targets move to 0.2. The results below came from earlier tests on dedicated physical servers.
+
+Matched scorecard at both database sizes. Measured after the release candidate.
 
 ## Fresh and one-billion-record workloads
 
@@ -103,7 +105,15 @@ The verdicts are in fresh and one-billion-record order. Each row links to the fu
 - **Tuned pinned reads at one billion.** The separate `RD3` test used both pinned options, three read cores, a 3 GiB reader cache and about 23 subject saves/s. [Release profile](/profile)
 - **Separate fresh tests.** Publish used the `f5f8c09ff` runner, the import comparison used `0f12be1de`, and the two-machine drill used `b03e806fd`.
 
-## Protected reads and feed recovery limits
+## Known limits
+
+| Limit                                        | Effect in 0.1                                                                                                                                                                                                                                                            |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Derived copies option                        | Removal from stored copies such as notice and delivery records requires separate verification. The option is outside the 0.1 profile. [Roadmap](/roadmap)                                                                                                                |
+| Removal suite 7 under the database-wide rule | Some database-wide completion cases leave the removal acknowledgment record incomplete. The profile sets `TX2_REMOVAL_WORKER_DATABASE_WIDE=0` and `TX2_REMOVAL_WORKER_COMPLETE_MS=0`. The reported suite 7 result used the per-account rule. [Release profile](/profile) |
+| Stored-function identity                     | The order in which gateway code loads can change generated names and therefore the hash of a stored function, even when its behavior is unchanged. Check function identities before using a new gateway build with an existing database.                                 |
+
+### Protected reads and feed recovery
 
 Read protected values by subject or assertion ID on a supported route. A protected value is never looked up by value. The playground branch configures its removal demo, and a clean-clone run returned HTTP 200 with a receipt and checked the marker at the original position. This result covers one invented value in the demo database. [Removal on request](/removal)
 
