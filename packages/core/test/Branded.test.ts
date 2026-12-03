@@ -1,7 +1,14 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { DatabaseId, EntityId, TransactionId, TripleId, isRemovalTransactionId, unsafe } from "../src/Branded.js";
+import {
+  DatabaseId,
+  EntityId,
+  TransactionId,
+  TripleId,
+  isRemovalTransactionId,
+  unsafe,
+} from "../src/Branded.js";
 
 describe("branded ID constructors", () => {
   it.each([
@@ -25,7 +32,9 @@ describe("branded ID constructors", () => {
 describe("transaction IDs of the journal", () => {
   const removal = "_tx/erase-5ae9d1a2-4da6-48e3-b52e-75eaca0f1d2e";
   it("accepts a client transaction and a removal, nothing else", () => {
-    expect(unsafe.transactionId("_tx/01ARZ3NDEKTSV4RRFFQ69G5FAV")).toBe("_tx/01ARZ3NDEKTSV4RRFFQ69G5FAV");
+    expect(unsafe.transactionId("_tx/01ARZ3NDEKTSV4RRFFQ69G5FAV")).toBe(
+      "_tx/01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    );
     expect(unsafe.transactionId(removal)).toBe(removal);
     expect(Schema.decodeSync(TransactionId)(removal)).toBe(removal);
     for (const bad of [
