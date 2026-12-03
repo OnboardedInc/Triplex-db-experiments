@@ -73,6 +73,23 @@ export CARD_PERMITS
    $DEMO_TRACE_COMPONENTS =~ ^(node|gateway|tx-jfr|gw-jfr|postgres)(,(node|gateway|tx-jfr|gw-jfr|postgres))*$ ]] ||
   { echo "session.sh: a setting is out of range (WAL_DEVICE STAGE_CARD_DRY CARD_PERMITS CARD_PARTS VERIFY_SAMPLES REBUILD_DRY_RUN DEMO_TRACE A1_* PERMITS_LINE PUBLISH_BESIDE)" >&2; exit 2; }
 card_parts_list=${CARD_PARTS//,/ }
+# [DX-SRV9] Why: describe and launch use the same card arguments, including the real sequence scope.
+# Rejected: a dry description that only confirms the launcher exists.
+card_launch_args() {
+  card_launch=(--arm "$1" --age "$2" --tape "$3" --profile "$4" --credit-mode rolling6 --window-seconds "$5")
+  if [[ $6 == tuned ]]; then
+    card_launch+=(--reader tuned)
+    if [[ -n $CARD_PERMITS ]]; then card_launch+=(--read-permits "$CARD_PERMITS"); fi
+  fi
+  if [[ -n ${CROSS:-} ]]; then card_launch+=(--cross-index "$CROSS"); fi
+  if [[ ${CARD_LOADED_ONLY:-0} == 1 ]]; then card_launch+=(--loaded-only); fi
+}
+commits_card() { CARD_LOADED_ONLY=1 "$1" "$2" 2 1B production-S-noburst server-32 300 tuned; }
+describe_card() {
+  local card_launch=()
+  card_launch_args "${@:2}"
+  printf '[srv6] card options %s\n' "${card_launch[*]}"
+}
 if [[ $SESSION == srv6 && $action == srv6-describe ]]; then
   case $step in
     stage|p1|q1|q2|q3) target=srv2/session.sh;;
@@ -86,6 +103,7 @@ if [[ $SESSION == srv6 && $action == srv6-describe ]]; then
   [[ -f "$here/../$target" ]] || { echo "[srv6] missing driver $target" >&2; exit 2; }
   case $target in *.sh) bash -n "$here/../$target";; *.mjs) node --check "$here/../$target";; esac
   case $step in
+    commits) commits_card describe_card "$OUT_ROOT/card";;
     removal) bash "$here/../$target" --describe "$OUT_ROOT" off "$STAGED_ROW_LIMIT"
              bash "$here/../$target" --describe "$OUT_ROOT" on "$STAGED_ROW_LIMIT";;
     catalogue-pair) node "$here/../$target" --describe;;
@@ -257,20 +275,14 @@ server_env() {
   mkdir -p "$SCORECARD_WAL_DIRECTORY" "$WAL_DIR"
 }
 part() {  # $1 part, $2 new copy, $3 campaign, $4 fresh|1B, $5 tape, $6 profile, $7 window seconds, $8 reader; $EXTRA; $CROSS
-  local source aged=() reader=() cross=() scope=()
+  local source aged=() card_launch=()
   if [[ $4 == 1B ]]; then source=${PART_SOURCE:-$AGED_PGDATA_SOURCE}; aged=(--aged-bundle "$AGE_HANDOFF_JSON" --aged-bundle-sha256 "$AGE_HANDOFF_SHA256")
   else need FRESH_PGDATA_SOURCE; source=$FRESH_PGDATA_SOURCE; fi
-  if [[ $8 == tuned ]]; then
-    reader=(--reader tuned)
-    if [[ -n $CARD_PERMITS ]]; then reader+=(--read-permits "$CARD_PERMITS"); fi
-  fi
-  [[ -n ${CROSS:-} ]] && cross=(--cross-index "$CROSS")
-  if [[ ${CARD_LOADED_ONLY:-0} == 1 ]]; then scope=(--loaded-only); fi
+  card_launch_args "$1" "${@:4}"
   env "PATH=$BUILD/tools/bin:$PATH" "DX_V01_BUILD_RECEIPT=$BUILD/BUILD-v0.1.json" ${EXTRA:-} \
     "AGE_JAVA=$AGE_JAVA" "AGE_DATOMIC_HOME=$AGE_DATOMIC_HOME" DX_W1_SERIAL_APPLY=0 PREP1_LOOKUP_EVERY=0 \
     ${DX_DRY_RUN_FIRST_OFFER:+DX_DRY_RUN_FIRST_OFFER=1} \
-    "$BUILD/tools/bin/node" lab/bin/scorecard.mjs --commit "$COMMIT" --out "$3" --arm "$1" \
-    --age "$4" --tape "$5" --profile "$6" "${reader[@]}" "${cross[@]}" "${scope[@]}" --credit-mode rolling6 --window-seconds "$7" \
+    "$BUILD/tools/bin/node" lab/bin/scorecard.mjs --commit "$COMMIT" --out "$3" "${card_launch[@]}" \
     --jvm j21-g1 --write-jvm j21-g1 --tx-jvm j25-zgc --wal-directory "$SCORECARD_WAL_DIRECTORY" \
     --seed "$SCALE1_IMAGE" --image-sha256 "$SCALE1_IMAGE_SHA256" --transfer-sha256 "$SCALE1_TRANSFER_SHA256" \
     "${aged[@]}" --pgdata-source "$source" --pgdata "$2"
@@ -515,7 +527,7 @@ a9)  # two readers (RD5 command 2): machine B runs the second reader, machine A 
   fi;;
 a4)  # the full card on the merged head: tuned reader, 12 permits, product save path, read options, classification
   if ((dry)); then run_step "EXTRA=$comparison_product_opts $(read_opts)" -- dry_card a4 $comparison_product_opts $(read_opts)
-  else server_env; run_step "EXTRA=$comparison_product_opts $(read_opts)" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
+  else server_env; run_step "EXTRA=$comparison_product_opts $(read_opts)" -- bash -c "$(declare -f make_copy remove_copy copy_shape card_launch_args part card_parts need); set -e
       EXTRA='$comparison_product_opts $(read_opts)' card_parts '$OUT_ROOT/a4/card' '$card_parts_list' 1B production-S-noburst server-32 300 tuned
       env PATH=$BUILD/tools/bin:\$PATH $BUILD/tools/bin/node lab/bin/scorecard.mjs --assemble --commit $COMMIT --out '$OUT_ROOT/a4/card'"; fi;;
 b1)  # bring-up 1: journal probe, ID lists, sweep arms A and B (B writes, last), shapes arm C
@@ -569,7 +581,7 @@ b5|q3)  # the index save pair: card parts CARD_PARTS, index off and on, on copie
     # [DX-SRV9] Why: the single-part pair compares the loaded measurements on independent copies.
     # Rejected: taking the first-offer exemption or running the zero-reader arm in both groups.
     [[ $CARD_PARTS != 2 ]] || loaded_only=1
-    run_step "EXTRA=$comparison_product_opts" "parts=$CARD_PARTS" "loadedOnly=$loaded_only" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
+    run_step "EXTRA=$comparison_product_opts" "parts=$CARD_PARTS" "loadedOnly=$loaded_only" -- bash -c "$(declare -f make_copy remove_copy copy_shape card_launch_args part card_parts need); set -e
       make_copy $SCRATCH/verify-copy $SCRATCH/backfilled
       $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq1/server.ts verify --commit $COMMIT \
         --declaration lab/experiments/EXP-DX1/xq1/declarations/deep-6.json --aged-bundle $AGE_HANDOFF_JSON --aged-bundle-sha256 $AGE_HANDOFF_SHA256 \
@@ -701,18 +713,18 @@ a6)  # optional: settlement beside saves, three accounts at 1 billion (ACT7 (b))
       act7_discard"; fi;;
 a7)  # optional: tape M with the creation option (S4's arm F)
   if ((dry)); then TOY_TAPE=production-M run_step "EXTRA=$comparison_product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1" -- dry_card a7 $comparison_product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1
-  else server_env; run_step "EXTRA=$comparison_product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
+  else server_env; run_step "EXTRA=$comparison_product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1" -- bash -c "$(declare -f make_copy remove_copy copy_shape card_launch_args part card_parts need); set -e
       EXTRA='$comparison_product_opts DX_S3_OWNERS=1 DX_S4_CREATE=1' card_parts $OUT_ROOT/a7/card-m '1 2' 1B production-M server-32 300 tuned"; fi;;
 a8)  # optional: the 1,024-seat step with the waiting-read bound off and at 128, tuned reader, 90 s cells
   if ((dry)); then run_step -- plan_dry lab/experiments/EXP-DX1/w3/threads-sampler.sh
-  else server_env; run_step -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
+  else server_env; run_step -- bash -c "$(declare -f make_copy remove_copy copy_shape card_launch_args part card_parts need); set -e
       for a in off on; do limit=; [[ \$a == on ]] && limit=DX_READ_WAIT_LIMIT=128
         bash lab/experiments/EXP-DX1/w3/threads-sampler.sh $OUT_ROOT/a8/rq-\$a-threads.jsonl & sampler=\$!
         EXTRA=\"DX_THREAD_COUNTERS=1 $(read_opts) \$limit\" card_parts $OUT_ROOT/a8/rq-\$a '1 2' 1B production-S-noburst server-32 90 tuned
         wait \$sampler; done"; fi;;
 b8)  # optional: the card on the fresh database (430 million records), as A4
   if ((dry)); then run_step -- plan_dry lab/bin/scorecard.mjs
-  else server_env; need FRESH_PGDATA_SOURCE; run_step "EXTRA=$comparison_product_opts $(read_opts)" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
+  else server_env; need FRESH_PGDATA_SOURCE; run_step "EXTRA=$comparison_product_opts $(read_opts)" -- bash -c "$(declare -f make_copy remove_copy copy_shape card_launch_args part card_parts need); set -e
       PART_SOURCE=$FRESH_PGDATA_SOURCE EXTRA='$comparison_product_opts $(read_opts)' card_parts $OUT_ROOT/b8/card '1 2 3' fresh production-S-noburst server-32 300 tuned
       env PATH=$BUILD/tools/bin:\$PATH $BUILD/tools/bin/node lab/bin/scorecard.mjs --assemble --commit $COMMIT --out $OUT_ROOT/b8/card"; fi;;
 commits|removal|loss|catalogue-pair)
@@ -721,8 +733,8 @@ commits|removal|loss|catalogue-pair)
   case $step in
     commits)
       release_product_opts=$(node "$repo/profiles/v0.1.mjs" server-writer | paste -sd ' ' -)
-      CARD_LOADED_ONLY=1 EXTRA="$release_product_opts $(read_opts)" run_step reader=tuned "permits=$CARD_PERMITS" "writer=$release_product_opts" tape=production-S-noburst scope=loaded-only -- card_parts \
-        "$EVID/card" 2 1B production-S-noburst server-32 300 tuned;;
+      EXTRA="$release_product_opts $(read_opts)" run_step reader=tuned "permits=$CARD_PERMITS" "writer=$release_product_opts" tape=production-S-noburst scope=loaded-only -- \
+        commits_card card_parts "$EVID/card";;
     removal)
       notices=off
       if [[ -n ${SRV6_NOTICES_REF:-} ]]; then

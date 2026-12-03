@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -145,7 +146,24 @@ test("a dry run may start a later part in its own campaign, and only in a dry ru
 test("SRV6 commits can start and complete only the headline loaded arm in real mode", (t) => {
   assert.notEqual(process.env.DX_DRY_RUN_FIRST_OFFER, "1");
   const f = fixture(t, true);
-  assert.deepEqual(sequenceProgress(f.campaign, undefined, 2, true), { previous: [], elapsed: 0 });
+  const settings = path.join(path.dirname(f.campaign), "settings");
+  fs.writeFileSync(settings, [
+    "SESSION=srv6", "MACHINE=A", `COMMIT=${f.source}`, "OUT_ROOT=/toy",
+    "PRICE_PER_HOUR=1.09", "SPEND_BEFORE=0", "STOP_NEW_STEP=36", "DELETE_AT=39",
+    "CLEANUP_MINUTES=30", "MACHINE_A_STARTED=1",
+  ].join("\n") + "\n");
+  const description = execFileSync("bash", [path.join(import.meta.dirname, "../srv2/session.sh"),
+    "commits", "--settings", settings, "--action", "srv6-describe"], { encoding: "utf8", env: { ...process.env, CROSS: "" } });
+  const prefix = "[srv6] card options ";
+  const launch = description.split("\n").find(line => line.startsWith(prefix));
+  assert(launch, "SRV6 commits did not describe its launch arguments");
+  const args = launch.slice(prefix.length).split(" ");
+  const arm = Number(args[args.indexOf("--arm") + 1]);
+  const loadedOnly = args.includes("--loaded-only");
+  assert.deepEqual(sequenceProgress(f.campaign, undefined, arm, loadedOnly), { previous: [], elapsed: 0 });
+  assert.deepEqual(args, ["--arm", "2", "--age", "1B", "--tape", "production-S-noburst",
+    "--profile", "server-32", "--credit-mode", "rolling6", "--window-seconds", "300",
+    "--reader", "tuned", "--read-permits", "12", "--loaded-only"]);
   assert.throws(() => sequenceProgress(f.campaign, undefined, 1, true), /run arm 2/);
   assert.throws(() => sequenceProgress(f.campaign, f.seq, 2, false), /scope changed/);
   assert.deepEqual(f.begin(2, 100), { previous: [], elapsed: 0 });
