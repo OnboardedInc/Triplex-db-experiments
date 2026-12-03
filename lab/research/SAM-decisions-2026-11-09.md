@@ -1385,3 +1385,7 @@ If we look at all the ways that Ben's talked about stuff and if we look at the T
 "Wait it should be able to use its Granola connector. It has one. Also can you explain what "kind" means, two things, and how you're going to suggest it? What's activation position? What's activation again? I think I want to go with version instead of release and I think publish is better than make live. What are you saying about an account action that activates a policy and calculates every subject's answer? Can you explain that to me too? Just lay it out for me a little bit more but this is great stuff I think."
 
 Decisions in it: the noun is "version" (not "release"); the verb for making a version the one in use is "publish" (not "make live").
+
+## 2026-12-03 (about 17:45 EST): Sam, verbatim
+
+"have one more opus agent on xhigh look over all the pages at the end and make sure they are cohesive together also, once the dynamic workflow and all pages are written"
