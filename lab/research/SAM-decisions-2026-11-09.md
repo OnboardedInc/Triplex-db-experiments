@@ -1365,3 +1365,9 @@ I think the entity types in the console need to be. I think there should be two 
 - You can define entities and releases at runtime. Manage entities at runtime should be its own page underneath entity types and releases.
 The first page should be manage entity types in code and that should be the first page that explains that.
 Does that make sense? Play it back to me real quick but this is what I'm asking about. This is a huge benefit of how this stuff works. We should definitely talk about it."
+
+## 2026-12-03 (after 16:40 EST): Sam, verbatim
+
+"Also have an Astra agent in the background check something for me. I want to look at Granola and I want to figure out: are all the names that we're using for release versus publish (versus all the nouns and verbs that are part of the way that this all runs) names that Ben would understand and agree with?
+
+If we look at all the ways that Ben's talked about stuff and if we look at the Triplex project itself and other things in the world VM, like space, could you have an Astra agent on high go and look through Granola and everything (to figure out if there are better names)? Also have it produce a report that explains what all the names are, what they do, and how the whole lifecycle and everything works, right? Have it be an Astra agent on high effort."
