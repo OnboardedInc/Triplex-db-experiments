@@ -71,6 +71,27 @@ check loss loss-b B pair-b 0
 check loss loss-refused A costly-pair 98
 check finish finish A finish 0
 check finish finish-cutoff A deletion 99
+for role in A B; do
+  archive_out=$out/finish-body-$role
+  mkdir "$archive_out"
+  printf 'fresh nested evidence\n' > "$archive_out/trace.tar.gz"
+  printf 'old readiness\n' > "$archive_out/deletion-ready.json"
+  bash "$here/../srv2/finish.sh" "$archive_out" "$role"
+  archive=$archive_out/srv2-$role-evidence.tar.gz
+  [[ $(tar -xOzf "$archive" ./trace.tar.gz) == 'fresh nested evidence' ]]
+  [[ $(tar -tzf "$archive") == $'./\n./trace.tar.gz' ]]
+  node - "$archive_out" "$role" <<'JS'
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { createHash } = require("node:crypto");
+const [out, role] = process.argv.slice(2);
+const name = "srv2-" + role + "-evidence.tar.gz";
+const sha = createHash("sha256").update(fs.readFileSync(out + "/" + name)).digest("hex");
+const ready = JSON.parse(fs.readFileSync(out + "/deletion-ready.json", "utf8"));
+assert.deepEqual([ready.machine, ready.archive, ready.sha256], [role, name, sha]);
+assert.equal(fs.readFileSync(out + "/SHA256SUMS", "utf8"), sha + "  " + name + "\n");
+JS
+done
 check stage stage-cutoff A deletion 99
 node - "$out/deletion/toy/STOP-DELETE-NOW" "$source" "$out/deletion.settings" <<'JS'
 const assert = require("node:assert/strict");

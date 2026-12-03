@@ -155,10 +155,14 @@ if [[ $toy == 1 ]]; then
     done_step
   fi
 else
-  if [[ $reset == 1 && -e $work ]]; then rm -rf --one-file-system -- "$work"; fi
+  if [[ $reset == 1 ]]; then rm -rf --one-file-system -- "$work" "$work.partial"; fi
   if [[ ! -e $work ]]; then
     step copy
     mkdir -p "$(dirname "$work")"
+    # [DX-SRV9] Why: an interrupted copy can already have this name and cp would nest the cluster into it.
+    # Rejected: treating a leftover partial directory as a clean destination.
+    [[ ! -e $work.partial && ! -L $work.partial ]] ||
+      { echo 'demo-up: incomplete working copy exists; use --reset' >&2; exit 2; }
     cp -a -- "$original" "$work.partial"
     mv "$work.partial" "$work"
     fresh=1

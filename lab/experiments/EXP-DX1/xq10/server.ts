@@ -76,14 +76,17 @@ async function sweepSplit(q: any, kind: { prefix: string; shape?: string }, p: {
     merged.counts = [...m.values()].sort((x, y) => (JSON.stringify(x.value ?? "￿") < JSON.stringify(y.value ?? "￿") ? -1 : 1));
   }
   return { merged, ms, listed: results.reduce((n: number, r: any) => n + r.examined.idsListed, 0), subjects: results.reduce((n: number, r: any) => n + r.examined.subjectsRead, 0),
-    positions: [...new Set(results.map((r: any) => r.position))], segments: results.reduce((n: number, r: any) => n + r.examined.segmentsLoaded, 0) };
+    positions: [...new Set(results.map((r: any) => r.position))], validTimes: [...new Set(results.map((r: any) => r.validAt))],
+    segments: results.reduce((n: number, r: any) => n + r.examined.segmentsLoaded, 0) };
 }
 
 const S = (v: string) => ({ type: "string", value: v });
 const kinds = { profiles: { prefix: "wk:" }, tasks: { prefix: "i9:" }, subjects: { prefix: "pl:", shape: "pl:{8 digits}" } };
 const questions: { name: string; kind: keyof typeof kinds; q: any; valid: number[] }[] = [
   { name: "Q1 profiles with background pending", kind: "profiles", q: { where: [{ attribute: ":person/custom-background", op: "eq", value: S("pending") }], result: "count" }, valid },
-  { name: "Q1 ids", kind: "profiles", q: { where: [{ attribute: ":person/custom-background", op: "eq", value: S("pending") }], result: "ids", limit: 1000 }, valid: [now] },
+  // [DX-SRV9] Why: the eleven-agreement gate was only running ten checks. Compare the exact IDs at the past pin too.
+  // Rejected: counting a retried or repeated comparison as the missing check.
+  { name: "Q1 ids", kind: "profiles", q: { where: [{ attribute: ":person/custom-background", op: "eq", value: S("pending") }], result: "ids", limit: 1000 }, valid },
   { name: "Q2 profiles starting 2026-11-02 to 03", kind: "profiles", q: { where: [{ attribute: ":person/custom-start", op: "range", from: S("2026-11-02"), toExclusive: S("2026-11-04") }], result: "count" }, valid },
   { name: "Q3 subjects", kind: "subjects", q: { where: [], result: "count" }, valid },
   { name: "Q4 tasks complete with progress 10 or more", kind: "tasks", q: { where: [{ attribute: ":task/status", op: "eq", value: S("complete") }, { attribute: ":task/progress", op: "range", from: { type: "integer", value: "10" } }], result: "count" }, valid: [now] },
@@ -106,12 +109,15 @@ for (const { name, kind, q, valid: vs } of questions) for (const v of vs) {
   // The parts must cover the kind: every ID of the kind (its shape kept) was examined by exactly one part.
   assert.equal(sweep.subjects, split.get(kind).total, `${name}: the parts examined ${sweep.subjects} IDs, the kind has ${split.get(kind).total}`);
   const idx = { ids: index.ids ? [...index.ids].sort() : null, count: index.count ?? null, counts: index.counts ?? null };
-  const same = key(idx) === key(sweep.merged) && sweep.positions.length === 1 && sweep.positions[0] === head && auto.route === "index" && key(auto) === key(index);
+  const same = key(idx) === key(sweep.merged) && sweep.positions.length === 1 && sweep.positions[0] === head &&
+    sweep.validTimes.length === 1 && sweep.validTimes[0] === v && index.position === head && index.validAt === v &&
+    auto.position === head && auto.validAt === v && auto.route === "index" && key(auto) === key(index);
   compared++; if (!same) differences++;
   log("question", { name, validAt: v, same, index: { count: idx.count, ids: idx.ids?.length ?? null, groups: idx.counts?.length ?? null, ms: Math.round(indexMs), pages: index.pages, entries: index.examined.indexEntries, entityReads: index.examined.entityReads, segments: index.examined.segmentsLoaded },
     sweep: { count: sweep.merged.count, ids: sweep.merged.ids?.length ?? null, ms: Math.round(sweep.ms), parts: split.get(kind).prefixes.length, listed: sweep.listed, subjects: sweep.subjects, segments: sweep.segments },
     autoRoute: auto.route, ...(same ? {} : { indexAnswer: key(idx).slice(0, 400), sweepAnswer: key(sweep.merged).slice(0, 400) }) });
 }
-log("PASS?", { compared, differences, head, epoch });
+assert.equal(compared, 11, "Expected eleven question agreements");
+log("agreement", { compared, differences, head, epoch });
 client.close();
 process.exitCode = differences ? 1 : 0;

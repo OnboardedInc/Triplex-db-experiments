@@ -75,7 +75,8 @@ export CARD_PERMITS
 card_parts_list=${CARD_PARTS//,/ }
 if [[ $SESSION == srv6 && $action == srv6-describe ]]; then
   case $step in
-    stage|p1|q1|q2|q3|finish) target=srv2/session.sh;;
+    stage|p1|q1|q2|q3) target=srv2/session.sh;;
+    finish) target=srv2/finish.sh;;
     removal) target=srv6/removal.sh;;
     commits) target=v01/run.ts;;
     loss) target=srv6/loss.sh;;
@@ -564,14 +565,18 @@ b5|q3)  # the index save pair: card parts CARD_PARTS, index off and on, on copie
   # [DX-SRV4] Every copy of the backfilled database is made first and checked against it (make_copy: same file bytes
   # and entry count, its "used" marker removed); SRV3's b5 asked the verify to open a copy nothing had made.
   if ((dry)); then run_step -- plan_dry lab/bin/scorecard.mjs lab/experiments/EXP-DX1/xq1/server.ts lab/experiments/EXP-DX1/xq1/declarations/deep-6.json
-  else server_env; run_step "EXTRA=$comparison_product_opts" "parts=$CARD_PARTS" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
+  else server_env; loaded_only=0
+    # [DX-SRV9] Why: the single-part pair compares the loaded measurements on independent copies.
+    # Rejected: taking the first-offer exemption or running the zero-reader arm in both groups.
+    [[ $CARD_PARTS != 2 ]] || loaded_only=1
+    run_step "EXTRA=$comparison_product_opts" "parts=$CARD_PARTS" "loadedOnly=$loaded_only" -- bash -c "$(declare -f make_copy remove_copy copy_shape part card_parts need); set -e
       make_copy $SCRATCH/verify-copy $SCRATCH/backfilled
       $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq1/server.ts verify --commit $COMMIT \
         --declaration lab/experiments/EXP-DX1/xq1/declarations/deep-6.json --aged-bundle $AGE_HANDOFF_JSON --aged-bundle-sha256 $AGE_HANDOFF_SHA256 \
         --pgdata-source $SCRATCH/backfilled --pgdata $SCRATCH/verify-copy --out $OUT_ROOT/$step/verify
       remove_copy $SCRATCH/verify-copy
       for x in off on; do c=; [[ \$x == on ]] && c=lab/experiments/EXP-DX1/xq1/declarations/deep-6.json
-        PART_SOURCE=$SCRATCH/backfilled CROSS=\${c:-off} EXTRA='$comparison_product_opts' card_parts $OUT_ROOT/$step/pair-\$x '$card_parts_list' 1B production-S-noburst server-32 300 tuned; done"; fi;;
+        CARD_LOADED_ONLY=$loaded_only PART_SOURCE=$SCRATCH/backfilled CROSS=\${c:-off} EXTRA='$comparison_product_opts' card_parts $OUT_ROOT/$step/pair-\$x '$card_parts_list' 1B production-S-noburst server-32 300 tuned; done"; fi;;
 b6)  # the agreement gate at 1 billion: bring-up 3 on the backfilled copy, index against the exact sweep, account-003
   if ((dry)); then run_step -- plan_dry lab/experiments/EXP-DX1/xq10/server.ts lab/experiments/EXP-DX1/srv2/demo-up.sh
   else server_env; run_step -- bash -c "set -e; $(declare -f demo_up demo_down scan_stats need)
@@ -597,12 +602,20 @@ q2)  # SRV4 Q2: questions across subjects on the backfilled index at 1 billion, 
   else server_env; secret=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
     strict=0; [[ $SESSION != srv4 && $SESSION != srv6 ]] || strict=1
     run_step plan=index DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 DX_CROSS_INDEX=1 DEMO_QUESTION_READER=1 DX_READ_IO_COUNTERS=1 "DX_SRV5_STRICT=$strict" -- bash -c "set -e; $(declare -f demo_up demo_down scan_stats need)
+      # [DX-SRV9] Why: bring-up can start containers and fail before it writes ready.json.
+      # Rejected: an unconditional early trap that could stop an existing demo stack.
+      previous=\$(cat $DEMO_ROOT/stack.prefix 2>/dev/null || true)
+      cleanup_q2() {
+        local current
+        current=\$(cat $DEMO_ROOT/stack.prefix 2>/dev/null || true)
+        if [[ -n \$current && \$current != \$previous ]]; then demo_down; fi
+      }
+      trap cleanup_q2 EXIT
       DEMO_ORIGINAL_OVERRIDE=$SCRATCH/backfilled demo_up DEMO_QUESTION_READER=1 DX_QUESTION_MAIN_REFUSES=0 DX_READ_IO_COUNTERS=1 \
         DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 \
         DX_CROSS_INDEX=1 DX_SWEEP=1 DX_SWEEP_SHAPES=all DX_ID_LISTS=1 DX_SWEEP_PERMITS=3 DX_SWEEP_PER_ACCOUNT=3 DX_SWEEP_QUEUE_MS=5000 \
         DX_SWEEP_CURSOR_SECRET=$secret DX_QUESTION_SWEEP_PERMITS=2 DX_QUESTION_SWEEP_PER_ACCOUNT=3 DX_QUESTION_SWEEP_QUEUE_MS=5000 \
         DX_QUESTION_INDEX_QUERY_PERMITS=1 DX_QUESTION_ID_LIST_QUEUE_MS=1000
-      trap demo_down EXIT
       port=\$(node -p 'require(process.argv[1]).readPort' $DEMO_ROOT/ready.json)
       $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq10/server.ts $DEMO_ROOT/ready.json $OUT_ROOT/$step/xq10-1b account-003 http://127.0.0.1:\$((port + 10))
       DX_SRV5_STRICT=$strict DX_XQ7_PLAN=index $BUILD/tools/bin/node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/xq7/server.ts $DEMO_ROOT/ready.json $OUT_ROOT/$step/xq7-index-1b
@@ -730,20 +743,7 @@ commits|removal|loss|catalogue-pair)
          $(sha256sum "$SRV6_CATALOGUE_DRIVER" | cut -d' ' -f1) == "$SRV6_CATALOGUE_DRIVER_SHA256" ]] || exit 2
       run_step 'label=save-path cost on an unadmitted copy' -- node "$here/../srv6/catalogue.mjs" "$COMMIT" "$settings" "$EVID" "$SRV6_CATALOGUE_DRIVER";;
   esac;;
-finish)  # A10 / B10: evidence archives with checksums for the copy to the Mac, then hand the delete to the driver
-  run_step -- bash -c "set -e
-    out=$(root "$OUT_ROOT"); cd \"\$out\"
-    rm -f srv2-$MACHINE-evidence.tar.gz SHA256SUMS
-    # [DX-SRV5] Why: include nested trace archives and publish the outer archive only when complete.
-    # Rejected: glob-excluding all archives or letting the timer copy a partially written archive.
-    tar --exclude='./srv2-$MACHINE-evidence.tar.gz.partial' -czf srv2-$MACHINE-evidence.tar.gz.partial .
-    mv srv2-$MACHINE-evidence.tar.gz.partial srv2-$MACHINE-evidence.tar.gz
-    (command -v sha256sum >/dev/null && sha256sum srv2-$MACHINE-evidence.tar.gz || shasum -a 256 srv2-$MACHINE-evidence.tar.gz) > SHA256SUMS
-    node -e 'const fs=require(\"fs\"); fs.writeFileSync(\"deletion-ready.json\", JSON.stringify({ machine: process.argv[1], at: new Date().toISOString(),
-      archive: \"srv2-\" + process.argv[1] + \"-evidence.tar.gz\", sha256: fs.readFileSync(\"SHA256SUMS\",\"utf8\").split(\" \")[0],
-      next: [\"copy the archive and SHA256SUMS to the Mac and check the digest there\", \"delete this machine through the provider (the driver; no script can)\",
-             \"confirm the provider answers 404 for it\", \"write its ledger row\"] }, null, 2) + \"\\n\")' $MACHINE
-    cat SHA256SUMS; echo '[srv2] deletion-ready.json written; this script cannot delete the machine: the driver deletes it and confirms 404'"
-  ;;
+finish)  # A10 / B10: archive the evidence, then hand the deletion to the driver
+  run_step -- bash "$here/finish.sh" "$(root "$OUT_ROOT")" "$MACHINE";;
 *) echo "session.sh: unknown step $step" >&2; exit 2;;
 esac

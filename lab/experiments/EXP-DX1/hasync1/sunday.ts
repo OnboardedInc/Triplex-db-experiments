@@ -194,8 +194,11 @@ async function configureTunnel(work: () => Promise<void>) {
 
 async function serverA(proof: Ready) {
   const close = await echo(c.a.address);
-  const closeDirect = c.direct ? await echo(c.direct.a) : async () => {};
+  let closeDirect: (() => Promise<void>) | undefined;
   try {
+    // [DX-SRV9] Why: a failed direct bind must still release the overlay listener.
+    // Rejected: opening both listeners before entering cleanup.
+    if (c.direct) closeDirect = await echo(c.direct.a);
     write(path.join(hostRun, "ready.json"), proof);
     console.log("Server A is ready for server B.");
     await wait("Server B cleanup handoff", Math.max(0, stopAt - performance.now()), async () => {
@@ -211,8 +214,7 @@ async function serverA(proof: Ready) {
       return true;
     });
   } finally {
-    await closeDirect();
-    await close();
+    try { await closeDirect?.(); } finally { await close(); }
   }
 }
 
