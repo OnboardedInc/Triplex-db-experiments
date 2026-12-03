@@ -299,6 +299,7 @@ export async function local(
   const holder = options.holder;
   // [DX-INT1] Why: the integrated playground diagnostic owns its own portable slot and image.
   // Rejected: using another builder's holder identity or cached image.
+  // [DX-LBL1] Why: the label gates need their own portable reservation. Rejected: borrowing the subject-name holder (it would identify the wrong owner).
   assert(
     process.platform === "darwin" &&
       (holder === "DX-PLAY1" ||
@@ -306,7 +307,7 @@ export async function local(
         (holder === "DX-BLD1" &&
           options.portable &&
           (options["clean-clone"] || options.snapshot)) ||
-        (holder === "DX-SUBJ1" &&
+        ((holder === "DX-SUBJ1" || holder === "DX-LBL1") &&
           options.portable &&
           (options["clean-clone"] || options.snapshot || options.roundtrip))),
   );
@@ -343,7 +344,10 @@ export async function local(
   );
   assert(
     options.roundtrip === undefined ||
-      ((holder === "DX-PLAY1" || holder === "DX-THIN1" || holder === "DX-SUBJ1") &&
+      ((holder === "DX-PLAY1" ||
+        holder === "DX-THIN1" ||
+        holder === "DX-SUBJ1" ||
+        holder === "DX-LBL1") &&
         options.portable &&
         options.browser &&
         !options.snapshot &&
