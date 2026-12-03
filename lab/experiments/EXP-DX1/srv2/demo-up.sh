@@ -172,13 +172,9 @@ profile=()
 demo_profile() {
   local kind=server
   [[ $toy != 1 ]] || kind=toy
-  # [DX-SRV7] Why: Q2's separate peer needs cores 10 and 11.
-  # Rejected: placing it and the release reader on core 11. The stack still receives the release gateway settings.
-  if [[ $kind == server && ${DEMO_QUESTION_READER:-0} == 1 ]]; then
-    env -u DX_RELEASE_CATALOGUE -u DEMO_READER node "$here/server/profile.mjs" "$kind" "$@"
-  else
-    node "$here/server/profile.mjs" "$kind" "$@"
-  fi
+  # [DX-SRV7] Why: Q2 needs the tuned release main reader and the separate question reader.
+  # Rejected: clearing the release selector, which gives the main reader one core and the legacy cache.
+  node "$here/server/profile.mjs" "$kind" "$@"
 }
 profile_lines=$(demo_profile)
 while IFS= read -r line; do profile+=("$line"); done <<< "$profile_lines"
