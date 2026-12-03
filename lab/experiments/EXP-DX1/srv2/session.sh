@@ -85,8 +85,8 @@ if [[ $SESSION == srv6 && $action == srv6-describe ]]; then
   [[ -f "$here/../$target" ]] || { echo "[srv6] missing driver $target" >&2; exit 2; }
   case $target in *.sh) bash -n "$here/../$target";; *.mjs) node --check "$here/../$target";; esac
   case $step in
-    removal) bash "$here/../$target" --describe "$OUT_ROOT" off
-             bash "$here/../$target" --describe "$OUT_ROOT" on;;
+    removal) bash "$here/../$target" --describe "$OUT_ROOT" off "$STAGED_ROW_LIMIT"
+             bash "$here/../$target" --describe "$OUT_ROOT" on "$STAGED_ROW_LIMIT";;
     catalogue-pair) node "$here/../$target" --describe;;
     loss) role=a; [[ $MACHINE == A ]] || role=b
           printf -v toy_pin '%064d' 0
@@ -716,7 +716,8 @@ commits|removal|loss|catalogue-pair)
         [[ $SRV6_NOTICES_REF =~ ^[a-f0-9]{40}$ ]] && git merge-base --is-ancestor "$SRV6_NOTICES_REF" "$COMMIT" || exit 2
         notices=on
       fi
-      run_step scope=per-account "notices=$notices" -- bash "$here/../srv6/removal.sh" "$EVID" "$notices";;
+      run_step scope=per-account "notices=$notices" "TX2_PROTECTION_CHECK_STAGED_ROWS=$STAGED_ROW_LIMIT" -- \
+        bash "$here/../srv6/removal.sh" "$EVID" "$notices" "$STAGED_ROW_LIMIT";;
     loss)
       need SRV6_LOSS_CONFIG
       role=a; [[ $MACHINE == A ]] || role=b

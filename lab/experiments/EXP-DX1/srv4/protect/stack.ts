@@ -27,12 +27,14 @@ const { values } = parseArgs({ options: {
   probe: { type: "string" }, "staged-rows": { type: "string" },
 } });
 const probe = values.probe;
+const stagedRows = values["staged-rows"];
 assert(probe === undefined || probe === "frame" || probe === "declaration");
+assert(stagedRows === undefined || /^[1-9][0-9]{0,11}$/.test(stagedRows), "--staged-rows must be a positive row count");
 if (probe === "declaration") {
   // [DX-SRV5] Why: the baseline trusts an occupied staging cut. Rejected: asking it to declare over a clear value.
   const erase = fs.readFileSync("packages/datomic/gateway/src/triplex/gateway/erase.clj", "utf8");
   assert(erase.includes("triplex.gateway.removal-commit/staged-check!"), "staged declaration scan has not merged");
-  assert(/^[1-9][0-9]{0,11}$/.test(values["staged-rows"] ?? ""));
+  assert(stagedRows, "The declaration probe requires --staged-rows");
   values.fields = ":srv5/occupied,:srv5/absent";
 }
 const writer = values.writer as "per-person-ordered" | "grouped";
@@ -61,8 +63,9 @@ const policy = launchProfile("server", { readTuned: true, readCacheMiB: releaseR
   ...(releaseReader ? { readHeapThird: true } : {}) });
 if (releaseReader) applyReaderCpu(policy["gw-r"], "server");
 fs.writeFileSync(path.join(out, "input.json"), JSON.stringify({ source, writer, slot, attempt, database: bundle.database,
-  head: bundle.logicalHead, fields: values.fields, pgData, probe, stagedRows: values["staged-rows"],
+  head: bundle.logicalHead, fields: values.fields, pgData, probe, stagedRows,
   startedAt: new Date().toISOString() }, null, 2) + "\n");
+scaleHost.claim(stackDir, slot, source, attempt);
 let code = 1;
 try {
   const { engines } = startScaleStack(stackDir, slot, source, false, {
@@ -71,7 +74,7 @@ try {
     DX_ERASE2_SCOPE: scope, DX_ERASE2_FIELD: values.fields!, DX_ERASE_TOKEN: token,
     TRIPLEX_ERASURE_WRAPPING_KEY: randomBytes(32).toString("base64"),
     ...(probe === "frame" ? { DX_GROUP_QUEUE_CLOCK: "1" } : {}),
-    ...(probe === "declaration" ? { DX_PROTECTION_CHECK_STAGED_ROWS: values["staged-rows"] } : {}),
+    ...(stagedRows ? { DX_PROTECTION_CHECK_STAGED_ROWS: stagedRows } : {}),
   }, { policy, pgData });
   const w = `http://${engines["gw-w"]!.address}:8080`, r = `http://${engines["gw-r"]!.address}:8080`;
   try {

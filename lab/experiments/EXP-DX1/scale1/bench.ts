@@ -372,6 +372,12 @@ function childrenInventory(prefix: string) {
       .filter((n) => n.startsWith(`${prefix}-`)),
   };
 }
+// [DX-SRV9] Why: teardown needs an ownership record even if stack startup fails halfway through.
+// Rejected: accepting a missing record or assigning an existing stack to a new attempt during cleanup.
+function claim(dir: string, prefix: string, source: string, nonce: string) {
+  assert(Object.values(childrenInventory(prefix)).every((resources) => resources.length === 0), "Stack slot is already in use");
+  write(path.join(dir, "attempt.json"), { source, slot: prefix, nonce, tag: path.basename(dir) });
+}
 function clean(dir: string, prefix: string) {
   const id = get(path.join(dir, "attempt.json"));
   assert.equal(id.slot, prefix);
@@ -1972,7 +1978,7 @@ async function main() {
   ]);
   console.log(JSON.stringify({ unit, tag, ceiling, capacity }));
 }
-export const scaleHost = { physical, released, memory, available, childrenInventory, clean, snapshot, planCpus, root };
+export const scaleHost = { physical, released, memory, available, childrenInventory, claim, clean, snapshot, planCpus, root };
 if (process.argv[1] && path.resolve(process.argv[1]) === script)
   main().catch((e) => {
     console.error(e);

@@ -35,6 +35,7 @@ import { productionNeighbours, rowTargets } from "../../v01/production-card.ts";
 import { keyFor, task } from "../../scale1/decision/plan.ts";
 import { slotAttribute } from "../../w1/field/production.ts";
 import { productSaver } from "../../s2/product.ts";
+import { postJson, ticker } from "../../xq1/long-post.ts";
 
 const { values } = parseArgs({ options: {
   write: { type: "string" }, read: { type: "string" }, scope: { type: "string" }, token: { type: "string" },
@@ -220,7 +221,13 @@ const frontier0: any = await readerClient.erasureFrontier(db);
 assert.equal(frontier0.protected, false, "the stack's database is already protected: start from an unprotected copy");
 const off = await phase("off");
 const b0 = await basis(), d0 = now();
-const declared = await diag(write, "server-protection", { position: b0.head });
+// [DX-SRV9] Why: the staged history walk on the aged copy can take more than five minutes to send headers.
+// Rejected: fetch with a longer signal (its own headers deadline still applies).
+const stopDeclaration = ticker("[removal] staged declaration", 60_000, async () => "waiting for the history check");
+const declaration = await postJson(new URL("/erase1/server-protection", write), { scope, position: b0.head },
+  120 * 60_000, { "x-erase1-token": token }).finally(stopDeclaration);
+assert.equal(declaration.status, 200, `erase1 server-protection: ${declaration.status} ${JSON.stringify(declaration.body)}`);
+const declared = declaration.body;
 const declareMs = now() - d0;
 let frontier: any;
 for (let i = 0; i < 300; i++) {

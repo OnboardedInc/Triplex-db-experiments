@@ -8,12 +8,12 @@
 import http from "node:http";
 import https from "node:https";
 
-export function postJson(url: URL, body: unknown, timeoutMs: number): Promise<{ status: number; body: any; ms: number }> {
+export function postJson(url: URL, body: unknown, timeoutMs: number, headers: Record<string, string> = {}): Promise<{ status: number; body: any; ms: number }> {
   const t0 = performance.now();
   const text = JSON.stringify(body);
   return new Promise((resolve, reject) => {
     const req = (url.protocol === "https:" ? https : http).request(url, {
-      method: "POST", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(text) },
+      method: "POST", headers: { ...headers, "content-type": "application/json", "content-length": Buffer.byteLength(text) },
     }, (res) => {
       const chunks: Buffer[] = [];
       res.on("data", (c: Buffer) => chunks.push(c));
@@ -23,7 +23,7 @@ export function postJson(url: URL, body: unknown, timeoutMs: number): Promise<{ 
         try { resolve({ status: res.statusCode ?? 0, body: raw ? JSON.parse(raw) : null, ms: performance.now() - t0 }); }
         catch { reject(new Error(`${url.pathname}: answer ${res.statusCode} is not JSON: ${raw.slice(0, 200)}`)); }
       });
-      res.on("error", reject);
+      res.on("error", (error) => { clearTimeout(deadline); reject(error); });
     });
     const deadline = setTimeout(() => req.destroy(new Error(`${url.pathname}: no answer within ${timeoutMs} ms`)), timeoutMs);
     req.on("error", (e) => { clearTimeout(deadline); reject(e); });
