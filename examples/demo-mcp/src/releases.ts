@@ -6,6 +6,7 @@
 import {
   Attribute,
   type ConfigNode,
+  ConfigStore,
   EntityType,
   InMemoryConfigStore,
 } from "@triplex-build/triplex/config";
@@ -389,22 +390,14 @@ async function defineOnce(
   }
 }
 
-export function listReleases(demo: Demo, limit = 20, compare?: [string, string]) {
+export function listReleases(
+  demo: Demo,
+  limit = 20,
+  compare?: [string, string],
+  includePublicationHistory = false,
+) {
   return demo.measure(async (): Promise<Record<string, unknown> & { position: number }> => {
     const { store } = await configOf(demo).load();
-    const refsOf = (id: string) => ["test", "live"].filter((r) => store.refs.get(r) === id);
-    const releases = [...store.snapshots]
-      .reverse()
-      .slice(0, limit)
-      .map((s) => ({
-        id: s.id,
-        label: s.label,
-        sequence: s.seq,
-        parent: s.parentId,
-        objects: s.root.children.length,
-        types: [...typeNamesOf(s)],
-        refs: refsOf(s.id),
-      }));
     let difference: unknown;
     if (compare) {
       const [a, b] = compare.map((id) => InMemoryConfigStore.snapshotById(store, id));
@@ -417,6 +410,37 @@ export function listReleases(demo: Demo, limit = 20, compare?: [string, string])
       }));
     }
     const { position } = await demo.head();
+    const liveRef = ConfigStore.entityId.ref("live");
+    const targetAttribute = ConfigStore.System.attribute.target;
+    // [DX-LBL1] Why: only stored live-ref targets prove publication. Rejected: using version order (test-only versions can be skipped).
+    const history = includePublicationHistory
+      ? await demo.reader
+          .rows(demo.db, {
+            entityIds: [liveRef],
+            history: true,
+            basis: { recordedPosition: position, validAt: demo.validNow() },
+          })
+          .catch(() => [])
+      : [];
+    const published = new Set(
+      history
+        .filter((row) => row.entity_id === liveRef && row.attribute === targetAttribute)
+        .map((row) => row.value_string),
+    );
+    const refsOf = (id: string) => ["test", "live"].filter((r) => store.refs.get(r) === id);
+    const releases = [...store.snapshots]
+      .reverse()
+      .slice(0, limit)
+      .map((s) => ({
+        id: s.id,
+        label: s.label,
+        sequence: s.seq,
+        parent: s.parentId,
+        objects: s.root.children.length,
+        types: [...typeNamesOf(s)],
+        refs: refsOf(s.id),
+        ...(published.has(ConfigStore.entityId.snapshot(s.id)) ? { wasPublished: true } : {}),
+      }));
     return {
       refs: {
         test: releaseOf(snapshotFor(store, "test")),

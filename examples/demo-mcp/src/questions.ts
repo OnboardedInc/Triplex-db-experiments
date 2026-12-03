@@ -562,7 +562,7 @@ export function listKinds(
         validAt: null,
         asked: basis.words.replace(/, valid .*$/, ""),
         meaning:
-          "Kinds are the ID prefixes after acct/<account>/. Counts are IDs with a fact recorded at or before the position (ID list counts).",
+          "ID prefixes follow acct/<account>/. Counts include IDs with a fact recorded at or before the position.",
       },
       route: { used: "ID list" as const, kindReads: reads, countCeilingMsPerKind: perKindMs },
       facts: "stored" as const,

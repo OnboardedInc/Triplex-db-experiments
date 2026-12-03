@@ -94,13 +94,17 @@ async function call(action: string, request: Entry = {}) {
   return (await res.json()) as Entry;
 }
 
-function show(title: string, request: Entry, reply: Entry) {
-  el("result-title").textContent = title;
+function showPosition(reply: Entry) {
   el("position").textContent = reply["policyRunId"]
     ? `Policy activation position ${reply["activationPosition"]} · Last answer write position ${cellText(reply["lastAnswerWritePosition"])}`
     : reply["position"] == null
       ? ""
       : "Position " + reply["position"];
+}
+
+function show(title: string, request: Entry, reply: Entry) {
+  el("result-title").textContent = title;
+  showPosition(reply);
   el("status-line").classList.toggle("error", !reply["ok"]);
   el("status-line").textContent = reply["error"]
     ? reply["error"].code + " · " + reply["error"].message
@@ -209,7 +213,7 @@ async function watchFeed() {
       fromT = reply["nextT"];
       const changed = reply["records"].map((row: Entry) => ({
         t: row["t"],
-        kind: row["kind"],
+        "Event type": row["kind"],
         commands: row["transaction"]?.commandIds?.join(", "),
         changes: row["transaction"]?.changes?.length,
         position: row["transaction"]?.positions?.at(-1),
@@ -269,6 +273,9 @@ async function followRelease(id: string, subject: Entry, rev: number) {
         );
       return;
     }
+    // [DX-LBL1] Why: each batch advances the write position while the first answer still displays.
+    // Rejected: repainting the whole result on each poll (the selected subject may still be waiting for its answer).
+    if (rev === displayRevision) showPosition(reply);
     await new Promise((resolve) => setTimeout(resolve, 400));
   }
 }

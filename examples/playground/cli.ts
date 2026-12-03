@@ -18,6 +18,8 @@ node examples/playground/cli.ts console-mcp
 node examples/playground/cli.ts mcp [--port 4186]
 
 Apply policy to account with POST /api/publish. It selects the policy and stores one answer per subject.
+Every answer in a policy run is calculated from the facts at the policy activation position, including answers stored later.
+Each stored batch has its own write position. Publishing a configuration version only selects it for new saves and calculates nothing.
 Poll POST /api/release with policyRunId (preferred) or releaseId for answer-writing progress.`;
 const { values, positionals } = parseArgs({
   allowPositionals: true,

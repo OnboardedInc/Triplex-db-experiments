@@ -66,6 +66,13 @@
               </select></label
             >
             <button id="publish">Apply policy to account</button>
+            <p class="meta">
+              Applying a policy selects it for the account and stores one answer per subject. Every
+              answer in a policy run is calculated from the facts at the policy activation position,
+              including answers stored later. Each stored batch has its own write position.
+              Publishing a configuration version only selects it for new saves and calculates
+              nothing.
+            </p>
             <p id="progress" class="meta"></p>
           </section>
           <section>

@@ -30,6 +30,7 @@ import {
 import { useTool, useToolMutation } from "@/hooks/use-tool";
 import { useTools } from "@/lib/catalogue";
 import { useDescribedTypes } from "@/lib/config";
+import { publishVersionLabel } from "@/lib/publication";
 import { receiptToast } from "@/lib/receipt";
 import type { ListReleases, MoveLive, Release, ReleaseRef } from "@/lib/types";
 
@@ -115,7 +116,13 @@ export function ConfigurationPage() {
   const compare = params.get("compare")?.split(",") as [string, string] | undefined;
   const q = useTool<ListReleases>(
     "list_releases",
-    { limit: 20, compare },
+    {
+      limit: 20,
+      compare,
+      includePublicationHistory: tools.accepts("list_releases", "includePublicationHistory")
+        ? true
+        : undefined,
+    },
     { enabled: tools.has("list_releases"), keepPrevious: true },
   );
   const move = useToolMutation<MoveLive>("move_live");
@@ -124,8 +131,6 @@ export function ConfigurationPage() {
   if (tools.isSuccess && !tools.has("list_releases"))
     return <NotInCatalogue tool="list_releases" what="Configuration" />;
   const live = q.data?.refs.live;
-  const publishLabel = (version: Release) =>
-    live && version.sequence < live.sequence ? "Publish this version again" : "Publish version";
   const columns: ColumnDef<Release, unknown>[] = [
     {
       accessorKey: "sequence",
@@ -173,32 +178,35 @@ export function ConfigurationPage() {
     {
       id: "actions",
       header: "",
-      cell: (c) => (
-        <span className="flex justify-end gap-1">
-          {live && c.row.original.id !== live.id && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 text-xs"
-              onClick={() => setParams({ compare: `${c.row.original.id},${live.id}` })}
-            >
-              Compare
-            </Button>
-          )}
-          {!c.row.original.refs.includes("live") && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 text-xs"
-              onClick={() => setConfirm(c.row.original)}
-              disabled={!tools.has("move_live")}
-              data-testid="move-live"
-            >
-              {publishLabel(c.row.original)}
-            </Button>
-          )}
-        </span>
-      ),
+      cell: (c) => {
+        const label = publishVersionLabel(c.row.original);
+        return (
+          <span className="flex justify-end gap-1">
+            {live && c.row.original.id !== live.id && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => setParams({ compare: `${c.row.original.id},${live.id}` })}
+              >
+                Compare
+              </Button>
+            )}
+            {label && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => setConfirm(c.row.original)}
+                disabled={!tools.has("move_live")}
+                data-testid="move-live"
+              >
+                {label}
+              </Button>
+            )}
+          </span>
+        );
+      },
     },
   ];
   const a = compare && q.data?.releases.find((r) => r.id === compare[0]);
@@ -212,7 +220,9 @@ export function ConfigurationPage() {
       >
         Each configuration version is immutable. Publishing a version only selects it for new saves
         and calculates nothing. Applying a policy to an account selects the policy and stores one
-        answer per subject.
+        answer per subject. Every answer in a policy run is calculated from the facts at the policy
+        activation position, including answers stored later. Each stored batch has its own write
+        position.
       </PageTitle>
       <Tabs value={tab} onValueChange={(t) => setParams({ tab: t })}>
         <TabsList>
@@ -311,7 +321,7 @@ export function ConfigurationPage() {
       <AlertDialog open={Boolean(confirm)} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{confirm && publishLabel(confirm)}?</AlertDialogTitle>
+            <AlertDialogTitle>{confirm && publishVersionLabel(confirm)}?</AlertDialogTitle>
             <AlertDialogDescription>
               New typed saves will use version {confirm?.label}, whose types are{" "}
               {confirm?.types?.join(", ") || "none"}. Publishing calculates nothing.
@@ -336,7 +346,7 @@ export function ConfigurationPage() {
                 )
               }
             >
-              {confirm && publishLabel(confirm)}
+              {confirm && publishVersionLabel(confirm)}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

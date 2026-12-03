@@ -804,12 +804,10 @@ export class Playground {
     policy: Policy,
     importAt?: number,
   ): Promise<Result> {
-    if (this.publishing.size || this.running.has(account.id))
-      throw new ActionError(
-        409,
-        "PublishBusy",
-        "This account is already applying a policy or writing answers",
-      );
+    if (this.publishing.size)
+      throw new ActionError(409, "PublishBusy", "A policy application is already starting");
+    if (this.running.has(account.id))
+      throw new ActionError(409, "PublishBusy", "Answers are still being written for this account");
     this.publishing.add(account.id);
     const startedAt = performance.now();
     try {

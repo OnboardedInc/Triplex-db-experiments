@@ -107,7 +107,7 @@ export const actions = {
   publish: {
     title: "Apply policy to account",
     description:
-      "Select a policy for the account and store one answer per subject. Read the first answer at the policy activation position (activationPosition). Poll release using policyRunId to follow answer writes. Publishing a configuration version only selects it for new saves and calculates nothing.",
+      "Select a policy for the account and store one answer per subject. Every answer in a policy run is calculated from the facts at the policy activation position (activationPosition), including answers stored later. Each stored batch has its own write position. Poll the release tool using policyRunId to follow answer writes. Publishing a configuration version only selects it for new saves and calculates nothing.",
     schema: object({
       ...subject,
       label: { ...text(80), description: "Policy name" },

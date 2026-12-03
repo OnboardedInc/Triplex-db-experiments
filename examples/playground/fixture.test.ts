@@ -142,6 +142,31 @@ test("policy run polling refuses missing or conflicting IDs", () => {
   }
 });
 
+test("policy application reports which busy condition stopped it", async () => {
+  const [account, other] = snapshotProfiles("small");
+  assert(account && other);
+  const accountId = account.id;
+  const subjectId = `acct/${accountId}/pl:00000001`;
+  const publishing = new Set([other.id]);
+  const running = new Map<string, Promise<void>>();
+  const playground = Object.assign(Object.create(Playground.prototype) as Playground, {
+    accounts: new Map([[accountId, account]]),
+    publishing,
+    running,
+  });
+  const apply = () =>
+    playground.execute("publish", { accountId, subjectId, label: "Test", reviewStatus: "Review" });
+  const busy = (message: string) => (error: unknown) =>
+    error instanceof ActionError &&
+    error.status === 409 &&
+    error.code === "PublishBusy" &&
+    error.message === message;
+  await assert.rejects(apply(), busy("A policy application is already starting"));
+  publishing.clear();
+  running.set(accountId, Promise.resolve());
+  await assert.rejects(apply(), busy("Answers are still being written for this account"));
+});
+
 test("sample bundle verifies all objects and resumes using a byte range", async () => {
   const dir = await mkdtemp(join(tmpdir(), "triplex-play1-bundle-"));
   const source = join(dir, "source"),

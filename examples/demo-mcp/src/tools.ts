@@ -394,9 +394,13 @@ export const tools: Tool[] = [
         .tuple([z.string(), z.string()])
         .optional()
         .describe("Two version IDs to compare, older first"),
+      includePublicationHistory: z
+        .boolean()
+        .optional()
+        .describe("Mark versions known to have been published for new saves"),
     },
     changes: false,
-    run: (d, a) => listReleases(d, a.limit, a.compare),
+    run: (d, a) => listReleases(d, a.limit, a.compare, a.includePublicationHistory),
     route: () => routes.configuration(),
   }),
   tool({
