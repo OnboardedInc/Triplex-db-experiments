@@ -1389,3 +1389,7 @@ Decisions in it: the noun is "version" (not "release"); the verb for making a ve
 ## 2026-12-03 (about 17:45 EST): Sam, verbatim
 
 "have one more opus agent on xhigh look over all the pages at the end and make sure they are cohesive together also, once the dynamic workflow and all pages are written"
+
+## 2026-12-03 (about 17:47 EST): Sam, verbatim
+
+"does "apply policy to account" just mean to see what happens if you did it? or like change the data in the database kind of apply? explain taht more"
