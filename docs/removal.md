@@ -6,6 +6,8 @@ description: What a protected field is, how a host declares one, how to remove a
 
 Every page so far has shown the store keeping what it is given. A correction adds a fact, a retirement ends one, a withdrawal hides one from the current view, and a read at an older position brings all of it back. That is what you want for an audit trail, and it is the wrong behaviour for a national ID number that the subject has asked you to delete.
 
+In most databases that request forces a choice. Keep the row, and the number stays readable in the table, in its history and in every backup. Delete the row, and the number is gone, but so is any record that it was ever there, and the audit trail now has a hole in it. Triplex 0.1 gives you a third result for the fields you protect: a removal makes the value unreadable at every position, current and past, while the row that held it stays. A read returns a marker in place of the value, with the same assertion ID, attribute and valid interval as before, and every other fact about the subject reads exactly as it did.
+
 By the end of this page you will be able to mark a field as protected, remove its values when someone asks, and predict what every read returns afterwards, including reads at positions from before the removal. You will also see why the store refuses to search by a protected value, and what that costs you.
 
 Removal needs the Datomic store, and the playground holds a single protected value, kept for its one removal example. So most examples on this page run against the in-memory store from the earlier pages, a few are type-checked but not run, and each one says which. A command that would remove data from your playground is shown without output.
@@ -271,6 +273,19 @@ The command ID does the same job as it does for a save. `erase` resends the requ
 ## Reads after a removal
 
 This is the part most readers do not expect. A removal does not leave a gap, and old reads do not start to fail. Wherever the value used to appear, a read returns a **marker** in its place, at the current position and at every earlier one. The row around it is unchanged: same assertion ID, same attribute, same valid interval, same position.
+
+This table puts the two reads side by side. It follows the ID number `AB-123-456` from [Removal requests](#removal-requests) through a removal that reaches it, and shows each field of the row a read returns. Look for the one row of the table where the two columns differ:
+
+| Field                             | Read before the removal                         | The same read after the removal                                      |
+| --------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------- |
+| `id`                              | the assertion ID from the save                  | the same assertion ID                                                |
+| `entityId`                        | `acct/deep-1/pl:00000001`                       | `acct/deep-1/pl:00000001`                                            |
+| `attribute`                       | `:person/national-id`                           | `:person/national-id`                                                |
+| `validFrom`, `validTo`            | the valid interval from the save                | the same valid interval                                              |
+| `recordedAt`, `txId`, `createdBy` | when the value was saved, by which save and by whom | the same                                                         |
+| `value`                           | `{ type: "string", value: "AB-123-456" }`       | `{ type: "erased", valueType: "string", erasedAt, erasureTxId }`     |
+
+Only `value` changes. The gateway swaps the value for the marker as it serves each row and leaves every other field as it was stored. The subject's other rows, such as `:person/name`, come back exactly as before, and the journal entry of the save that wrote the ID number is still there, with the marker in place of the value. That is the difference from a `DELETE`: an auditor can still see that an ID number was saved for this subject, when, by which save, for which valid interval, and when it was removed, and nobody can read the number itself. We cannot run a removal on the shared playground, so this table is written from the gateway's read code rather than captured from a read. The `erase` action at the end of the page returns the "after" column for a real value, read at the position from before the removal.
 
 <svg role="img" viewBox="0 0 720 210" style="max-width:100%;height:auto" font-family="inherit" font-size="13" xmlns="http://www.w3.org/2000/svg">
 <title>A value is saved at position 1 and removed at position 2. A read at position 1 sent between the two returns the text. The same read at position 1 sent after the removal returns a marker.</title>

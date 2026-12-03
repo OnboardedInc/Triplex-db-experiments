@@ -12,7 +12,7 @@ Triplex moves the open performance targets and deferred work to 0.2. All account
 | Migration of existing data       | Verify that a trial migration preserves subject IDs, current values, historical positions and receipts. Include a procedure for retiring clear values when moving them to a new protected field.                                                   |
 | Open performance targets         | Run the nine-priority scorecard on one named candidate at both sizes. Include cold pinned reads, the highest save load, the weighted current-read mix, quiet-account comparisons, Publish with live traffic and both full import shapes.           |
 
-**Measure background Publish work under live load.** A notice is a recorded item for follow-up delivery. The 0.1 tests timed first answers and some background writes. Set a completion target for notices and measure answer and notice completion together with the shared feed and save workload. Publish is described in [Entity types and releases](/publish).
+**Measure background Publish work under live load.** A notice is a recorded item for follow-up delivery. The 0.1 tests timed first answers and some background writes. Set a completion target for notices and measure answer and notice completion together with the shared feed and save workload. Publish is described in [Entity types and versions](/entity-types-and-versions).
 
 ## Failover choices after 0.1
 

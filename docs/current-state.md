@@ -60,7 +60,7 @@ The verdicts are in fresh and one-billion-record order. Each row links to the fu
 
 ### P5 Publish
 
-**Target.** For each 100,000-subject account, within 1 s of seeing the release, the permanent record must fix the notices owed and every read must return the new answers. Live read and save p99 must stay within 1.5× the no-Publish run. The original sweep target gives the full evaluation and publication 100 s. Time to finish writing the background answers and notices is measured separately. Publish is described in [Entity types and releases](/publish).
+**Target.** For each 100,000-subject account, within 1 s of seeing the release, the permanent record must fix the notices owed and every read must return the new answers. Live read and save p99 must stay within 1.5× the no-Publish run. The original sweep target gives the full evaluation and publication 100 s. Time to finish writing the background answers and notices is measured separately. Publish is described in [Entity types and versions](/entity-types-and-versions).
 
 **Measured.** A separate fresh run returned correct answers within 1 s for 100 of 100 small releases and 120 of 120 large releases. At 39.4 saves/s, save p99 rose to 1.7 to 2.3× the comparison run. The held fresh card had no Publish measurement. The aged card had no qualifying window for live ratios, time to the first correct answer or background completion.
 

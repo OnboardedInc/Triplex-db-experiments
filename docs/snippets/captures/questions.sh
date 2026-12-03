@@ -124,6 +124,14 @@ done; done
 # Section "Position and valid time": a valid time before any fact
 ask '"result":"count","basis":{"validAt":"2019-06-01"}' | jq -c '{count}'
 
+# Section "Position and valid time", "A past position and a past valid time in one question": Active on 10 Feb at position 84
+ask '"where":[{"attribute":":person/status","op":"eq","value":"Active"}],"basis":{"position":84,"validAt":"2020-02-10"}' \
+    | jq -c '{position: .holdsFor.position, validAt: .holdsFor.validAt[0:10], route: .route.code, ids: [.rows[].id | ltrimstr("acct/deep-1/pl:")]}'
+
+# Section "Position and valid time", "A past position and a past valid time in one question": the same date, records now
+ask '"where":[{"attribute":":person/status","op":"eq","value":"Active"}],"basis":{"validAt":"2020-02-10"}' \
+    | jq -c '{position: .holdsFor.position, validAt: .holdsFor.validAt[0:10], route: .route.code, ids: [.rows[].id | ltrimstr("acct/deep-1/pl:")]}'
+
 # Section "The index route and the sweep route": the route of a count
 ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"result":"count"' \
     | jq -c '{count, route: .route.code, used: .route.used}'

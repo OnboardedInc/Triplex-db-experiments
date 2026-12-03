@@ -206,22 +206,41 @@ const session = Effect.gen(function* () {
   console.log(blank._tag, "-", blank.message);
   // #endregion command-empty
 
-  // #region stale
-  const oldRoles = before.filter((item) => item.attribute === ":person/role");
-  const stale = yield* Effect.flip(
+  // #region editors-read
+  // Ana and Ben open the same subject's form.
+  const ana = yield* store.entity(subject);
+  const ben = yield* store.entity(subject);
+  const roleIn = (read: typeof ana) =>
+    read.filter((item) => item.attribute === ":person/role").map((item) => item.value.value);
+  console.log(roleIn(ana), roleIn(ben), yield* store.currentPosition());
+  // #endregion editors-read
+
+  // #region save-role
+  // The form's save: replace the role, on condition that the subject is exactly as `read` saw it.
+  const saveRole = (read: typeof ana, role: string, commandId: string) =>
     store.transact(
       [
-        ...oldRoles.map((item) => ({ op: "retract", id: item.id }) as const),
-        fact(":person/role", "Lead"),
+        ...read
+          .filter((item) => item.attribute === ":person/role")
+          .map((item) => ({ op: "retract", id: item.id }) as const),
+        fact(":person/role", role),
       ],
       {
-        commandId: "role-0001",
+        commandId,
         preconditions: [
-          { _tag: "EntityState", entityId: subject, tripleIds: before.map((item) => item.id) },
+          { _tag: "EntityState", entityId: subject, tripleIds: read.map((item) => item.id) },
         ],
       },
-    ),
-  );
+    );
+  // #endregion save-role
+
+  // #region ben-saves
+  const benSave = yield* saveRole(ben, "Senior crew", "role-0001");
+  console.log(benSave.position, yield* values(":person/role"));
+  // #endregion ben-saves
+
+  // #region stale
+  const stale = yield* Effect.flip(saveRole(ana, "Lead", "role-0002"));
   console.log(stale._tag);
   console.log(stale.message);
   if (stale._tag === "TransactionConflictError") console.log(stale.entityId);
@@ -229,20 +248,9 @@ const session = Effect.gen(function* () {
   // #endregion stale
 
   // #region fresh
-  const now = yield* store.entity(subject);
-  const roles = now.filter((item) => item.attribute === ":person/role");
-  const guarded = yield* store.transact(
-    [
-      ...roles.map((item) => ({ op: "retract", id: item.id }) as const),
-      fact(":person/role", "Lead"),
-    ],
-    {
-      commandId: "role-0001",
-      preconditions: [
-        { _tag: "EntityState", entityId: subject, tripleIds: now.map((item) => item.id) },
-      ],
-    },
-  );
+  const reread = yield* store.entity(subject);
+  console.log(roleIn(reread));
+  const guarded = yield* saveRole(reread, "Lead", "role-0002");
   console.log(guarded.position, yield* values(":person/role"));
   // #endregion fresh
 

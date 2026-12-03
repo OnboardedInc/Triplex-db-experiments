@@ -330,7 +330,7 @@ $ tool change_feed '{"after":0,"limit":200}' \
 [{"actor":"playground-publish","commits":2},{"actor":"playground-seed","commits":85},{"actor":"triplex/config-store","commits":2}]
 ```
 
-All 89 commits came from the playground starting up: 85 wrote the invented data, and the other four are the configuration and Publish commits behind [Entity types and releases](/publish). Each commit also carries the command ID it was saved under. Look at the last five:
+All 89 commits came from the playground starting up: 85 wrote the invented data, and the other four are the configuration and Publish commits behind [Entity types and versions](/entity-types-and-versions). Each commit also carries the command ID it was saved under. Look at the last five:
 
 ```console
 $ tool change_feed '{"after":84,"limit":5}' | jq -c '.transactions[] | {position, actor, commandId, totalChanges}'

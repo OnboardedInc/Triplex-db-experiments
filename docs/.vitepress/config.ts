@@ -17,7 +17,14 @@ const sidebar = [
       { text: "7. Journal and field history", link: "/history" },
       { text: "8. Positions and pinned reads", link: "/pinned-reads" },
       { text: "9. Accounts and IDs", link: "/accounts" },
-      { text: "10. Entity types and releases", link: "/publish" },
+      {
+        text: "10. Entity types and versions",
+        link: "/entity-types-and-versions",
+        items: [
+          { text: "Manage entity types in code", link: "/entity-types-in-code" },
+          { text: "Manage entity types at runtime", link: "/entity-types-at-runtime" },
+        ],
+      },
       { text: "11. Questions across subjects", link: "/questions" },
       { text: "12. Change feed", link: "/change-feed" },
       { text: "13. Protected fields and removal on request", link: "/removal" },
@@ -88,7 +95,11 @@ export default defineConfig({
   ],
   themeConfig: {
     logo: { src: "/mark.svg", alt: "Triplex" },
-    nav: sidebar,
+    // The top menu lists subpages on the same level as their parent; the sidebar nests them.
+    nav: sidebar.map((group) => ({
+      ...group,
+      items: (group.items ?? []).flatMap(({ items, ...item }) => [item, ...(items ?? [])]),
+    })),
     sidebar,
     search: { provider: "local" },
     outline: { level: [2, 3], label: "On this page" },

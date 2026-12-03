@@ -172,6 +172,7 @@ const sidebarGroups = (sidebar: DefaultTheme.SidebarItem[]) =>
   sidebar.map((group) => ({
     text: group.text ?? "Guides",
     routes: (group.items ?? [])
+      .flatMap((item) => [item, ...(item.items ?? [])])
       .map((item) => item.link)
       .filter((link): link is string => link !== undefined && link.startsWith("/")),
   }));

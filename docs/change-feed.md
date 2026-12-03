@@ -605,7 +605,7 @@ $ tool change_feed '{"after":60,"limit":2,"actor":"playground-publish"}' \
 {"read":2,"positions":[62],"next":62}
 ```
 
-Two commits read, 61 and 62, and one kept: 61 was the `triplex/config-store` half of the same release. [Entity types and releases](/publish) explains what a release writes. With `entity`, the tool lists one subject's commits, newest first; [Journal and field history](/history) uses it that way.
+Two commits read, 61 and 62, and one kept: 61 was the `triplex/config-store` half of the same release. [Entity types and versions](/entity-types-and-versions) explains what a release writes. With `entity`, the tool lists one subject's commits, newest first; [Journal and field history](/history) uses it that way.
 
 ### The summary of changed subjects
 

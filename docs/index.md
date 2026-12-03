@@ -27,7 +27,7 @@ The right-hand column says what you will be able to do after each page:
 | 7    | [Journal and field history](/history)                       | Say who changed a field, when, and what it was before          |
 | 8    | [Positions and pinned reads](/pinned-reads)                 | Read a subject exactly as it stood at an earlier save          |
 | 9    | [Accounts and IDs](/accounts)                               | Tell accounts apart and know what your host must check         |
-| 10   | [Entity types and releases](/publish)                       | Declare what a record may contain and change the rules later   |
+| 10   | [Entity types and versions](/entity-types-and-versions)                       | Declare what a record may contain and change the rules later   |
 | 11   | [Questions across subjects](/questions)                     | Count and list subjects across an account                      |
 | 12   | [Change feed](/change-feed)                                 | Keep another system in step by reading only what changed       |
 | 13   | [Protected fields and removal on request](/removal)         | Store values that can be removed, and remove one               |

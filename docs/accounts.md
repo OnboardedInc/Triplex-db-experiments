@@ -572,4 +572,4 @@ You have now met six kinds of ID across these pages. Here they are in one place.
 
 The assertion ID in the table is the one behind our subject's `:person/account` fact, recorded at position 6, and the save ID and command ID belong to commit 79, the first column of the grid above.
 
-Up to now a subject could hold any fact we cared to save, with any attribute and any value. Next we give records a declared set of attributes and have the store check every save against them, in [Entity types and releases](/publish).
+Up to now a subject could hold any fact we cared to save, with any attribute and any value. Next we give records a declared set of attributes and have the store check every save against them, in [Entity types and versions](/entity-types-and-versions).

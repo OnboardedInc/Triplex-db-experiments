@@ -10,6 +10,7 @@ S='{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}'
 # Every SDK text block on the page ("A save and its receipt", "Positions", "Several facts in one save",
 # "Replacing a value", "Command IDs", "Preconditions", "Refused saves") comes from this one run, region by region,
 # in the order the regions appear in the file. The fact ID in receipt-fact and the txId in command change every run.
+# "Preconditions" opens with the two-editor example: regions editors-read, save-role (no output), ben-saves, stale, fresh.
 pnpm -s exec tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/saving.ts
 
 # Positions: every save that changed subject 1, newest first

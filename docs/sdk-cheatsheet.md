@@ -40,7 +40,7 @@ This is every SDK call from the guide on one page, for when you know what you wa
 | Save operations together   | `store.transact(operations, meta)`                                                   | [Saves and receipts](/saves-and-receipts)                 |
 | Name the save              | `meta.commandId`, `meta.actor`                                                       | [Saves and receipts](/saves-and-receipts)                 |
 | Guard against a stale read | `meta.preconditions: [{ _tag: "EntityState", entityId, tripleIds }]`                 | [Saves and receipts](/saves-and-receipts)                 |
-| Check against a type       | `meta.enforce: GraphConstraint.enforcement(Type.constraints)`, `meta.configSnapshot` | [Entity types and releases](/publish)                     |
+| Check against a type       | `meta.enforce: GraphConstraint.enforcement(Type.constraints)`, `meta.configSnapshot` | [Entity types and versions](/entity-types-and-versions)                     |
 | Find a save by command     | `store.transactionByCommand(commandId)`                                              | [Saves and receipts](/saves-and-receipts)                 |
 
 `transact` returns `{ txId, position, instant, triples, retracted }`.
@@ -71,7 +71,7 @@ This is every SDK call from the guide on one page, for when you know what you wa
 | Commit a release    | `config.commit({ label, objects: yield* Review.nodes, ref: "test" })` |
 | Move a reference    | `config.setRef("live", release.snapshot.id)`                          |
 
-Here `config` is `yield* ConfigStore.ConfigStore` from `@triplex-build/triplex/config`. The worked example is in [Entity types and releases](/publish).
+Here `config` is `yield* ConfigStore.ConfigStore` from `@triplex-build/triplex/config`. The worked example is in [Entity types and versions](/entity-types-and-versions).
 
 ## Calls on the Datomic store
 

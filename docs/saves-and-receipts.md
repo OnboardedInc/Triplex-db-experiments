@@ -40,7 +40,7 @@ Each fact in `triples` carries the save that wrote it. Look at the status fact w
 
 ```text
 {
-  id: '01M8YZ71GSVENG4PTGN7BNVHZT',
+  id: '01M8Z0BRP3C6TFX4JA0VSDZA99',
   attribute: ':person/status',
   sameSave: true,
   recordedAtIsInstant: true,
@@ -214,7 +214,7 @@ $ api current "$S" | jq -c '[.records[] | select(.attribute == ":custom/value") 
 ["Tag-03ewc01","Tag-0x0d6z7","Tag-0sbyl5n","Tag-11n2gnj","Tag-0uexr60","Tag-00eg89i","Tag-1nr08bg"]
 ```
 
-For a list of tags, adding is exactly what you want. For a status it is not, and the store cannot tell the two apart unless you say which is which. An entity type can say that a field holds at most one value, and then a save that would leave two is refused; we do that in [Entity types and releases](/publish). Until then, replacing a value is your job.
+For a list of tags, adding is exactly what you want. For a status it is not, and the store cannot tell the two apart unless you say which is which. An entity type can say that a field holds at most one value, and then a save that would leave two is refused; we do that in [Entity types and versions](/entity-types-and-versions). Until then, replacing a value is your job.
 
 To change a value, you state both halves in the same save: withdraw the old fact and add the new one. An operation with `op: "retract"` withdraws one fact by its assertion ID. We read the subject, pick out its status facts, and replace them:
 
@@ -269,7 +269,7 @@ Give a save a command ID and an `actor`, run it, and then run the very same save
 
 ```text
 10 CommandAlreadyCommittedError
-Command note-0001 already committed as _tx/01M8YZ71JW520KCNA2TFJTZ5K2
+Command note-0001 already committed as _tx/01M8Z0BRQ8FRD2PPB2JWE17570
 true 10
 ```
 
@@ -345,11 +345,31 @@ The Datomic store that 0.1 runs on has one more case. If it cannot confirm wheth
 
 ## Preconditions
 
-The last problem is two users editing the same subject. You read it, someone else changes it, and then you save on top of a state that no longer exists. In a table the second write wins, and the first is lost without any error. In Triplex you can make a save conditional on what you read, with a **precondition**, and there are two kinds.
+The last problem is two users editing the same subject. Both read it, and one of them saves first. In an ordinary SQL table the second `UPDATE` then writes over the first, and neither user is told; the last write wins unless you add a version column to the row yourself and check it in every update. In Triplex you make the save conditional on what you read, with a **precondition**, and the store checks it as part of the save. There are two kinds.
 
 An `EntityState` precondition lists the IDs of every current fact you saw on a subject. If the subject's current facts are not exactly that list when the save commits, the whole save is refused.
 
-In the replace example we kept the facts we read in `before`, and the subject has changed several times since then. Try to replace the role on the strength of that old read:
+We will try it with two editors, Ana and Ben. They open subject 1's form at the same moment, so each holds a read of the subject taken at position 11, and both reads show the role `Crew`:
+
+<<< @/snippets/guide/saving.ts#editors-read
+
+```text
+[ 'Crew' ] [ 'Crew' ] 11
+```
+
+Both forms save with the same code. It withdraws the role facts in the read it is given, adds the new role, and carries an `EntityState` precondition built from that same read:
+
+<<< @/snippets/guide/saving.ts#save-role
+
+Ben saves first and changes the role to `Senior crew`:
+
+<<< @/snippets/guide/saving.ts#ben-saves
+
+```text
+12 [ 'Senior crew' ]
+```
+
+Nothing had changed since Ben's read, so his precondition held and the save committed at position 12. Now Ana saves `Lead` from her read, which still shows `Crew`:
 
 <<< @/snippets/guide/saving.ts#stale
 
@@ -357,20 +377,56 @@ In the replace example we kept the facts we read in `before`, and the subject ha
 TransactionConflictError
 Expected entity acct/deep-1/pl:00000001 to have the observed fact set, but another transaction changed it
 acct/deep-1/pl:00000001
-[ 'Crew' ] 11
+[ 'Senior crew' ] 12
 ```
 
-The save was refused with `TransactionConflictError`. The role is still `Crew` and the store is still at position 11, so nothing was written. The error also carries the subject as its `entityId`, which is the third line, so your program can tell which subject to read again without parsing the message.
+Ana's save was refused with `TransactionConflictError`. The role is still Ben's `Senior crew` and the store is still at position 12, so nothing of Ana's was written. The error also carries the subject as its `entityId`, which is the third line, so your program can tell which subject to read again without parsing the message.
 
-The fix is always the same: read again, look at what changed, and build the save from the fresh read. We send it with the same command ID, `role-0001`, as the refused attempt:
+This is the case a SQL table gets wrong unless you add the version column. There, Ana's `UPDATE` would run after Ben's, the row would say `Lead`, and nothing would show that `Senior crew` had ever been saved. Leaving the precondition out in Triplex would not be right either. Ana's save would withdraw the `Crew` fact that Ben had already withdrawn, which withdraws nothing, as we saw in [Replacing a value](#replacing-a-value), and the subject would end up with two roles. The precondition turns both of those silent outcomes into an error that Ana's form can show her.
+
+The fix is always the same: read again, look at what changed, and build the save from the fresh read. Ana's form reads the subject again and shows her `Senior crew`. She decides that `Lead` is still right, and the form sends the save with the same command ID, `role-0002`, as the refused attempt:
 
 <<< @/snippets/guide/saving.ts#fresh
 
 ```text
-12 [ 'Lead' ]
+[ 'Senior crew' ]
+13 [ 'Lead' ]
 ```
 
-It committed at position 12. This is the part most readers do not expect: the refused attempt did not use up its command ID. A refused save writes nothing, not even the record of its command ID, so the retry of the same intended change can keep the same ID.
+The fresh read showed Ben's value, and the save committed at position 13. The role ends up as `Lead`, the value Ana tried to save the first time, but this time she replaced `Senior crew` after seeing it, instead of erasing it without either of them knowing. Here is the whole exchange in order:
+
+<svg role="img" viewBox="0 0 700 240" style="max-width:100%;height:auto;font-family:inherit" xmlns="http://www.w3.org/2000/svg">
+<title>Ana and Ben both read subject 1 at position 11. Ben saves Senior crew at position 12. Ana's save from her old read is refused and the position stays at 12. Ana reads again and saves Lead at position 13.</title>
+<line x1="78" y1="65" x2="687" y2="65" style="stroke:var(--vp-c-divider);stroke-width:1"/>
+<line x1="78" y1="145" x2="687" y2="145" style="stroke:var(--vp-c-divider);stroke-width:1"/>
+<text x="10" y="70" style="font-size:13px;font-weight:600;fill:var(--vp-c-text-1)">Ben</text>
+<text x="10" y="150" style="font-size:13px;font-weight:600;fill:var(--vp-c-text-1)">Ana</text>
+<rect x="78" y="40" width="144" height="50" rx="8" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="150" y="61" text-anchor="middle" style="font-size:13px;font-weight:600;fill:var(--vp-c-text-1)">reads</text>
+<text x="150" y="80" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">role: Crew</text>
+<rect x="78" y="120" width="144" height="50" rx="8" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="150" y="141" text-anchor="middle" style="font-size:13px;font-weight:600;fill:var(--vp-c-text-1)">reads</text>
+<text x="150" y="160" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">role: Crew</text>
+<rect x="233" y="40" width="144" height="50" rx="8" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-brand-1);stroke-width:1.5"/>
+<text x="305" y="61" text-anchor="middle" style="font-size:13px;font-weight:600;fill:var(--vp-c-brand-1)">saves, committed</text>
+<text x="305" y="80" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">role: Senior crew</text>
+<rect x="388" y="120" width="144" height="50" rx="8" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1;stroke-dasharray:5 4"/>
+<text x="460" y="141" text-anchor="middle" style="font-size:13px;font-weight:600;fill:var(--vp-c-text-1)">saves, refused</text>
+<text x="460" y="160" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">role: Lead</text>
+<rect x="543" y="120" width="144" height="50" rx="8" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-brand-1);stroke-width:1.5"/>
+<text x="615" y="141" text-anchor="middle" style="font-size:13px;font-weight:600;fill:var(--vp-c-brand-1)">reads, saves</text>
+<text x="615" y="160" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">role: Lead</text>
+<line x1="78" y1="200" x2="687" y2="200" style="stroke:var(--vp-c-divider);stroke-width:2"/>
+<text x="10" y="224" style="font-size:13px;fill:var(--vp-c-text-2)">position</text>
+<text x="150" y="224" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">11</text>
+<text x="305" y="224" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">12</text>
+<text x="460" y="224" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">still 12</text>
+<text x="615" y="224" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">13</text>
+</svg>
+
+Read the boxes from left to right. The solid frames are the two saves that committed, and the dashed frame is Ana's first save, the only step after the reads that leaves the position where it was.
+
+This is the part most readers do not expect: the refused attempt did not use up its command ID. A refused save writes nothing, not even the record of its command ID, so the retry of the same intended change can keep the same ID.
 
 `EntityState` is strict. Any change to the subject refuses the save, even a change to a field you did not touch. For a form that edits the subject as a whole, that is what you want. When you are replacing one value, a narrower check is often better. A `TripleLive` precondition names one fact the save withdraws, and requires only that this fact is still current.
 
@@ -379,10 +435,10 @@ Here we read the status, someone else then changes the note, and we replace the 
 <<< @/snippets/guide/saving.ts#live
 
 ```text
-14 [ 'Active' ]
+15 [ 'Active' ]
 ```
 
-The note changed in between, at position 13, and our save still committed at 14, because the status we read was still current. With `EntityState` the change to the note would have refused it. Now send the same save again. The status we read is the one our last save withdrew:
+The note changed in between, at position 14, and our save still committed at 15, because the status we read was still current. With `EntityState` the change to the note would have refused it. Now send the same save again. The status we read is the one our last save withdrew:
 
 <<< @/snippets/guide/saving.ts#live-stale
 
@@ -445,7 +501,7 @@ Every refusal on this page ended the same way: an error, nothing written, and th
 <text x="345" y="276" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">The position does not move.</text>
 </svg>
 
-Every check happens before anything is written, so a save is either committed whole or not at all. The last check runs only when you pass the `enforce` option, which [Entity types and releases](/publish) covers. One check we have not tried yet is reserved names. Attribute names that start with `:triplex/` or `:_tx/`, and IDs that start with `_triplex/`, belong to the store itself. The actor and command ID you give a save, for example, are stored under `:_tx/` names. A save that writes to one is refused:
+Every check happens before anything is written, so a save is either committed whole or not at all. The last check runs only when you pass the `enforce` option, which [Entity types and versions](/entity-types-and-versions) covers. One check we have not tried yet is reserved names. Attribute names that start with `:triplex/` or `:_tx/`, and IDs that start with `_triplex/`, belong to the store itself. The actor and command ID you give a save, for example, are stored under `:_tx/` names. A save that writes to one is refused:
 
 <<< @/snippets/guide/saving.ts#reserved
 

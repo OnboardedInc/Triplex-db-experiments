@@ -695,7 +695,7 @@ Nothing is refused, because 85 is a valid log number. It is a very early one, so
 
 ### Entity types and releases
 
-[Entity types and releases](/publish) added rules about what a record may contain. Nothing new is needed in storage to hold them. A **release** is stored as facts, through an ordinary save, so it has a receipt and a position and it appears in the journal and the feed like any other commit. Its ID is a hash of its content, so a release cannot be changed after it is saved. A **reference** such as `live` is a name that points at a release, and moving it is another save.
+[Entity types and versions](/entity-types-and-versions) added rules about what a record may contain. Nothing new is needed in storage to hold them. A **release** is stored as facts, through an ordinary save, so it has a receipt and a position and it appears in the journal and the feed like any other commit. Its ID is a hash of its content, so a release cannot be changed after it is saved. A **reference** such as `live` is a name that points at a release, and moving it is another save.
 
 You can see the position in a release the playground published while it loaded its data:
 

@@ -36,7 +36,7 @@ One refused value fails the whole save with `InvalidTripleError`, and nothing is
 
 ## Attribute constructors and their stored types
 
-These come from `@triplex-build/triplex/config`, and [Entity types and releases](/publish) uses them to define a type.
+These come from `@triplex-build/triplex/config`, and [Entity types and versions](/entity-types-and-versions) uses them to define a type.
 
 | Attribute constructor | Stored type | Note                                           |
 | --------------------- | ----------- | ---------------------------------------------- |

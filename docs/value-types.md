@@ -76,7 +76,7 @@ acct/deep-1/pl:00000001 {"type":"number","value":0.5}
 acct/deep-1/pl:00000002 {"type":"string","value":"half"}
 ```
 
-Both saves were accepted. An attribute has no type of its own until you give it one. That leaves room while a data model is still changing, but most of the time you want one type per field. An entity type fixes the value type of each attribute and makes the store refuse a save that breaks it. We define one in [Entity types and releases](/publish).
+Both saves were accepted. An attribute has no type of its own until you give it one. That leaves room while a data model is still changing, but most of the time you want one type per field. An entity type fixes the value type of each attribute and makes the store refuse a save that breaks it. We define one in [Entity types and versions](/entity-types-and-versions).
 
 ## Text
 
@@ -231,7 +231,7 @@ There is no decimal type in 0.1. To keep money exact, store the amount as an `in
 {"type":"integer","value":"1999"}
 ```
 
-Two limits apply outside saving and reading. The Console's `query` tool converts integers to JavaScript numbers to run a query, and it refuses a subject that holds an integer too large for that. And if you define attributes with entity types, `Attribute.integer` stores a `number`; the attribute constructor for the exact `integer` type is `Attribute.int64`. [Entity types and releases](/publish) has the full list.
+Two limits apply outside saving and reading. The Console's `query` tool converts integers to JavaScript numbers to run a query, and it refuses a subject that holds an integer too large for that. And if you define attributes with entity types, `Attribute.integer` stores a `number`; the attribute constructor for the exact `integer` type is `Attribute.int64`. [Entity types and versions](/entity-types-and-versions) has the full list.
 
 ## Booleans
 
@@ -585,6 +585,6 @@ The message names the store that refused the value: `memory/kv` is the in-memory
 
 ## Value types in the playground API and the Console
 
-The SDK accepts all eight types. The other two ways to save are narrower, and it helps to know that before the next page. The playground API's `save` action takes text only, for three fields of a subject: `:person/note` (up to 500 characters), `:person/role` (up to 160) and `:person/status`, which must be `Active` or `Review`. The Console's typed tools take other types once you have defined an entity type for them to check against, which we do in [Entity types and releases](/publish).
+The SDK accepts all eight types. The other two ways to save are narrower, and it helps to know that before the next page. The playground API's `save` action takes text only, for three fields of a subject: `:person/note` (up to 500 characters), `:person/role` (up to 160) and `:person/status`, which must be `Active` or `Review`. The Console's typed tools take other types once you have defined an entity type for them to check against, which we do in [Entity types and versions](/entity-types-and-versions).
 
 The [value types cheatsheet](/value-types-cheatsheet) has the tables from this page without the examples. Now that we know what a value can be, the next page looks closely at the save that stores it, in [Saves and receipts](/saves-and-receipts).

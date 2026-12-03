@@ -386,6 +386,25 @@ $ ask '"result":"count","basis":{"validAt":"2019-06-01"}' | jq -c '{count}'
 {"count":0}
 ```
 
+### A past position and a past valid time in one question
+
+The first row of the table above already set both values in one `basis`. Ask for a list instead of a count, on a date where the old records and the current ones disagree, and you get the full question: which subjects were `Active` on 10 February, as our records stood at position 84, on 9 February, before the change was saved? Ask that, then ask about the same date as the records stand now:
+
+```console
+$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Active"}],"basis":{"position":84,"validAt":"2020-02-10"}' \
+    | jq -c '{position: .holdsFor.position, validAt: .holdsFor.validAt[0:10], route: .route.code, ids: [.rows[].id | ltrimstr("acct/deep-1/pl:")]}'
+{"position":84,"validAt":"2020-02-10","route":"sweep","ids":["00000002","00000003","00000005","00000006","00000008","00000009","00000011","00000012","00000014","00000015"]}
+$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Active"}],"basis":{"validAt":"2020-02-10"}' \
+    | jq -c '{position: .holdsFor.position, validAt: .holdsFor.validAt[0:10], route: .route.code, ids: [.rows[].id | ltrimstr("acct/deep-1/pl:")]}'
+{"position":89,"validAt":"2020-02-10","route":"index","ids":["00000001","00000004","00000007","00000010","00000013","00000016"]}
+```
+
+The same question about the same date gives two lists with no subject in common. On 9 February our records said ten subjects would be `Active` on 10 February; the records as they stand now say it was six different ones. Both answers are exact, and each reply states the position and valid time it holds for, so neither can be mistaken for the other.
+
+In an ordinary SQL table the first list is gone as soon as commit 85 overwrites the statuses. To answer it later you would have needed two things in place before anyone asked: `valid_from` and `valid_to` columns that your application keeps up to date, for the date axis, and a copy of the table taken on 9 February by a snapshot job or a reporting replica, for the records axis. Here there is no copy and no job. Both lists come from the same database in one request each, for any position and any date, including ones nobody planned to ask about.
+
+Two limits apply in 0.1. `validAt` is one instant, so "who was `Active` at any time in February" is not one question; ask it once for each date you need. And the first reply's `route` is `sweep`: the index answers only from position 89, so a question about an earlier position reads every subject. The next section explains both routes.
+
 ## The index route and the sweep route
 
 Every reply says how the store found its answer. Print the `route` of the `Review` count:
@@ -621,7 +640,7 @@ $ ask '"result":"count"' | jq -r '.factsMeaning'
 Stored facts only: a value a release computes but has not written yet is not seen.
 ```
 
-This matters right after a release is published. As [Entity types and releases](/publish) showed, a background job writes each subject's answer after activation, so a question about those answers counts only the subjects the job has reached. Wait for the release's progress to say `complete` before you count.
+This matters right after a release is published. As [Entity types and versions](/entity-types-and-versions) showed, a background job writes each subject's answer after activation, so a question about those answers counts only the subjects the job has reached. Wait for the release's progress to say `complete` before you count.
 
 **A Datalog query does not read the whole store.** The Console's `query` tool runs Datalog against one subject or up to 16, as in [Positions and pinned reads](/pinned-reads). Aim it at the whole store and it refuses before reading anything:
 
