@@ -1245,3 +1245,10 @@ And, while the plan was being written:
 
 - **Decisions in the message:** the emailed code is acceptable for the docs sign-in; Google sign-in is the preference if it can be had.
 - **Reading (orchestrator's):** "the email code is fine" settles the look at the Access policy: the docs may be deployed behind the application as created (company-domain emails, one-time code). Google sign-in goes on the list for after 0.1 because this Cloudflare account has no Google identity provider and adding one needs credentials only he can create. He wants more done in parallel where it does not wait on the serial merge.
+
+### 2026-12-03 09:55 EST
+
+> Yes you can rent the server with the cap. What else do you need from me?
+
+- **Decision in the message:** go-ahead for the last cloud session's rental under the $40 cap.
+- **Reading (orchestrator's):** one session, at most two machines, every guard of the plan; nothing else is needed from him unless a guard stops the session.
