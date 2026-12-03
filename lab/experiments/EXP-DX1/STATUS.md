@@ -8784,3 +8784,11 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Ruling:** the guard reserves `:subject/account` and `:subject/member` exactly (the two names the product gives meaning to); other reserved prefixes unchanged. Builder resumed (resume 2) to make the change, add cases and rerun the red gate, the export and the checks.
 - **Cloud session:** removal on rc4 is in its staged history check (841 s at 16:34 EST); timer healthy; spend USD 4.07 of 39.
 - **Docs:** third pass at `f141f7530`; local preview restarted on port 4189.
+
+## 2026-12-03 16:58 EST: removal measured at 1 billion on rc4 (step exit 1 after the measurement); question step 2 launched
+
+- **Removal step on rc4:** staged declaration over the pre-catalogue archive completed in 1,220 s (the route that refused on the earlier tag). Saves at 235 rows/s: rule off p50 12.53 / p99 59.20 ms; rule on p50 11.75 / p99 67.71 ms (4,079 saves each, none refused). Reads at 256 seats: off 1,382.9 /s p50 173 / p99 324 ms; on 920.8 /s p50 272.9 / p99 483.2 ms. Read-back of 1,082 subjects: 0 differences.
+- **One removal under load (K4):** 179.6 ms; no 503 on saves or reads; removed values answered 0 on write and read gateways at head and at a pin before the removal (the pin answers 2 markers); saves during the window p50 41.67 / p99 240.87 ms; reads 818.3 /s p99 519.7 ms.
+- **Not completed:** the notices check before the removal recorded `ReadError Datomic read failed`, and the step exited 1 after K4. No containers or copies left behind. Evidence copied off the machine (private evidence folder, `ORCH-srv6/session/removal`).
+- **Also:** rename branch gates all green at `5ecebd162`, independent review running. Docs round four running (owner's request: one Opus agent per Getting started page plus editors, one Fable agent for the Architecture page, SVG diagrams, a new "Feature guides" group of five pages). Naming review delivered (private report).
+- Spend USD 4.49 of 39 at 16:57 EST.
