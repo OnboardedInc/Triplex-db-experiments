@@ -1305,3 +1305,10 @@ And, while the plan was being written:
 
 - **Decisions in the message:** a second version of the documentation, written by a Fable agent (named by him for this request; the project's Codex-only rule stands for everything else), modelled on the Elixir docs' Getting Started section: a guided sequence of pages that walks through how the store works, then its types and the rest, at that level of detail and clarity; the agent reads the Elixir docs page by page or from their llms.txt first.
 - **Reading (orchestrator's):** "another version" means the current 18 pages stay until he has compared; the new version is built beside them and shown to him locally before anything is deployed. Brevity per page is kept; the change is the guided, cumulative structure with runnable examples.
+
+### 2026-12-03 15:55 EST
+
+> I want you to removed "mannered prose" from the docs site. Also in the image [screenshot of the new docs: "An attribute name is a lowercase keyword with a namespace, such as :employer/name. Value types covers the value. Two kinds of time covers the interval."] you can see how this isn't like full clear sentences and like "Two kinds of time" is not the name of that thing, that is like a blog post title
+
+- **Decisions in the message:** the docs carry no mannered prose; sentences are full and clear (a bare link used as a sentence's subject, as in "Value types covers the value", is not); page titles are the name of the thing the page documents, not a blog-style title ("Two kinds of time" is wrong for the page on valid time and record time).
+- **Reading (orchestrator's):** applies to the whole new docs version: every title, every cross-reference sentence, every lead.
