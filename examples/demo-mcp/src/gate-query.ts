@@ -1,7 +1,7 @@
 // [DX-CON1] Gates of build step 2 (functions), on the toy:
 //   1. A scan makes zero requests: every refused question and every unbounded read is stopped before it is sent.
 //   2. The subject source equals the store source for 20 anchored queries at one position.
-//   3. Six fixed questions on one subject return the counts the generator's arithmetic gives (scale1 plan.ts person()).
+//   3. Six fixed questions on one subject return the counts the generator's arithmetic gives (the pinned SCALE1 generator).
 //   4. Paging: a second page is read at the first page's position; the ten example questions all run.
 // Usage: node src/gate-query.ts [--account account-002] [--subject 3] [--json PATH]
 import assert from "node:assert/strict";
@@ -108,8 +108,8 @@ check("subject source equals store source for 20 anchored queries at one positio
 const a = conn.roster.findIndex((r) => r.account === account);
 // The generator itself (imported at run time; its module is outside this package's type check).
 const planPath = "../../../lab/experiments/EXP-DX1/scale1/decision/plan.ts";
-const { person } = (await import(planPath)) as { person: (a: number, i: number) => { e: string; a: string; v: { type: string; value: unknown } }[] };
-const facts = person(a, subjectNo);
+const { person: subjectFacts } = (await import(planPath)) as { person: (a: number, i: number) => { e: string; a: string; v: { type: string; value: unknown } }[] };
+const facts = subjectFacts(a, subjectNo);
 const countA = (attr: string) => facts.filter((f) => f.a === attr).length;
 const perEntity = (attr: string) => {
   const m = new Map<string, number>();
@@ -144,7 +144,7 @@ const examples = JSON.parse(readFileSync(join(import.meta.dirname, "../../../dem
 let ran = 0;
 const bad: string[] = [];
 for (const original of examples) {
-  const ex = adaptExample(original, account, subjectNo, conn.sealed.head, conn.roster[a]!.people);
+  const ex = adaptExample(original, account, subjectNo, conn.sealed.head, conn.roster[a]!.subjects, conn.subjectAttributeNamespace);
   const { query, from, basis } = ex;
   const r = await call("query", { query, from, ...(basis ? { basis } : {}) });
   const expectRefused = ex.expect === "refused";

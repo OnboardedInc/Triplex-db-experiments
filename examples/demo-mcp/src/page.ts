@@ -101,7 +101,7 @@ function connectionView() {
       : c.kind === "1b"
         ? "The 1 billion record database (working copy)"
         : "Small database on this Mac (working copy)",
-    subjects: c.roster.reduce((n, r) => n + r.people, 0),
+    subjects: c.roster.reduce((n, r) => n + r.subjects, 0),
     recordTimeRange: {
       first: iso(Number(c.clocks?.["seedRecordedAt"] ?? NaN)),
       lastAtBringUp: iso(c.lastRecordedAtBringUp ?? Number(c.clocks?.["lastRecordedAt"] ?? NaN)),

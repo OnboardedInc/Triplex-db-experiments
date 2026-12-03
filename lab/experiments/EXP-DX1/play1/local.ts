@@ -10,7 +10,11 @@ import { openInstance } from "../../../../examples/playground/instance.ts";
 import { loadFixture } from "../../../../examples/playground/fixture.ts";
 import { liveGate } from "../../../../examples/playground/live-gate.ts";
 import { runSnapshot } from "../../../../examples/playground/snapshot-run.ts";
-import { checkPlan, type SeedPlan } from "../../../../examples/playground/snapshot.ts";
+import {
+  checkPlan,
+  hostedSmokeTier,
+  type SeedPlan,
+} from "../../../../examples/playground/snapshot.ts";
 import {
   caps,
   dockerClient,
@@ -282,6 +286,7 @@ export async function local(
     "clean-clone"?: string;
     "release-console"?: boolean;
     "capture-hosted"?: boolean;
+    "hosted-fallback"?: boolean;
     data?: string;
     sha256?: string;
     store?: string;
@@ -298,7 +303,12 @@ export async function local(
     process.platform === "darwin" &&
       (holder === "DX-PLAY1" ||
         (holder === "DX-THIN1" && options.portable) ||
-        (holder === "DX-BLD1" && options.portable && (options["clean-clone"] || options.snapshot))),
+        (holder === "DX-BLD1" &&
+          options.portable &&
+          (options["clean-clone"] || options.snapshot)) ||
+        (holder === "DX-SUBJ1" &&
+          options.portable &&
+          (options["clean-clone"] || options.snapshot || options.roundtrip))),
   );
   assert(
     (process.env.TX2_DOCKER_HOST ?? DOCKER_HOST) === DOCKER_HOST,
@@ -320,6 +330,7 @@ export async function local(
         !options["server-startup"],
     );
   assert(!options["release-console"] || checkout, "Use --release-console with --clean-clone");
+  assert(!options["hosted-fallback"] || checkout, "Use --hosted-fallback with --clean-clone");
   assert(
     !options["capture-hosted"] || options["release-console"],
     "Use --capture-hosted with --release-console",
@@ -332,7 +343,7 @@ export async function local(
   );
   assert(
     options.roundtrip === undefined ||
-      ((holder === "DX-PLAY1" || holder === "DX-THIN1") &&
+      ((holder === "DX-PLAY1" || holder === "DX-THIN1" || holder === "DX-SUBJ1") &&
         options.portable &&
         options.browser &&
         !options.snapshot &&
@@ -395,7 +406,7 @@ export async function local(
     "examples/playground/runtime/launch.mjs",
     "examples/playground/runtime/runtime.mjs",
     "examples/playground/live-gate.ts",
-    "examples/playground/people.json.gz",
+    "examples/playground/subjects.json.gz",
     "examples/playground/fixture.ts",
     "lab/experiments/EXP-DX1/play1/local.ts",
     "examples/playground/ui/index.html",
@@ -505,6 +516,7 @@ export async function local(
           resolve(checkout),
           undefined,
           Boolean(options["release-console"]),
+          Boolean(options["hosted-fallback"]),
         ).catch(async (error) => {
           if (!options["capture-hosted"]) throw error;
           consoleFailure = error;
@@ -536,7 +548,7 @@ export async function local(
           ...stackOptions,
           plan: { deep: 72, daily: 12 },
           out: hosted,
-          tier: "r2-smoke-v2",
+          tier: hostedSmokeTier,
           sourceHead: head,
           slot: slot.slot,
           timingClass: "laptop diagnostic",
@@ -652,7 +664,7 @@ export async function local(
       JSON.stringify(
         {
           dump: snapshot,
-          fixtureBytes: (await stat(join(repo, "examples/playground/people.json.gz"))).size,
+          fixtureBytes: (await stat(join(repo, "examples/playground/subjects.json.gz"))).size,
           bootMs: ready.stackMs,
           replayMs: ready.seedMs,
           residentCapsMiB: caps,

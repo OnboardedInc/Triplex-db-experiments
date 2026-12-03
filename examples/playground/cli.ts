@@ -11,7 +11,7 @@ import type { Reply } from "./actions.ts";
 import { dockerClient, loopback, memoryScale, port, repo, Stack } from "./stack.ts";
 import { sdkEnvironment } from "../../profiles/v0.1.mjs";
 
-const usage = `pnpm playground start [--port 4186] [--console-port 4187] [--write-port 8486] [--read-port 8487] [--memory-scale 1|2|4] [--larger | --tier NAME --data SOURCE [--replay]]
+const usage = `pnpm playground start [--port 4186] [--console-port 4187] [--write-port 8486] [--read-port 8487] [--memory-scale 1|2|4] [--larger | --tier NAME [--data SOURCE] [--replay]]
 pnpm playground stop
 pnpm playground snapshot --tier NAME --deep N --daily N|scaled|real --out DIRECTORY [--collect] [--min-bytes N] [--max-bytes N] [--memory-scale 1|2|4]
 node examples/playground/cli.ts console-mcp
@@ -178,7 +178,8 @@ function dockerSettings() {
 async function start() {
   if (existsSync(state))
     throw new Error("The playground already has a run. Use pnpm playground stop first.");
-  const { readSnapshot, tierName } = await import("./snapshot.ts");
+  const { hostedSmokeSource, hostedSmokeTier, openHostedSmoke, readSnapshot, tierName } =
+    await import("./snapshot.ts");
   if (
     !tierName.test(values.tier) ||
     (values.larger && values.tier !== "small") ||
@@ -223,15 +224,22 @@ async function start() {
     process.once("SIGTERM", stop);
     await writeFile(file, JSON.stringify(owner), { mode: 0o600, flag: "wx" });
     const source = values.data ?? process.env["PLAYGROUND_DATA_URL"];
-    if (values.tier !== "small" && !source)
+    if (values.tier !== "small" && values.tier !== hostedSmokeTier && !source)
       throw new Error("Set PLAYGROUND_DATA_URL or pass --data for the chosen tier");
     const fixture = async (signal: AbortSignal) => {
       await prepareWorkspace(signal, true);
       if (values.tier === "small") return loadFixture(values.larger);
-      const { manifestReader, readBundle } = await import("./bundle.ts");
-      const reader = await manifestReader(source!, join(repo, ".cache/playground-data"), signal);
+      const cache = join(repo, ".cache/playground-data");
+      if (values.tier === hostedSmokeTier && (!source || source === hostedSmokeSource())) {
+        const data = await openHostedSmoke(cache, signal);
+        if ("fixture" in data)
+          console.log("Hosted snapshot is absent. Loading the committed fixture.");
+        return data;
+      }
+      const { bundleVersion, manifestReader, readBundle } = await import("./bundle.ts");
+      const reader = await manifestReader(source!, cache, signal);
       const format = (JSON.parse(reader.initial.toString("utf8")) as { version: number }).version;
-      if (!values.replay && format !== 2) return readSnapshot(reader, values.tier);
+      if (!values.replay && format !== bundleVersion) return readSnapshot(reader, values.tier);
       if (values.tier !== "full") throw new Error("A replay bundle requires --tier full");
       const bundle = await readBundle(reader, signal);
       if (bundle.manifest.tier !== "full") throw new Error("Full tier requires a full manifest");

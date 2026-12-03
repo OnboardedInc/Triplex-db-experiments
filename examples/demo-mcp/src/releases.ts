@@ -10,6 +10,7 @@ import {
   InMemoryConfigStore,
 } from "@triplex-build/triplex/config";
 import { Effect } from "effect";
+import { releaseAttributeKey } from "../../shared/console-attributes.ts";
 import {
   compile,
   Config,
@@ -19,7 +20,7 @@ import {
   valueTypeOf,
 } from "./config.ts";
 import { DemoError } from "./errors.ts";
-import type { Demo } from "./store.ts";
+import { isReservedAttribute, type Demo } from "./store.ts";
 
 type Store = InMemoryConfigStore.InMemoryConfigStore;
 type Snapshot = InMemoryConfigStore.ConfigSnapshot;
@@ -36,8 +37,6 @@ export function configOf(demo: Demo) {
 
 export const LOADER_PREFIXES = new Set(["pl", "wk", "i9", "sec", "doc", "page", "directory"]);
 export const kebab = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
-const reservedAttribute = /^:(_|subject\/|tenant\/|triplex|f\/|db\/|console\/)/;
-const attributeKey = /^:[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
 export const VALUE_TYPES = [
   "text",
   "number",
@@ -299,15 +298,15 @@ async function defineOnce(
       Attribute.Use<Attribute.AnyDefinition, boolean, "one" | "many">
     > = {};
     for (const a of input.attributes) {
-      if (!attributeKey.test(a.key))
+      if (!releaseAttributeKey.test(a.key))
         throw new DemoError(
           "InvalidInput",
           `${a.key}: an attribute key is a lowercase keyword such as :review/outcome`,
         );
-      if (reservedAttribute.test(a.key))
+      if (isReservedAttribute(a.key))
         throw new DemoError(
           "Reserved",
-          `${a.key}: attributes beginning :_, :subject/, :tenant/, :triplex, :f/, :db/ or :console/ are reserved`,
+          `${a.key}: :subject/account, :subject/member and attributes beginning :_, :tenant/, :triplex, :f/, :db/ or :console/ are reserved`,
         );
       if (keys.has(a.key)) throw new DemoError("InvalidInput", `${a.key} appears twice`);
       keys.add(a.key);

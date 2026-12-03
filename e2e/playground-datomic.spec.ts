@@ -6,7 +6,7 @@ test("read, compare, update, replay and publish in the Datomic playground", asyn
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Explore the fact store" })).toBeVisible();
   await expect(page.getByRole("status")).toContainText(/\d+ records/);
-  await expect(page.locator("#records")).toContainText(":person/name");
+  await expect(page.locator("#records")).toContainText(":subject/name");
   await page.getByRole("button", { name: "Compare earlier" }).click();
   await expect(page.getByRole("heading", { name: "Changes since earlier cut" })).toBeVisible();
   await page.getByRole("button", { name: "Start live feed" }).click();
@@ -29,7 +29,7 @@ test("read, compare, update, replay and publish in the Datomic playground", asyn
   await page.getByRole("button", { name: "Remove the protected example" }).click();
   await expect(page.getByRole("status")).toContainText("Receipt");
   await expect(page.locator("#records")).toContainText('"type":"erased"');
-  await page.getByRole("button", { name: "Person names" }).click();
+  await page.getByRole("button", { name: "Subject names" }).click();
   await page.getByRole("button", { name: "Run query" }).click();
   await expect(page.locator("#records")).toContainText("Vexari");
 });
@@ -50,7 +50,7 @@ test.describe("Console playground", () => {
       asSubject: true,
     });
     await expect(page.getByRole("heading", { name: "Subject 1 of deep-1" })).toBeVisible();
-    await expect(page.getByText(":person/name", { exact: true })).toBeVisible();
+    await expect(page.getByText(":subject/name", { exact: true })).toBeVisible();
   });
 
   test("numbered subjects retain the legacy root returned by the lookup", async ({ page }) => {

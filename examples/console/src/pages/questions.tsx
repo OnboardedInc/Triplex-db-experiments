@@ -49,6 +49,7 @@ import { useTool, type ToolCall } from "@/hooks/use-tool";
 import { callTool, ToolError, type Answer, type Basis } from "@/lib/api";
 import { useBasis, type BasisState } from "@/lib/basis";
 import { useConnection, useTools } from "@/lib/catalogue";
+import { subjectAttribute } from "../../../shared/console-attributes.ts";
 import { ms, n } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -411,6 +412,8 @@ function conditionToDraft(c: Record<string, unknown>): Draft {
 }
 
 // ---- the example questions: the product's own list (design of 2026-11-24, section 3), on this database's layout ------
+// [DX-SUBJ1] Why: the connection supplies the stored attribute namespace for the archived layouts.
+// Rejected: assuming the same keys on every database (the archive answers using its original layout).
 
 type Example = {
   id: string;
@@ -426,7 +429,7 @@ type Example = {
   columns?: string[];
   of?: string;
 };
-const examplesFor = (account: string): Example[] => [
+const examplesFor = (account: string, subjectNamespace?: string): Example[] => [
   {
     id: "subjects",
     product: "S1",
@@ -509,9 +512,16 @@ const examplesFor = (account: string): Example[] => [
     title: "Profiles paid at least 1,400 cents",
     note: "A range with one end.",
     kind: { prefix: "wk:" },
-    where: [{ attribute: ":person/custom-pay-cents", op: "range", type: "integer", from: "1400" }],
+    where: [
+      {
+        attribute: subjectAttribute("custom-pay-cents", subjectNamespace),
+        op: "range",
+        type: "integer",
+        from: "1400",
+      },
+    ],
     result: "list",
-    columns: [":person/custom-pay-cents"],
+    columns: [subjectAttribute("custom-pay-cents", subjectNamespace)],
   },
   {
     id: "start",
@@ -519,9 +529,16 @@ const examplesFor = (account: string): Example[] => [
     title: "Profiles whose start date text starts with 2026-11",
     note: '"Starts with".',
     kind: { prefix: "wk:" },
-    where: [{ attribute: ":person/custom-start", op: "prefix", type: "text", value: "2026-11" }],
+    where: [
+      {
+        attribute: subjectAttribute("custom-start", subjectNamespace),
+        op: "prefix",
+        type: "text",
+        value: "2026-11",
+      },
+    ],
     result: "list",
-    columns: [":person/custom-start"],
+    columns: [subjectAttribute("custom-start", subjectNamespace)],
   },
   {
     id: "contains",
@@ -579,7 +596,7 @@ const examplesFor = (account: string): Example[] => [
         related: {
           prefix: "pl:",
           shape: "pl:{8 digits}:p{digits}",
-          link: { ref: ":person/placement" },
+          link: { ref: subjectAttribute("placement", subjectNamespace) },
         },
         quantifier: "none",
         where: [{ attribute: ":placement/status", op: "eq", type: "text", value: "ended" }],
@@ -609,7 +626,11 @@ const examplesFor = (account: string): Example[] => [
     note: "Top N: every profile read once; ties by ID.",
     kind: { prefix: "wk:" },
     result: "top",
-    order: { by: ":person/custom-pay-cents", type: "integer", direction: "desc" },
+    order: {
+      by: subjectAttribute("custom-pay-cents", subjectNamespace),
+      type: "integer",
+      direction: "desc",
+    },
     limit: 10,
   },
   {
@@ -631,7 +652,7 @@ const examplesFor = (account: string): Example[] => [
     note: "An exact sum of an integer attribute.",
     kind: { prefix: "wk:" },
     result: "sum",
-    of: ":person/custom-pay-cents",
+    of: subjectAttribute("custom-pay-cents", subjectNamespace),
   },
   {
     id: "total",
@@ -1673,7 +1694,10 @@ function ConnectedQuestionsPage() {
       ? [run.question.order.by]
       : (run?.question.columns ?? []);
   const h = run?.last?.holdsFor;
-  const examples = examplesFor(account || "account-003");
+  const examples = examplesFor(
+    account || "account-003",
+    connection.data?.subjectAttributeNamespace,
+  );
   const kindPrefixes = new Set(kindList.map((k) => k.prefix));
 
   const columnsDef: ColumnDef<AskRow, unknown>[] = [

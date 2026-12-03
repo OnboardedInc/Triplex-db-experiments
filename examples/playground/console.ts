@@ -19,7 +19,7 @@ export async function openConsole(
   const live = await ready.consoleConnection();
   const file = connectionFile(directory);
   const connection = {
-    version: "triplex-demo-connection/1",
+    version: "triplex-demo-connection/2",
     kind: "toy",
     playground: { validAt: live.fixture.currentAt, actionUrl, removalExample: live.removalExample },
     database: live.database,
@@ -34,8 +34,8 @@ export async function openConsole(
     roster: live.fixture.accounts.map(({ id, count }) => ({
       account: id,
       namespace: `acct/${id}/`,
-      firstPerson: 1,
-      people: count,
+      firstSubject: 1,
+      subjects: count,
     })),
     clocks: null,
     connectedAt: new Date().toISOString(),

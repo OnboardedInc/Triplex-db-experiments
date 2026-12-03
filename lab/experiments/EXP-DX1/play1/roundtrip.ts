@@ -7,9 +7,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { consoleGate, liveGate } from "../../../../examples/playground/live-gate.ts";
 import { loadFixture } from "../../../../examples/playground/fixture.ts";
-import { publicPlayground } from "../../../../examples/playground/r2.ts";
 import { manifestReader } from "../../../../examples/playground/bundle.ts";
-import { parseSnapshot } from "../../../../examples/playground/snapshot.ts";
+import {
+  hostedSmokeSource,
+  hostedSmokeTier,
+  parseSnapshot,
+  publicPlayground,
+} from "../../../../examples/playground/snapshot.ts";
 import { repo, Stack } from "../../../../examples/playground/stack.ts";
 
 const run = promisify(execFile);
@@ -41,7 +45,11 @@ export async function roundTrip(input: CloneInputs & SnapshotInput) {
   assert.equal(url.origin, publicPlayground);
   assert.equal(
     url.href,
-    publicPlayground + "/v0.1/" + tier + "/" + input.sha256.slice(0, 16) + "/",
+    // [DX-SUBJ1] Why: the smoke launcher can locate its manifest before publication.
+    // Rejected: treating its fixture-addressed key as a manifest-addressed URL.
+    tier === hostedSmokeTier
+      ? hostedSmokeSource()
+      : publicPlayground + "/v0.1/" + tier + "/" + input.sha256.slice(0, 16) + "/",
   );
   const checkout = join(out, "clone");
   try {
@@ -56,6 +64,7 @@ export async function fromClone(
   checkout: string,
   snapshot?: SnapshotInput,
   releaseConsole = false,
+  hostedFallback = false,
 ) {
   const { out, stack, prefix, head, ownerFile, store, signal } = input;
   const manifest =
@@ -104,6 +113,7 @@ export async function fromClone(
     "playground",
     "start",
     ...(snapshot ? ["--tier", snapshot.tier, "--data", snapshot.source] : []),
+    ...(hostedFallback ? ["--tier", hostedSmokeTier] : []),
     "--port",
     "0",
     "--console-port",
@@ -163,6 +173,15 @@ export async function fromClone(
       await delay(500, undefined, { signal });
     }
     assert(api, "The cloned playground did not become ready");
+    // [DX-SUBJ1] Why: prove the launcher reached readiness after its own missing-manifest read.
+    // Rejected: checking only the URL status (it cannot show that the CLI loaded the fixture).
+    if (hostedFallback)
+      assert(
+        (await readFile(join(out, "start.txt"), "utf8")).includes(
+          "Hosted snapshot is absent. Loading the committed fixture.",
+        ),
+        "The cloned playground did not load the missing-manifest fallback",
+      );
     readyEpoch = epoch();
     readyMs = performance.now() - starting;
     const release = releaseConsole
@@ -184,7 +203,13 @@ export async function fromClone(
         flag: "wx",
       });
     }
-    await release?.check(actions);
+    // [DX-SUBJ1] Why: the browser and tool checks each need a result from the live clone.
+    // Rejected: skipping the browser when a tool assertion fails (it loses independent UI coverage).
+    try {
+      await release?.check(actions);
+    } finally {
+      await release?.browser();
+    }
     await snapshot?.chromium(api, checkout);
   } finally {
     try {
@@ -237,8 +262,9 @@ export async function fromClone(
     join(out, "roundtrip.json"),
     JSON.stringify(
       {
-        tier: snapshot?.tier ?? "small",
+        tier: snapshot?.tier ?? (hostedFallback ? hostedSmokeTier : "small"),
         source: snapshot?.source ?? "tracked fixture",
+        ...(hostedFallback ? { missingManifestFallback: true } : {}),
         sha256: manifest?.checksum ?? loadFixture().checksum,
         head,
         slot: input.slot,

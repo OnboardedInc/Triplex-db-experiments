@@ -27,10 +27,10 @@ import {
 } from "@triplex-build/triplex-datomic";
 import { Effect, Layer, ManagedRuntime, Scheduler } from "effect";
 import { type Action, ActionError, type Payload, type Result } from "./actions.ts";
-import { attrs, currentAt, earlyAt, personAt, type Fixture, type Person } from "./fixture.ts";
+import { attrs, currentAt, earlyAt, subjectAt, type Fixture, type Subject } from "./fixture.ts";
 import { observe, requestSamples } from "./timings.ts";
 import { hash } from "./stack.ts";
-import { personId, personName, type Profile, type Subject } from "./model.ts";
+import { subjectId, subjectName, type Profile, type SeedEntity } from "./model.ts";
 import type { Frame, Manifest } from "./bundle.ts";
 import {
   snapshotProfiles,
@@ -54,7 +54,7 @@ class PlaygroundWriter extends DatomicClient {
     const type = (input["pattern"] as { entityType?: keyof ConfigSubjects } | undefined)
       ?.entityType;
     // [DX-PLAY1] Why: this private scope's only config writes return their exact stored subjects.
-    // Rejected: scanning and decoding every person and journal row for each ConfigStore type.
+    // Rejected: scanning and decoding every subject and journal row for each ConfigStore type.
     if (
       this.configSubjects &&
       type &&
@@ -69,7 +69,7 @@ class PlaygroundWriter extends DatomicClient {
     return super.rows(db, input);
   }
 }
-const PersonSchema = EntityType.make("Person", {
+const SubjectSchema = EntityType.make("Subject", {
   attributes: {
     name: Attribute.use(Attribute.text(attrs.name), { required: true }),
     status: Attribute.use(Attribute.text(attrs.status), { required: true }),
@@ -98,7 +98,7 @@ const checkpointId = playgroundInternal + "snapshot:00000001";
 const removalValue = "Invented playground value";
 
 function stringFact(
-  person: string,
+  subject: string,
   attribute: string,
   value: string,
   validFrom: number,
@@ -106,7 +106,7 @@ function stringFact(
 ): TransactOp {
   return {
     op: "assert",
-    entityId: EntityId.make(person),
+    entityId: EntityId.make(subject),
     attribute,
     value: { type: "string", value },
     validFrom,
@@ -114,7 +114,7 @@ function stringFact(
   };
 }
 
-function subjectOps(subject: Subject, at: number): TransactOp[] {
+function subjectOps(subject: SeedEntity, at: number): TransactOp[] {
   return subject.facts.map(([attribute, value, kind]) => ({
     op: "assert",
     entityId: EntityId.make(subject.id),
@@ -153,7 +153,7 @@ const fields = (rows: readonly Row[]) =>
     .sort((a, b) => a.entityId.localeCompare(b.entityId) || a.attribute.localeCompare(b.attribute));
 
 function replace(
-  person: string,
+  subject: string,
   old: readonly Row[],
   changes: Record<string, string>,
   at: number,
@@ -163,27 +163,27 @@ function replace(
     .sort(([a], [b]) => a.localeCompare(b))
     .flatMap(([attribute, value]) => {
       const prior = byAttribute.get(attribute);
-      const next = stringFact(person, attribute, value, at);
+      const next = stringFact(subject, attribute, value, at);
       if (!prior) return [next];
       return [
         { op: "retract", id: TripleId.make(prior.id) } as const,
         ...(prior.valid_from < at
-          ? [stringFact(person, attribute, prior.value_string!, prior.valid_from, at)]
+          ? [stringFact(subject, attribute, prior.value_string!, prior.valid_from, at)]
           : []),
         next,
       ];
     });
 }
 
-function nativeExamples(personId: string) {
+function nativeExamples(subjectId: string) {
   return [
     {
-      label: "Person names",
-      query: `[:find ?id ?name :in $ $rules :where [?p :triplex.entity/id ${JSON.stringify(personId)}] [?p :triplex.entity/id ?id] [?f :f/live ?p] [?f :f/attr ?attr] [?attr :triplex.attr/key ":person/name"] [?f :f.v/string ?name]]`,
+      label: "Subject names",
+      query: `[:find ?id ?name :in $ $rules :where [?p :triplex.entity/id ${JSON.stringify(subjectId)}] [?p :triplex.entity/id ?id] [?f :f/live ?p] [?f :f/attr ?attr] [?attr :triplex.attr/key ":subject/name"] [?f :f.v/string ?name]]`,
     },
     {
-      label: "Person status assertions",
-      query: `[:find ?status ?from :in $ $rules :where [?p :triplex.entity/id ${JSON.stringify(personId)}] [?f :f/subject ?p] [?f :f/attr ?attr] [?attr :triplex.attr/key ":person/status"] [?f :f.v/string ?status] [?f :f/valid-from ?from]]`,
+      label: "Subject status assertions",
+      query: `[:find ?status ?from :in $ $rules :where [?p :triplex.entity/id ${JSON.stringify(subjectId)}] [?f :f/subject ?p] [?f :f/attr ?attr] [?attr :triplex.attr/key ":subject/status"] [?f :f.v/string ?status] [?f :f/valid-from ?from]]`,
     },
   ];
 }
@@ -217,7 +217,7 @@ type Release = {
   lastWriteMs: number | null;
   state: "writing" | "complete" | "failed";
   firstAnswerMs: number;
-  firstPerson: string;
+  firstSubject: string;
   backgroundMs?: number;
   error?: string;
 };
@@ -235,13 +235,13 @@ export class Playground {
   readonly running = new Map<string, Promise<void>>();
   readonly publishing = new Set<string>();
   readonly #abort = new AbortController();
-  private readonly loadPerson = playgroundInternal + "load:00000001";
+  private readonly loadSubject = playgroundInternal + "load:00000001";
   private loadActive = false;
   private earlyPosition = 0;
   private middlePosition = 0;
   private firstRelease: Result | undefined;
   private removalExample:
-    | { db: string; accountId: string; personId: string; position: number; assertionId: string }
+    | { db: string; accountId: string; subjectId: string; position: number; assertionId: string }
     | undefined;
   readonly seedCounts = { initialFacts: 0, saves: 0 };
 
@@ -303,13 +303,13 @@ export class Playground {
     );
   }
 
-  private initial(person: Person) {
-    const facts = Object.entries(person.edits[0]!.changes).map(([a, v]) =>
+  private initial(subject: Subject) {
+    const facts = Object.entries(subject.edits[0]!.changes).map(([a, v]) =>
       a === attrs.account ? ([a, v, "ref"] as const) : ([a, v] as const),
     );
     return [
-      ...subjectOps({ id: person.id, facts }, this.fixture.earlyAt),
-      ...person.owned.flatMap((subject) => subjectOps(subject, this.fixture.earlyAt)),
+      ...subjectOps({ id: subject.id, facts }, this.fixture.earlyAt),
+      ...subject.owned.flatMap((entity) => subjectOps(entity, this.fixture.earlyAt)),
     ];
   }
 
@@ -319,7 +319,7 @@ export class Playground {
     if ("fixture" in this.source) await this.seedSmall(this.source.fixture, signal);
     else await this.seedBundle(this.source.frames, signal);
     await this.transact(
-      [stringFact(this.loadPerson, attrs.note, "Ready", this.fixture.currentAt)],
+      [stringFact(this.loadSubject, attrs.note, "Ready", this.fixture.currentAt)],
       { actor: "playground-seed", commandId: "seed:load" },
     );
   }
@@ -353,7 +353,7 @@ export class Playground {
     // [DX-BLD1] Why: declare protection on an empty scope and use the same transactor and key volume.
     // Rejected: protecting the fixture scope, whose native query route refuses protected scopes.
     const account = this.fixture.accounts[0]!;
-    const entityId = personId(account, 0);
+    const entityId = subjectId(account, 0);
     const { db, created } = await this.writer.create(this.removalScope, "lean", true, 30_000);
     if (!created) throw new Error("Expected a fresh playground removal scope");
     await this.writer.declareProtection(db, [removalAttribute], true);
@@ -384,7 +384,7 @@ export class Playground {
       this.removalExample = {
         db,
         accountId: account.id,
-        personId: entityId,
+        subjectId: entityId,
         position: saved.position,
         assertionId: row.id,
       };
@@ -403,14 +403,14 @@ export class Playground {
 
   consoleRemovalExample() {
     const example = this.removalExample;
-    return example && { account: example.accountId, subject: 1, personId: example.personId };
+    return example && { account: example.accountId, subject: 1, subjectId: example.subjectId };
   }
 
   private async removeExample(input: Payload): Promise<Result> {
     const example = this.removalExample;
     if (!example)
       throw new ActionError(503, "ErasureUnavailable", "The playground key store is unavailable");
-    if (input.accountId !== example.accountId || input.personId !== example.personId)
+    if (input.accountId !== example.accountId || input.subjectId !== example.subjectId)
       throw new ActionError(
         400,
         "NotRemovalExample",
@@ -419,7 +419,7 @@ export class Playground {
     const receipt = await this.writer.erase(example.db, "playground:remove-example", [
       { id: example.assertionId },
     ]);
-    const rows = await this.removalRows(example.db, example.personId, example.position);
+    const rows = await this.removalRows(example.db, example.subjectId, example.position);
     const row = rows.find((row) => row.id === example.assertionId);
     const marker =
       row?.value_type === "erased" && row.value_json ? JSON.parse(row.value_json) : null;
@@ -436,7 +436,7 @@ export class Playground {
       position: receipt.position,
       receipt,
       originalPosition: example.position,
-      records: [{ entityId: example.personId, attribute: removalAttribute, value: marker }],
+      records: [{ entityId: example.subjectId, attribute: removalAttribute, value: marker }],
     };
   }
 
@@ -456,11 +456,11 @@ export class Playground {
     };
     for await (const frame of frames()) {
       signal?.throwIfAborted();
-      if (frame.kind === "catalog" || frame.kind === "person") {
+      if (frame.kind === "catalog" || frame.kind === "subject") {
         const next =
           frame.kind === "catalog"
             ? subjectOps(frame.subject, this.fixture.earlyAt)
-            : this.initial(frame.person);
+            : this.initial(frame.subject);
         if (ops.length + next.length > 360) await flush();
         ops.push(...next);
       } else if (frame.kind === "save") {
@@ -494,12 +494,12 @@ export class Playground {
   }
 
   private async seedRelease(account: Profile, policy: Policy, at: number) {
-    this.firstRelease = await this.publish(account, personAt(account, 0), policy, at);
+    this.firstRelease = await this.publish(account, subjectAt(account, 0), policy, at);
     await this.running.get(account.id);
     const release = this.releases.get(String(this.firstRelease["releaseId"]));
     if (release?.state !== "complete")
       throw new Error("Fixture release did not materialize: " + release?.error);
-    this.firstRelease = await this.readRelease(account, personAt(account, 0), release.id);
+    this.firstRelease = await this.readRelease(account, subjectAt(account, 0), release.id);
   }
 
   private async seedSmall(fixture: Fixture, signal: AbortSignal | undefined) {
@@ -519,17 +519,17 @@ export class Playground {
         ).position;
       }
       const size = acct.shape === "deep" ? 2 : 16;
-      for (let i = 0; i < acct.people.length; i += size) {
-        const ops = acct.people.slice(i, i + size).flatMap((person) => this.initial(person));
+      for (let i = 0; i < acct.subjects.length; i += size) {
+        const ops = acct.subjects.slice(i, i + size).flatMap((subject) => this.initial(subject));
         this.earlyPosition = (await batch(ops, acct.id, i, this.fixture.earlyAt)).position;
       }
     }
-    const roster = fixture.accounts.flatMap((a) => a.people);
-    const byTime = new Map<number, { person: Person; changes: Record<string, string> }[]>();
-    for (const person of roster)
-      for (const edit of person.edits.slice(1)) {
+    const roster = fixture.accounts.flatMap((a) => a.subjects);
+    const byTime = new Map<number, { subject: Subject; changes: Record<string, string> }[]>();
+    for (const subject of roster)
+      for (const edit of subject.edits.slice(1)) {
         const group = byTime.get(edit.validAt) ?? [];
-        group.push({ person, changes: edit.changes });
+        group.push({ subject, changes: edit.changes });
         byTime.set(edit.validAt, group);
       }
     const deep = fixture.accounts[0]!;
@@ -540,7 +540,7 @@ export class Playground {
         const group = edits.slice(i, i + 16);
         const p = await this.head();
         const old = await this.writer.rows(this.db, {
-          entityIds: group.map(({ person }) => person.id),
+          entityIds: group.map(({ subject }) => subject.id),
           basis: { recordedPosition: p, validAt },
         });
         const byEntity = new Map<string, Row[]>();
@@ -550,8 +550,8 @@ export class Playground {
           byEntity.set(row.entity_id, rows);
         }
         await batch(
-          group.flatMap(({ person, changes }) =>
-            replace(person.id, byEntity.get(person.id) ?? [], changes, validAt),
+          group.flatMap(({ subject, changes }) =>
+            replace(subject.id, byEntity.get(subject.id) ?? [], changes, validAt),
           ),
           "edit-" + validAt,
           i,
@@ -640,11 +640,11 @@ export class Playground {
       data.middle !== middle
     )
       throw new Error("Restored generator checkpoint differs from the snapshot manifest");
-    // [DX-PLAY1] Why: every cut compares all sampled person and child values independently of the dump.
+    // [DX-PLAY1] Why: every cut compares all sampled subject and child values independently of the dump.
     // Rejected: trusting the database name, the checkpoint fact or a successful pg_restore as proof of correctness.
     for (const [i, cut] of snapshotSamples(plan).entries()) {
       const position = [early, middle, head][i]!;
-      for (const [id, expected] of cut.byPerson) {
+      for (const [id, expected] of cut.bySubject) {
         const rows = fields(
           await this.reader.rows(this.db, {
             entityIds: [...expected.keys()],
@@ -671,9 +671,9 @@ export class Playground {
     this.firstRelease = data.firstRelease;
   }
 
-  personRows(person: Person, position: number, validAt = this.fixture.currentAt) {
+  subjectRows(subject: Subject, position: number, validAt = this.fixture.currentAt) {
     return this.reader.rows(this.db, {
-      entityIds: [person.id, ...person.owned.map((subject) => subject.id)],
+      entityIds: [subject.id, ...subject.owned.map((subject) => subject.id)],
       basis: { recordedPosition: position, validAt },
       basisWaitMs: 2000,
     });
@@ -685,17 +685,17 @@ export class Playground {
     return a;
   }
 
-  private person(input: Payload) {
+  private subject(input: Payload) {
     const account = this.account(input);
-    const index = Number(input.personId?.slice(-8)) - 1;
+    const index = Number(input.subjectId?.slice(-8)) - 1;
     if (
       !Number.isSafeInteger(index) ||
       index < 0 ||
       index >= account.count ||
-      personId(account, index) !== input.personId
+      subjectId(account, index) !== input.subjectId
     )
-      throw new ActionError(404, "PersonNotFound", "Choose a person in this account");
-    return { account, person: personAt(account, index) };
+      throw new ActionError(404, "SubjectNotFound", "Choose a subject in this account");
+    return { account, subject: subjectAt(account, index) };
   }
 
   private async save(id: string, expected: number, changes: Record<string, string>, key: string) {
@@ -714,7 +714,7 @@ export class Playground {
         );
       return { result: existing, duplicate: true };
     };
-    // [DX-PLAY1] Why: compare the complete observed person state atomically and bind retries to the durable intent.
+    // [DX-PLAY1] Why: compare the complete observed subject state atomically and bind retries to the durable intent.
     // Rejected: process-memory deduplication or comparing a global head that other accounts can advance.
     const commit = async () => {
       const previous = await recover();
@@ -730,7 +730,7 @@ export class Playground {
         throw new ActionError(
           409,
           "StaleSave",
-          "This person did not exist at the supplied position",
+          "This subject did not exist at the supplied position",
         );
       // Historical valid intervals remain live rows too. Capture all active assertions at the
       // same record cut for EntityState and filter by business time only when building operations.
@@ -764,7 +764,7 @@ export class Playground {
           throw new ActionError(
             409,
             "StaleSave",
-            "The person's facts changed after this read. Read current values and retry.",
+            "The subject's facts changed after this read. Read current values and retry.",
           );
         throw failure;
       }
@@ -774,33 +774,33 @@ export class Playground {
     return { records, receipt: receipt(result, key), position: result.position, duplicate };
   }
 
-  private async answers(people: readonly Person[], p: number, policy: Policy) {
+  private async answers(subjects: readonly Subject[], p: number, policy: Policy) {
     const basis = { recordedPosition: p, validAt: this.fixture.currentAt };
     const rows = await this.reader.rows(this.db, {
-      entityIds: people.map((person) => person.id),
+      entityIds: subjects.map((subject) => subject.id),
       pattern: { attribute: attrs.status },
       basis,
       basisWaitMs: 2000,
     });
     const status = new Map(rows.map((r) => [r.entity_id, r.value_string]));
-    return people.map((person) => {
-      const observed = status.get(person.id);
-      if (!observed) throw new Error("Release input is missing a person status");
+    return subjects.map((subject) => {
+      const observed = status.get(subject.id);
+      if (!observed) throw new Error("Release input is missing a subject status");
       return {
-        personId: person.id,
+        subjectId: subject.id,
         status: observed,
         decision: observed === policy.reviewStatus ? "Review required" : "Clear",
       };
     });
   }
 
-  private releasePerson(release: Release, person: Person) {
-    return `${playgroundInternal}release:${release.id}/${person.id}`;
+  private releaseSubject(release: Release, subject: Subject) {
+    return `${playgroundInternal}release:${release.id}/${subject.id}`;
   }
 
   private async publish(
     account: Profile,
-    person: Person,
+    subject: Subject,
     policy: Policy,
     importAt?: number,
   ): Promise<Result> {
@@ -820,10 +820,10 @@ export class Playground {
       );
       const commit = Effect.gen(function* () {
         const store = yield* ConfigStore.ConfigStore;
-        const personNodes = yield* PersonSchema.nodes;
+        const subjectNodes = yield* SubjectSchema.nodes;
         return yield* store.commit({
           label: policy.label,
-          objects: [...personNodes, node],
+          objects: [...subjectNodes, node],
           ref: "playground-" + account.id,
         });
       });
@@ -846,11 +846,11 @@ export class Playground {
         [configTypes.ref]: [...stored.refs.keys()].map(ConfigStore.entityId.ref),
       };
       const schema = await this.run(
-        ConfigApi.compile(published.snapshot, { operations: { Person: ["read"] } }),
+        ConfigApi.compile(published.snapshot, { operations: { Subject: ["read"] } }),
       );
       const position = published.transaction.position;
       const id = published.snapshot.id + "-" + position;
-      const records = await this.answers([person], position, policy);
+      const records = await this.answers([subject], position, policy);
       const release: Release = {
         id,
         account,
@@ -863,7 +863,7 @@ export class Playground {
         lastWriteMs: null,
         state: "writing",
         firstAnswerMs: performance.now() - startedAt,
-        firstPerson: person.id,
+        firstSubject: subject.id,
       };
       this.releases.set(release.id, release);
       const task = requestSamples.exit(() =>
@@ -873,13 +873,13 @@ export class Playground {
             for (let i = 0; i < account.count; i += 16) {
               this.#abort.signal.throwIfAborted();
               const page = Array.from({ length: Math.min(16, account.count - i) }, (_, j) =>
-                personAt(account, i + j),
+                subjectAt(account, i + j),
               );
               const answers = await this.answers(page, position, policy);
               const started = performance.now();
               const ops = answers.map((answer, j) =>
                 stringFact(
-                  this.releasePerson(release, page[j]!),
+                  this.releaseSubject(release, page[j]!),
                   attrs.answer,
                   JSON.stringify(answer),
                   this.fixture.currentAt,
@@ -925,13 +925,15 @@ export class Playground {
     }
   }
 
-  private async readRelease(account: Profile, person: Person, id: string): Promise<Result> {
+  private async readRelease(account: Profile, subject: Subject, id: string): Promise<Result> {
     const release = this.releases.get(id);
     if (!release || release.account.id !== account.id)
       throw new ActionError(404, "ReleaseNotFound", "Choose a release from this account");
     const { state, written, writePosition, lastWriteMs, firstAnswerMs, backgroundMs, error } =
       release;
-    const rows = written ? await this.rows(this.releasePerson(release, person), writePosition) : [];
+    const rows = written
+      ? await this.rows(this.releaseSubject(release, subject), writePosition)
+      : [];
     const records = rows.map((r) => JSON.parse(r.value_string!));
     return {
       records,
@@ -950,7 +952,7 @@ export class Playground {
     if (saves + reads === 0)
       throw new ActionError(400, "EmptyLoad", "Choose a save or read rate above zero");
     this.loadActive = true;
-    const person = personId(this.fixture.accounts[0]!, 0);
+    const subject = subjectId(this.fixture.accounts[0]!, 0);
     const start = performance.now();
     const exercise = async (kind: "save" | "read", rate: number) => {
       const samples: number[] = [];
@@ -964,12 +966,12 @@ export class Playground {
         try {
           if (kind === "save")
             await this.save(
-              this.loadPerson,
+              this.loadSubject,
               await this.head(),
               { [attrs.note]: `Load ${i + 1}` },
               randomUUID(),
             );
-          else await this.rows(person, await this.head());
+          else await this.rows(subject, await this.head());
           samples.push(performance.now() - due);
         } catch {
           errors++;
@@ -1002,13 +1004,13 @@ export class Playground {
   async execute(action: Action, input: Payload): Promise<Result> {
     switch (action) {
       case "accounts": {
-        const first = personId(this.fixture.accounts[0]!, 0);
+        const first = subjectId(this.fixture.accounts[0]!, 0);
         return {
           records: this.fixture.accounts.map(({ id, name, shape, count }) => ({
             id,
             name,
             shape,
-            people: count,
+            subjects: count,
           })),
           position: await this.head(),
           fixtureSha256: this.source.checksum,
@@ -1019,12 +1021,12 @@ export class Playground {
           examples: nativeExamples(first),
           removalExample: this.removalExample && {
             accountId: this.removalExample.accountId,
-            personId: this.removalExample.personId,
+            subjectId: this.removalExample.subjectId,
             attribute: removalAttribute,
           },
         };
       }
-      case "people": {
+      case "subjects": {
         const account = this.account(input);
         const offset = input.offset ?? 0,
           limit = input.limit ?? 100;
@@ -1032,8 +1034,8 @@ export class Playground {
           records: Array.from(
             { length: Math.max(0, Math.min(limit, account.count - offset)) },
             (_, i) => ({
-              id: personId(account, offset + i),
-              name: personName(account, offset + i),
+              id: subjectId(account, offset + i),
+              name: subjectName(account, offset + i),
             }),
           ),
           position: await this.head(),
@@ -1041,22 +1043,22 @@ export class Playground {
         };
       }
       case "current": {
-        const { person } = this.person(input);
+        const { subject } = this.subject(input);
         const position = await this.head();
         return {
-          records: fields(await this.personRows(person, position)),
+          records: fields(await this.subjectRows(subject, position)),
           position,
           validAt: this.fixture.currentAt,
         };
       }
       case "earlier": {
-        const { person } = this.person(input);
+        const { subject } = this.subject(input);
         const position = input.position ?? this.earlyPosition;
         const validAt = input.validAt ?? this.fixture.earlyAt;
         const currentPosition = await this.head();
         const [historical, current] = await Promise.all([
-          this.personRows(person, position, validAt),
-          this.personRows(person, currentPosition),
+          this.subjectRows(subject, position, validAt),
+          this.subjectRows(subject, currentPosition),
         ]);
         const before = new Map(
           fields(historical).map((r) => [JSON.stringify([r.entityId, r.attribute]), r.value]),
@@ -1079,7 +1081,7 @@ export class Playground {
         return { records: fields(historical), position, validAt, currentPosition, diff };
       }
       case "history": {
-        const { person } = this.person(input);
+        const { subject } = this.subject(input);
         if (input.beforePosition !== undefined && input.snapshotPosition === undefined)
           throw new ActionError(
             400,
@@ -1088,7 +1090,7 @@ export class Playground {
           );
         const page = await this.run(
           Effect.flatMap(Triples, (store) =>
-            store.transactionsForEntity(EntityId.make(person.id), {
+            store.transactionsForEntity(EntityId.make(subject.id), {
               limit: 24,
               ...(input.snapshotPosition === undefined
                 ? {}
@@ -1102,7 +1104,7 @@ export class Playground {
         return {
           records: page.transactions.map((tx) => ({
             ...tx,
-            changes: tx.changes.filter((c) => c.entityId === person.id),
+            changes: tx.changes.filter((c) => c.entityId === subject.id),
           })),
           position: page.snapshotPosition,
           nextBeforePosition: page.nextBeforePosition ?? null,
@@ -1124,16 +1126,16 @@ export class Playground {
       }
       case "save":
       case "duplicate": {
-        const { person } = this.person(input);
+        const { subject } = this.subject(input);
         const first = await this.save(
-          person.id,
+          subject.id,
           input.expectedPosition!,
           input.changes!,
           input.commandId!,
         );
         if (action === "save") return first;
         const second = await this.save(
-          person.id,
+          subject.id,
           input.expectedPosition!,
           input.changes!,
           input.commandId!,
@@ -1147,15 +1149,15 @@ export class Playground {
         };
       }
       case "publish": {
-        const { account, person } = this.person(input);
-        return this.publish(account, person, {
+        const { account, subject } = this.subject(input);
+        return this.publish(account, subject, {
           label: input.label!,
           reviewStatus: input.reviewStatus!,
         });
       }
       case "release": {
-        const { account, person } = this.person(input);
-        return this.readRelease(account, person, input.releaseId!);
+        const { account, subject } = this.subject(input);
+        return this.readRelease(account, subject, input.releaseId!);
       }
       case "erase": {
         return this.removeExample(input);

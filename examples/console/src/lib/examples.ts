@@ -2,6 +2,7 @@
 // the 1 billion database. The console moves each example to the account and subject chosen on screen (the same rule as
 // adaptExample in examples/demo-mcp/src/query.ts), so every example works on whichever database is connected.
 import questions from "../../../../demo/console/questions.json";
+import { subjectAttribute } from "../../../shared/console-attributes.ts";
 
 export type Example = {
   name: string;
@@ -28,11 +29,15 @@ export function adaptExample(
   subject: number,
   sealedHead: number | undefined,
   lastSubject: number,
+  subjectAttributeNamespace?: string,
 ): Example {
   const text = JSON.stringify(ex)
     .replaceAll("acct/account-003/", `acct/${account}/`)
     .replaceAll('"account-003"', JSON.stringify(account))
-    .replaceAll(":00050000", ":" + pad8(subject));
+    .replaceAll(":00050000", ":" + pad8(subject))
+    .replaceAll('":subject/placement"', () =>
+      JSON.stringify(subjectAttribute("placement", subjectAttributeNamespace)),
+    );
   const out = JSON.parse(text) as Example;
   if (typeof out.from === "object" && out.from.subject) out.from.subject.subject = subject;
   if (typeof out.from === "object" && out.from.subjects) {

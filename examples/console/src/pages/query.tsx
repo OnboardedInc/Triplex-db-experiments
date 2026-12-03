@@ -78,7 +78,7 @@ const chartConfig = { value: { label: "value", color: "var(--primary)" } } satis
 
 export function QueryPage() {
   const tools = useTools();
-  const connection = useConnection().data;
+  const { data: connection, isPending: connectionPending } = useConnection();
   const { basis, setBasis } = useBasis();
   const [params, setParams] = useSearchParams();
   const [source, setSource] = useState<SourceKind>("subject");
@@ -118,6 +118,7 @@ export function QueryPage() {
       Number(n) || 0,
       connection?.sealed?.head,
       info?.last ?? Number(n) + 15,
+      connection?.subjectAttributeNamespace,
     );
   };
   const load = (ex: Example, a = account, n = subject) => {
@@ -142,7 +143,7 @@ export function QueryPage() {
   };
   // Start on the connected database's default subject (from list_accounts), then the default example.
   useEffect(() => {
-    if (!defaults.ready || account) return;
+    if (!defaults.ready || connectionPending || account) return;
     const a = defaults.account!;
     const n = String(defaults.subject!);
     setAccount(a);
@@ -161,7 +162,7 @@ export function QueryPage() {
       setParams({}, { replace: true });
     } else if (!text) load(examples[2]!, a, n);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaults.ready, params]);
+  }, [defaults.ready, connectionPending, params]);
 
   const from = (): Record<string, unknown> | string =>
     source === "store"
@@ -382,7 +383,7 @@ export function QueryPage() {
                         const info = defaults.of(a);
                         const n =
                           info && (Number(subject) < info.first || Number(subject) > info.last)
-                            ? String(info.first + Math.floor(info.people / 2))
+                            ? String(info.first + Math.floor(info.subjects / 2))
                             : subject;
                         setAccount(a);
                         setSubject(n);
