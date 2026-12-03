@@ -42,7 +42,8 @@ fixture costly "$((now - 34 * 3600))"
 fixture pair "$((now - 3600))" ',{"role":"B","start":'"$now"',"timerVerified":true}'
 fixture pair-b "$((now - 3600))" ',{"role":"B","start":'"$now"',"timerVerified":true}' B
 fixture costly-pair "$((now - 30 * 3600))" ',{"role":"B","start":'"$now"',"timerVerified":true}'
-fixture finish "$((now - 37 * 3600))"
+fixture finish "$((now - 34 * 3600))"
+fixture deletion "$((now - 37 * 3600))"
 run() { node "$here/session.mjs" "$1" "$2" --settings "$out/$3.settings" --dry-run; }
 check() {
   local step=$1 tag=$2 role=$3 fixture=$4 expected=$5 status=0
@@ -68,6 +69,23 @@ check loss loss A pair 0
 check loss loss-b B pair-b 0
 check loss loss-refused A costly-pair 98
 check finish finish A finish 0
+check finish finish-cutoff A deletion 99
+check stage stage-cutoff A deletion 99
+node - "$out/deletion/toy/STOP-DELETE-NOW" "$source" "$out/deletion.settings" <<'JS'
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { createHash } = require("node:crypto");
+const [file, source, settings] = process.argv.slice(2);
+const marker = JSON.parse(fs.readFileSync(file, "utf8"));
+assert.equal(marker.source, source);
+assert.equal(marker.controller, source);
+assert.equal(marker.settingsSha256, createHash("sha256").update(fs.readFileSync(settings)).digest("hex"));
+assert.equal(marker.step, "finish");
+assert.equal(marker.tag, "finish-cutoff");
+assert.deepEqual(marker.live, ["A"]);
+assert(marker.projectedDelete >= marker.deleteAt && marker.deleteAt === 39);
+console.log("[srv6] deletion cutoff wrote the timer marker and blocked both launches");
+JS
 node - "$out/costly-pair/toy/dispatch/A/loss-refused/run-record.json" <<'JS'
 const assert = require("node:assert/strict");
 const rec = require(process.argv[2]);

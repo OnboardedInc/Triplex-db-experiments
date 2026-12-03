@@ -10,10 +10,6 @@ import { releaseProfile } from "../../../../profiles/v0.1.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "../../../..");
 const dx = "lab/experiments/EXP-DX1";
-const rate = 1.09;
-const cap = 40;
-const booking = 36;
-const reserveMinutes = 30;
 const rows = {
   stage: [40, 1, "stage"],
   publish: [100, 1, "p1"],
@@ -55,6 +51,10 @@ assert(settings.SESSION === "srv6" && ["A", "B"].includes(settings.MACHINE));
 assert.match(settings.COMMIT ?? "", /^[a-f0-9]{40}$/);
 assert(settings.PRICE_PER_HOUR === "1.09" && settings.CLEANUP_MINUTES === "30" &&
   settings.STOP_NEW_STEP === "36" && settings.DELETE_AT === "39", "Use the plan's fixed limits");
+const rate = Number(settings.PRICE_PER_HOUR);
+const booking = Number(settings.STOP_NEW_STEP);
+const deleteAt = Number(settings.DELETE_AT);
+const reserveMinutes = Number(settings.CLEANUP_MINUTES);
 for (const key of ["OUT_ROOT", "SRV6_LEDGER"]) assert(path.isAbsolute(settings[key] ?? ""), `Missing absolute ${key}`);
 const outRoot = dry ? path.resolve(settings.DRY_ROOT, "." + settings.OUT_ROOT) : settings.OUT_ROOT;
 if (dry) assert(path.isAbsolute(settings.DRY_ROOT ?? ""));
@@ -94,8 +94,16 @@ function readLedger() {
   return { elapsed: elapsed * rate / 3600, live, ledger };
 }
 const dollars = (minutes) => minutes * rate / 60;
-function admission() {
-  const { elapsed, live, ledger } = readLedger();
+const stopFile = path.join(outRoot, "STOP-DELETE-NOW");
+function deleteForecast({ elapsed, live }) {
+  return elapsed + dollars(reserveMinutes * live.length);
+}
+function admission(clocks) {
+  const { elapsed, live, ledger } = clocks;
+  const projectedDelete = deleteForecast(clocks);
+  if (fs.existsSync(stopFile) || projectedDelete >= deleteAt) {
+    return { elapsed, live, projected: projectedDelete, allow: false, deletion: true };
+  }
   if (step === "finish") {
     assert(live.includes(settings.MACHINE), "Finish only on a still-billed machine");
     return { elapsed, live, projected: elapsed, allow: true };
@@ -121,7 +129,7 @@ function admission() {
     (loss ? reserveMinutes : 0) + (holdLoss ? rows.loss[0] * 2 + reserveMinutes * 2 : 0));
   return { elapsed, live, projected, allow: projected <= booking && remaining > 0 };
 }
-const fit = admission();
+const fit = admission(readLedger());
 const out = path.join(outRoot, "dispatch", settings.MACHINE, tag);
 fs.mkdirSync(path.dirname(out), { recursive: true, mode: 0o700 });
 fs.mkdirSync(out, { mode: 0o700 });
@@ -146,8 +154,26 @@ const close = (exit) => {
   console.log(`[srv6] ${step} exit ${exit}; record written dispatch/${settings.MACHINE}/${tag}/run-record.json`);
   process.exitCode = exit;
 };
+function markDeletion(clocks) {
+  // [DX-SRV7] Why: latch the hard stop for the timer and future dispatches.
+  // Rejected: signaling only this child, which leaves the machine billed.
+  const projectedDelete = deleteForecast(clocks);
+  try {
+    fs.writeFileSync(stopFile, JSON.stringify({
+      at: new Date().toISOString(), source: record.source, controller: record.controller,
+      settingsSha256: record.settingsSha256, machine: record.machine, step, tag,
+      elapsed: clocks.elapsed, live: clocks.live, projectedDelete, deleteAt,
+    }) + "\n", { flag: "wx", mode: 0o600 });
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+  }
+  console.error(`[srv6] STOP: deletion cutoff USD ${deleteAt}; elapsed USD ${clocks.elapsed.toFixed(2)}, forecast with cleanup USD ${projectedDelete.toFixed(2)}; STOP-DELETE-NOW set`);
+}
 console.log(`[srv6] ${step} elapsed USD ${fit.elapsed.toFixed(2)}; forecast USD ${fit.projected.toFixed(2)}; ${machines} billed machine(s)`);
-if (!fit.allow) {
+if (fit.deletion) {
+  markDeletion(fit);
+  close(99);
+} else if (!fit.allow) {
   console.log(`[srv6] REFUSED ${step}: forecast exceeds USD ${booking} including reserve`);
   close(98);
 } else if (dry) {
@@ -197,17 +223,21 @@ if (!fit.allow) {
       console.error("[srv6] time ceiling reached; preserve available evidence and delete promptly");
       stop();
     }
-    if (step === "finish") return;
     try {
-      const { elapsed, live, ledger } = readLedger();
+      const clocks = readLedger();
+      if (fs.existsSync(stopFile) || deleteForecast(clocks) >= deleteAt) {
+        markDeletion(clocks);
+        stop();
+        return;
+      }
+      const { live, ledger } = clocks;
       const expiredPair = step === "loss" && now() - ledger.hosts[1].start >= minutes * 60;
-      if (!live.includes(settings.MACHINE) || (step === "loss" && live.length !== 2) || expiredPair ||
-        elapsed >= cap - dollars(reserveMinutes * live.length) - 0.25) {
+      if (!live.includes(settings.MACHINE) || (step === "loss" && live.length !== 2) || expiredPair) {
         console.error("[srv6] stop line reached; collect evidence and delete promptly");
         stop();
       }
     } catch {
-      console.error("[srv6] paid-time ledger unavailable; stop and list the machines");
+      console.error("[srv6] could not check the ledger or set the deletion marker; stop and list the machines");
       stop();
     }
   }, 5000);
