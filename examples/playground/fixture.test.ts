@@ -6,10 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
-import { actions, inputFor, openapi } from "./actions.ts";
+import { ActionError, actions, inputFor, openapi } from "./actions.ts";
 import { generateBundle, openBundle, minuteSaves } from "./bundle.ts";
 import { attrs, expected, fixtureBytes, generate, loadFixture } from "./fixture.ts";
 import { rpc } from "./mcp.ts";
+import { Playground } from "./service.ts";
+import { snapshotProfiles } from "./snapshot.ts";
 
 test("committed fixture JSON regenerates byte for byte with deep, wide and dated synthetic data", async () => {
   const bytes = await readFile(new URL("./subjects.json.gz", import.meta.url));
@@ -86,6 +88,83 @@ test("OpenAPI and MCP list the same validated actions", async () => {
   );
   assert.equal(minuteSaves(1425), 1408);
   assert.equal(minuteSaves(1439), 2364);
+});
+
+test("policy run polling accepts either ID spelling and reports both positions", async () => {
+  const account = snapshotProfiles("small")[0]!;
+  const subject = { accountId: account.id, subjectId: `acct/${account.id}/pl:00000001` };
+  const receipt = { position: 7 };
+  const answer = { subjectId: subject.subjectId, decision: "Review required" };
+  const run = { id: "policy-run", account, receipt, written: 0, writePosition: 7 };
+  const playground = Object.assign(Object.create(Playground.prototype) as Playground, {
+    accounts: new Map([[account.id, account]]),
+    releases: new Map([[run.id, run]]),
+    rows: async (entity: string, position: number) => {
+      assert(entity.endsWith(`/${subject.subjectId}`));
+      assert.equal(position, 9);
+      return [{ value_string: JSON.stringify(answer) }];
+    },
+  });
+  const before = await playground.execute(
+    "release",
+    inputFor("release", { ...subject, policyRunId: run.id }),
+  );
+  assert.equal(before.position, 7);
+  assert.equal(before["activationPosition"], 7);
+  assert.equal(before["lastAnswerWritePosition"], null);
+  assert.deepEqual(before.records, []);
+  run.written = 1;
+  run.writePosition = 9;
+  for (const ids of [
+    { releaseId: run.id },
+    { policyRunId: run.id },
+    { policyRunId: run.id, releaseId: run.id },
+  ]) {
+    const reply = await playground.execute("release", inputFor("release", { ...subject, ...ids }));
+    assert.equal(reply["releaseId"], run.id);
+    assert.equal(reply["policyRunId"], run.id);
+    assert.equal(reply.receipt, receipt);
+    assert.equal(reply["activationPosition"], 7);
+    assert.equal(reply.position, 9);
+    assert.equal(reply["lastAnswerWritePosition"], 9);
+    assert.deepEqual(reply.records, [answer]);
+  }
+});
+
+test("policy run polling refuses missing or conflicting IDs", () => {
+  const subject = { accountId: "deep-1", subjectId: "acct/deep-1/pl:00000001" };
+  for (const ids of [{}, { policyRunId: "first-run", releaseId: "second-run" }]) {
+    assert.throws(
+      () => inputFor("release", { ...subject, ...ids }),
+      (error) =>
+        error instanceof ActionError && error.code === "InvalidInput" && error.status === 400,
+    );
+  }
+});
+
+test("policy application reports which busy condition stopped it", async () => {
+  const [account, other] = snapshotProfiles("small");
+  assert(account && other);
+  const accountId = account.id;
+  const subjectId = `acct/${accountId}/pl:00000001`;
+  const publishing = new Set([other.id]);
+  const running = new Map<string, Promise<void>>();
+  const playground = Object.assign(Object.create(Playground.prototype) as Playground, {
+    accounts: new Map([[accountId, account]]),
+    publishing,
+    running,
+  });
+  const apply = () =>
+    playground.execute("publish", { accountId, subjectId, label: "Test", reviewStatus: "Review" });
+  const busy = (message: string) => (error: unknown) =>
+    error instanceof ActionError &&
+    error.status === 409 &&
+    error.code === "PublishBusy" &&
+    error.message === message;
+  await assert.rejects(apply(), busy("A policy application is already starting"));
+  publishing.clear();
+  running.set(accountId, Promise.resolve());
+  await assert.rejects(apply(), busy("Answers are still being written for this account"));
 });
 
 test("sample bundle verifies all objects and resumes using a byte range", async () => {

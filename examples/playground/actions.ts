@@ -2,8 +2,10 @@ import { attrs, editable } from "./fixture.ts";
 
 type Schema = {
   type: "object" | "string" | "integer";
+  description?: string;
   properties?: Record<string, Schema>;
   required?: readonly string[];
+  anyOf?: readonly { required: readonly string[] }[];
   enum?: readonly string[];
   minLength?: number;
   maxLength?: number;
@@ -103,15 +105,30 @@ export const actions = {
     schema: save,
   },
   publish: {
-    title: "Publish release",
+    title: "Apply policy to account",
     description:
-      "Publish a policy and read a first answer at its receipt position. Poll release to watch materialization.",
-    schema: object({ ...subject, label: text(80), reviewStatus: state }),
+      "Select a policy for the account and store one answer per subject. Every answer in a policy run is calculated from the facts at the policy activation position (activationPosition), including answers stored later. Each stored batch has its own write position. Poll the release tool using policyRunId to follow answer writes. Publishing a configuration version only selects it for new saves and calculates nothing.",
+    schema: object({
+      ...subject,
+      label: { ...text(80), description: "Policy name" },
+      reviewStatus: { ...state, description: "Flag subjects with this status" },
+    }),
   },
   release: {
-    title: "Release progress",
-    description: "Read a release's progress and one materialized answer when available.",
-    schema: object({ ...subject, releaseId: text(140) }),
+    title: "Policy run progress",
+    description:
+      "Read answer-writing progress and the selected subject's stored answer when available. Use policyRunId from the Apply policy to account reply. releaseId is also accepted.",
+    schema: {
+      ...object(
+        {
+          ...subject,
+          policyRunId: { ...text(140), description: "Policy run ID (preferred)" },
+          releaseId: { ...text(140), description: "Policy run ID (compatibility alias)" },
+        },
+        ["accountId", "subjectId"],
+      ),
+      anyOf: [{ required: ["policyRunId"] }, { required: ["releaseId"] }],
+    },
   },
   erase: {
     title: "Remove the protected example",
@@ -154,6 +171,7 @@ export type Payload = {
   waitMs?: number;
   label?: string;
   reviewStatus?: string;
+  policyRunId?: string;
   releaseId?: string;
   query?: string;
   savesPerSecond?: number;
@@ -215,7 +233,16 @@ function validate(schema: Schema, value: unknown, path: string): void {
 
 export function inputFor(action: Action, value: unknown): Payload {
   validate(actions[action].schema, value, "request");
-  return value as Payload;
+  const input = value as Payload;
+  // [DX-LBL1] Why: either ID spelling selects the same run. Rejected: silently picking one when the IDs disagree.
+  if (action === "release") {
+    const { policyRunId, releaseId } = input;
+    if (policyRunId === undefined && releaseId === undefined)
+      throw new ActionError(400, "InvalidInput", "Give a policy run ID (policyRunId)");
+    if (policyRunId !== undefined && releaseId !== undefined && policyRunId !== releaseId)
+      throw new ActionError(400, "InvalidInput", "policyRunId and releaseId must match");
+  }
+  return input;
 }
 
 export type Timing = {
@@ -260,6 +287,13 @@ export const outputSchema = {
       },
     },
     position: { type: ["integer", "null"], minimum: 0 },
+    policyRunId: { type: "string", description: "Policy run ID" },
+    activationPosition: { type: "integer", minimum: 0, description: "Policy activation position" },
+    lastAnswerWritePosition: {
+      type: ["integer", "null"],
+      minimum: 0,
+      description: "Last answer write position. Null until an answer batch is stored.",
+    },
     timings: {
       type: "object",
       required: [

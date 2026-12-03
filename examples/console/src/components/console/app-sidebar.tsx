@@ -125,7 +125,7 @@ export function AppSidebar() {
                       ) : types.data && !types.data.types.length ? (
                         <SidebarMenuSubItem>
                           <span className="text-muted-foreground px-2 py-1 text-xs">
-                            No release yet. Define the first entity type.
+                            No configuration version yet. Define the first entity type.
                           </span>
                         </SidebarMenuSubItem>
                       ) : (

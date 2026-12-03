@@ -15,7 +15,12 @@ const usage = `pnpm playground start [--port 4186] [--console-port 4187] [--writ
 pnpm playground stop
 pnpm playground snapshot --tier NAME --deep N --daily N|scaled|real --out DIRECTORY [--collect] [--min-bytes N] [--max-bytes N] [--memory-scale 1|2|4]
 node examples/playground/cli.ts console-mcp
-node examples/playground/cli.ts mcp [--port 4186]`;
+node examples/playground/cli.ts mcp [--port 4186]
+
+Apply policy to account with POST /api/publish. It selects the policy and stores one answer per subject.
+Every answer in a policy run is calculated from the facts at the policy activation position, including answers stored later.
+Each stored batch has its own write position. Publishing a configuration version only selects it for new saves and calculates nothing.
+Poll POST /api/release with policyRunId (preferred) or releaseId for answer-writing progress.`;
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {

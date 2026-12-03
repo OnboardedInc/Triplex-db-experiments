@@ -94,9 +94,17 @@ async function call(action: string, request: Entry = {}) {
   return (await res.json()) as Entry;
 }
 
+function showPosition(reply: Entry) {
+  el("position").textContent = reply["policyRunId"]
+    ? `Policy activation position ${reply["activationPosition"]} · Last answer write position ${cellText(reply["lastAnswerWritePosition"])}`
+    : reply["position"] == null
+      ? ""
+      : "Position " + reply["position"];
+}
+
 function show(title: string, request: Entry, reply: Entry) {
   el("result-title").textContent = title;
-  el("position").textContent = reply["position"] == null ? "" : "Position " + reply["position"];
+  showPosition(reply);
   el("status-line").classList.toggle("error", !reply["ok"]);
   el("status-line").textContent = reply["error"]
     ? reply["error"].code + " · " + reply["error"].message
@@ -110,6 +118,7 @@ function show(title: string, request: Entry, reply: Entry) {
   timing(el("timings"), reply["timings"]);
   const diff = el("diff");
   diff.replaceChildren();
+  if (reply["policyRunId"]) append(diff, "p", "Policy run ID " + reply["policyRunId"]);
   if (reply["diff"]) {
     append(diff, "h3", "Changes since earlier cut");
     table(append(diff, "div"), reply["diff"]);
@@ -204,7 +213,7 @@ async function watchFeed() {
       fromT = reply["nextT"];
       const changed = reply["records"].map((row: Entry) => ({
         t: row["t"],
-        kind: row["kind"],
+        "Event type": row["kind"],
         commands: row["transaction"]?.commandIds?.join(", "),
         changes: row["transaction"]?.changes?.length,
         position: row["transaction"]?.positions?.at(-1),
@@ -229,30 +238,44 @@ async function watchFeed() {
 }
 
 let releaseGeneration = 0;
+function showProgress(reply: Entry) {
+  const { state, written, total, backgroundMs } = reply["progress"];
+  const status =
+    state === "writing"
+      ? `Writing answers, ${written} of ${total}`
+      : state === "complete"
+        ? `Answers written, ${written} of ${total}`
+        : `Answer writing stopped, ${written} of ${total}`;
+  el("progress").textContent =
+    status +
+    " · first answer " +
+    millis(reply["firstAnswerMs"]) +
+    (backgroundMs === undefined ? "" : " · background " + millis(backgroundMs));
+}
+
 async function followRelease(id: string, subject: Entry, rev: number) {
   const gen = ++releaseGeneration;
   while (gen === releaseGeneration) {
-    const request = { ...subject, releaseId: id };
+    const request = { ...subject, policyRunId: id };
     const reply = await call("release", request);
     if (gen !== releaseGeneration) return;
     if (!reply["ok"]) {
       el("progress").textContent = reply["error"].message;
       return;
     }
-    const p = reply["progress"];
-    el("progress").textContent =
-      p.state +
-      " · " +
-      p.written +
-      " / " +
-      p.total +
-      " answers · first answer " +
-      millis(reply["firstAnswerMs"]) +
-      (p.backgroundMs === undefined ? "" : " · background " + millis(p.backgroundMs));
-    if (p.state === "complete" || p.state === "failed") {
-      if (rev === displayRevision) show("Materialized release answer", request, reply);
+    showProgress(reply);
+    if (reply["progress"].state !== "writing") {
+      if (rev === displayRevision)
+        show(
+          reply["records"].length ? "Stored policy answer" : "Policy run progress",
+          request,
+          reply,
+        );
       return;
     }
+    // [DX-LBL1] Why: each batch advances the write position while the first answer still displays.
+    // Rejected: repainting the whole result on each poll (the selected subject may still be waiting for its answer).
+    if (rev === displayRevision) showPosition(reply);
     await new Promise((resolve) => setTimeout(resolve, 400));
   }
 }
@@ -288,15 +311,14 @@ button("feed").onclick = () => {
 };
 button("publish").onclick = async () => {
   const subject = selectedSubject();
-  const result = await action("publish", "First release answer", {
+  const result = await action("publish", "First policy answer", {
     ...subject,
     label: input("release-label").value,
     reviewStatus: select("review-status").value,
   });
   if (result?.["ok"]) {
-    el("progress").textContent =
-      "First answer " + millis(result["firstAnswerMs"]) + " · background writing started";
-    void followRelease(result["releaseId"], subject, displayRevision).catch(() => {
+    showProgress(result);
+    void followRelease(result["policyRunId"], subject, displayRevision).catch(() => {
       el("progress").textContent = "Progress request failed";
     });
   } else if (result?.["error"]) {
@@ -345,7 +367,7 @@ async function initialize() {
   }
   const baseline = reply["firstRelease"];
   if (baseline?.schema?.label)
-    el("progress").textContent = "Seeded release · " + baseline.schema.label;
+    el("progress").textContent = "Seeded policy run · " + baseline.schema.label;
   select("account").replaceChildren(
     ...reply["records"].map((a: Entry) =>
       option(a["name"] + " · " + a["shape"] + " · " + a["subjects"], a["id"]),

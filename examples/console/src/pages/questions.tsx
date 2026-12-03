@@ -281,7 +281,7 @@ const wireValue = (kind: ValueKind, raw: string) =>
 
 function draftToCondition(d: Draft): { condition?: Record<string, unknown>; problem?: string } {
   if (d.op === "has") {
-    if (!d.related.prefix) return { problem: "Choose the related kind." };
+    if (!d.related.prefix) return { problem: "Choose the related ID prefix." };
     if (d.related.link === "ref" && !d.related.ref)
       return { problem: "Choose the reference attribute that ties the related entities." };
     const inner = d.inner.map(draftToCondition);
@@ -434,7 +434,7 @@ const examplesFor = (account: string, subjectNamespace?: string): Example[] => [
     id: "subjects",
     product: "S1",
     title: "Every subject of the account",
-    note: "A list of one kind, in ID order, with two columns.",
+    note: "A list of entities with one ID prefix, in ID order, with two columns.",
     kind: { prefix: "pl:", shape: "pl:{8 digits}" },
     result: "list",
     columns: [":placement/status", ":subject/member"],
@@ -555,7 +555,7 @@ const examplesFor = (account: string, subjectNamespace?: string): Example[] => [
     id: "has-pending",
     product: "S10",
     title: "Subjects with at least one pending task",
-    note: "A condition on each subject's tasks (same number after the kind).",
+    note: "A condition on each subject's tasks (same number after the ID prefix).",
     kind: { prefix: "pl:", shape: "pl:{8 digits}" },
     where: [
       {
@@ -1176,7 +1176,7 @@ function IndexedAttributes({
           ))}
           {d.kindAttributes && (
             <div className="text-muted-foreground text-xs" data-testid="kind-indexed">
-              This kind: {d.kindAttributes.filter((k) => k.declared).length} of{" "}
+              This ID prefix covers {d.kindAttributes.filter((k) => k.declared).length} of{" "}
               {d.kindAttributes.length} attributes declared
               {d.kindAttributes.some((k) => k.declarable)
                 ? `; ${d.kindAttributes.filter((k) => k.declarable).length} could be.`
@@ -1219,7 +1219,7 @@ function HowAnswered({ run, kind }: { run: Run; kind?: KindRow }) {
         <CardTitle className="text-sm">How this was answered</CardTitle>
         <CardDescription className="text-xs">
           {r?.how ??
-            "The store lists the kind's IDs in order and reads each subject at one position and one valid time."}
+            "The store lists IDs with the selected prefix in order and reads each subject at one position and one valid time."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 px-4 text-sm">
@@ -1249,9 +1249,9 @@ function HowAnswered({ run, kind }: { run: Run; kind?: KindRow }) {
         </div>
         {kind && (
           <p className="text-muted-foreground text-xs">
-            The kind picker's count ({n(kind.ids)} IDs{kind.countExact ? "" : ", at least"}) came
-            from the ID list route: IDs with a fact recorded by the position, live or retired. This
-            question counts only subjects with a fact valid at the chosen time.
+            The ID prefix picker's count ({n(kind.ids)} IDs{kind.countExact ? "" : ", at least"})
+            came from the ID list route: IDs with a fact recorded by the position, live or retired.
+            This question counts only subjects with a fact valid at the chosen time.
           </p>
         )}
         {run.pages.length > 0 && (
@@ -1741,7 +1741,7 @@ function ConnectedQuestionsPage() {
           </span>
         }
       >
-        One account, one kind of entity, up to eight conditions (all of them, or any of up to four
+        One account, one ID prefix, up to eight conditions (all of them, or any of up to four
         groups), on the entity or on its related entities. A list, a count, a count per value, the
         top N or a sum. Every answer is the store's, at one position and one valid time, and says
         so.
@@ -1826,7 +1826,7 @@ function ConnectedQuestionsPage() {
                     ))}
                   </SelectContent>
                 </Select>
-                <span className="text-muted-foreground ml-2">Kind</span>
+                <span className="text-muted-foreground ml-2">ID prefix</span>
                 <Select
                   value={kindKey}
                   onValueChange={(k) => {
@@ -1839,7 +1839,9 @@ function ConnectedQuestionsPage() {
                   }}
                 >
                   <SelectTrigger size="sm" className="min-w-72" data-testid="kind-picker">
-                    <SelectValue placeholder={kinds.isPending ? "Reading the kinds..." : "Kind"} />
+                    <SelectValue
+                      placeholder={kinds.isPending ? "Reading ID prefixes..." : "ID prefix"}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     {kindList.map((k) => (
@@ -1874,8 +1876,8 @@ function ConnectedQuestionsPage() {
                   {drafts.length
                     ? "Where all of these hold"
                     : groups.length
-                      ? "Every entity of the kind, where:"
-                      : "No conditions: every entity of the kind."}
+                      ? "Every entity with this ID prefix, where"
+                      : "With no conditions, every entity with this ID prefix matches."}
                 </div>
                 {drafts.map((d) => (
                   <ConditionRow
@@ -2293,7 +2295,7 @@ function ConnectedQuestionsPage() {
                         dense
                         empty={
                           run.complete
-                            ? "No entity of this kind matches at this position and valid time."
+                            ? "No entity with this ID prefix matches at this position and valid time."
                             : "None found yet."
                         }
                       />
@@ -2339,9 +2341,9 @@ function ConnectedQuestionsPage() {
                   className="text-muted-foreground rounded-md border p-4 text-sm"
                   data-testid="top-progress"
                 >
-                  Reading every entity of the kind once; the top {n(run.question.limit ?? 10)} is
-                  known when the last page is read ({n(run.last.top?.kept ?? 0)} kept so far, in the
-                  store's page marker).
+                  Reading every entity with this ID prefix once. The top{" "}
+                  {n(run.question.limit ?? 10)} is known when the last page is read (
+                  {n(run.last.top?.kept ?? 0)} kept so far, in the store's page marker).
                 </div>
               )}
               {run.question.result === "top" && run.complete && run.last?.top && (
@@ -2856,7 +2858,7 @@ function HasEditor({
           }}
         >
           <SelectTrigger size="sm" className="min-w-56" data-testid="has-kind">
-            <SelectValue placeholder="related kind" />
+            <SelectValue placeholder="Related ID prefix" />
           </SelectTrigger>
           <SelectContent>
             {kindChoices.map((k) => (

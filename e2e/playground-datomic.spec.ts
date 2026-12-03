@@ -2,7 +2,9 @@ import { expect, test } from "@playwright/test";
 
 test.skip(!process.env["PLAYGROUND_TEST_URL"], "Run the pool-admitted Datomic playground gate");
 
-test("read, compare, update, replay and publish in the Datomic playground", async ({ page }) => {
+test("read, compare, update, replay and apply policy in the Datomic playground", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Explore the fact store" })).toBeVisible();
   await expect(page.getByRole("status")).toContainText(/\d+ records/);
@@ -20,9 +22,9 @@ test("read, compare, update, replay and publish in the Datomic playground", asyn
   await expect(page.getByRole("status")).toContainText("StaleSave");
   await page.getByRole("button", { name: "Send twice" }).click();
   await expect(page.getByRole("status")).toContainText("Two submissions, one transaction");
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.locator("#progress")).toContainText("complete", { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "Materialized release answer" })).toBeVisible();
+  await page.getByRole("button", { name: "Apply policy to account", exact: true }).click();
+  await expect(page.locator("#progress")).toContainText("Answers written", { timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Stored policy answer" })).toBeVisible();
   await expect(page.locator("#feed-rows")).toContainText("publish:", { timeout: 10_000 });
   await page.getByText("Request and reply JSON", { exact: true }).click();
   await expect(page.locator("#reply-json")).toContainText("receipt");
@@ -90,7 +92,7 @@ test.describe("Console playground", () => {
     await expect(page.getByText(":placement/status", { exact: true })).toBeVisible();
   });
 
-  test("the Questions page loads kinds from the playground", async ({ page }) => {
+  test("the Questions page loads ID prefixes from the playground", async ({ page }) => {
     await page.goto(consoleUrl + "/questions");
     await expect(page.getByTestId("kind-picker")).toContainText("Subjects");
   });
@@ -130,5 +132,83 @@ test.describe("Console playground", () => {
     await dialog.getByRole("textbox").nth(1).fill("1");
     await dialog.getByTestId("try-run").click();
     await expect(dialog.getByRole("status")).toContainText("Removal complete.");
+  });
+
+  test("Console offers to publish again based on past live targets", async ({ page, request }) => {
+    const call = async (tool: string, data: object) => {
+      const response = await request.post(consoleUrl + "/api/tools/" + tool, {
+        headers: { origin: consoleUrl! },
+        data,
+      });
+      expect(response.ok(), await response.text()).toBeTruthy();
+      return response.json();
+    };
+    const create = (name: string, label: string, moveLive: boolean) =>
+      call("define_entity_type", {
+        name,
+        label,
+        moveLive,
+        attributes: [{ key: ":browser/label", valueType: "text" }],
+      });
+    const a = await create("BrowserAlpha", "Browser Alpha", true);
+    await create("BrowserDraft", "Browser Draft", false);
+    await create("BrowserCurrent", "Browser Current", true);
+    await page.goto(consoleUrl + "/configuration");
+    await expect(
+      page.getByText(/at the policy activation position, including answers stored later/),
+    ).toBeVisible();
+    const row = (label: string) =>
+      page.getByRole("row").filter({ has: page.getByText(label, { exact: true }) });
+    const again = "Publish this version again";
+    await expect(row("Browser Draft").getByTestId("move-live")).toHaveText("Publish version");
+    await expect(row("Browser Alpha").getByTestId("move-live")).toHaveText(again);
+    await expect(row("Browser Current").getByTestId("move-live")).toHaveCount(0);
+    await row("Browser Alpha").getByTestId("move-live").click();
+    await expect(page.getByRole("alertdialog")).toContainText(again + "?");
+    const moved = page.waitForResponse((r) => r.url().endsWith("/api/tools/move_live"));
+    await page.getByTestId("confirm-move").click();
+    expect(await (await moved).json()).toMatchObject({ after: { id: a.release.id } });
+    await expect(row("Browser Current").getByTestId("move-live")).toHaveText(again);
+    await expect(row("Browser Draft").getByTestId("move-live")).toHaveText("Publish version");
+    await expect(row("Browser Alpha").getByTestId("move-live")).toHaveCount(0);
+  });
+
+  test("playground updates the last answer write position while a batch is pending", async ({
+    page,
+  }) => {
+    const policyRunId = "two-batch-test";
+    const reply = (written: number, lastAnswerWritePosition: number | null) => ({
+      ok: true,
+      records: [{ decision: "Review required" }],
+      policyRunId,
+      releaseId: policyRunId,
+      receipt: { txId: "test-receipt", position: 7 },
+      position: lastAnswerWritePosition ?? 7,
+      activationPosition: 7,
+      lastAnswerWritePosition,
+      firstAnswerMs: 1,
+      progress: { state: written === 17 ? "complete" : "writing", written, total: 17 },
+      timings: { totalMs: 1 },
+    });
+    let finish = false;
+    await page.route("**/api/publish", (route) => route.fulfill({ json: reply(0, null) }));
+    await page.route("**/api/release", (route) => {
+      expect(route.request().postDataJSON()).toMatchObject({ policyRunId });
+      return route.fulfill({ json: finish ? reply(17, 10) : reply(16, 9) });
+    });
+    await page.goto("/");
+    await expect(page.getByRole("status")).toContainText(/\d+ records/);
+    await page.getByRole("button", { name: "Apply policy to account" }).click();
+    await expect(page.locator("#progress")).toContainText("Writing answers, 16 of 17");
+    await expect(page.locator("#position")).toHaveText(
+      "Policy activation position 7 · Last answer write position 9",
+    );
+    await expect(page.getByRole("heading", { name: "First policy answer" })).toBeVisible();
+    await page.getByRole("button", { name: "Read current" }).click();
+    await expect(page.getByRole("status")).toContainText(/\d+ records/);
+    finish = true;
+    await expect(page.locator("#progress")).toContainText("Answers written, 17 of 17");
+    await expect(page.getByRole("heading", { name: "Current values" })).toBeVisible();
+    await expect(page.locator("#position")).toHaveText(/^Position \d+$/);
   });
 });

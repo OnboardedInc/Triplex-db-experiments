@@ -55,9 +55,9 @@
             <p id="erase-reason" class="meta"></p>
           </section>
           <section>
-            <h2>Release</h2>
+            <h2>Policy</h2>
             <label
-              >Release name<input id="release-label" maxlength="80" value="Circuit trial"
+              >Policy name<input id="release-label" maxlength="80" value="Circuit trial"
             /></label>
             <label
               >Flag subjects with status<select id="review-status">
@@ -65,7 +65,14 @@
                 <option>Active</option>
               </select></label
             >
-            <button id="publish">Publish</button>
+            <button id="publish">Apply policy to account</button>
+            <p class="meta">
+              Applying a policy selects it for the account and stores one answer per subject. Every
+              answer in a policy run is calculated from the facts at the policy activation position,
+              including answers stored later. Each stored batch has its own write position.
+              Publishing a configuration version only selects it for new saves and calculates
+              nothing.
+            </p>
             <p id="progress" class="meta"></p>
           </section>
           <section>

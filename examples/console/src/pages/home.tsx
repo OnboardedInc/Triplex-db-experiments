@@ -114,10 +114,10 @@ export function HomePage() {
           ? String(types.data.types.length)
           : undefined,
       types.data?.release
-        ? `in release ${types.data.release.label}`
+        ? `in version ${types.data.release.label}`
         : tools.has("list_entity_types")
           ? types.data
-            ? "no release yet"
+            ? "no configuration version yet"
             : undefined
           : "configuration tools pending",
     ],
@@ -210,7 +210,8 @@ export function HomePage() {
             <CardHeader>
               <CardTitle>Define an entity type</CardTitle>
               <CardDescription>
-                Name it, add attributes, commit a release, then add entities from a form.
+                Name it, add attributes, create and publish a version, then add entities from a
+                form.
               </CardDescription>
             </CardHeader>
             <CardFooter className="mt-auto">

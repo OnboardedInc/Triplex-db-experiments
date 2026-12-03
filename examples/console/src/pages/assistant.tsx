@@ -78,6 +78,26 @@ function controlOf(s: JsonSchema): "text" | "number" | "boolean" | "enum" | "lis
   return "json";
 }
 
+const recordLabels: Record<string, string> = {
+  root: "Subject root",
+  profile: "Worker profile",
+  task: "First task",
+};
+
+// [DX-LBL1] Why: both Assistant panels describe the same controls. Rejected: changing the wire keys to match the labels (existing callers use them).
+function inputLabel(tool: CatalogueTool, key: string, schema: JsonSchema) {
+  if (key === "kind" && schema.enum) return "Which record?";
+  if (tool.group === "Across subjects" && (key === "kind" || key === "prefix")) return "ID prefix";
+  if (tool.name === "move_live") {
+    if (key === "versionId") return "Version ID";
+    if (key === "snapshotId")
+      return tool.inputSchema.properties?.["versionId"]
+        ? "Version ID (compatibility alias)"
+        : "Version ID";
+  }
+  return key;
+}
+
 function typeWords(s: JsonSchema): string {
   if (s.enum) return s.enum.map(String).join(" | ");
   if (s.anyOf)
@@ -224,13 +244,15 @@ function TryIt({
         <FieldGroup>
           {Object.entries(props).map(([k, s]) => {
             const c = controlOf(s);
+            const recordSelector = k === "kind" && c === "enum";
+            const label = inputLabel(tool, k, s);
             return (
               <Field key={k}>
                 <FieldLabel className="font-mono text-xs">
-                  {k}
+                  {label}
                   {required.has(k) && " *"}
                   <span className="text-muted-foreground ml-2 font-sans font-normal">
-                    {typeWords(s)}
+                    {!recordSelector && typeWords(s)}
                   </span>
                 </FieldLabel>
                 {c === "boolean" ? (
@@ -243,13 +265,13 @@ function TryIt({
                     value={texts[k] ?? ""}
                     onValueChange={(v) => setTexts((x) => ({ ...x, [k]: v }))}
                   >
-                    <SelectTrigger className="w-56">
+                    <SelectTrigger className="w-56" aria-label={label}>
                       <SelectValue placeholder="Choose" />
                     </SelectTrigger>
                     <SelectContent>
                       {s.enum!.map((e) => (
                         <SelectItem key={String(e)} value={String(e)}>
-                          {String(e)}
+                          {recordSelector ? (recordLabels[String(e)] ?? String(e)) : String(e)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -369,9 +391,13 @@ function ToolRow({
                   <div className="flex flex-wrap gap-x-4 gap-y-1">
                     {Object.entries(props).map(([k, s]) => (
                       <span key={k} className="font-mono text-xs">
-                        {k}
-                        {required.has(k) ? "" : "?"}:{" "}
-                        <span className="text-muted-foreground">{typeWords(s)}</span>
+                        {inputLabel(tool, k, s)}{" "}
+                        <span className="text-muted-foreground">
+                          {k === "kind" && s.enum
+                            ? s.enum.map((e) => recordLabels[String(e)] ?? String(e)).join(" / ")
+                            : typeWords(s)}
+                          {required.has(k) ? "" : " (optional)"}
+                        </span>
                       </span>
                     ))}
                   </div>
@@ -379,6 +405,19 @@ function ToolRow({
                   <span className="text-muted-foreground text-xs">none</span>
                 )}
               </div>
+              {Object.entries(props).some(([k, s]) => inputLabel(tool, k, s) !== k) && (
+                <details className="text-muted-foreground text-xs">
+                  <summary>Tool argument names</summary>
+                  <div className="font-mono">
+                    {Object.entries(props).map(([k, s]) => (
+                      <div key={k}>
+                        {k}
+                        {required.has(k) ? "" : "?"}: {typeWords(s)}
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
               <div>
                 <div className="text-muted-foreground text-xs">Returns</div>
                 <p className="text-xs">

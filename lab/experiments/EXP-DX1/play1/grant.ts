@@ -40,10 +40,10 @@ export async function labPrefix(checkout: string, host: string, context?: string
     slot: string;
     worktree: string;
   };
-  // [DX-SUBJ1] Why: the subject-name release gate uses its own live, source-bound reservation.
+  // [DX-LBL1] Why: both naming gates use their own live, source-bound reservations.
   // Rejected: reusing another builder's holder and obscuring the owner of the running stack.
   if (
-    !["DX-PLAY1", "DX-THIN1", "DX-BLD1", "DX-SUBJ1"].includes(owner.holder) ||
+    !["DX-PLAY1", "DX-THIN1", "DX-BLD1", "DX-SUBJ1", "DX-LBL1"].includes(owner.holder) ||
     owner.lane !== "datomic" ||
     !/^s[123]$/.test(owner.slot) ||
     owner.experiment !== "DX-PLAY1-playground" ||

@@ -80,13 +80,13 @@ export const refusalSentences: Record<string, string> = {
   UnsupportedOperation:
     'The slow exact route answers: is, is not, is one of, between, starts with, contains, has a value, has no value, and "has related" (one level); all conditions together or up to 4 "any of" groups, at most 8 conditions in all; values of text, reference, integer, number, date or yes/no.',
   NestedRelatedUnsupported:
-    "A condition on related entities cannot itself ask about their related entities: one level only. Ask the inner question first, or ask it from the other kind.",
+    "A condition on related entities cannot itself ask about their related entities: one level only. Ask the inner question first, or ask it using the other ID prefix.",
   ReverseLinkUnsupported:
-    'Finding the entities that point at each subject needs an index. Ask the reverse question instead: sweep the kind that holds the reference, with a "has related" condition through that reference.',
+    'Finding the entities that point at each subject needs an index. Ask the reverse question instead: sweep the ID prefix that holds the reference, with a "has related" condition through that reference.',
   OrderedPagingNeedsIndex:
     "The slow route reads every entity once, so it can give the top N (up to 1,000) in an order, but not pages in that order beyond them; pages in value order are the index route's (find), which is a separate branch.",
   RelatedLimitExceeded:
-    "One entity has more than 1,000 related entities of that kind; the store refuses rather than count part of them.",
+    "One entity has more than 1,000 related entities with that ID prefix; the store refuses rather than count part of them.",
   ContainsValueTooLong:
     'A value of that attribute is longer than 65,536 characters; "contains" searches whole values only, so the store refuses rather than search part of one.',
   InteriorPosition:
@@ -115,7 +115,7 @@ export const refusalSentences: Record<string, string> = {
   ValueFamilyMismatch:
     "The value's type is not the type the attribute was declared with; the slow exact route compares by each value's own type.",
   ReleaseWrittenAttribute:
-    "A release writes that attribute, so its values settle in the background; it is not declared for the index.",
+    "A policy run writes that attribute in the background. The index has no declaration for it.",
   RouteOff:
     'The read gateway was started without the questions-across-subjects options (TX2_ID_LISTS and TX2_SWEEP). Restart the stack with them on (demo/toy/README-FOR-CONSOLE.md, "Switch the console").',
 };
@@ -346,7 +346,7 @@ function checkKind(kind: Kind): Kind {
   )
     throw new DemoError(
       "InvalidInput",
-      "kind.prefix is the text after acct/<account>/ that the IDs of this kind start with, e.g. i9: or pl:",
+      "kind.prefix is the ID prefix after acct/<account>/, e.g. i9: or pl:",
     );
   return kind.shape === undefined || kind.shape === ""
     ? { prefix: kind.prefix }
@@ -562,7 +562,7 @@ export function listKinds(
         validAt: null,
         asked: basis.words.replace(/, valid .*$/, ""),
         meaning:
-          "Kinds are the ID prefixes after acct/<account>/. Counts are IDs with a fact recorded at or before the position (ID list counts).",
+          "ID prefixes follow acct/<account>/. Counts include IDs with a fact recorded at or before the position.",
       },
       route: { used: "ID list" as const, kindReads: reads, countCeilingMsPerKind: perKindMs },
       facts: "stored" as const,
@@ -686,7 +686,7 @@ export function describeKind(
       account,
       kind: { ...kind, label: kindLabel(kind) },
       sampled: ids.length,
-      sampleRule: `the first ${sample} IDs of the kind in ID order${page.next ? "" : " (that is every ID of the kind)"}; an attribute seen only on later subjects is not listed, and any attribute name can still be asked`,
+      sampleRule: `the first ${sample} IDs with the selected prefix, in ID order${page.next ? "" : " (that is every ID with the selected prefix)"}; an attribute seen only on later subjects is not listed, and any attribute name can still be asked`,
       protectedAttributesDeclared: frontier.protected,
       attributes: attributes.map((a) => {
         const s = seen.get(a)!;
@@ -831,7 +831,7 @@ export function storeCondition(c: ConditionInput): SweepCondition {
     if (!c.related?.prefix)
       throw new DemoError(
         "InvalidInput",
-        `"has related" needs related.prefix, the related kind (e.g. i9:)`,
+        `"has related" needs related.prefix, the related ID prefix (e.g. i9:)`,
       );
     const related = {
       prefix: c.related.prefix,
@@ -1095,7 +1095,7 @@ export function askAcross(demo: Demo, input: AskInput) {
               order: lastSweep?.order ?? null,
               kept: lastSweep?.kept ?? 0,
               meaning:
-                "The N best by the order after reading every entity of the kind once; ties by ID; entities without a value of the order's type last. Known only when complete.",
+                "The N best by the order after reading every entity with the selected ID prefix once; ties by ID; entities without a value of the order's type last. Known only when complete.",
             },
           }
         : {}),
@@ -1131,7 +1131,7 @@ export function askAcross(demo: Demo, input: AskInput) {
         asked,
         headWhenAnswered: last.head,
         meaning:
-          "Exact for the facts recorded at or before this position and valid at this instant. A subject is an ID of the kind with at least one such fact.",
+          "Exact for the facts recorded at or before this position and valid at this instant. A subject is an ID with the selected prefix with at least one such fact.",
       },
       progress: {
         subjectsExamined: sum((p) => p.examined.subjectsRead),
@@ -1148,8 +1148,7 @@ export function askAcross(demo: Demo, input: AskInput) {
         elapsedMs: round(performance.now() - started),
       },
       facts: "stored" as const,
-      factsMeaning:
-        "Stored facts only: a value a release computes but has not written yet is not seen.",
+      factsMeaning: "Stored facts only. Policy answers appear after they are stored.",
       route: {
         used: onIndex
           ? ("fast answer from the index" as const)
@@ -1171,7 +1170,7 @@ export function askAcross(demo: Demo, input: AskInput) {
         reader: questionReaderUrl(demo) ? "a separate question reader" : "the read gateway",
         how: onIndex
           ? "The store read the index kept at each commit for the declared attributes, at the position and valid time, and confirmed each candidate's entries; no subject was read beyond those entries."
-          : "The store listed the kind's IDs in order, read each subject's facts at the position and valid time with the pinned read's own code, and tested every condition there.",
+          : "The store listed IDs with the selected prefix in order, read each subject's facts at the position and valid time with the pinned read's own code, and tested every condition there.",
         pages: pages
           .map((p) => {
             const w = sweepRaw(p),
