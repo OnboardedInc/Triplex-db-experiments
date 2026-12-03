@@ -457,7 +457,7 @@ You might also wonder what happens to stored values if a later version gives an 
 reviews-3 { type: 'string', value: 'Waiting on documents' }
 ```
 
-The SDK created the version, and the stored note is still the string it was. A fact keeps the value type it was saved with, and no version converts it, so after this change `:review/note` would hold text in old facts and numbers in new ones. The Console refuses this change with `AttributeTypeFixed`, as [Manage entity types at runtime](/entity-types-at-runtime) shows. In code nothing stops you, so give the new meaning a new attribute key instead.
+The SDK created the version, and the stored note is still the string it was. A fact keeps the value type it was saved with, and no version converts it, so after this change `:review/note` would hold text in old facts and numbers in new ones. The Console refuses this change with `AttributeTypeFixed`, as [Manage entity types at runtime](/entity-types-at-runtime#changing-an-attribute-s-value-type) shows. In code nothing stops you, so give the new meaning a new attribute key instead.
 
 This table puts the comparison with a SQL schema change in one place. The right-hand column is what this page showed:
 
@@ -485,6 +485,6 @@ The calls themselves are the same either way. `config.commit`, `config.setRef`, 
 
 The Console adds those: a form for a new type whose **Create version** button creates the version, a configuration page with a **Publish version** button beside each version, and tools for agents. The tools keep older names. Creating a version with a new type is `define_entity_type`, listing versions is `list_releases`, and publishing is `move_live`, whose `snapshotId` argument takes the configuration version ID. As we saw, the Console works with the names `test` and `live` only. Its type definitions, like the SDK's, belong to the whole database: `define_entity_type` takes no account, while `create_entity`, which creates one record of a type, does.
 
-One more action is easy to confuse with publishing. The playground's account action **Apply policy to account**, the one that created `Circuit 1` and `Circuit 2`, does three things: it creates a version that holds a policy and moves that account's name to it in the same commit, returns the first subject's answer at once, and then calculates and stores an answer for every other subject in the account. Publishing calculates nothing; it only moves `live`. Applying a policy has its own section at the end of [Manage entity types at runtime](/entity-types-at-runtime).
+One more action is easy to confuse with publishing. The playground's account action **Apply policy to account**, the one that created `Circuit 1` and `Circuit 2`, does three things: it creates a version that holds a policy and moves that account's name to it in the same commit, returns the answer for the subject named in the request at once, and then calculates and stores an answer for every subject in the account, that one included. Publishing calculates nothing; it only moves `live`. Applying a policy has its own section at the end of [Manage entity types at runtime](/entity-types-at-runtime).
 
 We start with the first way. [Manage entity types in code](/entity-types-in-code) defines `Review` in TypeScript, uses the typed helpers that come with it, and has the store check each save against the version it records.

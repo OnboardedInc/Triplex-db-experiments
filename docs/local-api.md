@@ -77,8 +77,8 @@ On the fresh small data set, `current` for `acct/deep-1/pl:00000001` returns the
 ## Save and receipt recovery
 
 1. Send `POST /api/save` with the subject, the position returned by `current` as `expectedPosition`, and a new `commandId` for each intended save.
-2. Set `changes`, for example `{":person/note":"Synthetic-gate-edit",":person/status":"Review"}`. The release check returned both values in `records` and the save's receipt at position `90`.
-3. Send the same JSON again to recover the receipt. To see both replies together, use `POST /api/duplicate` with a fresh `commandId` and the latest `expectedPosition`. The release check returned `duplicate: false` and `duplicate: true` with the same receipt at position `91`.
+2. Set `changes`, for example `{":person/note":"Synthetic-gate-edit",":person/status":"Review"}`. The playground's own live check, `examples/playground/live-gate.ts`, sends this save to a fresh playground and gets both values back in `records`, with the save's receipt at position `90`.
+3. Send the same JSON again to recover the receipt. To see both replies together, use `POST /api/duplicate` with a fresh `commandId` and the latest `expectedPosition`. The live check gets `duplicate: false` and `duplicate: true` with the same receipt at position `91`.
 
 Each field of the request and the receipt is explained in [Saves and receipts](/saves-and-receipts).
 
@@ -87,7 +87,7 @@ Each field of the request and the receipt is explained in [Saves and receipts](/
 | Reply                                               | What to do                                                                                                                              |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | HTTP 503 `Starting`                                 | Wait for `GET /health` to return `{"ready":true}`, then retry.                                                                          |
-| HTTP 409 `StaleSave` or `FuturePosition`            | Read `current` again, review the change and submit it with the new position and a fresh `commandId`.                                    |
+| HTTP 409 `StaleSave` or `FuturePosition`            | Read `current` again, review the change and submit it with the new position. The refused request stored nothing, its `commandId` included. |
 | HTTP 409 `CommandReused`                            | Recover the earlier save with its original request. Give a different change its own ID.                                                 |
 | HTTP 409 `PublishBusy` or `LoadBusy`                | Wait for the active work to finish. The service refused the new operation.                                                              |
 | HTTP 400, 403, 404, 413 or 415                      | Fix the reported input, request address, target, body size or content type. The JSON body limit is 96,000 bytes.                        |

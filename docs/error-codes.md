@@ -10,7 +10,7 @@ We have met refusals on almost every page so far, one at a time. Here we put the
 
 ## Outcome groups
 
-If you have worked with HTTP APIs, you probably sort errors by status code: 4xx is your fault, 5xx is the server's. That rule gets you most of the way here, but not all of it. Two refusals with status 409 can need opposite handling: `StaleSave` means the subject changed and you should read again before deciding anything, while `PublishBusy` means the same request will work if you wait. So in Triplex you branch on the code, and the code puts every refusal into one of four groups:
+If you have worked with HTTP APIs, you probably sort errors by status code: 4xx is your fault, 5xx is the server's. That rule gets you most of the way here, but not all of it. Two refusals with status 409 can need opposite handling: `StaleSave` means the subject changed and you should read again before deciding anything, while `PublishBusy`, from the playground's Apply policy to account action, means the same request will work if you wait. So in Triplex you branch on the code, and the code puts every refusal into one of four groups:
 
 <svg role="img" viewBox="0 0 930 360" style="max-width:100%;height:auto" xmlns="http://www.w3.org/2000/svg">
   <title>Every refusal falls into one of four groups: refused, already saved, busy or not ready, and unknown, each with example codes and what to do next</title>
@@ -295,7 +295,7 @@ $ api feed '{}' | jq -c '{fromT, nextT}'
 
 Here the feed starts at tick 4949, nowhere near the cursor above.
 
-A release ID belongs to the account that published it, and `release` checks that too. The playground has one release already, listed in the `accounts` reply. Read it through `deep-1`, then through `wide-2`:
+A policy run ID, the `releaseId` that the `publish` action returns when it applies a policy to an account, belongs to that account, and the `release` action checks that too. The `accounts` reply lists one run the playground made at startup. Read it through `deep-1`, then through `wide-2`:
 
 ```console
 $ R=$(api accounts '{}' | jq -r '.firstRelease.releaseId')
@@ -305,7 +305,7 @@ $ api release "{\"accountId\":\"wide-2\",\"personId\":\"acct/wide-2/pl:00000001\
 {"code":"ReleaseNotFound","message":"Choose a release from this account"}
 ```
 
-Same release ID, and from the other account it is "not found", not "forbidden". The API does not tell one account that another account's release exists.
+Same policy run ID, and from the other account it is "not found", not "forbidden". The API does not tell one account that another account's run exists. [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) covers the action itself.
 
 ### Codes from the Datomic gateway
 
@@ -378,11 +378,11 @@ Here is the full list. Read the "Written?" column first: it answers the first of
 | 404  | `RouteNotFound`           | The path is not an action, or the method is not `POST`.                             | No                  | Check the name against `/openapi.json`.                          |
 | 404  | `AccountNotFound`         | The account ID is not in the data set.                                              | No                  | Use an account from `api accounts '{}'`.                         |
 | 404  | `PersonNotFound`          | The subject is not in that account, including a subject ID from another account.   | No                  | Use a subject from `api people` for the same account.            |
-| 404  | `ReleaseNotFound`         | The release ID is unknown or belongs to another account.                            | No                  | Use the `releaseId` from `publish` for this account.             |
-| 409  | `StaleSave`               | The subject changed after the read at `expectedPosition`, or did not exist then.   | No                  | Read `current` again and send a new save with a new `commandId`. |
+| 404  | `ReleaseNotFound`         | The policy run ID is unknown or belongs to another account.                         | No                  | Use the `releaseId` that `publish` returned for this account.    |
+| 409  | `StaleSave`               | The subject changed after the read at `expectedPosition`, or did not exist then.   | No                  | Read `current` again and send a new save. The refused one stored nothing, its `commandId` included. |
 | 409  | `FuturePosition`          | `expectedPosition` is ahead of the database.                                        | No                  | Read `current` again and use its `position`.                     |
 | 409  | `CommandReused`           | The `commandId` belongs to a save with different content.                           | No                  | Give the new change its own `commandId`.                         |
-| 409  | `PublishBusy`             | A release is committing, or the account is still writing answers.                   | No                  | Wait, then poll `release` or send the same request.              |
+| 409  | `PublishBusy`             | A policy activation is being committed, or the account is still storing answers.    | No                  | Wait, then poll `release` or send the same request.              |
 | 409  | `LoadBusy`                | A `load` run is already active.                                                     | No                  | Wait for it to finish.                                           |
 | 413  | `RequestTooLarge`         | The body is over 96,000 bytes.                                                      | No                  | Send a smaller request.                                          |
 | 415  | `UnsupportedContentType`  | The request lacks `Content-Type: application/json`.                                 | No                  | Set the header, or use `api`.                                    |
@@ -493,7 +493,7 @@ The HTTP status is 400, as for any other input mistake. If your code sees `Error
 
 ### Store refusals inside a tool
 
-When the refusal comes from the store and not from the Console, the error object carries more. Ask `ask_across_subjects` for a count and force the index route on `:person/role`, an attribute that is not declared for the index, as [Questions across subjects](/questions) explains. Here is the whole refusal:
+When the refusal comes from the store and not from the Console, the error object carries more. Ask `ask_across_subjects` for a count and force the index route on `:person/role`, an attribute that is not declared for the index, as [Questions across subjects](/questions) explains. The first line defines that page's `ask` helper again, without its cursor argument, in case your shell is new. Here is the whole refusal:
 
 ```console
 $ ask() { tool ask_across_subjects "{\"account\":\"deep-1\",\"kind\":{\"prefix\":\"pl:\",\"shape\":\"pl:{8 digits}\"},$1}"; }
@@ -566,10 +566,10 @@ The table lists the codes by where they come from. The first rows are the server
 | 400  | `Error`                    | The body is not JSON.                                                                | No          | Send valid JSON.                                         |
 | 400  | `UnknownAccount`           | The account is not in the database.                                                  | No          | Use an account from `list_accounts`.                     |
 | 400  | `UnknownSubject`           | The subject number is outside the account's range.                                   | No          | Use a number in the range the message gives.             |
-| 400  | `UnknownType`              | The entity type is not in the live release.                                          | No          | Define it with `define_entity_type`.                     |
-| 400  | `UnknownRelease`           | The release ID is not in this database.                                              | No          | Use an ID from `list_releases`.                          |
-| 400  | `NoRelease`                | No release has been made yet.                                                        | No          | Define an entity type first.                             |
-| 400  | `AlreadyLive`              | `move_live` named the release that is already live.                                  | No          | Nothing to do.                                           |
+| 400  | `UnknownType`              | The entity type is not in the version `live` points at.                              | No          | Define it with `define_entity_type`.                     |
+| 400  | `UnknownRelease`           | The configuration version ID is not in this database.                                | No          | Use an ID from `list_releases`.                          |
+| 400  | `NoRelease`                | No version is published yet, so `live` points at nothing.                            | No          | Define an entity type first.                             |
+| 400  | `AlreadyLive`              | `move_live` named the version `live` already points at.                              | No          | Nothing to do.                                           |
 | 400  | `RecordTimeOutOfRange`     | A `basis` names a `recordedAt` before this database's first record time.             | No          | Use a time inside the range the message gives.           |
 | 400  | `Reserved`                 | The name belongs to the loader or the store, such as an attribute starting `:triplex`. | No        | Choose another name.                                     |
 | 400  | `AttributeTypeFixed`       | The attribute already exists with another value type.                                | No          | Add a new attribute key.                                 |
@@ -580,7 +580,7 @@ The table lists the codes by where they come from. The first rows are the server
 | 400  | `NotAWorkingCopy`          | The tool changes data and this connection does not allow changes.                    | No          | Connect to the playground.                               |
 | 400  | `NothingToCorrect`         | The field had no value on the correction date.                                       | No          | Check the date with `field_history`.                     |
 | 400  | `NothingToRetire`          | The field has no current value.                                                      | No          | Nothing to do.                                           |
-| 400  | `ConfigurationMoved`       | Another release was committed while this one was prepared.                           | No          | Read the types again and retry.                          |
+| 400  | `ConfigurationMoved`       | Another version was created while this one was prepared, twice in a row.             | No          | Read the types again and retry.                          |
 | 400  | `TransactionConflictError` | Another save changed the record between the tool's read and its save.                | No          | Read again and decide whether to save.                   |
 | 400  | `Conflict`                 | `create_entity` lost to another change three times in a row.                         | No          | Send the same call again.                                |
 | 400  | `CommandAlreadyCommitted`  | `create_entity` received a `commandId` that is already saved.                        | Yes, before | Treat the entity as created. Do not send it again.       |
@@ -724,7 +724,7 @@ These are the tags you will meet, with the page that showed each one. The "Writt
 | ------------------------------ | --------------------- | ----------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------- |
 | `InvalidTripleError`           | A save                | A value is outside what the store keeps exactly, as in [Value types](/value-types). | No          | Fix the value. The error's `value` field holds it.            |
 | `TransactionConflictError`     | A save                | A precondition does not hold, as in [Saves and receipts](/saves-and-receipts).      | No          | Read again and build a new save from the fresh read.          |
-| `ConstraintViolationError`     | A save with `enforce` | The save breaks a rule of its entity type, as in [Entity types and versions](/entity-types-and-versions). | No       | Fix the record. `violations` lists each rule.                 |
+| `ConstraintViolationError`     | A save with `enforce` | The save breaks a rule of its entity type, as in [Manage entity types in code](/entity-types-in-code#saves-the-rules-refuse). | No       | Fix the record. `violations` lists each rule.                 |
 | `CommandAlreadyCommittedError` | A save                | The command ID already belongs to a committed save.                                 | Yes, before | Treat the save as done. `transactionId` is the original save. |
 | `WriteError`                   | A save                | Many causes, from an empty command ID to an unknown outcome. Check `reason`.        | Look it up  | Look the command ID up with `transactionByCommand`.           |
 | `ReadError`                    | A read, or a save     | The store could not read, as in [Journal and field history](/history).              | Look it up  | Retry a read. For a save, look the command ID up.             |

@@ -1,6 +1,6 @@
 # Measured results and known limits
 
-The 0.1 release decision accepts the earlier performance results as close enough for internal use. Open performance targets move to 0.2. The results below came from earlier tests on dedicated physical servers.
+The decision to ship Triplex 0.1 accepts the earlier performance results as close enough for internal use. Open performance targets move to 0.2. The results below came from earlier tests on dedicated physical servers.
 
 The matched scorecard at both database sizes has not been measured. The measurement is planned for after the release candidate.
 
@@ -20,7 +20,7 @@ The verdicts are in fresh and one-billion-record order. Each row links to the fu
 | [P2 Commits](#p2-commits)                                               | p50 ≤ 10 ms, p99 ≤ 50 or 100 ms by size             | 5.60 / 22.53 ms on the reference workload | 57.599 ms p99 at 50 offered rows/s | Partial / Partial     |
 | [P3 Ordered feed](#p3-ordered-feed)                                     | Durable p99 ≤ 250 ms at 256 readers                 | 98.303 ms observed p99                    | 30.6 ms observed p99 at 256        | Partial / Partial     |
 | [P4 Current pulls](#p4-current-pulls)                                   | p99 ≤ 25 ms for the weighted mix                    | 50.175 ms p99                             | 44.543 ms p99                      | Partial / Partial     |
-| [P5 Publish](#p5-publish)                                               | Durable answers within 1 s, live p99 ≤ 1.5×         | Saves at 1.7 to 2.3×                      | No qualifying run                  | Missed / Not measured |
+| [P5 Apply policy to account](#p5-apply-policy-to-account)               | Durable answers within 1 s, live p99 ≤ 1.5×         | Saves at 1.7 to 2.3×                      | No qualifying run                  | Missed / Not measured |
 | [P6 Quiet account](#p6-quiet-account)                                   | Loaded p99 ≤ 1.25× alone or within the absolute bar | 43.91 to 61.79 ms save p99                | 12.159 to 21.247 ms save p99       | Missed / Partial      |
 | [P7 Cost at rest](#p7-cost-at-rest)                                     | ≤ 64 bytes per untouched subject, cold p99 ≤ 100 ms | 66.559 ms cold p99                        | 86.015 ms cold p99                 | Partial / Partial     |
 | [P8 Imports during live traffic](#p8-imports-during-live-traffic)       | ≥ 3,000 facts/s, live p99 ≤ 1.5×                    | 3,671 facts/s, save p99 3.05×             | 3,266.074 facts/s                  | Missed / Partial      |
@@ -58,13 +58,13 @@ The verdicts are in fresh and one-billion-record order. Each row links to the fu
 
 **Likely cause and next check.** Reads left in the queue after the stress test and pauses in the reader likely raised p99. Run the weighted mix after the queue drains and compare matched history depths of 1, 3 and 10.
 
-### P5 Publish
+### P5 Apply policy to account
 
-**Target.** For each 100,000-subject account, within 1 s of seeing the release, the permanent record must fix the notices owed and every read must return the new answers. Live read and save p99 must stay within 1.5× the no-Publish run. The original sweep target gives the full evaluation and publication 100 s. Time to finish writing the background answers and notices is measured separately. Publish is described in [Entity types and versions](/entity-types-and-versions).
+**Target.** For each 100,000-subject account, within 1 s of the policy activation position, the permanent record must fix the notices owed and every read must return the new answers. Live read and save p99 must stay within 1.5× a run without a policy run. The original sweep target allows 100 s for evaluating every subject and storing every answer. Time to finish writing the background answers and notices is measured separately. Publish is described in [Entity types and versions](/entity-types-and-versions).
 
-**Measured.** A separate fresh run returned correct answers within 1 s for 100 of 100 small releases and 120 of 120 large releases. At 39.4 saves/s, save p99 rose to 1.7 to 2.3× the comparison run. The held fresh card had no Publish measurement. The aged card had no qualifying window for live ratios, time to the first correct answer or background completion.
+**Measured.** A separate fresh run returned correct answers within 1 s for 100 of 100 small policy runs and 120 of 120 large ones. At 39.4 saves/s, save p99 rose to 1.7 to 2.3× the comparison run. The held fresh card had no measurement of policy runs. The aged card had no qualifying window for live ratios, time to the first correct answer or background completion.
 
-**Likely cause and next check.** Short pauses affected the whole store, including comparison runs. Repeat with the same live workload with and without Publish. Record how long background answers and individual notices take to finish writing.
+**Likely cause and next check.** Short pauses affected the whole store, including comparison runs. Repeat with the same live workload with and without a policy run. Record how long background answers and individual notices take to finish writing.
 
 ### P6 Quiet account
 
@@ -103,7 +103,7 @@ The verdicts are in fresh and one-billion-record order. Each row links to the fu
 - **Fresh card.** Source `92f8e6c30` used an ordered writer with six save credits, which allow up to six saves in flight. The main profile used a Java 25 transactor, one read core and a separate device for the write-ahead log, which PostgreSQL uses to recover committed writes.
 - **Aged card.** Source `090c189a8`, with results formatted by `6c4f9e4fe`, used the `server-32` profile with one read core and a 32 GiB transactor object cache. The main run used 90 s windows, returning save credits as writes completed, and one commit per subject's save.
 - **Tuned pinned reads at one billion.** The separate `RD3` test used both pinned options, three read cores, a 3 GiB reader cache and about 23 subject saves/s. The pinned options are described in the [Release profile](/profile).
-- **Separate fresh tests.** Publish used the `f5f8c09ff` runner, the import comparison used `0f12be1de`, and the two-machine drill used `b03e806fd`.
+- **Separate fresh tests.** The policy-run test used the `f5f8c09ff` runner, the import comparison used `0f12be1de`, and the two-machine drill used `b03e806fd`.
 
 ## Known limits
 

@@ -10,7 +10,7 @@ By the end of the page you will be able to ask those questions, and to read from
 
 ## Kinds
 
-A question needs to know which records it is about. You name an account, and inside it a **kind**: the records whose IDs start with the same text after `acct/<account>/`. We met the Console tool `list_kinds` on [Accounts and IDs](/accounts), where it listed every kind in `deep-1`. Here we only need the two `pl:` lines:
+A question needs to know which records it is about. You name an account, and inside it a **kind**: the records whose IDs start with the same text after `acct/<account>/`. A kind is an ID prefix and nothing more, so it is not one of the entity types from the last section, and a question needs no definition to exist. We met the Console tool `list_kinds` on [Accounts and IDs](/accounts), where it listed every kind in `deep-1`. Here we only need the two `pl:` lines:
 
 ```console
 $ tool list_kinds '{"account":"deep-1"}' | jq -c '.kinds[] | select(.prefix == "pl:") | {prefix, shape, ids}'
@@ -104,7 +104,7 @@ $ ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"},{"attr
 {"count":8}
 ```
 
-There are six operators in this release. The table lists each with what it matches. Read down the right-hand column for an example you can paste into a `where` list:
+There are six operators in Triplex 0.1. The table lists each with what it matches. Read down the right-hand column for an example you can paste into a `where` list:
 
 | `op`      | Matches a record when                                                                 | Example                                                                   |
 | --------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -180,7 +180,7 @@ $ ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"limi
 {"ids":["acct/deep-1/pl:00000002","acct/deep-1/pl:00000003","acct/deep-1/pl:00000005"],"complete":false,"stoppedBy":"rows"}
 ```
 
-Three IDs in ID order. `complete` is `false` because more subjects match, and `stoppedBy` says why the reply stopped: it reached the three rows we asked for. The order is always ID order in this release; the Console has no option to sort a list by a value, so if you want the rows by name, sort them after you have read every page.
+Three IDs in ID order. `complete` is `false` because more subjects match, and `stoppedBy` says why the reply stopped: it reached the three rows we asked for. The order is always ID order in 0.1; the Console has no option to sort a list by a value, so if you want the rows by name, sort them after you have read every page.
 
 An ID on its own rarely answers the question you had. Name up to eight attributes in `columns` and each row brings their values with it:
 
@@ -613,7 +613,7 @@ $ ask '"where":[{"attribute":":person/status","op":"ne","value":"Review"}],"resu
 {"code":"UnsupportedOperation","storeMessage":"op must be one of eq, in, range, prefix, exists, missing (not ne)"}
 ```
 
-`storeMessage` lists what this release accepts. For "not `Review`", ask with `in` and the other values, or count by value and subtract.
+`storeMessage` lists what 0.1 accepts. For "not `Review`", ask with `in` and the other values, or count by value and subtract.
 
 **A question covers one account.** No question spans accounts, and the account must be one the database holds. A typo is refused with the list of accounts:
 
@@ -640,7 +640,7 @@ $ ask '"result":"count"' | jq -r '.factsMeaning'
 Stored facts only: a value a release computes but has not written yet is not seen.
 ```
 
-This matters right after a release is published. As [Entity types and versions](/entity-types-and-versions) showed, a background job writes each subject's answer after activation, so a question about those answers counts only the subjects the job has reached. Wait for the release's progress to say `complete` before you count.
+The "release" in that sentence is the playground's older name for a run of **Apply policy to account**, and the rule matters right after a run starts. As [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) showed, a background job stores each subject's answer after the policy activation position, so a question about those answers counts only the subjects the job has reached. Wait for the run's `progress.state` to say `complete` before you count.
 
 **A Datalog query does not read the whole store.** The Console's `query` tool runs Datalog against one subject or up to 16, as in [Positions and pinned reads](/pinned-reads). Aim it at the whole store and it refuses before reading anything:
 

@@ -378,7 +378,7 @@ Missing key at [":review/outcome"]
 Expected ":review/outcome" | ":review/note" at [":review/outcom"]
 ```
 
-The first body is accepted. The second is the `rejected` outcome that `enforce` let through a moment ago, refused here with the allowed values. The third has no outcome, which `enforce` would also have refused, but this check refuses it before any save is attempted. The fourth has a misspelt key, the run-time version of the TypeScript error above, and the decoder names the two keys it accepts. So one definition gives you both checks: the compiler for values your code writes, and this decoder for values that arrive while it runs. The decoder returns `unknown`, because it is built from data at run time, so after it accepts a body you still build the facts with the handles as before. The REST routes on [Manage entity types at runtime](/entity-types-at-runtime) run the same kind of check on every request.
+The first body is accepted. The second is the `rejected` outcome that `enforce` let through a moment ago, refused here with the allowed values. The third has no outcome, which `enforce` would also have refused, but this check refuses it before any save is attempted. The fourth has a misspelt key, the run-time version of the TypeScript error above, and the decoder names the two keys it accepts. So one definition gives you both checks: the compiler for values your code writes, and this decoder for values that arrive while it runs. The decoder returns `unknown`, because it is built from data at run time, so after it accepts a body you still build the facts with the handles as before. The REST routes on [Manage entity types at runtime](/entity-types-at-runtime#serve-the-new-type) run the same kind of check on every request.
 
 For values that got in before you added the check, such as review 4's `rejected`, use `EntityValidation.revalidate`. `EntityValidation` is a service in `@triplex-build/triplex/config`; the session file provides it with `EntityValidation.layer` next to the config store. `revalidate` checks every record of every type in the version a name points at, values included:
 
@@ -678,7 +678,7 @@ Everything on this page is an SDK call your own code makes. The other way to do 
 
 |                                   | In code (this page)                                            | At runtime, in the Console                                              |
 | --------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Who changes the rules             | Engineers, in a pull request                                   | Operators, or customers defining their own kinds of record              |
+| Who changes the rules             | Engineers, in a pull request                                   | Operators, or customers defining their own record types                 |
 | When a change takes effect        | After a deploy creates and publishes the version               | When someone presses **Create version** and then **Publish version**, with no deploy |
 | What checks a value               | The TypeScript compiler, and `TypeSchema` for outside input    | The Console's `create_entity`, before it saves                          |
 | What a new version contains       | The full list of types your code builds it from               | The version `test` points at, with one type replaced                    |

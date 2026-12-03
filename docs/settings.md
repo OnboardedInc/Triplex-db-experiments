@@ -22,9 +22,9 @@ Set the ports, fixture and memory when you start the playground. The API, Consol
 
 Stop and start the playground to change ports, memory or fixture size. Stopping removes the playground database. Start with a newly loaded fixture to repeat a save walkthrough.
 
-The laptop launcher uses the release settings for the gateways and SDK. It assigns the read gateway two cores, a 32 MiB object cache and 12 read permits. The server profile uses three assigned cores and a 3,072 MiB object cache with the same permit count.
+The laptop launcher uses the 0.1 profile's settings for the gateways and SDK. It assigns the read gateway two cores, a 32 MiB object cache and 12 read permits. The server profile uses three assigned cores and a 3,072 MiB object cache with the same permit count.
 
-The launcher starts PostgreSQL with `synchronous_commit=on` at every memory multiplier. The stack's configuration check reads the setting with `SHOW synchronous_commit`. The other release settings are listed in the [Release profile](/profile).
+The launcher starts PostgreSQL with `synchronous_commit=on` at every memory multiplier. The stack's configuration check reads the setting with `SHOW synchronous_commit`. The other profile settings are listed in the [Release profile](/profile).
 
 ## Release profile settings
 
@@ -32,6 +32,6 @@ The launcher starts PostgreSQL with `synchronous_commit=on` at every memory mult
 
 ## Save and removal settings
 
-`TX2_SUBJECT_SAVE=1` and `TRIPLEX_DATOMIC_ORDERED_SAVES=1` select the subject writer for eligible saves on the lean database layout. `TX2_GROUP_COMMIT=0` keeps saves in separate commits. When a save first uses a field and the attribute catalogue records it, the save commits alone even if grouping is enabled. Saves from the SDK are described in the [SDK reference](/sdk).
+`TX2_SUBJECT_SAVE=1` and `TRIPLEX_DATOMIC_ORDERED_SAVES=1` select the subject writer for eligible saves on the lean database layout. `TX2_GROUP_COMMIT=0` keeps saves in separate commits. When a save first uses a field and the attribute catalogue records it, the save commits alone even if grouping is turned on. Saves from the SDK are described in the [SDK reference](/sdk).
 
-The playground declares protection and enables the per-account removal rule in a separate, newly created lean database for its removal example. Both gateways use the same local Docker volume for the removal authority. The playground sets the key deletion grace period to zero for the example. The profile disables timed completion of pending removals and disables database-wide completion. The removal example is described in [Protected fields and removal on request](/removal).
+The playground declares protection and turns on the per-account removal rule in a separate, newly created lean database for its removal example. Both gateways use the same local Docker volume for the removal authority. The playground sets the key deletion grace period to zero for the example. The profile disables timed completion of pending removals and disables database-wide completion. The removal example is described in [Protected fields and removal on request](/removal).

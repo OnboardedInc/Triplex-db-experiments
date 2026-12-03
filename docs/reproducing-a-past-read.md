@@ -191,7 +191,7 @@ $ for R in "$RULE" '{"name":"hold-start","query":{"find":["?s"],"where":[["?s","
 {"rule":"sha256-e9f7cbea5c8f1cdc","held":["acct/deep-1/pl:00000001"]}
 ```
 
-Both versions hold subject 1, but their IDs differ, so a decision record that keeps the rule's ID tells you which version made the decision. The ID also covers the entity-type release that is live in the Console, which the reply names in `derivation.pinnedTo`. On the playground that is `null`, and once a release goes live the same rule gets a new ID.
+Both versions hold subject 1, but their IDs differ, so a decision record that keeps the rule's ID tells you which version made the decision. The ID also covers the configuration version that `live` points at in the Console, which the reply names in `derivation.pinnedTo`. On the playground that is `null`, and once a version is published the same rule gets a new ID.
 
 If you write the broader rule with `or` instead, listing the statuses to hold, the tool refuses it before it reads anything:
 
@@ -408,14 +408,14 @@ export const readAsDecided = (
 
 ## Limits in 0.1
 
-These are the limits that apply to reproducing a read in this release:
+These are the limits that apply to reproducing a read in Triplex 0.1:
 
 | Limit | What it means for you |
 | ----- | --------------------- |
 | The SDK's `entity`, `entities` and query methods take a valid time and a record time, not a position. | Read at a stored position through the Datomic client, the playground's `earlier` action or the Console's `basis.position`. In the SDK, a position is fixed only for the pages of one query, through its cursor. |
 | A position names a state of one database. | A fresh playground loads the same starting data at the same positions, but anything you saved on an earlier run is gone. A position you kept from that run is refused if it is past the new head, or names a different state. See [Positions and pinned reads](/pinned-reads). |
 | A removal on request replaces the removed value with a marker, also at earlier positions. | A reproduced read can contain a marker where the decision saw a value. The playground keeps its removal example in a separate small database, so it does not affect the reads on this page. See [Protected fields and removal on request](/removal). |
-| A position fixes the facts, not your rule. | Keep the rule's ID or version beside the position if the rule can change. A Console rule's ID also changes when a new entity-type release goes live. |
+| A position fixes the facts, not your rule. | Keep the rule's ID or version beside the position if the rule can change. A Console rule's ID also changes when a new configuration version is published. |
 | `evaluate_derivation` accepts patterns, comparisons and `not` only. | A rule whose query uses `or`, Datalog `rules` or `aggregate` is refused with `QueryRefused`. Rewrite it with `not`, or as one derivation per alternative. |
 
 To go further, [Valid time and record time](/valid-time-and-record-time) explains the two time axes that the stored `validAt` and position pick from, and [Journal and field history](/history) shows how to list every save that changed a subject between the decision and today.

@@ -33,7 +33,7 @@ This scenario covers four months, and the questions we want to ask name dates in
 
 `setClock` moves the store's clock, and every save after it is recorded at that moment. A read that leaves out `validAt` also uses this clock as its "now", so once we set the clock to May 1, "now" means May 1. The store also numbers its IDs in order, so the IDs you see below are the ones you will get when you run the file.
 
-This setup is for the example only. It imports from `@triplex-build/triplex/internal`, which can change between releases, and your application never needs it. Against Datomic, record time comes from the store's clock, and nothing in a save can set it, as [Valid time and record time](/valid-time-and-record-time#record-time) showed. The one exception is a history import into a database created for importing, which is how the playground got its record times in early 2020.
+This setup is for the example only. It imports from `@triplex-build/triplex/internal`, which can change in any later version of Triplex, and your application never needs it. Against Datomic, record time comes from the store's clock, and nothing in a save can set it, as [Valid time and record time](/valid-time-and-record-time#record-time) showed. The one exception is a history import into a database created for importing, which is how the playground got its record times in early 2020.
 
 The rate is money, so we store it as an `integer` number of cents, as [Value types](/value-types#exact-integers) recommends. These helpers build moments in 2020, print them, and build the assert operation for the rate:
 
@@ -78,7 +78,7 @@ At 10:30 on April 20 the signed amendment arrives: $22.00 an hour from March 1. 
 
 <<< @/snippets/guide/backdated-corrections.ts#correction
 
-The `TripleLive` precondition refuses the save if someone else withdrew the same fact first, as in [Two corrections at the same time](/corrections-and-retirements#two-corrections-at-the-same-time). The command ID is named after the document, so the same amendment cannot be applied twice; we come back to that under the mistakes. Now set the clock to April 20 and send it:
+The `TripleLive` precondition refuses the save if someone else withdrew the same fact first, as in [Preconditions on a correction](/corrections-and-retirements#preconditions-on-a-correction). The command ID is named after the document, so the same amendment cannot be applied twice; we come back to that under the mistakes. Now set the clock to April 20 and send it:
 
 <<< @/snippets/guide/backdated-corrections.ts#amendment
 
@@ -435,7 +435,7 @@ Compare it with the read before the correction. February 5 as known now has chan
 
 ## Limits in 0.1
 
-These apply to backdated corrections in this release:
+These apply to backdated corrections in Triplex 0.1:
 
 - **The SDK has no correction call.** You write the withdraw and the two asserts yourself, as on this page. The Console's `correct_past_value` is the only tool that builds them for you.
 - **`correct_past_value` corrects one stored fact.** It replaces the fact that covers `validFrom` and ends the new value where that fact ended, so it cannot reach past the next change. If the stretch you are correcting crosses into the next fact, write the correction with the SDK, as in [A correction that crosses into the next fact](/corrections-and-retirements#a-correction-that-crosses-into-the-next-fact).

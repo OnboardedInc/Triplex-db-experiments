@@ -499,9 +499,9 @@ We cannot show a removal entry with real output on this page. The in-memory stor
 
 ## Limits in 0.1
 
-These are the limits that apply to a follower in this release:
+These are the limits that apply to a follower in Triplex 0.1:
 
-- **Durable processing was not measured.** The release tests checked that 1,260 changes arrived in order at each database size, and timed how long a commit took to appear in the feed. They did not measure how long a follower takes to store its work and cursor, or a resume after a follower crashes. [Measured results and known limits](/current-state) has the numbers.
+- **Durable processing was not measured.** The 0.1 tests checked that 1,260 changes arrived in order at each database size, and timed how long a commit took to appear in the feed. They did not measure how long a follower takes to store its work and cursor, or a resume after a follower crashes. [Measured results and known limits](/current-state) has the numbers.
 - **Replay from an older cursor on an aged database needs a check.** The large test database was built by an aging load that left irregular entries in its older journal. Replaying through them from a saved cursor still needs a recovery check, so do not rely on a cursor saved before the end of that load. The check is listed in the [Roadmap](/roadmap).
 - **Cursors across a machine loss were not checked.** The failover drill counted lost saves and checked that reads kept running. Whether feed cursors saved before the failover still work afterwards is the next check listed in [Measured results and known limits](/current-state).
 - **The in-memory store ignores `waitMs` and does not check it.** It returns at once, empty or not, and accepts a wait longer than 30 seconds that the Datomic store refuses. Test your wait value against the Datomic store or the Console.

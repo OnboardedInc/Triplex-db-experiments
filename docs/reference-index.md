@@ -1,12 +1,12 @@
 ---
-description: Every term from the guide and where it was explained, the action, tool and SDK call for each task, the lists the playground serves about itself, and the limits of the 0.1 release.
+description: Every page and term from the guide and where it was explained, the action, tool and SDK call for each task, the lists the playground serves about itself, and the limits of Triplex 0.1.
 ---
 
 # Reference index
 
-You have reached the end of the guide, and this is the page to come back to later. Use it when you remember a term but not what it does, or when you know what you want to do and need the playground action, Console tool or SDK call that does it. Before you build on 0.1, use it to check the release's limits in one place. It also shows how to get the playground to list its own actions, inputs, tools and limits, so that most lookups take one command in the terminal you already have open, and the answer comes from the code that will check your request rather than from a page that might be out of date.
+You have reached the end of the guide, and this is the page to come back to later. Use it when you remember a term but not what it does, or when you know what you want to do and need the playground action, Console tool or SDK call that does it. Before you build on Triplex 0.1, use it to check its limits in one place. It also shows how to get the playground to list its own actions, inputs, tools and limits, so that most lookups take one command in the terminal you already have open, and the answer comes from the code that will check your request rather than from a page that might be out of date.
 
-The commands on this page use the `api` and `tool` functions and the `S` variable from the [Introduction](/getting-started), and every one of them only reads.
+The commands on this page use the `api` and `tool` functions and the `S` variable from the [Introduction](/getting-started), and every one of them only reads. The [home page](/) lists the same pages in a shorter form.
 
 ## Map of the guide
 
@@ -36,7 +36,7 @@ The fifteen pages before this one cover three things: what you send to the store
   <text x="135" y="292" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">A correction or retirement</text>
   <text x="135" y="309" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">page 6</text>
   <rect x="20" y="328" width="230" height="46" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
-  <text x="135" y="348" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">A release, or a removal</text>
+  <text x="135" y="348" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">A version, or a removal</text>
   <text x="135" y="365" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">pages 10 and 13</text>
   <rect x="295" y="48" width="230" height="46" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-brand-1);stroke-width:1.5"/>
   <text x="410" y="68" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">Every fact, old ones too</text>
@@ -86,6 +86,29 @@ The fifteen pages before this one cover three things: what you send to the store
 
 Look at the middle column first, because that is where Triplex differs from an ordinary table. A table that overwrites would keep one current row per field, and the right-hand column would then have a single entry: read the current value. Triplex keeps every fact with the dates it applies to and the commit that recorded it, and each of the six reads on the right is a different question asked of that same kept data. The dashed boxes along the bottom apply to everything above them.
 
+Here are the same pages in sidebar order, with what each one teaches. The two pages under page 10 come straight after it:
+
+| Page                                                                | What it teaches                                                                              |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 1. [Introduction](/getting-started)                                 | Starting the playground and reading one subject with curl, the Console tools and the SDK     |
+| 2. [Subjects and facts](/concepts)                                  | What a subject and a fact are, and every field of a fact                                     |
+| 3. [Value types](/value-types)                                      | The eight value types, how to read each back, and the values the store refuses               |
+| 4. [Saves and receipts](/saves-and-receipts)                        | Saves, receipts, positions, command IDs and preconditions                                    |
+| 5. [Valid time and record time](/valid-time-and-record-time)        | The two times every fact carries, and reads along either or both                             |
+| 6. [Corrections and retirements](/corrections-and-retirements)      | Fixing a stretch of the past and ending a fact, with what stays on record                    |
+| 7. [Journal and field history](/history)                            | Which saves changed a subject, who made them, and every value one field has held             |
+| 8. [Positions and pinned reads](/pinned-reads)                      | Reading any subject exactly as it stood at an earlier commit, and keeping that position      |
+| 9. [Accounts and IDs](/accounts)                                    | The account at the start of every ID, and the check your host has to make                    |
+| 10. [Entity types and versions](/entity-types-and-versions)         | Entity types, configuration versions, `test` and `live`, publishing and going back           |
+| [Manage entity types in code](/entity-types-in-code)                | Types in TypeScript, typed helpers, checked saves, and publishing from a deploy              |
+| [Manage entity types at runtime](/entity-types-at-runtime)          | A new type while the system runs, the Console's tools for it, and Apply policy to account    |
+| 11. [Questions across subjects](/questions)                         | Counting and listing the subjects of an account at any position and valid time               |
+| 12. [Change feed](/change-feed)                                     | Reading every commit in order with a cursor, in the SDK, the playground and the Console      |
+| 13. [Protected fields and removal on request](/removal)             | Protecting a field, removing its values on request, and what reads return afterwards         |
+| 14. [Error codes](/error-codes)                                     | Every refusal, whether anything was written, and whether to send it again                    |
+| 15. [Console and MCP tools](/console)                               | The Console's 27 tools from the browser, curl and an agent, and what each reply carries      |
+| 16. Reference index                                                 | This page: terms, tasks, the lists the playground serves, and the limits of Triplex 0.1      |
+
 ## Terms
 
 Here is every term the guide introduced, in alphabetical order, with what it means in practice and the page that explains it. Look in the middle column for the consequence: most terms exist because of something they let you do or stop you from doing by accident.
@@ -94,14 +117,17 @@ Here is every term the guide introduced, in alphabetical order, with what it mea
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
 | Account                      | One customer's set of records. Every ID starts with `acct/<account>/`, and checking that a caller may use that account is your host's job.                                    | [Accounts and IDs](/accounts)                               |
 | Actor                        | A name you give a save to say who made it. It shows in the journal next to the save.                                                                                          | [Saves and receipts](/saves-and-receipts)                   |
+| Apply policy to account      | The playground's account action, `publish` in the API. One commit selects a policy for one account; the reply carries the named subject's answer, and a background job stores an answer for every subject, all calculated from the facts at the policy activation position. | [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) |
 | Assertion ID                 | The ID of one stored fact. A correction, retirement or withdrawal names the fact it replaces by this ID.                                                                      | [Subjects and facts](/concepts)                             |
 | Attribute                    | The name of a field, such as `:person/status`. A field history, a correction and a retirement each name the attribute they apply to.                                         | [Subjects and facts](/concepts)                             |
 | Basis                        | The valid time and record time a read is made at. Two reads with the same basis return the same facts.                                                                       | [Valid time and record time](/valid-time-and-record-time)   |
 | Change feed                  | Every commit, in the order they happened. A program that copies changes elsewhere reads it and keeps its place with a cursor.                                                 | [Change feed](/change-feed)                                 |
 | Command ID                   | Your name for one intended change. The store commits each command ID once, so resending a save after a lost reply cannot save twice.                                          | [Saves and receipts](/saves-and-receipts)                   |
+| Configuration version        | A saved set of entity type definitions, created with Create version. It never changes after it is saved, so you can always tell which rules a save was checked against. Its ID is the configuration version ID. | [Entity types and versions](/entity-types-and-versions#configuration-versions) |
 | Correction                   | A new value for a stretch of past dates. A read as recorded before the correction still returns the old value.                                                                | [Corrections and retirements](/corrections-and-retirements) |
 | Cursor                       | Where you stopped reading the feed. The playground calls it `nextT`, and the SDK calls it `next`.                                                                              | [Change feed](/change-feed)                                 |
-| Entity type                  | A named set of attributes, each with a value type, some of them required. A save can be checked against it.                                                                   | [Entity types and versions](/entity-types-and-versions)                       |
+| Definition revision          | One state of one named definition, such as the `Review` type as it stands in one version. A new version stores only the revisions that changed.                               | [Entity types and versions](/entity-types-and-versions#configuration-versions) |
+| Entity type                  | A named set of attributes, each with a value type, some of them required. A save can be checked against it.                                                                   | [Entity types and versions](/entity-types-and-versions#entity-types) |
 | Error code                   | The `code` in a refusal. Your program branches on it, and it tells you whether anything was written.                                                                           | [Error codes](/error-codes)                                 |
 | Fact                         | One value of one attribute of one record, with the dates it is true and the commit that recorded it.                                                                           | [Subjects and facts](/concepts)                             |
 | Field history                | Every value one field has held, with its valid interval and when it was recorded.                                                                                             | [Journal and field history](/history)                       |
@@ -109,20 +135,22 @@ Here is every term the guide introduced, in alphabetical order, with what it mea
 | Head                         | The latest position. A read that names no position, such as `current`, reads at the head.                                                                                     | [Positions and pinned reads](/pinned-reads)                 |
 | Index route and sweep route  | The two ways a question across subjects runs. The index route finds values without reading every subject. The sweep reads each record of the kind at one position.           | [Questions across subjects](/questions)                     |
 | Journal                      | The saves that changed a record, newest first, each with its position, actor, command ID and changes.                                                                        | [Journal and field history](/history)                       |
-| Kind                         | The records whose IDs share a prefix, such as `pl:`. A question across subjects asks about one kind in one account.                                                           | [Questions across subjects](/questions)                     |
-| Marker                       | What a read from before a removal returns in place of the removed value. It keeps the type, the dates and when the value was removed, but never the text.                     | [Protected fields and removal on request](/removal)         |
-| Pinned read                  | A read at a position you choose. It returns the same answer no matter how many saves come after.                                                                              | [Positions and pinned reads](/pinned-reads)                 |
+| Kind                         | The records whose IDs share a prefix, such as `pl:`. It is an ID prefix, not an entity type. A question across subjects asks about one kind in one account.               | [Questions across subjects](/questions#kinds)               |
+| Last answer write position   | The position of the latest batch of answers a run of Apply policy to account has stored. You poll the `release` action for it.                                               | [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) |
+| Marker                       | What a read returns in place of a removed value, at the current position and at every earlier one. It keeps the type, the dates and when the value was removed, but never the text. | [Protected fields and removal on request](/removal#reads-after-a-removal) |
+| Pinned read                  | A read at a position you choose. It returns the same answer no matter how many saves come after; a removal on request is the one exception.                                  | [Positions and pinned reads](/pinned-reads)                 |
+| Policy activation position   | The position of the commit that selects a policy for an account. Every answer of that run is calculated from the facts at this position.                                     | [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) |
+| Policy run ID                | The ID of one run of Apply policy to account: the configuration version ID, a hyphen and the policy activation position. The API calls it `releaseId`.                       | [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) |
 | Position                     | The number of a commit. Every reply says which position it was read at, so you can store it next to a decision and read the same state later.                                | [Positions and pinned reads](/pinned-reads)                 |
 | Precondition                 | A check a save makes before it commits. It refuses a save built on a read that another save has since made stale.                                                             | [Saves and receipts](/saves-and-receipts)                   |
 | Protected field              | An attribute whose values the store can remove on request. It holds text only and must be declared on a database before that database's first save.                         | [Protected fields and removal on request](/removal)         |
-| Publish                      | Activates a release for an account, so its rules produce answers for that account's subjects.                                                                                | [Entity types and versions](/entity-types-and-versions)                       |
+| Publish version              | Pointing `live` at a configuration version, so code that follows `live` uses its rules from the next save on. It calculates nothing. Publishing an earlier version again is the same call with that version's ID. | [Entity types and versions](/entity-types-and-versions#publishing-a-version) |
 | Receipt                      | What a save returns: its transaction ID, position, record time and command ID. It is your proof that the save committed.                                                      | [Saves and receipts](/saves-and-receipts)                   |
 | Record time                  | When the store committed a fact. The store sets it, and you cannot change it.                                                                                                  | [Valid time and record time](/valid-time-and-record-time)   |
-| Reference                    | A name, such as `live` or `test`, that points to one release. Moving `live` changes which rules apply without editing any release.                                           | [Entity types and versions](/entity-types-and-versions)                       |
-| Release                      | A saved set of entity type definitions. It never changes after it is saved, so you can always tell which rules a save was checked against.                                   | [Entity types and versions](/entity-types-and-versions)                       |
 | Retirement                   | Ending a fact on a date. Dates before it keep the value, and dates after it have none.                                                                                         | [Corrections and retirements](/corrections-and-retirements) |
 | Root record                  | The record a subject's ID names. The records the subject owns, such as its tasks, have IDs that start with the root's ID.                                                     | [Subjects and facts](/concepts)                             |
 | Subject                      | Whatever you keep records on. In the playground each subject is one worker's onboarding record.                                                                                | [Subjects and facts](/concepts)                             |
+| test and live                | The two names that point at a configuration version: `test` for one you are trying out, `live` for the one new saves use. Moving a name changes which rules apply without editing any version. | [Entity types and versions](/entity-types-and-versions#test-and-live) |
 | Tool                         | One named thing the Console can do, such as `read_subject`. The same 27 tools are available in the browser, over HTTP and to an agent.                                        | [Console and MCP tools](/console)                           |
 | Valid time                   | The dates when a fact is true in the world. You set it on each fact.                                                                                                          | [Valid time and record time](/valid-time-and-record-time)   |
 | Value type                   | One of eight: `string`, `number`, `integer`, `boolean`, `datetime`, `ref`, `json` and `blob`. A value of the wrong shape fails the whole save.                                | [Value types](/value-types)                                 |
@@ -147,8 +175,8 @@ The guide used three ways to talk to the store: the playground's actions with `a
 | Retire a fact                         | -                             | `retire_fact`                                    | `store.transact`, withdrawing and asserting         |
 | Ask a question across subjects        | -                             | `ask_across_subjects`                            | `askPage`, `askAll` on Datomic                      |
 | Run a Datalog query                   | `native`, in Datomic Datalog  | `query`, in Triplex Datalog                      | `store.query`, `store.queryAll`                     |
-| Define an entity type and release it  | -                             | `define_entity_type`, `move_live`                | `config.commit`, `config.setRef`                    |
-| Publish a release for an account      | `publish`, then `release`     | -                                                | -                                                   |
+| Create a version and publish it       | -                             | `define_entity_type`, `move_live`                | `config.commit`, `config.setRef`                    |
+| Apply policy to account               | `publish`, then `release`     | -                                                | -                                                   |
 | Remove protected values               | `erase`                       | `remove_on_request`                              | `client.erase(db, commandId, selectors)` on Datomic |
 
 The two Datalog entries are not the same language. The Console's `query` tool takes Triplex's JSON form with `find` and `where`, the one [Positions and pinned reads](/pinned-reads) and [Questions across subjects](/questions) used, and you write attributes such as `:person/status` directly. `native` passes Datomic's own query language to the read gateway, written with the gateway's names for the parts of a stored fact (`:f/subject`, `:f/attr`, `:f.v/string`). Use `query` when you want an answer. Use `native` when you want to see how Triplex stored something; [How a fact is stored](/architecture#how-a-fact-is-stored) on the Architecture page runs one and explains the names.
@@ -323,11 +351,23 @@ $ curl --silent http://127.0.0.1:4187/api/catalogue \
 {"changes":false,"required":["attribute"],"inputs":["account","attribute","entity","kind","limit","subject"]}
 ```
 
-`field_history` changes nothing and requires only `attribute`. The other inputs are the ways to name the record. Two tools in the list did not come up in the guide. `list_entities` lists the records of one entity type in an account, 20 at a time, for types you define as on [Entity types and versions](/entity-types-and-versions). `evaluate_derivation` evaluates a named Datalog query for one subject and returns each answer with the facts it came from. The [Tool catalogue](/tools) describes both with the rest.
+`field_history` changes nothing and requires only `attribute`. The other inputs are the ways to name the record. Two tools in the list did not come up in the guide. `list_entities` lists the records of one entity type in an account, 20 at a time, for types you define as on [Manage entity types at runtime](/entity-types-at-runtime#create-records). `evaluate_derivation` evaluates a named Datalog query for one subject and returns each answer with the facts it came from. The [Tool catalogue](/tools) describes both with the rest.
 
 ### The documentation as text
 
 The documentation site has an index of its own for programs. `/llms.txt` lists every page in sidebar order with the summary from the `description` line at the top of its source, `/llms-full.txt` is the whole site as one Markdown document, and adding `.md` to any page's address returns that page as Markdown. To give an agent the whole guide and every reference page at once, give it `/llms-full.txt`.
+
+## Feature guides
+
+The Feature guides each take one task from start to finish, using the pages above. The last column names the Getting started page each one builds on most:
+
+| Feature guide                                                     | What you build                                                                               | Builds on                                                   |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| [Reproducing a past read](/reproducing-a-past-read)               | A decision record that reads back exactly what the store held when the decision was made     | [Positions and pinned reads](/pinned-reads)                 |
+| [Backdated corrections](/backdated-corrections)                   | A late pay-rate change on record, and the list of payroll runs that paid the wrong rate      | [Corrections and retirements](/corrections-and-retirements) |
+| [Retries and command IDs](/retries-and-command-ids)               | A retry helper that stores a change once and returns the first save's receipt                | [Saves and receipts](/saves-and-receipts)                   |
+| [Keeping another system in sync](/keeping-another-system-in-sync) | A follower that keeps a copy in step through the change feed and survives a stop or a crash  | [Change feed](/change-feed)                                 |
+| [Using Triplex from an agent](/using-triplex-from-an-agent)       | One agent session over MCP, from registering the tools to checking what the agent changed    | [Console and MCP tools](/console)                           |
 
 ## Cheatsheets
 
@@ -341,7 +381,7 @@ The cheatsheets repeat what the guide taught with the explanations taken out, fo
 
 ## Reference and operations pages
 
-If you read one page after the guide, make it [Architecture](/architecture). The guide taught Triplex from the outside, through what you send and what comes back. Architecture explains it from the inside, in two parts. The first is how Datomic itself works: datoms, the single transactor, the log, the indexes, storage in PostgreSQL and the peers that run queries. The second is how Triplex is built on it: how a fact is stored, what a position is, the path of a save and of each kind of read, the change feed, releases, removal, every account in one database, and what happens when a process stops. After it, you can predict what a request costs and why a pinned read never changes. The other reference pages hold the complete lists that the guide only sampled. Find the row for what you want to do:
+If you read one page after the guide, make it [Architecture](/architecture). The guide taught Triplex from the outside, through what you send and what comes back. Architecture explains it from the inside, in two parts. The first is how Datomic itself works: datoms, the single transactor, the log, the indexes, storage in PostgreSQL and the peers that run queries. The second is how Triplex is built on it: how a fact is stored, what a position is, the path of a save and of each kind of read, the change feed, configuration versions, removal, every account in one database, and what happens when a process stops. After it, you can predict what a request costs and why a pinned read never changes. The other reference pages hold the complete lists that the guide only sampled. Find the row for what you want to do:
 
 | When you want to                                                  | Read                                                |
 | ----------------------------------------------------------------- | --------------------------------------------------- |
@@ -351,16 +391,16 @@ If you read one page after the guide, make it [Architecture](/architecture). The
 | Check every action's and tool's inputs, results and refusals      | [Tool catalogue](/tools)                            |
 | Connect an agent over HTTP or standard input and output           | [MCP client connections](/agents)                   |
 | Change ports, data size or memory                                 | [Playground settings](/settings)                    |
-| See the settings the 0.1 release runs with                        | [Release profile](/profile)                         |
+| See the settings Triplex 0.1 runs with                            | [Release profile](/profile)                         |
 | See what was measured, the results, and what was not measured     | [Measured results and known limits](/current-state) |
 | See what is planned after 0.1                                     | [Roadmap](/roadmap)                                 |
 | Work out why the playground did not start                         | [Troubleshooting](/troubleshooting)                 |
 
-## Limits of the 0.1 release
+## Limits of Triplex 0.1
 
-Some limits came up along the way and others only show once you go past the guide's examples. They are collected here so that you can check them before you build on this release.
+Some limits came up along the way and others only show once you go past the guide's examples. They are collected here so that you can check them before you build on Triplex 0.1.
 
-### Limits of the release
+### Limits of the store
 
 These apply to Triplex 0.1 wherever it runs:
 
@@ -444,7 +484,7 @@ $ tool field_history '{"account":"deep-1","subject":1,"kind":"root","attribute":
 {"rowsShown":"the newest 1 of 11","totalRows":11}
 ```
 
-You got 1 row and learned that there are 11, without a second call. `native` does the same with `totalRows` and `truncated`. This table collects every limit, including the ones only the code holds. The last column says whether the lists above show it, so you know which ones you can look up and which you have to remember:
+You got 1 row and learned that there are 11, without a second call. The `kind` input here says which of the subject's records to read: `root` is the subject's root record, and the tool also takes `profile` and `task`, its default. It is not the ID prefix that questions across subjects call a kind. `native` does the same with `totalRows` and `truncated`. This table collects every limit, including the ones only the code holds. The last column says whether the lists above show it, so you know which ones you can look up and which you have to remember:
 
 | Limit                                     | Value                                                  | In a list above   |
 | ----------------------------------------- | ------------------------------------------------------ | ----------------- |

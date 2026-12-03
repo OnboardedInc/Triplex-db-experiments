@@ -327,7 +327,7 @@ You can rely on that answer staying the same. A later commit always gets a highe
 
 There is one exception, and it is deliberate. After a [removal on request](/removal), a read at an earlier position returns a marker in place of the removed value. That is the point of a removal: no read, at any position, can bring the value back.
 
-The same position is also what a save can check against. The playground's `save` action takes the position of your last read as `expectedPosition` and refuses with `StaleSave` if the subject changed after it, as you saw in [Saves and receipts](/saves-and-receipts).
+The same position is also what a save can check against. The playground's `save` action takes the position of your last read as `expectedPosition` and refuses with `StaleSave` if the subject changed after it, as you saw in [Saves and receipts](/saves-and-receipts). The Feature guide [Reproducing a past read](/reproducing-a-past-read) follows one decision like this from start to finish, including how to keep the position in application code.
 
 The mistake to expect with `earlier` is leaving out `validAt`. Ask for the head, position 89, expecting today's status:
 

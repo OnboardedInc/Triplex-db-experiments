@@ -248,7 +248,7 @@ $ api people '{"accountId":"wide-2","limit":2}' | jq -c '.records[]'
 
 The first two parts together are the subject ID, the value in our `S` variable. Look at `S` again with that in mind: `{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}` names the account twice, once on its own and once inside the ID. The playground compares the two, as we will see shortly.
 
-Not every record belongs to a subject. Some belong to the account as a whole. The Console tool `list_kinds` lists the kinds of record in an account and how many IDs each has:
+Not every record belongs to a subject. Some belong to the account as a whole. The Console tool `list_kinds` lists the kinds of record in an account and how many IDs each has. A **kind** here is an ID prefix, the text after `acct/<account>/` such as `pl:` or `form:`, and nothing more; it is not a declared type:
 
 ```console
 $ tool list_kinds '{"account":"deep-1"}' | jq -c '.kinds[] | {prefix, shape, label, ids}'
@@ -478,7 +478,7 @@ Reads work the same way. A query whose subject is a variable, instead of one sub
 
 Three accounts in one answer, including the one we invented. In SQL terms, this is a `SELECT` that forgot its `WHERE account_id = ?`, and nothing in the store adds that condition for you.
 
-The store does reserve one prefix. IDs that start with `_triplex/` belong to the store's own records, such as releases, and your saves cannot write to them:
+The store does reserve one prefix. IDs that start with `_triplex/` belong to the store's own records, such as the configuration versions on the next page, and your saves cannot write to them:
 
 <<< @/snippets/guide/accounts.ts#reserved
 
@@ -557,9 +557,9 @@ Choose the account part with care, because an ID never changes. A save has three
 
 One more warning about the IDs you choose. Subject IDs and attribute names are kept permanently, even after a [removal on request](/removal), because an ID is never treated as a protected value. Never put personal data, such as an email address or a national ID number, in either of them.
 
-## Kinds of ID
+## IDs and who assigns them
 
-You have now met six kinds of ID across these pages. Here they are in one place. Look at the third column: the ones your application assigns are the ones you have to design, and the ones the store assigns you only ever copy.
+You have now met six different IDs across these pages. Here they are in one place. Look at the third column: the ones your application assigns are the ones you have to design, and the ones the store assigns you only ever copy.
 
 | ID           | Example from the playground      | Who assigns it                           | Introduced in                               |
 | ------------ | -------------------------------- | ---------------------------------------- | ------------------------------------------- |
@@ -572,4 +572,4 @@ You have now met six kinds of ID across these pages. Here they are in one place.
 
 The assertion ID in the table is the one behind our subject's `:person/account` fact, recorded at position 6, and the save ID and command ID belong to commit 79, the first column of the grid above.
 
-Up to now a subject could hold any fact we cared to save, with any attribute and any value. Next we give records a declared set of attributes and have the store check every save against them, in [Entity types and versions](/entity-types-and-versions).
+Up to now a subject could hold any fact we cared to save, with any attribute and any value. Next we give records a declared set of attributes, which the store can check a save against when you ask it to, in [Entity types and versions](/entity-types-and-versions).

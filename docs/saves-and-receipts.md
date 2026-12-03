@@ -214,7 +214,7 @@ $ api current "$S" | jq -c '[.records[] | select(.attribute == ":custom/value") 
 ["Tag-03ewc01","Tag-0x0d6z7","Tag-0sbyl5n","Tag-11n2gnj","Tag-0uexr60","Tag-00eg89i","Tag-1nr08bg"]
 ```
 
-For a list of tags, adding is exactly what you want. For a status it is not, and the store cannot tell the two apart unless you say which is which. An entity type can say that a field holds at most one value, and then a save that would leave two is refused; we do that in [Entity types and versions](/entity-types-and-versions). Until then, replacing a value is your job.
+For a list of tags, adding is exactly what you want. For a status it is not, and the store cannot tell the two apart unless you say which is which. An entity type can say that a field holds at most one value, and then a save that would leave two is refused; [Manage entity types in code](/entity-types-in-code#saves-the-rules-refuse) shows that refusal. Until then, replacing a value is your job.
 
 To change a value, you state both halves in the same save: withdraw the old fact and add the new one. An operation with `op: "retract"` withdraws one fact by its assertion ID. We read the subject, pick out its status facts, and replace them:
 
@@ -341,7 +341,7 @@ WriteError - Command ID must contain between 1 and 1024 characters
 
 This one is a `WriteError`, and like every refusal on this page, it stores nothing.
 
-The Datomic store that 0.1 runs on has one more case. If it cannot confirm whether a save committed, for example because the connection to Datomic failed after the save was sent, the save fails with a `WriteError` whose message begins `Transaction outcome is unknown`. That is the lost reply from the start of this section, reported by the store itself. With a command ID you resolve it the same way: look the command ID up with `transactionByCommand` before you send the save again. The in-memory store never returns this error, so we cannot show it here.
+The Datomic store that 0.1 runs on has one more case. If it cannot confirm whether a save committed, for example because the connection to Datomic failed after the save was sent, the save fails with a `WriteError` whose message begins `Transaction outcome is unknown`. That is the lost reply from the start of this section, reported by the store itself. With a command ID you resolve it the same way: look the command ID up with `transactionByCommand` before you send the save again. The in-memory store never returns this error, so we cannot show it here. The Feature guide [Retries and command IDs](/retries-and-command-ids) builds these pieces into a retry helper that returns the first save's receipt, and tests two copies of one save sent at the same moment.
 
 ## Preconditions
 
@@ -501,7 +501,7 @@ Every refusal on this page ended the same way: an error, nothing written, and th
 <text x="345" y="276" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">The position does not move.</text>
 </svg>
 
-Every check happens before anything is written, so a save is either committed whole or not at all. The last check runs only when you pass the `enforce` option, which [Entity types and versions](/entity-types-and-versions) covers. One check we have not tried yet is reserved names. Attribute names that start with `:triplex/` or `:_tx/`, and IDs that start with `_triplex/`, belong to the store itself. The actor and command ID you give a save, for example, are stored under `:_tx/` names. A save that writes to one is refused:
+Every check happens before anything is written, so a save is either committed whole or not at all. The last check runs only when you pass the `enforce` option, which [Manage entity types in code](/entity-types-in-code#checked-saves) covers. One check we have not tried yet is reserved names. Attribute names that start with `:triplex/` or `:_tx/`, and IDs that start with `_triplex/`, belong to the store itself. The actor and command ID you give a save, for example, are stored under `:_tx/` names. A save that writes to one is refused:
 
 <<< @/snippets/guide/saving.ts#reserved
 
@@ -656,7 +656,7 @@ Here is every code that `save` can return about the save itself, with its HTTP s
 | 404    | `AccountNotFound` | The `accountId` is not one of the playground's accounts.                                       | Check the account ID with `accounts`.                            |
 | 404    | `PersonNotFound`  | The `personId` is not a subject in that account.                                               | Check the account and subject IDs.                               |
 | 409    | `FuturePosition`  | `expectedPosition` is ahead of the database.                                                   | Read `current` again and use its `position`.                     |
-| 409    | `StaleSave`       | The subject changed after the read at `expectedPosition`, or did not exist at that position.   | Read `current` again and send a new save with a new `commandId`. |
+| 409    | `StaleSave`       | The subject changed after the read at `expectedPosition`, or did not exist at that position.   | Read `current` again and send a new save. The refused one stored nothing, its `commandId` included. |
 | 409    | `CommandReused`   | The `commandId` already belongs to a save with different content.                              | Give the new change its own `commandId`.                         |
 
 These are the same ideas we met in the SDK: a precondition that no longer holds, and a command ID that is already taken. The codes that any action can return, such as a request that is too large, are in [Error codes](/error-codes).

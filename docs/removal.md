@@ -106,7 +106,7 @@ Declaring again is safe, so you can put the call in your host's startup. The sam
 
 The difference that matters is in the middle column. Under the database-wide rule, the list you declare first is the list for the life of the database. The per-account rule is the one that lets you protect a field you add later, such as a tax number your product starts collecting next year, as long as no value has been saved to it yet. Neither rule ever drops an attribute from the list.
 
-Every database starts with the database-wide rule. The playground moves its example database to the per-account rule right after declaring, with the gateway's `POST /v2/db/{db}/removal-per-account` route, which the 0.1 release profile allows. The SDK has no method for that route. Under either rule, whether a database is sealed never changes after its first declaration.
+Every database starts with the database-wide rule. The playground moves its example database to the per-account rule right after declaring, with the gateway's `POST /v2/db/{db}/removal-per-account` route, which the 0.1 profile allows. The SDK has no method for that route. Under either rule, whether a database is sealed never changes after its first declaration.
 
 On a per-account database, the store can tell that an attribute has never held a value because it keeps an **attribute catalogue**, a record of the first time each attribute was used. Adding an attribute that already has a value is refused with HTTP 409 `ProtectedAttributeHoldsValues`, and the gateway's message tells you what to do instead:
 
@@ -350,7 +350,7 @@ after the save: [ 'AB-123-456' ]
 after the removal: []
 ```
 
-The `erase` change names the same assertion ID as the save, so the cache finds the value by that ID and drops it. On the change feed, an `erase` change carries the assertion ID and no value, so the feed itself never passes on the text it removes.
+The `erase` change names the same assertion ID as the save, so the cache finds the value by that ID and drops it. On the change feed, an `erase` change carries the assertion ID and no value, so the feed itself never passes on the text it removes. [Keeping another system in sync](/keeping-another-system-in-sync) builds a complete follower that handles `erase` changes next to saves and corrections.
 
 The `default` branch in `apply` is there to catch a mistake that is easy to make. A sync process written before you protected any field probably handles `assert` and `retract` and nothing else. If you write that switch with the same `never` check, TypeScript refuses it, because `op` can still be `"erase"`:
 
@@ -402,7 +402,7 @@ The reply has the usual `records`, `receipt`, `position` and `ok` fields, plus `
 | `originalPosition` | The position where the value was saved, before the removal.                           |
 | `records`          | A read at `originalPosition`, returning the marker for `:playground/removal-example`. |
 
-Inside, the action sends a single `{ id }` selector, the third kind in the selector table, naming the assertion ID of the one value it saved at startup. `records` is the proof that it worked. It is a read at the old position, the one from before the removal, and it returns the marker. Before replying, the playground checks that the marker's `erasureTxId` and `erasedAt` match the receipt. The command ID is fixed, so running `erase` a second time removes nothing new and returns the same receipt. The playground's release check runs it twice and compares the two receipts.
+Inside, the action sends a single `{ id }` selector, the third kind in the selector table, naming the assertion ID of the one value it saved at startup. `records` is the proof that it worked. It is a read at the old position, the one from before the removal, and it returns the marker. Before replying, the playground checks that the marker's `erasureTxId` and `erasedAt` match the receipt. The command ID is fixed, so running `erase` a second time removes nothing new and returns the same receipt. The playground's own live check, `examples/playground/live-gate.ts`, runs it twice and compares the two receipts.
 
 The action refuses any other subject before it touches the database. Our second subject, for instance:
 
@@ -428,8 +428,8 @@ These are the limits to know before you plan a feature around removal:
 
 - **Existing plain values are not migrated.** Protecting a new attribute and moving the values to it, as the gateway's message suggests, protects every value saved from then on. The old attribute's history still holds the earlier values as plain text, and 0.1 has no way to remove them. That work is on the [Roadmap](/roadmap).
 - **Unsealed declarations are accepted.** A declaration that leaves out the third argument, `true`, is still accepted, and its removals only hide values from reads. Always pass `true`.
-- **Removal at scale was not measured.** Removal alongside live saves, reads, the feed and Publish at one billion records was not measured in 0.1, as recorded in [Measured results and known limits](/current-state).
-- **Copies made from protected values are not covered.** Removal from stored copies such as notice and delivery records needs a separate option that is outside the 0.1 release profile.
+- **Removal at scale was not measured.** Removal alongside live saves, reads, the feed and Apply policy to account at one billion records was not measured in 0.1, as recorded in [Measured results and known limits](/current-state).
+- **Copies made from protected values are not covered.** Removal from stored copies such as notice and delivery records needs a separate option that is outside the 0.1 profile.
 - **The playground's account database declares no protected fields.** Only the separate example database has one, so a question about `:person/protected-code` in the playground is answered, as we saw.
 
 We have now met quite a few refusals across these pages. The next page collects all of them in one place, with what each one means for a retry: [Error codes](/error-codes).

@@ -82,7 +82,7 @@ $ curl --silent http://127.0.0.1:4187/api/catalogue | jq -c '[.tools[] | select(
 ["define_entity_type","move_live","create_entity","save_facts","correct_past_value","retire_fact","remove_on_request"]
 ```
 
-Seven tools write. The other twenty only read, so you can call them as often as you like without changing anything.
+Seven tools write. The other twenty only read, so you can call them as often as you like without changing anything. Two of the writing tools keep older names: `define_entity_type` creates a configuration version, and `move_live` publishes one, as [Manage entity types at runtime](/entity-types-at-runtime#in-the-console) shows.
 
 The catalogue also lists the inputs each tool takes, as a JSON Schema in `inputSchema`. When you are not sure what a tool accepts, ask for its field names:
 
@@ -330,7 +330,7 @@ $ tool change_feed '{"after":0,"limit":200}' \
 [{"actor":"playground-publish","commits":2},{"actor":"playground-seed","commits":85},{"actor":"triplex/config-store","commits":2}]
 ```
 
-All 89 commits came from the playground starting up: 85 wrote the invented data, and the other four are the configuration and Publish commits behind [Entity types and versions](/entity-types-and-versions). Each commit also carries the command ID it was saved under. Look at the last five:
+All 89 commits came from the playground starting up: 85 wrote the invented data, and the other four are the playground's two runs of Apply policy to account, two commits each, which [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) reads. Each commit also carries the command ID it was saved under. Look at the last five:
 
 ```console
 $ tool change_feed '{"after":84,"limit":5}' | jq -c '.transactions[] | {position, actor, commandId, totalChanges}'
@@ -341,7 +341,7 @@ $ tool change_feed '{"after":84,"limit":5}' | jq -c '.transactions[] | {position
 {"position":89,"actor":"playground-seed","commandId":"seed:load","totalChanges":1}
 ```
 
-A commit made through the Console looks the same, with the actor `console` or `assistant` and a command ID that starts with `demo:` and the kind of change, such as `demo:save:`. Now ask only for the agent's commits:
+A commit made through the Console looks the same, with the actor `console` or `assistant` and a command ID that starts with `demo:` and a label for the change, such as `demo:save:`. Now ask only for the agent's commits:
 
 ```console
 $ tool change_feed '{"after":0,"limit":200,"actor":"assistant"}' | jq -c '{actor, transactions: (.transactions | length), next}'
@@ -364,7 +364,7 @@ Nothing has changed since position 89. Note the head before an agent session, ru
 Before you use the writing tools, know three things about them. They come from the tools' code; showing their output here would mean changing the playground:
 
 - **Each change is guarded by the record's current state.** `save_facts` reads the record's current facts and commits only if none of them changed in between. If another save got there first, the commit is refused and you read again, as with the precondition on [Saves and receipts](/saves-and-receipts).
-- **Each call makes a new command ID.** The Console generates a fresh ID, `demo:save:` followed by a random UUID, on every call, so calling `save_facts` twice saves twice. If a reply is lost, read the record's journal with `change_feed` and its `entity` field before you send the change again. The local API's `save` works differently: you choose the command ID, and resending it is safe.
+- **Each call makes a new command ID, except on `create_entity`.** The Console generates a fresh ID, `demo:save:` followed by a random UUID, on every call, so calling `save_facts` twice saves twice. If a reply is lost, read the record's journal with `change_feed` and its `entity` field before you send the change again. `create_entity` is the one write tool that takes a `commandId` of your own, and a repeat is refused with `CommandAlreadyCommitted`, as [Error codes](/error-codes#saves-through-the-console-tools) shows. The local API's `save` also lets you choose the command ID, so resending it is safe.
 - **The reply checks itself.** `save_facts` returns the receipt (`txId`, `position`, `recordedAt`, `actor` and the command ID), then reads the values back at the receipt's position and returns them as `readback`, with `readbackMatches` set to `true` when they are what was sent. An agent can confirm its own save from the reply, without a second call.
 
 On the playground's subjects, `save_facts` takes text values of 1 to 500 characters, and refuses an empty or longer value with `InvalidValue`. It takes at most 20 attributes per call. It also refuses the store's own attributes, such as names that start with `:db/` or `:triplex`, with `InvalidAttribute`.
@@ -439,7 +439,7 @@ The playground runs two MCP servers, and it helps to know which is which before 
   <line x1="570" y1="190" x2="616" y2="138" style="stroke:var(--vp-c-text-2);stroke-width:1.5" marker-end="url(#con-arrow-2)"/>
 </svg>
 
-The top box is the local API you call with `api`, offered as MCP. The bottom box is the Console's catalogue, run in a process that the agent starts for itself. Both end at the same database, so an agent can be given both and will see the same data through each. For most work the Console's 27 tools are the better set: they read many subjects at one position, ask questions across subjects, filter the change feed by actor, and every answer carries a link you can open. The API's actions are the ones to give an agent when it should save with a command ID it chooses, so that resending a save after a lost reply is safe, as with the local API's `save`.
+The top box is the local API you call with `api`, offered as MCP. The bottom box is the Console's catalogue, run in a process that the agent starts for itself. Both end at the same database, so an agent can be given both and will see the same data through each. For most work the Console's 27 tools are the better set: they read many subjects at one position, ask questions across subjects, filter the change feed by actor, and every answer carries a link you can open. The API's actions are the ones to give an agent when it should save with a command ID it chooses, so that resending a save after a lost reply is safe, as with the local API's `save`. The Feature guide [Using Triplex from an agent](/using-triplex-from-an-agent) follows one agent session from registration to checking its changes; this section covers the two servers it connects to.
 
 ### The API's MCP server
 
@@ -510,7 +510,7 @@ The Console's MCP server is a separate process, and it speaks stdio only. When t
 claude mcp add --scope local triplex-playground-console -- node "$PWD/examples/playground/cli.ts" console-mcp
 ```
 
-`$PWD` is expanded when you run the command, so the registration holds the full path to this checkout. From then on, Claude Code starts that process when it needs the tools. The process reads the connection details that the playground in the same checkout wrote when it started, and runs the tools itself against that playground's gateways. It does not send its calls through port 4187; it uses that address only to build the `consoleUrl` links in its replies. If no playground is running in that checkout, the process stops as soon as it starts, and the agent gets no tools. This is what it prints:
+`$PWD` is expanded when you run the command, so the registration holds the full path to this checkout. From then on, a Claude Code session started in this checkout starts that process and keeps it for the session. The process reads the connection details that the playground in the same checkout wrote when it started, and runs the tools itself against that playground's gateways. It does not send its calls through port 4187; it uses that address only to build the `consoleUrl` links in its replies. If no playground is running in that checkout, the process stops as soon as it starts, and the agent gets no tools. This is what it prints:
 
 ```console
 $ node examples/playground/cli.ts console-mcp </dev/null 2>&1 | grep '^Error'
@@ -536,7 +536,7 @@ $ curl --silent http://127.0.0.1:4187/api/catalogue \
 {"name":"save_facts","readOnlyHint":false}
 ```
 
-The API's server has one mark that is wrong in this release. Compare `save` with `erase`:
+The API's server has one mark that is wrong in Triplex 0.1. Compare `save` with `erase`:
 
 ```console
 $ mcp '{"jsonrpc":"2.0","id":6,"method":"tools/list"}' \

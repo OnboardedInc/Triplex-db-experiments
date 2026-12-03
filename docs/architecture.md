@@ -1,5 +1,5 @@
 ---
-description: How Datomic stores and reads data, and how Triplex 0.1 builds facts, positions, pinned reads, the change feed, releases, removal and accounts on top of it.
+description: How Datomic stores and reads data, and how Triplex 0.1 builds facts, positions, pinned reads, the change feed, configuration versions, removal and accounts on top of it.
 ---
 
 # Architecture
@@ -289,7 +289,7 @@ $ api current "$S" | jq -c '.timings | {gatewayMs, transactorMs, peerWaitMs}'
 
 The read took some milliseconds in the gateway, and your number will differ. `transactorMs` and `peerWaitMs` are `null` because no transaction was involved. The gateway answered from its own memory and from storage. This is why reads scale separately from writes, and why they keep working while the transactor is busy.
 
-It also tells you where read latency comes from. A read whose segments are all in the object cache is a computation in memory: this is a **warm** read. A read that needs a segment the peer has not seen must first fetch it from PostgreSQL: this is a **cold** read. The same request can be either, depending on what the peer read before. The Console reports the difference for questions across subjects. Define a small helper and ask how many subjects are `Active`:
+It also tells you where read latency comes from. A read whose segments are all in the object cache is a computation in memory: this is a **warm** read. A read that needs a segment the peer has not seen must first fetch it from PostgreSQL: this is a **cold** read. The same request can be either, depending on what the peer read before. The Console reports the difference for questions across subjects. The first line below defines `ask`, the helper from [Questions across subjects](/questions#the-ask-across-subjects-tool) without its cursor argument, and the second asks how many subjects are `Active`:
 
 ```console
 $ ask() { tool ask_across_subjects "{\"account\":\"deep-1\",\"kind\":{\"prefix\":\"pl:\",\"shape\":\"pl:{8 digits}\"},$1}"; }
@@ -498,7 +498,7 @@ $ api history "$S" \
 
 This is what "the status became Active on February 10" looks like when it is stored. The save retracted the open-ended `Review` row. It asserted a new `Review` row that ends on February 10, and an `Active` row that starts then. One row out and two rows in, in one transaction.
 
-**A command ID is a unique value in the database.** The save writes its command ID on a small record whose attribute is declared unique. Datomic itself then guarantees that the same command ID cannot be committed twice. The function in step 4 refuses a second attempt, and the gateway answers it with the first attempt's receipt. That is what makes a retry safe: you can resend a save whose outcome you never learned, and it is stored once.
+**A command ID is a unique value in the database.** The save writes its command ID on a small record whose attribute is declared unique. Datomic itself then guarantees that the same command ID cannot be committed twice. The function in step 4 refuses a second attempt, and the SDK reports it as `CommandAlreadyCommittedError`, which carries the ID of the save that already committed. That is what makes a retry safe: you can resend a save whose outcome you never learned, and it is stored once.
 
 **One subject's save is one commit.** The 0.1 profile sets `TX2_GROUP_COMMIT=0`, so the gateway does not combine separate saves into one Datomic transaction. Each save gets its own log entry and its own position. A save can still carry many facts for its subject under one receipt.
 
@@ -693,22 +693,22 @@ $ api feed '{"fromT":"85"}' | jq -c '{fromT, nextT, entries: (.records | length)
 
 Nothing is refused, because 85 is a valid log number. It is a very early one, so the call starts near the beginning of the log and returns the first 40 entries, from `t` 1000. A reader that stored position 85 and meant "continue after the status change" would reprocess the whole history. Store the `nextT` that the feed returned, and send that back.
 
-### Entity types and releases
+### Entity types and configuration versions
 
-[Entity types and versions](/entity-types-and-versions) added rules about what a record may contain. Nothing new is needed in storage to hold them. A **release** is stored as facts, through an ordinary save, so it has a receipt and a position and it appears in the journal and the feed like any other commit. Its ID is a hash of its content, so a release cannot be changed after it is saved. A **reference** such as `live` is a name that points at a release, and moving it is another save.
+[Entity types and versions](/entity-types-and-versions) added rules about what a record may contain. Nothing new is needed in storage to hold them. A **configuration version** is stored as facts, through an ordinary save, so it has a receipt and a position and it appears in the journal and the feed like any other commit. Its ID, the configuration version ID, is a hash of its content, so a version cannot be changed after it is saved. A name such as `live` points at a version, and publishing a version, which moves the name, is another save.
 
-You can see the position in a release the playground published while it loaded its data:
+You can see the position of a version the playground created while it loaded its data, in a run of its account action **Apply policy to account**. The reply keeps older field names: `firstRelease` is that run, and `releaseId` is its policy run ID:
 
 ```console
 $ api accounts '{}' | jq -c '.firstRelease | {releaseId, receipt: .receipt.position}'
 {"releaseId":"sha256-24947946a45f4d477f16885ffada3d8bdcfacb23cd69930019b94ef9e53167c2-77","receipt":77}
 ```
 
-The release was committed at position 77, and the playground puts that position at the end of the ID it reports.
+The version was committed at position 77, and the playground puts that position at the end of the policy run ID, after the configuration version ID.
 
-Storing releases as facts is what ties a configuration to a position. A typed save records the release it was written under. Moving a reference is a commit with a position of its own. So for any position you can establish which rules were live, and a pinned read at that position returns the data those rules were applied to. Changing the rules never rewrites a stored fact, which is why going back to an earlier release is one save that moves a name.
+Storing versions as facts is what ties a configuration to a position. A typed save records the version it was written under. Publishing is a commit with a position of its own. So for any position you can establish which rules were live, and a pinned read at that position returns the data those rules were applied to. Changing the rules never rewrites a stored fact, which is why publishing an earlier version again is one save that moves a name.
 
-Publish in the playground uses this directly. The commit that activates a release returns a position, and the first answer is computed from a read pinned at the activation. Saves that arrive a moment later cannot leak into it.
+Apply policy to account uses this directly. The commit that selects the policy returns a position, the policy activation position, and every answer of the run is computed from a read pinned at that position. Saves that arrive a moment later cannot leak into it, however long the background job takes to store the answers.
 
 ### Protected fields and removal on request
 
@@ -776,7 +776,7 @@ The first row is the one that differs most from a single PostgreSQL server, wher
 The hard case for saves is an attempt whose outcome is unknown: the request was sent, and the connection dropped before the receipt came back. The save may or may not have committed. Datomic does not retry transactions after a failure, so Triplex handles this itself, with the two IDs from the path of a save:
 
 - **The operation ID.** The SDK asks the gateway whether the operation ID of the attempt was committed. If it was, the SDK returns the original receipt. If it was not, the SDK asks the gateway to record the operation ID as refused, so that the original attempt can never commit late, and then sends the save again.
-- **The command ID.** If your process itself restarted and the operation ID is gone, resend the save with the same command ID. The store returns the first attempt's receipt if there was one, and saves it once if there was not.
+- **The command ID.** If your process itself restarted and the operation ID is gone, resend the save with the same command ID. If the first attempt committed, the resend is refused with `CommandAlreadyCommittedError`, which names that save, and `transactionByCommand` returns it. If it did not, the resend saves it once.
 
 If the SDK cannot establish the outcome, it returns `TransactionOutcomeUnknown` and does not guess. This is the reason to give every save that matters a command ID.
 

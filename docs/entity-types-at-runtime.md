@@ -4,13 +4,13 @@ description: How to define a new entity type while the system runs, check it on 
 
 # Manage entity types at runtime
 
-By the end of this page you will be able to add a new kind of record to a system that is already running: define it, check it, put it into use, create records of it, change it, and go back to the earlier definition, without stopping anything. You want this when whoever decides what a record holds is not the team that deploys your code. A customer who wants to track its own certifications, or an operator who adds a field to a checklist, should not have to wait for your next deploy.
+By the end of this page you will be able to add a new type of record to a system that is already running: define it, check it, put it into use, create records of it, change it, and go back to the earlier definition, without stopping anything. You want this when whoever decides what a record holds is not the team that deploys your code. A customer who wants to track its own certifications, or an operator who adds a field to a checklist, should not have to wait for your next deploy.
 
-If you come from SQL, a new kind of record means a new table. You write a migration with `CREATE TABLE` or `ALTER TABLE`, get it reviewed, deploy it, backfill the rows that need a value, and restart the services that were built against the old columns. In Triplex 0.1 an entity type is a definition stored as facts in the same database as your records, so adding one is a commit and putting it into use is a second commit. Nothing in storage changes shape: every fact is one Datomic datom under the same attribute, and a name such as `:certification/name` travels inside the datom's value, as [How a fact is stored](/architecture#how-a-fact-is-stored) explains. Here are the two paths side by side, with the positions from the example we run on this page:
+If you come from SQL, a new type of record means a new table. You write a migration with `CREATE TABLE` or `ALTER TABLE`, get it reviewed, deploy it, backfill the rows that need a value, and restart the services that were built against the old columns. In Triplex 0.1 an entity type is a definition stored as facts in the same database as your records, so adding one is a commit and putting it into use is a second commit. Nothing in storage changes shape: every fact is one Datomic datom under the same attribute, and a name such as `:certification/name` travels inside the datom's value, as [How a fact is stored](/architecture#how-a-fact-is-stored) explains. Here are the two paths side by side, with the positions from the example we run on this page:
 
 <svg role="img" viewBox="0 0 760 230" style="max-width:100%;height:auto;font-family:inherit" xmlns="http://www.w3.org/2000/svg">
-<title>Adding a kind of record: five steps of review and deploys in SQL, against three commits in one running process in Triplex 0.1</title>
-<text x="20" y="22" style="font-size:13px;fill:var(--vp-c-text-2)">A new kind of record in SQL</text>
+<title>Adding a type of record: five steps of review and deploys in SQL, against three commits in one running process in Triplex 0.1</title>
+<text x="20" y="22" style="font-size:13px;fill:var(--vp-c-text-2)">A new type of record in SQL</text>
 <rect x="20" y="34" width="128" height="52" rx="5" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider)"/>
 <text x="84" y="56" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">Write a</text>
 <text x="84" y="74" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">migration</text>
@@ -178,7 +178,7 @@ The SDK's HTTP package, `@triplex-build/triplex-http`, has a layer called `Entit
 <rect x="482" y="110" width="258" height="56" rx="5" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider)"/>
 <text x="611" y="134" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">the version with that ID</text>
 <text x="611" y="154" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">reads only; a save gets 405</text>
-<text x="20" y="200" style="font-size:13px;fill:var(--vp-c-text-2)">Publishing moves live, so the top route changes version with no restart. The bottom route never changes.</text>
+<text x="20" y="200" style="font-size:13px;fill:var(--vp-c-text-2)">Publishing a version changes the top route with no restart. The bottom route never changes.</text>
 </svg>
 
 The top row is what clients use day to day. The bottom row is for looking at one version, whether or not it is published. Before any version exists, the top row has nothing to serve:
@@ -228,7 +228,7 @@ HTTP 201: the certification was saved, and the reply carries its ID, its type an
 3 (no actor) 3 facts
 ```
 
-That is the bottom row of the first diagram, as the store recorded it. Position 1 holds the version, 67 facts of definitions. Position 2 is the publish, two facts that point `live` at the version. Position 3 is the first certification, with its three facts. A new kind of record went from nothing to stored in three commits, with no table created, no code deployed and no process restarted. The certification's save has no actor because the example's `HttpAuthorization` names none; yours can.
+That is the bottom row of the first diagram, as the store recorded it. Position 1 holds the version, 67 facts of definitions. Position 2 is the publish, two facts that point `live` at the version. Position 3 is the first certification, with its three facts. A new type of record went from nothing to stored in three commits, with no table created, no code deployed and no process restarted. The certification's save has no actor because the example's `HttpAuthorization` names none; yours can.
 
 ## Records the version refuses
 
@@ -330,7 +330,7 @@ Forklift was saved twice, both times under `certifications-1`, and First aid onc
 
 ## Changing an attribute's value type
 
-One change behaves differently from the others. [Entity types and versions](/entity-types-and-versions#what-stays-the-same-when-rules-change) showed that the SDK lets a later version give an attribute a different value type, and that stored values keep the type they were saved with. Here is what that does to a running service. Create `certifications-3`, in which `:certification/expires` holds a number instead of a date, publish it, and read both certifications and the collection:
+One change behaves differently from the others. [Entity types and versions](/entity-types-and-versions#stored-facts-after-a-rule-change) showed that the SDK lets a later version give an attribute a different value type, and that stored values keep the type they were saved with. Here is what that does to a running service. Create `certifications-3`, in which `:certification/expires` holds a number instead of a date, publish it, and read both certifications and the collection:
 
 <<< @/snippets/guide/entity-types-at-runtime-http.ts#retype
 
@@ -638,4 +638,4 @@ Choose this way when the definitions belong to someone other than your developer
 
 Choose [Manage entity types in code](/entity-types-in-code) when your own team owns the definitions and wants them reviewed in pull requests and checked by the compiler. The two ways share one store and one configuration, so a host can do both: define its own core types in code, and let customers add theirs at runtime. If you do, have your deploy build each version from the version on `test` and replace only the types your code owns, as [Manage entity types in code](/entity-types-in-code#when-to-manage-entity-types-in-code) explains; a deploy that builds a version from its own list alone drops every type that was defined at runtime.
 
-The certifications the Console creates get IDs such as `acct/deep-1/certification:00000000`, so inside the account they share the prefix `certification:`. The next page calls a group of IDs with one prefix a kind, and asks questions across every record of a kind at once: [Questions across subjects](/questions).
+The certifications the Console creates get IDs such as `acct/deep-1/certification:00000000`, so inside the account they share the prefix `certification:`. [Accounts and IDs](/accounts) called a group of IDs with one prefix a kind, and the next page asks questions across every record of a kind at once, in [Questions across subjects](/questions).

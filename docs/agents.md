@@ -16,7 +16,7 @@ Console provides tools such as `read_subject`.
 | Console tools over stdio      | Run `node` with arguments `["examples/playground/cli.ts", "console-mcp"]` from the checkout. |
 
 Stdio means standard input and output. For example, the client starts the Console child process
-and exchanges calls and replies with it through the process's input and output. A [gateway](/console) sends each
+and exchanges calls and replies with it through the process's input and output. A [gateway](/architecture#the-processes) sends each
 database request to Datomic.
 
 <svg role="img" viewBox="0 0 760 190" style="max-width:100%;height:auto;font-family:inherit" xmlns="http://www.w3.org/2000/svg">
@@ -123,4 +123,5 @@ Each row is one way for a client to reach the gateway. The first two go through 
 The live check registered the configuration and called the same Console child directly over stdio.
 It also read through playground HTTP and read and saved through playground stdio. Tool selection
 inside a Claude Code conversation has not been checked and still needs a client walkthrough. Every
-tool is listed in the [Tool catalogue](/tools).
+tool is listed in the [Tool catalogue](/tools), and [Using Triplex from an agent](/using-triplex-from-an-agent)
+follows the tool calls of one agent session step by step.

@@ -40,7 +40,7 @@ This is every SDK call from the guide on one page, for when you know what you wa
 | Save operations together   | `store.transact(operations, meta)`                                                   | [Saves and receipts](/saves-and-receipts)                 |
 | Name the save              | `meta.commandId`, `meta.actor`                                                       | [Saves and receipts](/saves-and-receipts)                 |
 | Guard against a stale read | `meta.preconditions: [{ _tag: "EntityState", entityId, tripleIds }]`                 | [Saves and receipts](/saves-and-receipts)                 |
-| Check against a type       | `meta.enforce: GraphConstraint.enforcement(Type.constraints)`, `meta.configSnapshot` | [Entity types and versions](/entity-types-and-versions)                     |
+| Check against a type       | `meta.enforce: GraphConstraint.enforcement(Type.constraints)`, `meta.configSnapshot` | [Manage entity types in code](/entity-types-in-code#checked-saves)        |
 | Find a save by command     | `store.transactionByCommand(commandId)`                                              | [Saves and receipts](/saves-and-receipts)                 |
 
 `transact` returns `{ txId, position, instant, triples, retracted }`.
@@ -60,18 +60,20 @@ This is every SDK call from the guide on one page, for when you know what you wa
 | Ask a Datalog query, one page         | `store.query(query, { basis, pageSize, cursor, includeBasis })`                | [Questions across subjects](/questions)                     |
 | Ask a Datalog query, all rows         | `store.queryAll(query, { basis })`                                             | [Questions across subjects](/questions)                     |
 
-## Entity types and releases
+## Entity types and configuration versions
 
-| To                  | Write                                                                 |
-| ------------------- | --------------------------------------------------------------------- |
-| Define an attribute | `Attribute.text(":review/note")`, `Attribute.enumOf(key, values)`     |
-| Use it in a type    | `Attribute.use(definition, { required: true })`                       |
-| Define a type       | `EntityType.make("Review", { attributes })`                           |
-| Build a typed fact  | `Review.outcome.assertion("pending")`                                 |
-| Commit a release    | `config.commit({ label, objects: yield* Review.nodes, ref: "test" })` |
-| Move a reference    | `config.setRef("live", release.snapshot.id)`                          |
+| To                                 | Write                                                                 |
+| ---------------------------------- | --------------------------------------------------------------------- |
+| Define an attribute                | `Attribute.text(":review/note")`, `Attribute.enumOf(key, values)`     |
+| Use it in a type                   | `Attribute.use(definition, { required: true })`                       |
+| Define a type                      | `EntityType.make("Review", { attributes })`                           |
+| Build a typed fact                 | `Review.outcome.assertion("pending")`                                 |
+| Create a version on `test`         | `config.commit({ label, objects: yield* Review.nodes, ref: "test" })` |
+| Publish a version                  | `config.setRef("live", version.snapshot.id)`                          |
+| Publish an earlier version again   | The same call with the earlier configuration version ID               |
+| See which version a name points at | `config.resolveRef("live")`                                           |
 
-Here `config` is `yield* ConfigStore.ConfigStore` from `@triplex-build/triplex/config`. The worked example is in [Entity types and versions](/entity-types-and-versions).
+Here `config` is `yield* ConfigStore.ConfigStore` from `@triplex-build/triplex/config`, and `version` is what `config.commit` returned. The SDK calls a configuration version a snapshot, so its ID is `snapshot.id`. [Entity types and versions](/entity-types-and-versions) explains the ideas, and [Manage entity types in code](/entity-types-in-code) works through every row.
 
 ## Calls on the Datomic store
 

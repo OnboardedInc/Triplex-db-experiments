@@ -39,7 +39,7 @@ In the request bodies below, `S` stands for the two fields that name a subject. 
 | `earlier`  | `S` plus optional `position` and `validAt`                | `validAt`, `currentPosition`, `diff`         | `PersonNotFound`                 | [Valid time and record time](/valid-time-and-record-time) |
 | `history`  | `S` plus optional `snapshotPosition` and `beforePosition` | `nextBeforePosition`                         | `MissingSnapshotPosition`        | [Journal and field history](/history)                     |
 | `feed`     | `{}` or `{"fromT":"4940"}`, optional `waitMs` up to 2,000 | `fromT`, `nextT`                             | `InvalidCursor`                  | [Change feed](/change-feed)                               |
-| `release`  | `S` plus `releaseId`                                      | `releaseId`, `schema`, `progress`            | `ReleaseNotFound`                | [Entity types and versions](/entity-types-and-versions)                     |
+| `release`  | `S` plus `releaseId`, a policy run ID                     | `releaseId`, `schema`, `progress`            | `ReleaseNotFound`                | [Manage entity types at runtime](/entity-types-at-runtime#answers-from-both-runs) |
 | `native`   | `{"query":"[:find ...]"}`, optional `position`            | `route`, `totalRows`, `truncated`            | HTTP 400 with the gateway's code | [Tool catalogue](/tools)                                  |
 
 The `native` action runs read-only Datomic Datalog, which is the database's query language, and it returns at most 200 rows. The `accounts.examples` field contains two queries that you can paste.
@@ -50,9 +50,11 @@ The `native` action runs read-only Datomic Datalog, which is the database's quer
 | ----------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------- |
 | `save`      | `S` plus `expectedPosition`, `commandId` and `changes` | One commit that changes the listed fields.                                                        | `StaleSave`, `FuturePosition`, `CommandReused` | [Saves and receipts](/saves-and-receipts)           |
 | `duplicate` | The same as `save`                                     | Sends one save twice and returns both receipts in `attempts`. At most one commits.                | The same as `save`                             | [Saves and receipts](/saves-and-receipts)           |
-| `publish`   | `S` plus `label` and `reviewStatus`                    | Commits a release and starts writing answers.                                                     | `PublishBusy`                                  | [Entity types and versions](/entity-types-and-versions)               |
+| `publish`   | `S` plus `label` and `reviewStatus`                    | Applies a policy to the account: one commit selects it, the reply carries the named subject's answer, and a background job stores an answer for every subject. | `PublishBusy`                                  | [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) |
 | `erase`     | The two IDs in `accounts.removalExample`               | Removes the invented protected value in the separate database.                                    | `NotRemovalExample`, `ErasureUnavailable`      | [Protected fields and removal on request](/removal) |
 | `load`      | `{"savesPerSecond":0,"readsPerSecond":1,"seconds":1}`  | Runs a short read and save exercise. A save rate above zero changes a dedicated invented subject. | `EmptyLoad`, `LoadBusy`                        | [Tool catalogue](/tools)                            |
+
+Two action names are older than the names the guide uses: `publish` is the account action Apply policy to account, and `release` reads one run of it by its policy run ID. Neither creates or publishes a configuration version of your own; that is on [Manage entity types at runtime](/entity-types-at-runtime).
 
 A `save` body looks like this:
 

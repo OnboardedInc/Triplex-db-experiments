@@ -24,7 +24,7 @@ data set is in the checkout. The launcher prints the ready addresses after the C
 
 | Startup error                            | What to do                                                                                                                                                                  |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Use a different port for each listener` | Give the playground API, Console, write gateway and read gateway different ports. A [gateway](/console) sends requests to Datomic.                                          |
+| `Use a different port for each listener` | Give the playground API, Console, write gateway and read gateway different ports. A [gateway](/architecture#the-processes) sends requests to Datomic.                                          |
 | A playground port is in use              | Pass `0` to the option for that listener to choose a free port. The API, Console, write gateway and read gateway each have an option. See [Playground settings](/settings). |
 
 ## Stopping and repeating an incomplete start

@@ -10,7 +10,7 @@ Triplex is a fact store, and the main thing this guide shows you is that every f
 
 You will check this on your own playground before the end of this page, in [Reading an earlier state](#reading-an-earlier-state). One read there returns our first subject's status as `Review` at an earlier position and `Active` today, both from the same database, and the subject's journal then names save 85 as the save that made the change. The one deliberate exception is a removal on request, which replaces a protected value with a marker; it has its own page, [Protected fields and removal on request](/removal).
 
-Version 0.1 is an internal release for engineers at Onboarded. It keeps every account in one Datomic database, and Datomic keeps its data in PostgreSQL. The playground runs those same parts in Docker on your machine, so what you read from it on these pages comes from a real Datomic database, not from a mock.
+Triplex 0.1 is an internal release for engineers at Onboarded. It keeps every account in one Datomic database, and Datomic keeps its data in PostgreSQL. The playground runs those same parts in Docker on your machine, so what you read from it on these pages comes from a real Datomic database, not from a mock.
 
 ## Requirements
 
@@ -18,7 +18,7 @@ Triplex 0.1 is delivered as a private source checkout. Ask the release team for 
 
 | Requirement | Version or state        | What the guide uses it for                                                                                                    |
 | ----------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Git         | Any recent version      | Cloning the release.                                                                                                          |
+| Git         | Any recent version      | Cloning the repository.                                                                                                       |
 | Node.js     | 22.18 or newer          | Running the playground launcher, a TypeScript file that Node runs directly. Node does that without extra flags from 22.18 on. |
 | pnpm        | 10.11.0                 | Installing the workspace. The repository names this exact version.                                                            |
 | Docker      | Running on this machine | Running the database. The launcher refuses a Docker daemon on another machine.                                                |
@@ -217,7 +217,7 @@ $ curl --silent http://127.0.0.1:4186/openapi.json | jq -r '.paths | to_entries[
 /api/load  Run laptop load
 ```
 
-Each one appears on the page about its topic. Before this page is over we use `earlier` and `history`, besides the `current` you have already seen.
+Each one appears on the page about its topic. Two of the titles use an older word: `publish` and `release` are the playground's account action Apply policy to account and the read of its progress, which [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) covers. Before this page is over we use `earlier` and `history`, besides the `current` you have already seen.
 
 ## Replies
 
@@ -451,7 +451,7 @@ $ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","posit
 {"code":"BackendError","message":"The playground database could not complete the action"}
 ```
 
-In this release a position past the latest one is refused with a general `BackendError` and HTTP status 500, not with a code of its own, so the message does not tell you what was wrong. Keep the position at or below the `currentPosition` that `earlier` returns. Reading at any position you choose, from the SDK as well as the API, is the subject of [Positions and pinned reads](/pinned-reads).
+In Triplex 0.1 a position past the latest one is refused with a general `BackendError` and HTTP status 500, not with a code of its own, so the message does not tell you what was wrong. Keep the position at or below the `currentPosition` that `earlier` returns. Reading at any position you choose, from the SDK as well as the API, is the subject of [Positions and pinned reads](/pinned-reads).
 
 ### Choosing the date
 

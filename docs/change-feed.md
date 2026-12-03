@@ -587,7 +587,7 @@ $ tool change_feed '{"after":0,"limit":200}' | jq -c '{read, actors: ([.transact
 {"read":89,"actors":[{"actor":"playground-publish","commits":2},{"actor":"playground-seed","commits":85},{"actor":"triplex/config-store","commits":2}]}
 ```
 
-The seed loader wrote 85 commits. The other four belong to the playground's two releases, which wrote two commits each: one by `triplex/config-store`, which stores the release itself, and one by `playground-publish`. We filter by one of them below.
+The seed loader wrote 85 commits. The other four belong to the playground's two runs of **Apply policy to account**, which wrote two commits each: one by `triplex/config-store`, which stores the configuration version that holds the policy, and one by `playground-publish`, which stores the answers. We filter by one of them below.
 
 The tool can also narrow the feed to one account. Ask for `deep-1` after position 80:
 
@@ -605,7 +605,7 @@ $ tool change_feed '{"after":60,"limit":2,"actor":"playground-publish"}' \
 {"read":2,"positions":[62],"next":62}
 ```
 
-Two commits read, 61 and 62, and one kept: 61 was the `triplex/config-store` half of the same release. [Entity types and versions](/entity-types-and-versions) explains what a release writes. With `entity`, the tool lists one subject's commits, newest first; [Journal and field history](/history) uses it that way.
+Two commits read, 61 and 62, and one kept: 61 was the `triplex/config-store` half of the same run. [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) explains what a run writes. With `entity`, the tool lists one subject's commits, newest first; [Journal and field history](/history) uses it that way.
 
 ### The summary of changed subjects
 
@@ -661,9 +661,9 @@ The three feeds differ in their cursor and in what a change carries. Check the f
 
 ## Known limits
 
-The 0.1 release measured the feed's order and speed, but not its recovery. These are the results to know before you rely on it:
+The 0.1 tests measured the feed's order and speed, but not its recovery. These are the results to know before you rely on it:
 
-- **Order.** The release tests used two databases: a fresh one of about 430 million Datomic records, and an aged copy of about one billion. On each, 1,260 changes were read back from the feed and checked against the order they were saved in. All of them matched.
+- **Order.** The 0.1 tests used two databases: a fresh one of about 430 million Datomic records, and an aged copy of about one billion. On each, 1,260 changes were read back from the feed and checked against the order they were saved in. All of them matched.
 - **Speed.** The time from sending a save to a reader seeing it in the feed had a 99th percentile of 98.303 ms on the fresh database. On the aged database it was 30.6 ms with 256 readers, and 288.767 ms across the whole test workload.
 - **Not measured.** How long a reader takes to store its work and its cursor durably, and resuming a reader after a crash. The habits in [Restarting a reader](#restarting-a-reader) are how you protect yourself until those are measured.
 - **Old cursors on the aged database.** The aged database's log starts with older, irregular entries, and replaying through them still needs a recovery check. Until it is done, do not rely on a cursor saved there before the aging load finished.

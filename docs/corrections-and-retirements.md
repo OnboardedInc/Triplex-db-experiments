@@ -222,7 +222,7 @@ Three facts added and two withdrawn, in one commit. February 1 is still `Review`
 
 Both facts in the top row were withdrawn, and the bottom row has three facts where the top row had two. The `Hold` stretch, outlined in the brand colour, starts inside the old `Review` and ends inside the old `Active`, which is why a correction that only looked at February 3 could not reach February 15.
 
-Every correction on this page follows the same recipe, however many facts it touches: withdraw each live fact that overlaps the stretch, put each one back trimmed to the part outside the stretch, and add the new value for the stretch itself.
+Every correction on this page follows the same recipe, however many facts it touches: withdraw each live fact that overlaps the stretch, put each one back trimmed to the part outside the stretch, and add the new value for the stretch itself. The Feature guide [Backdated corrections](/backdated-corrections) applies the recipe to a late pay-rate change from start to finish, and uses record time to list the payroll runs that paid the wrong rate.
 
 ## Preconditions on a correction
 
@@ -459,7 +459,7 @@ $ api current "$S" | jq -c '{position, validAt}'
 
 `1581379200000` is February 11, 2020. So on the playground, `retire_fact` ends a value on February 11, 2020, and `correct_past_value` accepts any `validFrom` before that day. If you corrected subject 1's status from February 3 there, the tool would find the `Review` fact that runs to February 10 and end the new `Active` on February 10, which is the correction we built on this page.
 
-The tool's reply carries the receipt, `correctedFrom` and `correctedUntil` for the stretch it changed, and `beliefs`, which holds two reads of the first millisecond of that stretch: one as recorded at the position before the correction and one as recorded at the correction's own position. That is the same pair of reads we made in [What you had on record before the correction](#what-you-had-on-record-before-the-correction). We have not run either tool here, to keep the playground the same for the pages that follow.
+The tool's reply carries the receipt, `correctedFrom` and `correctedUntil` for the stretch it changed, and `beliefs`, which holds two reads of one millisecond after the start of that stretch: one as recorded at the position before the correction and one as recorded at the correction's own position. That is the same pair of reads we made in [What you had on record before the correction](#what-you-had-on-record-before-the-correction). We have not run either tool here, to keep the playground the same for the pages that follow.
 
 You might try to call one of these tools with the `tool` function from the first page. It is refused:
 
