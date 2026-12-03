@@ -1,18 +1,18 @@
 ---
-description: Ask a question across every subject of an account, see which route answered it, and learn what is refused.
+description: How to ask a question across every subject of an account, which route answers it, and which questions are refused.
 ---
 
 # Questions across subjects
 
-This page asks questions about every subject of one account and explains the two routes that answer them. It builds on [Accounts](/accounts) and [Positions and pinned reads](/pinned-reads). Every read so far named one subject.
+This page shows how to ask a question about every subject of one account and explains the two routes that answer such questions. It follows [Accounts and IDs](/accounts) and [Positions and pinned reads](/pinned-reads). Every read on the earlier pages named one subject.
 
-## A question covers one kind in one account
+## Scope of a question
 
-A **question across subjects** asks about every record of one kind in one account. A **kind** is the group of records whose IDs share a prefix after `acct/<account>/`, such as `pl:` for subject root records.
+A **question across subjects** is one question about every record of one kind in one account. A **kind** is the group of records whose IDs share a prefix after `acct/<account>/`, such as `pl:` for subject root records.
 
-Every answer holds for one position and one valid time, and says which.
+Every answer applies to one position and one valid time, and the answer contains both.
 
-The Console tool `ask_across_subjects` asks a question. [The Console and agents](/console) explains how to call Console tools. This one counts the subjects of `deep-1`.
+The Console tool `ask_across_subjects` asks a question. The way to call a Console tool with curl is described in [Console and MCP tools](/console). The following question counts the subjects of `deep-1`.
 
 ```sh
 curl --silent -H 'Content-Type: application/json' \
@@ -20,7 +20,7 @@ curl --silent -H 'Content-Type: application/json' \
   http://127.0.0.1:4187/api/tools/ask_across_subjects
 ```
 
-Output from the fresh small data set, trimmed:
+The fresh small data set returns the following output, which is trimmed here.
 
 ```text
 {
@@ -43,11 +43,11 @@ Output from the fresh small data set, trimmed:
 }
 ```
 
-The `shape` keeps IDs that are `pl:` followed by exactly eight digits, which leaves out the records each subject owns. `list_kinds` returns the kinds of an account with their shapes.
+The `shape` selects IDs that consist of `pl:` followed by exactly eight digits, which excludes the records that each subject owns. `list_kinds` returns the kinds of an account with their shapes.
 
-## Add a condition
+## Conditions
 
-`where` takes conditions that must all hold. This question lists the subjects whose status is `Review`, three at a time.
+The `where` field accepts conditions, and a record matches only if every condition is true. The following question lists the subjects whose status is `Review`, three per page.
 
 ```sh
 curl --silent -H 'Content-Type: application/json' \
@@ -72,9 +72,9 @@ curl --silent -H 'Content-Type: application/json' \
 }
 ```
 
-`complete: false` means there are more rows. Send `next` back as `cursor` to continue at the same position and valid time. A cursor that was edited, or that belongs to another question, is refused with `CursorMismatch`.
+The value `complete: false` means that there are more rows. To continue at the same position and valid time, send `next` as `cursor`. The store refuses a cursor that was edited or that belongs to another question with `CursorMismatch`.
 
-`result` can also be `countByValue` with `of`. This counts subjects per status.
+The `result` field can also be `countByValue` with `of`. The following result counts the subjects for each status.
 
 ```text
 "groups": [
@@ -83,14 +83,14 @@ curl --silent -H 'Content-Type: application/json' \
 ]
 ```
 
-## Two routes answer a question
+## The index route and the sweep route
 
 | Route   | How it answers                                                                 | When it is used                                                            |
 | ------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
 | `index` | Reads an index the store keeps at each commit for declared attributes.         | Every condition is on a declared attribute and in a shape the index takes. |
 | `sweep` | Lists the kind's IDs and reads each record at the one position and valid time. | Everything else. It is exact and slow.                                     |
 
-An **index** lets the store find matching values without reading every subject. The playground declares two attributes for it. `indexed_attributes` lists them.
+An **index** is a structure that the store uses to find matching values without reading every subject. The playground declares two attributes for the index, and the `indexed_attributes` tool lists them.
 
 ```text
 "attributes": [
@@ -100,7 +100,7 @@ An **index** lets the store find matching values without reading every subject. 
 "scope": "database-wide: one declaration for every account of the one database",
 ```
 
-With `route` left at `auto`, the store tries the index first and falls back to the sweep. The answer says which route ran and why the index did not. This count is on `:person/role`, which is not declared.
+When `route` is `auto`, the store uses the index if the index can answer, and otherwise it uses the sweep. The answer contains the route that ran and the reason that the index did not answer. The following count is on `:person/role`, which is not declared for the index.
 
 ```text
 "count": 16,
@@ -118,9 +118,9 @@ With `route` left at `auto`, the store tries the index first and falls back to t
 }
 ```
 
-Both routes give the same answer to every question both can take.
+The two routes return the same answer to every question that both routes can answer.
 
-## What each route supports
+## Capabilities of each route
 
 | Capability      | `index`                                            | `sweep`                                                       |
 | --------------- | -------------------------------------------------- | ------------------------------------------------------------- |
@@ -130,11 +130,11 @@ Both routes give the same answer to every question both can take.
 | Columns         | Reference attributes only                          | Up to 8 attributes of any type                                |
 | Cost            | Reads index entries and no subject beyond them     | Reads every record of the kind once                           |
 
-On a deep account at one billion records it takes about 1 to 2 ms per subject, so count a small sample before asking for a full list.
+On a deep account at one billion records, the sweep takes about 1 to 2 ms per subject. Count a small sample before you request a full list.
 
-## What is refused
+## Refused questions
 
-Forcing a route refuses what that route cannot answer. This forces the index on an undeclared attribute.
+When a request names a route, the store refuses a question that the named route cannot answer. The following request names the index for an undeclared attribute.
 
 ```sh
 curl --silent -H 'Content-Type: application/json' \
@@ -160,9 +160,9 @@ curl --silent -H 'Content-Type: application/json' \
 
 Three more limits apply in 0.1.
 
-- **One account per question.** A question never spans accounts. Ask each account and compare the answers at the same position.
-- **No lookup by protected value.** A question that filters, groups, orders, sums or lists a protected attribute is refused with `ProtectedValueLookup`. See [Protected fields and removal on request](/removal).
-- **No open Datalog over the whole store.** The Console's `query` tool runs Datalog, a query language of patterns, against one subject or up to 16. Asked of the whole store without naming a record, it is refused.
+- **A question covers one account.** No question covers more than one account. To compare accounts, ask each account at the same position and compare the answers.
+- **A question cannot use a protected value.** The store refuses a question that filters, groups, orders, sums or lists a protected attribute with `ProtectedValueLookup`. Protected attributes are described in [Protected fields and removal on request](/removal).
+- **A Datalog query cannot read the whole store.** Datalog is a query language that matches patterns of facts. The Console's `query` tool runs Datalog against one subject or against up to 16 subjects. The tool refuses a query against the whole store that does not name a record.
 
 ```text
 {
@@ -173,9 +173,9 @@ Three more limits apply in 0.1.
 }
 ```
 
-## Ask from the SDK
+## Questions from the SDK
 
-With the Datomic client, `askPage` asks one page and `askAll` follows every page. Both come from `@triplex-build/triplex-datomic` and throw `AskRefused` when the question is refused.
+With the Datomic client, `askPage` requests one page and `askAll` requests every page. Both functions are exported from `@triplex-build/triplex-datomic`, and both throw `AskRefused` when the store refuses the question.
 
 ```ts check
 import { askPage, type DatomicClient } from "@triplex-build/triplex-datomic";
@@ -189,9 +189,9 @@ export const countInReview = (client: DatomicClient, db: string) =>
   });
 ```
 
-The answer carries `route`, `position`, `validAt`, `complete`, `count` and, when the sweep answered, `indexRefusal`.
+The answer contains `route`, `position`, `validAt`, `complete` and `count`. It also contains `indexRefusal` when the sweep answered.
 
-The in-memory store has no routes. It answers Datalog over everything it holds, which is useful in tests.
+The in-memory store has no routes. It answers a Datalog query over all of its facts, which is useful in tests.
 
 <<< @/snippets/guide/questions.ts#list
 
@@ -207,7 +207,7 @@ node_modules/.bin/tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide
 { position: 1, more: true }
 ```
 
-An `aggregate` entry counts the subjects per status.
+An `aggregate` entry counts the subjects for each status.
 
 <<< @/snippets/guide/questions.ts#count
 
@@ -218,6 +218,6 @@ An `aggregate` entry counts the subjects per status.
 ]
 ```
 
-## Next
+## Next page
 
-[The change feed](/change-feed) reports which subjects changed, so you know which to read again.
+The next page is [Change feed](/change-feed). It shows how to find out which subjects changed, so that a program can read those subjects again.

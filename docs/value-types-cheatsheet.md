@@ -4,7 +4,7 @@ description: The eight value types on one page, with the constructor, stored sha
 
 # Value types cheatsheet
 
-This page repeats [Value types](/value-types) as tables. Constructors come from `@triplex-build/triplex`.
+This page contains the tables from [Value types](/value-types) without the examples. The constructors are exported from `@triplex-build/triplex`.
 
 ## The eight types
 
@@ -19,7 +19,7 @@ This page repeats [Value types](/value-types) as tables. Constructors come from 
 | `json`     | `json({ a: 1 })`                         | `{"type":"json","value":{"a":1}}`                                                                       | A small structured document |
 | `blob`     | `blob(hash, mimeType, size, filename?)`  | `{"type":"blob","value":"sha256-2f6a","mimeType":"application/pdf","size":48211,"filename":"form.pdf"}` | A description of a file     |
 
-## What each type refuses
+## Refused values by type
 
 | Type       | Refused                                                                                         |
 | ---------- | ----------------------------------------------------------------------------------------------- |
@@ -32,11 +32,11 @@ This page repeats [Value types](/value-types) as tables. Constructors come from 
 | `json`     | `undefined`, functions, cycles, `NaN`, negative zero, arrays with gaps, nesting deeper than 128 |
 | `blob`     | A size that is negative or not a whole number, text fields outside the `string` limits          |
 
-A refused value fails the whole save with `InvalidTripleError`. There is no decimal type in 0.1.
+If the store refuses one value, the whole save fails with `InvalidTripleError`. There is no decimal type in 0.1.
 
-## Attribute constructors and the type they store
+## Attribute constructors and their stored types
 
-These come from `@triplex-build/triplex/config`. [Entity types and releases](/publish) uses them.
+These constructors are exported from `@triplex-build/triplex/config`. They are used in [Entity types and releases](/publish).
 
 | Attribute constructor | Stored type | Note                                           |
 | --------------------- | ----------- | ---------------------------------------------- |
@@ -50,7 +50,7 @@ These come from `@triplex-build/triplex/config`. [Entity types and releases](/pu
 | `Attribute.enumOf`    | `string`    | One of a fixed list                            |
 | `Attribute.ref`       | `ref`       | Names the target entity type                   |
 
-## Where each surface narrows the types
+## Value types accepted by each surface
 
 | Surface                   | Accepts                                                                          |
 | ------------------------- | -------------------------------------------------------------------------------- |

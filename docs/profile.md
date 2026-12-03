@@ -1,25 +1,25 @@
-# Triplex 0.1 release profile
+# Release profile
 
-Triplex 0.1 uses one Datomic database for all accounts, backed by PostgreSQL with synchronous commit on. Synchronous commit makes PostgreSQL wait for the commit record to reach durable storage before acknowledging it. A profile is the set of settings that run together, such as the writer's commit mode and the read gateway's cache size. [Architecture](/architecture)
+Triplex 0.1 uses one Datomic database for all accounts, backed by PostgreSQL with synchronous commit on. Synchronous commit makes PostgreSQL wait for the commit record to reach durable storage before acknowledging it. A profile is the set of settings that run together, such as the writer's commit mode and the read gateway's cache size. The processes are described in [Architecture](/architecture).
 
-Declare protected fields before saving values to them. The declaration lists the fields covered by the removal policy. For example, declare `:person/protected-code` before the first protected write to it. `TX2_PROTECTION_UNSEALED_FOR_TESTS` is a test override. [Removal on request](/removal)
+Declare protected fields before saving values to them. The declaration lists the fields covered by the removal policy. For example, declare `:person/protected-code` before the first protected write to it. `TX2_PROTECTION_UNSEALED_FOR_TESTS` is a test override. Protection is described in [Protected fields and removal on request](/removal).
 
-The playground starts the release switches with an invented fixture and a smaller CPU and cache budget for its read gateway. The server session uses the measured reader placement and cache. [Local settings](/settings)
+The playground starts the release switches with an invented fixture and a smaller CPU and cache budget for its read gateway. The server session uses the measured reader placement and cache. The playground's options are listed in [Playground settings](/settings).
 
 <!-- release-profile -->
 
-## How the release settings work
+## Behavior of the release settings
 
 | Setting              | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Subject saves        | The profile uses the subject writer for eligible lean saves and disables grouped commits. A save can include several fields under one receipt. Read at the receipt's position to see the committed fields. [SDK example](/sdk)                                                                                                                                                                                                                     |
-| Pinned read shortcut | `TX2_PINNED_SHORTCUT=1` lets the reader reuse current rows when it can prove they still describe the requested position. A subject changed after that position requires the historical read. [Pinned reads](/pinned-reads)                                                                                                                                                                                                                         |
-| Pinned cut lookup    | `TX2_PINNED_CUT_LOOKUP=1` lets the reader resolve a grouped commit from the current index after checking its history. If the history fails the shortcut's conditions, the reader looks up the position in the requested database view.                                                                                                                                                                                                             |
-| Read gateway         | The profile admits 12 reads at a time. The server uses three assigned cores and a 3,072 MiB object cache. The playground uses two cores and 32 MiB. At startup the playground compares the settings reported by each gateway with the profile. [Settings](/settings)                                                                                                                                                                               |
+| Subject saves        | The profile uses the subject writer for eligible lean saves and disables grouped commits. A save can include several fields under one receipt. Read at the receipt's position to see the committed fields. See [SDK reference](/sdk).                                                                                                                                                                                                              |
+| Pinned read shortcut | `TX2_PINNED_SHORTCUT=1` allows the reader to reuse current rows when it can prove they still describe the requested position. A subject changed after that position requires the historical read. See [Positions and pinned reads](/pinned-reads).                                                                                                                                                                                                 |
+| Pinned cut lookup    | `TX2_PINNED_CUT_LOOKUP=1` allows the reader to resolve a grouped commit from the current index after checking its history. If the history fails the shortcut's conditions, the reader looks up the position in the requested database view.                                                                                                                                                                                                        |
+| Read gateway         | The profile admits 12 reads at a time. The server uses three assigned cores and a 3,072 MiB object cache. The playground uses two cores and 32 MiB. At startup the playground compares the settings reported by each gateway with the profile. See [Playground settings](/settings).                                                                                                                                                               |
 | Per-account removal  | The gateway setting enables the database to adopt the rule. The database records the policy. A save checks its subject's removal sequence. Dependent writes such as replay, Publish answers and notices check the accounts they read and the sequence for data outside those accounts. The per-account policy uses its own replay rule with the separate replay switch off.                                                                        |
 | Attribute catalogue  | New protection needs a catalogue created with a new lean database, a configured catalogue incarnation and a removal authority. The catalogue records first use of fields it tracks in the same commit as the save. That save commits alone. New protection is refused for fields that have held values, including retracted ones. On a database created without the catalogue, a new protection declaration returns `ProtectionCatalogueNotReady`. |
 
-The matched server scorecard records the candidate source, gateway image and source hash, database identity, and effective gateway and PostgreSQL settings for each run. Measured after the release candidate. [Measured results](/current-state)
+The matched server scorecard records the candidate source, gateway image and source hash, database identity, and effective gateway and PostgreSQL settings for each run. This scorecard has not been measured, and the measurement is planned for after the release candidate. The earlier results are listed in [Measured results and known limits](/current-state).
 
 ### Earlier gate results
 
@@ -45,6 +45,6 @@ The checks used catalogue head `a2d9b724f` in release candidate `249a19da4`. Evi
 
 The removal suites ran with the catalogue on and zero key-deletion grace, as specified by the cases. The running product uses its five-minute grace default.
 
-## Derived copies move to 0.2
+## Derived copies in 0.2
 
-A derived copy is a separate store built from the fact database for a read workload such as reporting. The work to verify these copies moves to 0.2. [Roadmap](/roadmap)
+A derived copy is a separate store built from the fact database for a read workload such as reporting. The work to verify these copies is planned for 0.2, as listed in the [Roadmap](/roadmap).

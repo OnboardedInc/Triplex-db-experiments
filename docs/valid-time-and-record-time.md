@@ -1,26 +1,26 @@
 ---
-description: Valid time and record time, with a worked example and reads as of a date and as of an earlier save.
+description: Valid time and record time, with an example and with reads as of a date and as of an earlier save.
 ---
 
-# Two kinds of time
+# Valid time and record time
 
-This page explains the two times every fact carries and reads one subject as of each. It builds on [Saving facts](/saving-facts), where each fact had `validFrom` and each receipt had a position.
+This page explains valid time and record time, the two times that the store keeps for every fact. It shows how to read one subject as of a valid time and as of a record time. It follows [Saves and receipts](/saves-and-receipts), in which each fact had a `validFrom` and each receipt had a position.
 
-## Valid time is when a value applies
+## Valid time
 
-**Valid time** is the time a fact is true in the world the application describes. The caller sets it. A fact applies from `validFrom` up to, and not including, `validTo`. A fact with no `validTo` applies with no end.
+**Valid time** is the time at which a fact is true in the world that the application describes. The caller sets the valid time. A fact applies from `validFrom` up to, and not including, `validTo`. A fact with no `validTo` applies with no end.
 
 If a save leaves out `validFrom`, the fact applies from the moment of the save.
 
-## Record time is when the store learned it
+## Record time
 
-**Record time** is the time the store committed the save. The store sets it on every save. Each commit also gets a **position**, its number in the store's order of commits. Positions are exact where clock times can tie, so reads that must be exact use the position.
+**Record time** is the time the store committed the save. The store sets the record time on every save. Each commit also receives a **position**, which is its number in the store's order of commits. Two commits can have the same clock time but never the same position, so a read that must be exact uses the position.
 
-The two times are independent. A save made today can say a value has applied since last month.
+The two times are independent. A save that is recorded today can contain a value that has applied since last month.
 
-## A worked example
+## Example with two saves
 
-The subject's status is `Review` from January 6. A second save, recorded later, says the status is `Active` from February 10.
+In the example, the first save sets the subject's status to `Review` from January 6. A second save, which is recorded later, sets the status to `Active` from February 10.
 
 <<< @/snippets/guide/two-times.ts
 
@@ -35,7 +35,7 @@ valid February 11:  Active
 valid February 11, as recorded after the first save: Review
 ```
 
-The first three reads change the valid time and use everything the store has recorded. The last read keeps the valid time at February 11 and moves record time back to the first save. At that point the store had not yet been told about `Active`.
+The first three reads use different valid times and include everything that the store has recorded. The last read uses the valid time February 11 and the record time of the first save. At that record time the store had not yet recorded `Active`.
 
 ```text
                          Valid January 20    Valid February 11
@@ -43,18 +43,18 @@ Recorded at save 1       Review              Review
 Recorded at save 2       Review              Active
 ```
 
-The second save did not overwrite the first fact. It withdrew the open-ended `Review` and stored `Review` again with an end on February 10. [History](/history) shows all three stored rows.
+The second save did not overwrite the first fact. It withdrew the `Review` assertion that had no end and stored `Review` again with an end on February 10. All three stored rows can be read as described in [Journal and field history](/history).
 
-## Read as of a date with the SDK
+## Reads as of a date with the SDK
 
-Every SDK read takes an optional **basis**, the pair of times the read uses.
+Every SDK read accepts an optional **basis**, which is the pair of times that the read uses.
 
 | Basis field  | Asks                                     | When left out              |
 | ------------ | ---------------------------------------- | -------------------------- |
 | `validAt`    | What applied at this valid time          | Now                        |
 | `recordedAt` | What the store had recorded by this time | Everything recorded so far |
 
-Both are milliseconds since January 1, 1970 UTC.
+Both fields are in milliseconds since January 1, 1970 UTC.
 
 ```ts
 const asRecordedEarlier = Effect.gen(function* () {
@@ -66,9 +66,9 @@ const asRecordedEarlier = Effect.gen(function* () {
 });
 ```
 
-## Read as of a date with the playground API
+## Reads as of a date with the playground API
 
-The playground data has the same story. Subject 1's status was `Review` from January 6, and the save at position 85 made it `Active` from February 10. The `earlier` action takes a `validAt` and a `position`.
+The playground data contains the same two changes. The status of subject 1 was `Review` from January 6, and the save at position 85 set it to `Active` from February 10. The `earlier` action accepts a `validAt` and a `position`.
 
 ```sh
 curl --silent -H 'Content-Type: application/json' \
@@ -76,7 +76,7 @@ curl --silent -H 'Content-Type: application/json' \
   http://127.0.0.1:4186/api/earlier
 ```
 
-Output from the fresh small data set, reformatted and trimmed to the status row:
+The fresh small data set returns the following output, which is reformatted and trimmed to the status row here.
 
 ```text
 {
@@ -100,7 +100,7 @@ Output from the fresh small data set, reformatted and trimmed to the status row:
 }
 ```
 
-`diff` lists the values that differ from the current read. The same request with other times gave these statuses.
+The `diff` field lists the values that differ from the current read. The same request with other positions and valid times returned the statuses in the following table.
 
 | `position` | `validAt`                   | Status returned | Why                                                    |
 | ---------- | --------------------------- | --------------- | ------------------------------------------------------ |
@@ -109,9 +109,9 @@ Output from the fresh small data set, reformatted and trimmed to the status row:
 | 76         | 1581379200000 (February 11) | `Review`        | Position 76 is before the save that recorded `Active`. |
 | 89         | 1577836800000 (January 1)   | No rows         | No fact applied before January 6.                      |
 
-## See both times side by side in the Console
+## Both times in one Console tool call
 
-The Console tool `read_subject_at` returns three views of one date in one call. [The Console and agents](/console) explains how to call Console tools.
+The Console tool `read_subject_at` returns three views of one date in one call. The way to call a Console tool with curl is described in [Console and MCP tools](/console).
 
 ```sh
 curl --silent -H 'Content-Type: application/json' \
@@ -119,7 +119,7 @@ curl --silent -H 'Content-Type: application/json' \
   http://127.0.0.1:4187/api/tools/read_subject_at
 ```
 
-Output, trimmed to the comparison:
+The call returns the following output, which is trimmed to the comparison here.
 
 ```text
 {
@@ -140,9 +140,9 @@ Output, trimmed to the comparison:
 }
 ```
 
-`trueThenAsKnownNow` is the value for that date using everything recorded so far. `believedThen` is the value for that date as the store had it at position 76.
+The `trueThenAsKnownNow` field is the value for that date according to everything that the store has recorded so far. The `believedThen` field is the value for that date according to what the store had recorded at position 76.
 
-The tool takes a position or a record time, and refuses both together.
+The tool accepts a position or a record time, and it refuses a request that contains both.
 
 ```text
 {
@@ -153,6 +153,6 @@ The tool takes a position or a record time, and refuses both together.
 }
 ```
 
-## Next
+## Next page
 
-[Correcting and retiring](/correcting-and-retiring) uses valid time to change what the store says about the past.
+The next page is [Corrections and retirements](/corrections-and-retirements). It shows how to use valid time to change the values that the store returns for past dates.

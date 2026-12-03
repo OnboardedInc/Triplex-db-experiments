@@ -4,7 +4,7 @@ description: Every value type the store accepts, with a save and a read of each 
 
 # Value types
 
-This page lists the eight value types, saves and reads one value of each, and shows what the store refuses. It builds on [Subjects and facts](/concepts), where a fact's value was described as typed.
+This page lists the eight value types, shows a save and a read of one value of each type, and lists the values that the store refuses. It follows [Subjects and facts](/concepts), which described a fact's value as typed.
 
 ## The eight types
 
@@ -21,9 +21,9 @@ Every value is an object with a `type` and a `value`. The SDK exports one constr
 | `json`     | A JSON document                                          | `json({ a: 1 })`               | `{"type":"json","value":{"a":1}}`                |
 | `blob`     | A pointer to a file: its hash, media type, size and name | `blob(hash, type, size, name)` | `{"type":"blob","value":"sha256-2f6a",...}`      |
 
-A `blob` value describes a file. The store keeps the description, and the file's bytes live wherever the application puts them.
+A `blob` value describes a file. The store saves the description, and the application stores the file's bytes elsewhere.
 
-## Save and read one value of each type
+## A save and a read of each type
 
 The example saves eight facts on one subject in one save and reads them back.
 
@@ -44,19 +44,19 @@ node_modules/.bin/tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide
 :person/verified {"type":"boolean","value":true}
 ```
 
-Each value comes back with the type it was saved with. The store does not convert between types.
+Each value is returned with the type that it was saved with. The store does not convert a value from one type to another.
 
-## Text and references are different types
+## Text and references
 
-A `ref` value points to another record by its ID. A `string` value that happens to contain an ID is text. In the playground, `:person/account` is a `ref` from the subject to `acct/deep-1/directory`.
+A `ref` value points to another record by its ID. A `string` value that contains an ID is text. In the playground, `:person/account` is a `ref` from the subject to `acct/deep-1/directory`.
 
-The difference matters when you read. A read of a whole subject follows `ref` values to related records and does not follow text.
+The difference affects reads. A read of a whole subject includes the records that its `ref` values point to, and it does not include a record whose ID appears only in text.
 
-## An integer is exact, a number is not
+## Exact integers and floating-point numbers
 
-Use `integer` when every digit matters, such as an identifier or a count of cents. JavaScript numbers lose whole-number precision above 9,007,199,254,740,991, so `integer` takes a `bigint` or decimal text and stores decimal text.
+Use `integer` for a whole number that must be stored exactly, such as an identifier or a count of cents. JavaScript numbers lose whole-number precision above 9,007,199,254,740,991, so `integer` takes a `bigint` or decimal text and stores decimal text.
 
-`integer` refuses a JavaScript number, and refuses a value outside the signed 64-bit range.
+The `integer` constructor refuses a JavaScript number, and it refuses a value outside the signed 64-bit range.
 
 <<< @/snippets/guide/value-types.ts#integer
 
@@ -65,11 +65,11 @@ TypeError: Exact integers require bigint or decimal text
 RangeError: Signed 64-bit integer overflow
 ```
 
-One limit applies to questions. The in-memory store's query language refuses `integer` values, and the Console's `query` tool evaluates them as numbers inside 53 bits.
+Queries handle `integer` values with two limits. The in-memory store's query language refuses `integer` values, and the Console's `query` tool evaluates them as numbers inside 53 bits.
 
-## What the store refuses
+## Refused values
 
-A save checks every value before it writes anything. One refused value fails the whole save with `InvalidTripleError`.
+The store checks every value in a save before it writes anything. If the store refuses one value, the whole save fails with `InvalidTripleError`.
 
 <<< @/snippets/guide/value-types.ts#refused
 
@@ -83,7 +83,7 @@ blob with a negative size -> InvalidTripleError Value is outside memory/kv's exa
 unknown type -> InvalidTripleError Value is outside memory/kv's exact storage domain
 ```
 
-The message names the store that refused the value. The in-memory store is `memory/kv`. The Datomic store that 0.1 runs on applies the same rules.
+The message contains the name of the store that refused the value. The name of the in-memory store is `memory/kv`. The Datomic store that 0.1 runs on applies the same rules.
 
 | Type       | Refused                                                                                             |
 | ---------- | --------------------------------------------------------------------------------------------------- |
@@ -98,12 +98,12 @@ The message names the store that refused the value. The in-memory store is `memo
 
 There is no decimal type in 0.1. Store an amount as an `integer` of the smallest unit or as text.
 
-## What the playground API accepts
+## Value types that the playground API accepts
 
-The playground's `save` action is narrower than the store. It accepts text for three fields of a subject, and `:person/status` accepts only `Active` or `Review`. [Saving facts](/saving-facts) uses it.
+The playground's `save` action accepts fewer values than the store. It accepts text for three fields of a subject, and `:person/status` accepts only `Active` or `Review`. The `save` action is used in [Saves and receipts](/saves-and-receipts).
 
-The Console's typed tools accept more. [Entity types and releases](/publish) defines a type whose attributes use these value types.
+The Console's typed tools accept more value types. An entity type whose attributes use these value types is defined in [Entity types and releases](/publish).
 
-## Next
+## Next page
 
-[Saving facts](/saving-facts) explains the save itself and the receipt it returns. The [value types cheatsheet](/value-types-cheatsheet) repeats this page as one table.
+The next page is [Saves and receipts](/saves-and-receipts). It explains a save and the receipt that a save returns. The [value types cheatsheet](/value-types-cheatsheet) contains the tables from this page without the examples.

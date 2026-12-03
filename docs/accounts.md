@@ -1,22 +1,22 @@
 ---
-description: How accounts scope subjects in one database, how IDs carry the account, and what a wrong account returns.
+description: How accounts share one database, how an ID contains its account, which ID types the store uses, and what a request with the wrong account returns.
 ---
 
-# Accounts
+# Accounts and IDs
 
-This page explains what an account is and how subject IDs carry it. It builds on [Subjects and facts](/concepts), where every request named an `accountId` beside the subject.
+This page explains what an account is, how a subject ID contains its account, and which other IDs the store uses. It follows [Subjects and facts](/concepts), in which every request contained an `accountId` with the subject ID.
 
-## An account groups subjects
+## Accounts
 
 An **account** is one customer's set of subjects. Triplex 0.1 keeps every account in one Datomic database. Accounts share one sequence of [positions](/pinned-reads) and one [change feed](/change-feed).
 
-The playground has five invented accounts. The `accounts` action lists them.
+The playground has five invented accounts, and the `accounts` action lists them.
 
 ```sh
 curl --silent -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:4186/api/accounts
 ```
 
-Output from the fresh small data set, reformatted and trimmed:
+The fresh small data set returns the following output, which is reformatted and trimmed here.
 
 ```text
 {
@@ -37,9 +37,9 @@ Output from the fresh small data set, reformatted and trimmed:
 }
 ```
 
-The `people` field counts subjects. A deep account has few subjects with many facts each. A wide account has many subjects with few facts each. `currentAt` is the valid time the playground uses as "now", and `earlyPosition` and `earlyAt` are the defaults of the `earlier` action.
+The `people` field is the number of subjects. A deep account has few subjects with many facts each, and a wide account has many subjects with few facts each. The `currentAt` field is the valid time that the playground uses as the current time, and `earlyPosition` and `earlyAt` are the default inputs of the `earlier` action.
 
-## The subject ID carries the account
+## The account in a subject ID
 
 Every ID in an account starts with `acct/<account>/`. The account is the subject's namespace.
 
@@ -50,25 +50,25 @@ acct/deep-1/directory                the account's own directory record
 acct/wide-2/pl:00000001              subject 1 of account wide-2
 ```
 
-The part after the account names the kind of record and its number. `pl:` followed by eight digits is a subject's root record in the playground.
+The part of the ID after the account contains the kind of record and its number. In the playground, `pl:` followed by eight digits is the ID of a subject's root record.
 
-In your own application, use the IDs your host assigns and keep the account in them. A save for one subject stays inside one account.
+In your own application, use the IDs that your host assigns, and include the account in each ID. A save for one subject writes to one account only.
 
-## The other IDs you will meet
+## ID types
 
 | ID           | Example                          | Who assigns it                           | Introduced in                               |
 | ------------ | -------------------------------- | ---------------------------------------- | ------------------------------------------- |
 | Subject ID   | `acct/deep-1/pl:00000001`        | Your application                         | [Subjects and facts](/concepts)             |
 | Assertion ID | `01M8WVQVBHK0RG5QHRZR6KRRKR`     | The store, for each stored fact          | [Subjects and facts](/concepts)             |
-| Save ID      | `_tx/01M8WVQVBGCXD2T517SDGJ55ES` | The store, for each commit               | [Saving facts](/saving-facts)               |
-| Command ID   | `docs-note-1`                    | Your application, for each intended save | [Saving facts](/saving-facts)               |
+| Save ID      | `_tx/01M8WVQVBGCXD2T517SDGJ55ES` | The store, for each commit               | [Saves and receipts](/saves-and-receipts)   |
+| Command ID   | `docs-note-1`                    | Your application, for each intended save | [Saves and receipts](/saves-and-receipts)   |
 | Position     | `89`                             | The store, in commit order               | [Positions and pinned reads](/pinned-reads) |
 
-Subject IDs and attribute names are kept permanently, even after a [removal on request](/removal). Keep personal data out of both.
+The store keeps subject IDs and attribute names permanently, even after a [removal on request](/removal). Do not put personal data in a subject ID or an attribute name.
 
-## What a wrong account returns
+## Requests with the wrong account
 
-The playground checks that the subject belongs to the account before it reads or saves. A subject from another account is refused.
+The playground checks that the subject belongs to the account before it reads or saves. It refuses a subject from another account.
 
 ```sh
 curl --silent -H 'Content-Type: application/json' \
@@ -80,7 +80,7 @@ curl --silent -H 'Content-Type: application/json' \
 {"records":[],"receipt":null,"position":null,"ok":false,"timings":{...},"error":{"code":"PersonNotFound","message":"Choose a person in this account"}}
 ```
 
-An account that does not exist is refused with a different code.
+The playground refuses an account that does not exist with a different code.
 
 ```sh
 curl --silent -H 'Content-Type: application/json' \
@@ -94,10 +94,10 @@ curl --silent -H 'Content-Type: application/json' \
 
 Both replies have HTTP status 404.
 
-## Your host checks access
+## Access checks in the host
 
-The playground's check is part of the playground. The SDK and the gateway do not know which caller may see which account. A host that uses the SDK directly must check the caller's accounts before it reads or saves. A **host** is the application that runs the SDK for its users.
+A **host** is the application that runs the SDK for its users. The account check described above is implemented in the playground. The SDK and the gateway do not check which caller may read which account, so a host that uses the SDK directly must check the caller's accounts before it reads or saves.
 
-## Next
+## Next page
 
-[Entity types and releases](/publish) gives records a declared shape.
+The next page is [Entity types and releases](/publish). It shows how to declare the attributes that a record can have.

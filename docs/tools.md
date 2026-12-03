@@ -1,10 +1,10 @@
 ---
-description: Choose a playground action or Console tool and check its inputs, result and effects.
+description: A catalogue of the playground actions and the Console tools, with the inputs, result and effects of each.
 ---
 
-# Local actions and Console tools
+# Tool catalogue
 
-The playground and Console expose separate catalogues. A catalogue lists operation names and
+The playground and the Console each provide a separate catalogue. A catalogue lists operation names and
 their input schemas, such as the fields required by `current`.
 
 | Catalogue                  | Transport         | Discovery            | Call                                            |
@@ -15,59 +15,60 @@ their input schemas, such as the fields required by `current`.
 | Console, all 27 tools      | Console MCP stdio | `tools/list`         | `tools/call`, such as `read_subject`            |
 
 The Console HTTP server requires its own page's origin for tools that change facts. An origin
-combines the scheme, host and port in the printed Console address. [MCP and stdio connections](/agents)
+combines the scheme, host and port in the printed Console address. The MCP and stdio connections are
+described in [MCP client connections](/agents).
 
 ## Playground actions
 
 Use `accountId: "deep-1"` and `personId: "acct/deep-1/pl:00000001"` wherever the table says
 **subject**. The fixture keeps the historical field name `personId` for the subject ID. An
-account groups subjects, and an attribute names a fact, such as `:person/note`. The `validAt`
-field sets the [time the facts apply](/pinned-reads), such as the earlier date for a note.
-[Response fields and retry instructions](/local-api)
+account is a group of subjects, and an attribute is the name of a field, such as `:person/note`. The `validAt`
+field sets the [time at which the facts apply](/pinned-reads), such as the earlier date for a note.
+The reply fields and the retry rules are listed in the [Local API reference](/local-api).
 
-| Action      | Inputs and example                                                                                                                                     | Result                                                                                                                                 | Effect and refusal                                                                                                                                                      |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `accounts`  | Empty object `{}`.                                                                                                                                     | `records` with account IDs and counts, fixture times and positions, `examples` for native queries and `removalExample` when available. | Read. Extra fields give `InvalidInput`.                                                                                                                                 |
-| `people`    | `accountId: "deep-1"`, optional `offset` and `limit` such as `1`.                                                                                      | Subject IDs and names in `records`, plus `nextOffset` or `null`.                                                                       | Read. An unknown account gives `AccountNotFound`.                                                                                                                       |
-| `current`   | Subject.                                                                                                                                               | Current fact rows, `position` and fixture `validAt`.                                                                                   | Read. An unknown subject gives `PersonNotFound`.                                                                                                                        |
-| `earlier`   | Subject with optional `position` and `validAt`. Omit both for the fixture's earlier point.                                                             | Earlier rows, `currentPosition` and a `diff`.                                                                                          | Read. A missing `personId` gives `InvalidInput`.                                                                                                                        |
-| `history`   | Subject. For another page, use the first reply's `position` as `snapshotPosition` and `nextBeforePosition` as `beforePosition`.                        | Newest transactions first, plus `nextBeforePosition` or `null`.                                                                        | Read. A boundary without a snapshot gives `MissingSnapshotPosition`.                                                                                                    |
-| `feed`      | Start with `{}` before saving. After a save, pass `nextT` as `fromT` to read from the saved place. Optional `waitMs` up to 2,000.                      | Ordered log records, `fromT` and `nextT`.                                                                                              | Read. A decimal tick above the signed 64-bit maximum gives `InvalidCursor`.                                                                                             |
-| `save`      | Subject, `expectedPosition` from `current`, `commandId: "gate-save"`, and `changes: {":person/note":"Synthetic-gate-edit",":person/status":"Review"}`. | Changed subject fields, `position`, `receipt` and `duplicate`.                                                                         | Saves one transaction. A changed subject gives `StaleSave`, and an ID used for a different save gives `CommandReused`.                                                  |
-| `duplicate` | The same fields as `save`, with a fresh read position and a new command ID such as `gate-retry`.                                                       | `attempts` with two receipts and duplicate flags.                                                                                      | Submits one intent twice. At most one save commits. The same conflicts as `save` apply.                                                                                 |
-| `publish`   | Subject, `label: "Circuit gate"` and `reviewStatus: "Review"`.                                                                                         | `releaseId`, receipt, first evaluated answer and `progress`.                                                                           | Publishes a policy and starts writing answers. Concurrent release work can give `PublishBusy`. [Publish](/publish)                                                      |
-| `release`   | Same subject and the returned `releaseId`.                                                                                                             | Progress and the subject's stored answer when available.                                                                               | Read. A release from another account or an unknown ID gives `ReleaseNotFound`.                                                                                          |
-| `erase`     | Use both IDs in `accounts.removalExample`.                                                                                                             | Removal receipt and the erased marker read at `originalPosition`.                                                                      | Removes the invented protected value. A different subject gives `NotRemovalExample`. The unavailable example gives `ErasureUnavailable`. [Removal on request](/removal) |
-| `native`    | `query` from `accounts.examples`, with optional `position`.                                                                                            | Result rows, `route`, `totalRows` and `truncated`.                                                                                     | Read-only Datomic Datalog, the database's query language. The API returns up to 200 rows, or HTTP 400 with the gateway's query or basis error.                          |
-| `load`      | Try `savesPerSecond: 0`, `readsPerSecond: 1`, `seconds: 1`.                                                                                            | Requested and completed counts, errors, and observed `p50Ms` and `p99Ms`, the middle and near-slowest sample times.                    | A nonzero save rate changes a dedicated toy subject. Two zero rates give `EmptyLoad`; a second concurrent run gives `LoadBusy`.                                         |
+| Action      | Inputs and example                                                                                                                                     | Result                                                                                                                                 | Effect and refusal                                                                                                                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `accounts`  | Empty object `{}`.                                                                                                                                     | `records` with account IDs and counts, fixture times and positions, `examples` for native queries and `removalExample` when available. | Read. Extra fields give `InvalidInput`.                                                                                                                                                           |
+| `people`    | `accountId: "deep-1"`, optional `offset` and `limit` such as `1`.                                                                                      | Subject IDs and names in `records`, plus `nextOffset` or `null`.                                                                       | Read. An unknown account gives `AccountNotFound`.                                                                                                                                                 |
+| `current`   | Subject.                                                                                                                                               | Current fact rows, `position` and fixture `validAt`.                                                                                   | Read. An unknown subject gives `PersonNotFound`.                                                                                                                                                  |
+| `earlier`   | Subject with optional `position` and `validAt`. Omit both for the fixture's earlier point.                                                             | Earlier rows, `currentPosition` and a `diff`.                                                                                          | Read. A missing `personId` gives `InvalidInput`.                                                                                                                                                  |
+| `history`   | Subject. For another page, use the first reply's `position` as `snapshotPosition` and `nextBeforePosition` as `beforePosition`.                        | Newest transactions first, plus `nextBeforePosition` or `null`.                                                                        | Read. A boundary without a snapshot gives `MissingSnapshotPosition`.                                                                                                                              |
+| `feed`      | Start with `{}` before saving. After a save, pass `nextT` as `fromT` to read from the saved place. Optional `waitMs` up to 2,000.                      | Ordered log records, `fromT` and `nextT`.                                                                                              | Read. A decimal tick above the signed 64-bit maximum gives `InvalidCursor`.                                                                                                                       |
+| `save`      | Subject, `expectedPosition` from `current`, `commandId: "gate-save"`, and `changes: {":person/note":"Synthetic-gate-edit",":person/status":"Review"}`. | Changed subject fields, `position`, `receipt` and `duplicate`.                                                                         | Saves one transaction. A changed subject gives `StaleSave`, and an ID used for a different save gives `CommandReused`.                                                                            |
+| `duplicate` | The same fields as `save`, with a fresh read position and a new command ID such as `gate-retry`.                                                       | `attempts` with two receipts and duplicate flags.                                                                                      | Submits one intent twice. At most one save commits. The same conflicts as `save` apply.                                                                                                           |
+| `publish`   | Subject, `label: "Circuit gate"` and `reviewStatus: "Review"`.                                                                                         | `releaseId`, receipt, first evaluated answer and `progress`.                                                                           | Publishes a policy and starts writing answers. Concurrent release work can give `PublishBusy`. See [Entity types and releases](/publish).                                                         |
+| `release`   | Same subject and the returned `releaseId`.                                                                                                             | Progress and the subject's stored answer when available.                                                                               | Read. A release from another account or an unknown ID gives `ReleaseNotFound`.                                                                                                                    |
+| `erase`     | Use both IDs in `accounts.removalExample`.                                                                                                             | Removal receipt and the erased marker read at `originalPosition`.                                                                      | Removes the invented protected value. A different subject gives `NotRemovalExample`. The unavailable example gives `ErasureUnavailable`. See [Protected fields and removal on request](/removal). |
+| `native`    | `query` from `accounts.examples`, with optional `position`.                                                                                            | Result rows, `route`, `totalRows` and `truncated`.                                                                                     | Read-only Datomic Datalog, the database's query language. The API returns up to 200 rows, or HTTP 400 with the gateway's query or basis error.                                                    |
+| `load`      | Try `savesPerSecond: 0`, `readsPerSecond: 1`, `seconds: 1`.                                                                                            | Requested and completed counts, errors, and observed `p50Ms` and `p99Ms`, the middle and near-slowest sample times.                    | A nonzero save rate changes a dedicated toy subject. Two zero rates give `EmptyLoad`; a second concurrent run gives `LoadBusy`.                                                                   |
 
 A feed tick is a decimal string that marks a point in Datomic's log. The first returned
-record can be at that tick. A [recorded position](/pinned-reads) counts Triplex commits.
-[Change feed](/change-feed)
+record can be at that tick. A [recorded position](/pinned-reads) is the number of a Triplex commit.
+Feed cursors are described in [Change feed](/change-feed).
 
 The `erase` demonstration uses a separate database with one invented protected value. A
 protected value is one the store can [remove on request](/removal). The fixture accounts for
 the other actions share one database.
 
-## Follow a save through the feed, Publish and removal
+## Example sequence with a save, the feed, Publish and a removal
 
 1. Start `feed` with `{}` and keep `nextT`. Read `current` and send the `save` example.
    Send the `duplicate` example with the new position. The repeat returned the same receipt
    as its first submission.
-2. Read `feed` with the original tick as `fromT`. The two events named
+2. Read `feed` with the original tick as `fromT`. The two events contained the command IDs
    `playground-save:gate-save` and `playground-save:gate-retry`. Passing the same tick
    again returned those two events. To continue, use the new `nextT`.
 3. Send the `publish` example from the table. The saved status was `Review`, so the first answer
-   said `Review required` at position `92`. Poll `release` with the returned ID until progress
+   was `Review required` at position `92`. Poll `release` with the returned ID until progress
    is `complete`. The lab run wrote all 16 answers.
 4. Send `erase` with both IDs from `removalExample`. The lab reply showed
    `records[0].value.type: "erased"` at `originalPosition: 1` and recorded the removal at position
    `2` in the separate database.
 
-## Query across two subjects with the playground API
+## Datalog query across two subjects with the playground API
 
 Send this Datomic Datalog string as the `query` field to `POST /api/native`. Datalog is Datomic's
-query language. This example asks it to return the IDs of two invented subjects.
+query language. This example query returns the IDs of two invented subjects.
 
 ```text
 [:find ?first ?second :in $ $rules :where
@@ -88,12 +89,13 @@ The lab run returned `totalRows: 1`. The first row held the two IDs as
 
 Use `account: "deep-1"` and `subject: 1` where the table says **subject**. Where it says
 **entity**, pass `entity: "acct/deep-1/pl:00000001"` for the subject's root record. `root` accepts
-that same record ID in tools such as `read_subject`. A **basis** says which facts a read can see,
+that same record ID in tools such as `read_subject`. A **basis** specifies which facts a read includes,
 for example `{ "position": 89 }` on a run that has reported position 89.
 
-Define the invented `Review` type before trying tools whose examples use it. A type says which
-attributes a record can hold, such as text in `:review/outcome`. Use the catalogue for complete
-inputs, allowed values and defaults. [Pinned reads](/pinned-reads) · [Console tour](/console)
+Define the invented `Review` type before trying tools whose examples use it. A type specifies which
+attributes a record can have, such as text in `:review/outcome`. Use the catalogue for complete
+inputs, allowed values and defaults. A basis is explained in [Positions and pinned reads](/pinned-reads), and
+the ways to call a tool are described in [Console and MCP tools](/console).
 
 | Tool                   | Main inputs and example                                                                                                                            | Result and common refusal                                                                                                                                       |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -117,15 +119,15 @@ inputs, allowed values and defaults. [Pinned reads](/pinned-reads) · [Console t
 
 The playground builds a question index over `:person/name` and `:person/status` before it opens
 the Console. Each question runs inside one account at a named position and valid time.
-In the Console you can compare a complete count with another account at that same cut.
+In the Console you can compare a complete count with another account at the same position and valid time.
 
-| Tool                  | Main inputs and example                                                                                                                                | Result                                                                                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_kinds`          | `account: "deep-1"`, optional `basis` and `ceilingMs`.                                                                                                 | ID prefix groups and their counts. A stopped count reports `countExact: false`. An unknown account gives `UnknownAccount`.                                    |
-| `describe_kind`       | `account: "deep-1"`, `prefix` from `list_kinds`, optional `shape`, `basis`, `sample`.                                                                  | Fields and example values seen on a sample. An unknown account gives `UnknownAccount`.                                                                        |
-| `indexed_attributes`  | `account: "deep-1"`, optional `kind` with a returned prefix.                                                                                           | Fields that the database index covers. An index lets the store find matching values without reading every subject. An unknown account gives `UnknownAccount`. |
-| `list_ids`            | Account, optional `prefix`, `shape`, `basis`, `result`, `limit`, `order`, `cursor`, `ceilingMs`.                                                       | ID page or count at a recorded position. A cursor changed by the caller can give `CursorMismatch`.                                                            |
-| `ask_across_subjects` | Account and `kind`, with optional `where`, `result`, `basis` and paging controls. For example, request `result: "count"` for a kind from `list_kinds`. | Rows or aggregates, the basis, the route used and whether the result is complete. A count per value without `of` gives `InvalidInput`.                        |
+| Tool                  | Main inputs and example                                                                                                                                | Result                                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_kinds`          | `account: "deep-1"`, optional `basis` and `ceilingMs`.                                                                                                 | ID prefix groups and their counts. A stopped count reports `countExact: false`. An unknown account gives `UnknownAccount`.                                       |
+| `describe_kind`       | `account: "deep-1"`, `prefix` from `list_kinds`, optional `shape`, `basis`, `sample`.                                                                  | Fields and example values seen on a sample. An unknown account gives `UnknownAccount`.                                                                           |
+| `indexed_attributes`  | `account: "deep-1"`, optional `kind` with a returned prefix.                                                                                           | Fields that the database index covers. The store uses an index to find matching values without reading every subject. An unknown account gives `UnknownAccount`. |
+| `list_ids`            | Account, optional `prefix`, `shape`, `basis`, `result`, `limit`, `order`, `cursor`, `ceilingMs`.                                                       | ID page or count at a recorded position. A cursor changed by the caller can give `CursorMismatch`.                                                               |
+| `ask_across_subjects` | Account and `kind`, with optional `where`, `result`, `basis` and paging controls. For example, request `result: "count"` for a kind from `list_kinds`. | Rows or aggregates, the basis, the route used and whether the result is complete. A count per value without `of` gives `InvalidInput`.                           |
 
 In the lab run, the tools at position `94` agreed with native reads. The kind `pl:{8 digits}`
 had 16 root records in `deep-1`. The ID list ran from `acct/deep-1/pl:00000001` through
@@ -136,8 +138,8 @@ for status `Review`, including the subject saved in the preceding example.
 ## Console tools that write data
 
 These tools require a working copy, which is a database the Console connection permits you to
-change. Read the receipt and Journal before retrying a write whose reply was lost.
-[Console tour](/console)
+change. Read the receipt and the Journal before you retry a write whose reply was lost.
+The Journal screen is described in [Console and MCP tools](/console).
 
 | Tool                 | Main inputs and example                                                                                                         | Result, effect and common refusal                                                                                                    |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |

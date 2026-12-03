@@ -4,7 +4,7 @@ description: Reference for the playground's JSON API, with discovery, the reply 
 
 # Local API reference
 
-This page is the reference for the playground's JSON API. The [Getting started guide](/getting-started) uses the same actions one at a time, and the [Local API cheatsheet](/local-api-cheatsheet) lists every action with a request body.
+This page is the reference for the playground's JSON API. The Getting started guide, which begins with the [Introduction](/getting-started), explains the same actions one page at a time, and the [Local API cheatsheet](/local-api-cheatsheet) lists every action with a request body.
 
 Use the address labeled **Triplex playground**. The application programming interface (API) accepts JSON requests over HTTP on the local machine. An action is one operation, such as `current` to read a subject's current facts.
 
@@ -14,7 +14,7 @@ Local client → playground API → Datomic gateway → Datomic → PostgreSQL
 
 The [gateway](/architecture) sends the database request to Datomic.
 
-## Discover the actions
+## Action discovery
 
 1. Set `PLAYGROUND_API` in your shell to the printed playground address without a trailing slash.
 2. Fetch the OpenAPI document. It reports `openapi: 3.1.0` and 13 actions under `paths`.
@@ -29,16 +29,16 @@ The [gateway](/architecture) sends the database request to Datomic.
    curl --silent --show-error -H 'Content-Type: application/json' -d '{}' "$PLAYGROUND_API/api/accounts"
    ```
 
-| Address         | Method | Returns                                                         |
-| --------------- | ------ | --------------------------------------------------------------- |
-| `/health`       | `GET`  | `{"ready":true}` with HTTP 200, or `{"ready":false}` with 503   |
-| `/openapi.json` | `GET`  | The actions and their input schemas                             |
-| `/api/<action>` | `POST` | The action's reply                                              |
-| `/mcp`          | `POST` | The same actions for a [Model Context Protocol client](/agents) |
+| Address         | Method | Returns                                                                                                 |
+| --------------- | ------ | ------------------------------------------------------------------------------------------------------- |
+| `/health`       | `GET`  | `{"ready":true}` with HTTP 200, or `{"ready":false}` with 503                                           |
+| `/openapi.json` | `GET`  | The actions and their input schemas                                                                     |
+| `/api/<action>` | `POST` | The action's reply                                                                                      |
+| `/mcp`          | `POST` | The same actions for a Model Context Protocol client, as described in [MCP client connections](/agents) |
 
 ## Reply fields
 
-| Field      | What it tells you                                                                                                                                                                                                                                                 |
+| Field      | Meaning                                                                                                                                                                                                                                                           |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ok`       | Whether the action succeeded.                                                                                                                                                                                                                                     |
 | `records`  | Results of the action. A fact row has `entityId`, `attribute`, `value`, `validFrom`, `validTo`, `assertionId` and `recordedPosition`.                                                                                                                             |
@@ -56,15 +56,15 @@ Earlier read at position 46 → Log-0sbyl5n
 Current read at position 89 → Log-11a2vw8
 ```
 
-## Save and recover the receipt
+## Save and receipt recovery
 
 1. Send `POST /api/save` with the subject, the position returned by `current` as `expectedPosition`, and a new `commandId` for each intended save.
 2. Set `changes`, for example `{":person/note":"Synthetic-gate-edit",":person/status":"Review"}`. The release check returned both values in `records` and the save's receipt at position `90`.
 3. Send the same JSON again to recover the receipt. To see both replies together, use `POST /api/duplicate` with a fresh `commandId` and the latest `expectedPosition`. The release check returned `duplicate: false` and `duplicate: true` with the same receipt at position `91`.
 
-[Saving facts](/saving-facts) explains each field.
+Each field of the request and the receipt is explained in [Saves and receipts](/saves-and-receipts).
 
-## Retry a save using its error code
+## Retry rules by error code
 
 | Reply                                               | What to do                                                                                                                              |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -74,6 +74,6 @@ Current read at position 89 → Log-11a2vw8
 | HTTP 409 `PublishBusy` or `LoadBusy`                | Wait for the active work to finish. The service refused the new operation.                                                              |
 | HTTP 400, 403, 404, 413 or 415                      | Fix the reported input, request address, target, body size or content type. The JSON body limit is 96,000 bytes.                        |
 | Connection loss, timeout or HTTP 500 after a `save` | Resend the exact original save, including `commandId`, `expectedPosition` and `changes`, while the same playground instance is running. |
-| Uncertain outcome for another write                 | Inspect its result before trying the write again. [Tool-specific behavior](/tools)                                                      |
+| Uncertain outcome for another write                 | Inspect its result before you send the write again. The behavior of each tool is listed in the [Tool catalogue](/tools).                |
 
-[Errors](/errors) lists every code. Start with a fresh read after restarting the playground because stopping removes its database.
+Every code is listed in [Error codes](/error-codes). After you restart the playground, begin with a new read, because the stop command removes the database.

@@ -1,15 +1,15 @@
 ---
-description: Check readiness, resolve a port conflict and stop a partial playground run.
+description: How to check readiness, resolve a port conflict and stop a playground run that did not finish starting.
 ---
 
-# Diagnose a local startup failure
+# Troubleshooting
 
-Read the terminal where you ran `pnpm playground start`. Start the walkthrough when
-`Triplex Console:` and `OpenAPI:` appear. [Getting started](/getting-started)
+Read the output in the terminal where you ran `pnpm playground start`. The playground is ready when
+the lines `Triplex Console:` and `OpenAPI:` appear, as described in the [Introduction](/getting-started).
 
-## Check whether the playground is ready
+## Readiness messages
 
-| What you see                                             | What is happening                                                                                                                    |
+| Output                                                   | Meaning                                                                                                                              |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `Starting the Datomic stack and loading synthetic data…` | Startup has begun. This line appears before the dependency install and database setup finish.                                        |
 | pnpm progress and workspace build output                 | The launcher is installing dependencies and building the code.                                                                       |
@@ -20,28 +20,28 @@ Read the terminal where you ran `pnpm playground start`. Start the walkthrough w
 Seeding writes the initial invented facts into the database after its services start. The small
 data set is in the checkout. The launcher prints the ready addresses after the Console starts.
 
-## Choose a different port
+## Port conflicts
 
-| Startup error                            | What to do                                                                                                                                                       |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Use a different port for each listener` | Give the playground API, Console, write gateway and read gateway different ports. A [gateway](/console) sends requests to Datomic.                               |
-| A playground port is in use              | Pass `0` to the option for that listener to choose a free port. The API, Console, write gateway and read gateway each have an option. [Port settings](/settings) |
+| Startup error                            | What to do                                                                                                                                                                  |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Use a different port for each listener` | Give the playground API, Console, write gateway and read gateway different ports. A [gateway](/console) sends requests to Datomic.                                          |
+| A playground port is in use              | Pass `0` to the option for that listener to choose a free port. The API, Console, write gateway and read gateway each have an option. See [Playground settings](/settings). |
 
-## Stop an incomplete start and retry
+## Stopping and repeating an incomplete start
 
 1. Run `pnpm playground stop` in another terminal at the same checkout. In the lab run,
    stop succeeded while `/health` still returned HTTP 503.
-2. Wait for `Stopped the playground and removed its database.` The lab API listener closed
-   and its Docker containers, volumes and network were gone.
+2. Wait for `Stopped the playground and removed its database.` In the lab run, the API listener closed
+   and its Docker containers, volumes and network were removed.
 3. Fix the cause shown in the first terminal. Run `pnpm playground start` again. The lab restart
    returned HTTP 200 from `/health` and reloaded the original note.
 
-## Diagnose download, Docker and stop errors
+## Download, Docker and stop errors
 
-| What you see                                               | What to do                                                                                                               |
+| Message or symptom                                         | Action                                                                                                                   |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Datomic download returns an HTTP error                     | Check the download connection and use the status code in the error to diagnose the failure.                              |
 | `Datomic distribution checksum mismatch`                   | The downloaded bytes differ from the pinned checksum. Retry after checking the download connection.                      |
 | Download, extraction or image build runs out of disk space | Check free disk space on the host and inside Docker. The unpacked distribution and Docker images both need space.        |
-| Docker reports it cannot connect to the daemon             | Start Docker and check that the terminal selects the local Docker service. [Settings](/settings)                         |
+| Docker reports it cannot connect to the daemon             | Start Docker and check that the terminal selects the local Docker service. See [Playground settings](/settings).         |
 | Stop cannot reach the launcher or the run has no owner yet | Press **Ctrl+C** in the terminal running the playground and wait for cleanup. Run `pnpm playground stop` again to check. |

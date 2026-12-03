@@ -1,14 +1,14 @@
 ---
-description: Read a subject's saves newest first, page through them, and read one field's stored rows.
+description: How to read a subject's saves from the journal, how to page through them, and how to read one field's stored rows.
 ---
 
-# History
+# Journal and field history
 
-This page reads the saves that changed a subject and the stored rows of one field. It builds on [Correcting and retiring](/correcting-and-retiring), which showed that withdrawn values stay stored.
+This page shows how to read the saves that changed a subject and the stored rows of one field. It follows [Corrections and retirements](/corrections-and-retirements), which showed that withdrawn values stay stored.
 
-## The journal lists a subject's saves
+## The journal
 
-The **journal** is the store's record of commits. Each journal entry is one save, with its position, when it was recorded, who made it, its command ID and its changes.
+The **journal** is the store's record of commits. Each journal entry describes one save. The entry contains the save's position, its record time, the name of whoever made it, its command ID and its changes.
 
 `Triples.transactionsForEntity` returns the journal entries that changed one subject, newest first. The example makes three saves and reads them two at a time.
 
@@ -23,9 +23,9 @@ node_modules/.bin/tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide
 { positions: [ 1 ], nextBeforePosition: undefined }
 ```
 
-The first page returns `snapshotPosition`, the position the whole scan is fixed at. Send it back on every later page with `nextBeforePosition` as `beforePosition`. Saves made after the first page do not shift the pages. Stop when `nextBeforePosition` is missing.
+The first page returns `snapshotPosition`, which is the position that the whole scan uses. Send `snapshotPosition` with every later request, and send the previous page's `nextBeforePosition` as `beforePosition`. Saves that commit after the first page do not change the later pages. The scan is complete when a page has no `nextBeforePosition`.
 
-## One journal entry
+## Fields of a journal entry
 
 An entry lists each change with its operation, attribute and value.
 
@@ -43,9 +43,9 @@ An entry lists each change with its operation, attribute and value.
 }
 ```
 
-`actor` is the name the save gave for who made it. The third save withdrew `Log-2` and added `Log-3`, so the entry has one `retract` and one `assert`.
+The `actor` field is the name that the save supplied for whoever made it. The third save withdrew `Log-2` and added `Log-3`, so the entry has one `retract` and one `assert`.
 
-## Read the journal through the playground API
+## The journal through the playground API
 
 The `history` action returns the same entries for a playground subject.
 
@@ -55,7 +55,7 @@ curl --silent -H 'Content-Type: application/json' \
   http://127.0.0.1:4186/api/history
 ```
 
-Output from the fresh small data set, reformatted and trimmed to one change per save:
+The fresh small data set returns the following output, which is reformatted and trimmed to one change per save here.
 
 ```text
 {
@@ -82,11 +82,11 @@ Output from the fresh small data set, reformatted and trimmed to one change per 
 }
 ```
 
-The subject has six saves. The reply's `position` is the scan's `snapshotPosition`. For another page, send it as `snapshotPosition` and the reply's `nextBeforePosition` as `beforePosition`. A `null` `nextBeforePosition` means there are no more pages.
+The subject has six saves. The reply's `position` is the scan's `snapshotPosition`. To request another page, send that value as `snapshotPosition` and send the reply's `nextBeforePosition` as `beforePosition`. A `nextBeforePosition` of `null` means that there are no more pages.
 
-`tripleId` is the SDK's name for an assertion ID.
+The `tripleId` field is the SDK's name for an assertion ID.
 
-A boundary without a snapshot is refused with HTTP status 400.
+The API refuses a `beforePosition` without a `snapshotPosition` with HTTP status 400.
 
 ```sh
 curl --silent -H 'Content-Type: application/json' \
@@ -98,9 +98,9 @@ curl --silent -H 'Content-Type: application/json' \
 {"records":[],"receipt":null,"position":null,"ok":false,"timings":{...},"error":{"code":"MissingSnapshotPosition","message":"Pass snapshotPosition with beforePosition"}}
 ```
 
-## Read one field's stored rows
+## Field history
 
-Field history is every stored row of one attribute on one record, including withdrawn rows. The Console tool `field_history` returns it.
+**Field history** is every stored row of one attribute on one record, including withdrawn rows. The Console tool `field_history` returns the field history.
 
 ```sh
 curl --silent -H 'Content-Type: application/json' \
@@ -108,7 +108,7 @@ curl --silent -H 'Content-Type: application/json' \
   http://127.0.0.1:4187/api/tools/field_history
 ```
 
-Output from the fresh small data set, trimmed:
+The fresh small data set returns the following output, which is trimmed here.
 
 ```text
 {
@@ -134,14 +134,14 @@ Output from the fresh small data set, trimmed:
 }
 ```
 
-Each row shows both times. The first row was recorded at position 6 and withdrawn at position 85. The other two rows were recorded at position 85 and are live.
+Each row contains both the valid interval and the record time. The first row was recorded at position 6 and withdrawn at position 85. The other two rows were recorded at position 85 and are live.
 
-With the SDK, `Triples.history` returns the same rows for a whole record, as the last example in [Correcting and retiring](/correcting-and-retiring) showed.
+With the SDK, `Triples.history` returns the same rows for a whole record, as the last example in [Corrections and retirements](/corrections-and-retirements) shows.
 
-## Cost follows how often the subject was saved
+## Cost of a field history read
 
-`field_history` reads the record's whole history and then keeps the rows of one attribute. A record that was saved many times takes longer to read. Use `limit` to cap the rows returned. The reply always reports `totalRows`.
+`field_history` reads the record's whole history and then keeps the rows of one attribute. A record that has been saved many times takes longer to read. Use `limit` to set the maximum number of rows returned. The reply always reports `totalRows`.
 
-## Next
+## Next page
 
-[Positions and pinned reads](/pinned-reads) reads a subject exactly as it was at one of these positions.
+The next page is [Positions and pinned reads](/pinned-reads). It shows how to read a subject exactly as the store had recorded it at one of these positions.

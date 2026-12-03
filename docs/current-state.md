@@ -2,13 +2,13 @@
 
 The 0.1 release decision accepts the earlier performance results as close enough for internal use. Open performance targets move to 0.2. The results below came from earlier tests on dedicated physical servers.
 
-Matched scorecard at both database sizes. Measured after the release candidate.
+The matched scorecard at both database sizes has not been measured. The measurement is planned for after the release candidate.
 
 ## Fresh and one-billion-record workloads
 
 The fresh database held about 430 million Datomic records and ten deep accounts of 100,000 subjects each. Deep accounts have many facts per subject. The aged copy held 1,000,251,169 records. Aging added many saves to a subset of subjects, so rereading the same subject and reading randomly selected subjects could do different work.
 
-**How to read the numbers.** `p50` is the median time, and `p99` is the time at or below which 99 percent of observations fell. Goodput counts correct reads completed per second. Each row has several targets. A result can meet one and miss another or still need a different workload or more samples.
+**Definitions of the measures.** `p50` is the median time, and `p99` is the time at or below which 99 percent of observations fell. Goodput counts correct reads completed per second. Each row has several targets. A result can meet one and miss another or still need a different workload or more samples.
 
 ## Nine performance priorities at both sizes
 
@@ -28,15 +28,15 @@ The verdicts are in fresh and one-billion-record order. Each row links to the fu
 
 ### P1 Pinned reads
 
-**Target.** At 256 readers, require zero wrong reads, at least the 64-reader goodput, writer p99 ≤ 1.25× the no-reader baseline, and no save wait over 2 s. At one billion, require read p99 ≤ 100 ms in memory and ≤ 300 ms out of memory. At 1,024 readers, require at least 0.9× the 256-reader goodput, writer p99 ≤ 2× baseline, zero wrong reads and recovery within 60 s. [Pinned reads](/pinned-reads)
+**Target.** At 256 readers, require zero wrong reads, at least the 64-reader goodput, writer p99 ≤ 1.25× the no-reader baseline, and no save wait over 2 s. At one billion, require read p99 ≤ 100 ms in memory and ≤ 300 ms out of memory. At 1,024 readers, require at least 0.9× the 256-reader goodput, writer p99 ≤ 2× baseline, zero wrong reads and recovery within 60 s. Pinned reads are described in [Positions and pinned reads](/pinned-reads).
 
-**Measured.** Fresh goodput fell from 1,560.8 reads/s at 64 readers to 893.2 reads/s at 256, with p99 of 860.16 ms at 256 and 2,375.68 ms at 1,024. The aged one-core reader managed 18.3 reads/s with p99 of 13,584.375 ms at 256. A separate aged test with tuning, 256 readers and saves measured p99 of 99.33 ms on repeated reads at an old position and 112.13 ms near the latest commit. The fresh card and the separate tuned test did not group reads by whether the data was already in memory, so they cannot decide the split latency targets.
+**Measured.** Fresh goodput fell from 1,560.8 reads/s at 64 readers to 893.2 reads/s at 256, with p99 of 860.16 ms at 256 and 2,375.68 ms at 1,024. The aged one-core reader completed 18.3 reads/s with p99 of 13,584.375 ms at 256. A separate aged test with tuning, 256 readers and saves measured p99 of 99.33 ms on repeated reads at an old position and 112.13 ms near the latest commit. The fresh card and the separate tuned test did not group reads by whether the data was already in memory, so they cannot be used to judge the two separate latency targets.
 
-**Likely cause and next check.** The old lookup walked commits written after the requested position, and the one-core reader allowed only one read at a time. Repeat the reader load levels with both pinned options on. Group results by whether reads need storage and check sustained saves and recovery.
+**Likely cause and next check.** The old lookup read commits written after the requested position, and the one-core reader allowed only one read at a time. Repeat the reader load levels with both pinned options on. Group results by whether reads need storage and check sustained saves and recovery.
 
 ### P2 Commits
 
-**Target.** With 256 readers, aim for p50 ≤ 10 ms and p99 ≤ 50 ms for saves of 5 to 10 or 11 to 25 facts, and p99 ≤ 100 ms for saves of 26 to 50 facts. Require exact immediate readback, the original receipt on retries and a limit on how many saves can wait in the queue. [SDK save and retry example](/sdk)
+**Target.** With 256 readers, aim for p50 ≤ 10 ms and p99 ≤ 50 ms for saves of 5 to 10 or 11 to 25 facts, and p99 ≤ 100 ms for saves of 26 to 50 facts. Require exact immediate readback, the original receipt on retries and a limit on how many saves can wait in the queue. Saves and retries are described in the [SDK reference](/sdk).
 
 **Measured.** The fresh reference workload with a bounded save queue and active readers recorded 5.60 ms p50 and 22.53 ms p99. A separate subject-save run at 394 offered rows/s had 41.5 ms p99 in its second half. The aged 90 s subject-save test reported p50 and p99 pairs of 5.663 / 57.599, 8.959 / 40.959, 9.343 / 44.031 and 11.391 / 46.591 ms at 50, 235, 394 and 620 offered rows/s, respectively. The separate tuned test with 256 readers recorded save p99 of 52.48 and 64.77 ms at two pinned positions.
 
@@ -44,7 +44,7 @@ The verdicts are in fresh and one-billion-record order. Each row links to the fu
 
 ### P3 Ordered feed
 
-**Target.** With 256 readers, require zero gaps or changes out of order for a subject, exact resume without duplicate effects, and p99 ≤ 250 ms to durable processing. Processing is durable once the consumer saves its work and the position it will resume from. [Change feed](/change-feed)
+**Target.** With 256 readers, require zero gaps or changes out of order for a subject, exact resume without duplicate effects, and p99 ≤ 250 ms to durable processing. Processing is durable once the consumer saves its work and the position it will resume from. The feed is described in [Change feed](/change-feed).
 
 **Measured.** At each age, 1,260 ordered changes matched. Fresh time from request dispatch to feed observation had p99 of 98.303 ms across the workload. At one billion it was 30.6 ms at 256 readers and 288.767 ms across the whole workload. Durable processing and resume after a crash were unmeasured at both sizes.
 
@@ -60,7 +60,7 @@ The verdicts are in fresh and one-billion-record order. Each row links to the fu
 
 ### P5 Publish
 
-**Target.** For each 100,000-subject account, within 1 s of seeing the release, the permanent record must fix the notices owed and every read must return the new answers. Live read and save p99 must stay within 1.5× the no-Publish run. The original sweep target gives the full evaluation and publication 100 s. Time to finish writing the background answers and notices is measured separately. [Publish](/publish)
+**Target.** For each 100,000-subject account, within 1 s of seeing the release, the permanent record must fix the notices owed and every read must return the new answers. Live read and save p99 must stay within 1.5× the no-Publish run. The original sweep target gives the full evaluation and publication 100 s. Time to finish writing the background answers and notices is measured separately. Publish is described in [Entity types and releases](/publish).
 
 **Measured.** A separate fresh run returned correct answers within 1 s for 100 of 100 small releases and 120 of 120 large releases. At 39.4 saves/s, save p99 rose to 1.7 to 2.3× the comparison run. The held fresh card had no Publish measurement. The aged card had no qualifying window for live ratios, time to the first correct answer or background completion.
 
@@ -96,25 +96,25 @@ The verdicts are in fresh and one-billion-record order. Each row links to the fu
 
 **Measured.** A separate fresh drill with option B lost zero of 2,830 acknowledged saves and kept reads running. The first save protected by two copies took 603.4 s. A separate planned move took 14.1 s and lost zero acknowledged saves. There was no qualifying two-machine drill at one billion, so loss, recovery time, read continuity and move duration remain unmeasured at that size.
 
-**Likely cause and next check.** Option B waits for a second copy and spent most of the time copying and checking the starting data. Repeat the two-machine drill at both sizes and check that old receipts, read positions and feed cursors still work. [Roadmap](/roadmap)
+**Likely cause and next check.** Option B waits for a second copy and spent most of the time copying and checking the starting data. Repeat the two-machine drill at both sizes and check that old receipts, read positions and feed cursors still work. The failover options are listed in the [Roadmap](/roadmap).
 
 ## Source and settings for the measured runs
 
 - **Fresh card.** Source `92f8e6c30` used an ordered writer with six save credits, which allow up to six saves in flight. The main profile used a Java 25 transactor, one read core and a separate device for the write-ahead log, which PostgreSQL uses to recover committed writes.
 - **Aged card.** Source `090c189a8`, with results formatted by `6c4f9e4fe`, used the `server-32` profile with one read core and a 32 GiB transactor object cache. The main run used 90 s windows, returning save credits as writes completed, and one commit per subject's save.
-- **Tuned pinned reads at one billion.** The separate `RD3` test used both pinned options, three read cores, a 3 GiB reader cache and about 23 subject saves/s. [Release profile](/profile)
+- **Tuned pinned reads at one billion.** The separate `RD3` test used both pinned options, three read cores, a 3 GiB reader cache and about 23 subject saves/s. The pinned options are described in the [Release profile](/profile).
 - **Separate fresh tests.** Publish used the `f5f8c09ff` runner, the import comparison used `0f12be1de`, and the two-machine drill used `b03e806fd`.
 
 ## Known limits
 
-| Limit                                        | Effect in 0.1                                                                                                                                                                                                                                                            |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Derived copies option                        | Removal from stored copies such as notice and delivery records requires separate verification. The option is outside the 0.1 profile. [Roadmap](/roadmap)                                                                                                                |
-| Removal suite 7 under the database-wide rule | Some database-wide completion cases leave the removal acknowledgment record incomplete. The profile sets `TX2_REMOVAL_WORKER_DATABASE_WIDE=0` and `TX2_REMOVAL_WORKER_COMPLETE_MS=0`. The reported suite 7 result used the per-account rule. [Release profile](/profile) |
-| Stored-function identity                     | The order in which gateway code loads can change generated names and therefore the hash of a stored function, even when its behavior is unchanged. Check function identities before using a new gateway build with an existing database.                                 |
+| Limit                                        | Effect in 0.1                                                                                                                                                                                                                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Derived copies option                        | Removal from stored copies such as notice and delivery records requires separate verification. The option is outside the 0.1 profile. See [Roadmap](/roadmap).                                                                                                                |
+| Removal suite 7 under the database-wide rule | Some database-wide completion cases leave the removal acknowledgment record incomplete. The profile sets `TX2_REMOVAL_WORKER_DATABASE_WIDE=0` and `TX2_REMOVAL_WORKER_COMPLETE_MS=0`. The reported suite 7 result used the per-account rule. See [Release profile](/profile). |
+| Stored-function identity                     | The order in which gateway code loads can change generated names and therefore the hash of a stored function, even when its behavior is unchanged. Check function identities before using a new gateway build with an existing database.                                      |
 
 ### Protected reads and feed recovery
 
-Read protected values by subject or assertion ID on a supported route. A protected value is never looked up by value. The playground branch configures its removal demo, and a clean-clone run returned HTTP 200 with a receipt and checked the marker at the original position. This result covers one invented value in the demo database. [Removal on request](/removal)
+Read protected values by subject or assertion ID on a supported route. A protected value is never looked up by value. The playground branch configures its removal demo, and a clean-clone run returned HTTP 200 with a receipt and checked the marker at the original position. This result covers one invented value in the demo database. Removal is described in [Protected fields and removal on request](/removal).
 
-Replay through the aged database's older irregular journal still needs a recovery check. Run it before relying on a saved feed cursor from before the end of the aging load. [Roadmap](/roadmap)
+Replay through the aged database's older irregular journal still needs a recovery check. Run it before relying on a saved feed cursor from before the end of the aging load. The replay check is listed in the [Roadmap](/roadmap).

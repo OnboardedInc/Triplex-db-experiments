@@ -1,18 +1,18 @@
 ---
-description: Define an entity type, commit it as a release, move the live reference, and publish a release in the playground.
+description: How to define an entity type, commit it as a release, set the live reference, and publish a release in the playground.
 ---
 
 # Entity types and releases
 
-This page defines an entity type, commits it as a release and saves a record the type checks. It builds on [Value types](/value-types) and [Saving facts](/saving-facts). The facts saved so far had no declared shape.
+This page shows how to define an entity type, commit it as a release, and save a record that is checked against the type. It follows [Value types](/value-types) and [Saves and receipts](/saves-and-receipts). The facts saved on earlier pages were not checked against any type.
 
-## An entity type declares a record's attributes
+## Entity types
 
-An **entity type** is a named set of attributes a record can hold. Each attribute has a key and a value type. The type says which attributes are required and whether an attribute holds one value or many.
+An **entity type** is a named set of attributes that a record can have. Each attribute has a key and a value type. The type specifies which attributes are required and whether an attribute has one value or many.
 
 <<< @/snippets/guide/entity-types.ts#define
 
-`Attribute` and `EntityType` come from `@triplex-build/triplex/config`. An attribute is defined once and can be used by several types. `Attribute.use` sets what one type requires of it.
+`Attribute` and `EntityType` are exported from `@triplex-build/triplex/config`. An attribute is defined once and can be used by several types. `Attribute.use` sets the requirements that one type places on the attribute.
 
 | Constructor         | Accepts in TypeScript                 | Stored [value type](/value-types) |
 | ------------------- | ------------------------------------- | --------------------------------- |
@@ -26,13 +26,13 @@ An **entity type** is a named set of attributes a record can hold. Each attribut
 | `Attribute.enumOf`  | One of the listed strings             | `string`                          |
 | `Attribute.ref`     | The ID of a record of the target type | `ref`                             |
 
-`Attribute.use` takes `required`, `cardinality` (`"one"` or `"many"`) and `unique`. Uniqueness is declared in the type and is not enforced by the Datomic store in 0.1.
+`Attribute.use` accepts `required`, `cardinality` (`"one"` or `"many"`) and `unique`. Uniqueness is declared in the type and is not enforced by the Datomic store in 0.1.
 
-## A release is a saved set of definitions
+## Releases and references
 
 A **release** is an unchangeable saved set of definitions, such as the `Review` type. A **reference** is a name that points to one release. The Console and these examples use two references, `test` and `live`.
 
-`ConfigStore.commit` saves the definitions as a release and points a reference at it. `setRef` moves a reference to an existing release.
+`ConfigStore.commit` saves the definitions as a release and sets a reference to that release. `setRef` sets a reference to an existing release.
 
 <<< @/snippets/guide/entity-types.ts#release
 
@@ -44,11 +44,11 @@ node_modules/.bin/tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide
 { label: 'reviews-1', id: 'sha256-...', position: 1 }
 ```
 
-A release is stored as facts, so committing one is a save with a receipt and a position. The release ID is a hash of its content. Moving `live` back to an older release is how a release is rolled back, and it changes no stored fact.
+A release is stored as facts, so a release commit is a save with a receipt and a position. The release ID is a hash of the release's content. To roll back a release, set `live` to an older release. A rollback changes no stored fact.
 
-## Save a record of the type
+## A save that is checked against the type
 
-A save names the type, the release it was checked against and the rules to enforce.
+A checked save contains the entity type, the ID of the release that it was checked against, and the rules to enforce.
 
 <<< @/snippets/guide/entity-types.ts#save
 
@@ -56,11 +56,11 @@ A save names the type, the release it was checked against and the rules to enfor
 { position: 3, facts: 1 }
 ```
 
-`Review.outcome.assertion("pending")` builds the attribute and typed value. TypeScript refuses a value outside `"pending"` and `"approved"` at compile time.
+`Review.outcome.assertion("pending")` returns the attribute key and the typed value. TypeScript refuses a value outside `"pending"` and `"approved"` at compile time.
 
-## What a save that breaks the type returns
+## Saves that break the type
 
-A record without its required attribute is refused with `ConstraintViolationError`.
+The store refuses a record without its required attribute with `ConstraintViolationError`.
 
 <<< @/snippets/guide/entity-types.ts#refused
 
@@ -73,11 +73,11 @@ ConstraintViolationError
 }
 ```
 
-Nothing was written. The rules run only when the save passes `enforce`. A save without it is not checked against the type.
+The store wrote nothing. The store applies the rules only when the save passes `enforce`. A save without `enforce` is not checked against the type.
 
-## Define a type in the Console
+## Entity types in the Console
 
-The Console tool `define_entity_type` does the same without code. It commits a new release, moves `test`, and moves `live` unless `moveLive` is `false`. [The Console and agents](/console) explains how to call Console tools.
+The Console tool `define_entity_type` defines a type without code. It commits a new release, sets `test` to the new release, and also sets `live` unless `moveLive` is `false`. The ways to call a Console tool are described in [Console and MCP tools](/console).
 
 ```json
 {
@@ -94,9 +94,9 @@ The Console tool `define_entity_type` does the same without code. It commits a n
 }
 ```
 
-`valueType` is one of `text`, `number`, `integer`, `int64`, `boolean`, `date`, `instant`, `enumOf` or `ref`. An existing attribute keeps its value type.
+The `valueType` field is one of `text`, `number`, `integer`, `int64`, `boolean`, `date`, `instant`, `enumOf` or `ref`. An existing attribute keeps its value type.
 
-A fresh playground has no release yet. `list_entity_types` says so.
+A fresh playground has no release yet, as the reply from `list_entity_types` shows.
 
 ```sh
 curl --silent -H 'Content-Type: application/json' -d '{}' \
@@ -124,9 +124,9 @@ curl --silent -H 'Content-Type: application/json' -d '{}' \
 | `move_live`            | Points `live` at an existing release and returns a receipt.                                      |
 | `create_entity`        | Creates one record of a type in an account. A type outside the live release gives `UnknownType`. |
 
-## Publish a release in the playground
+## Publish in the playground
 
-**Publish** activates a release for an account. The playground's `publish` action saves a small policy as a release and moves the account's reference in one commit. The policy flags subjects whose status equals `reviewStatus`.
+**Publish** activates a release for an account. The playground's `publish` action saves a small policy as a release and moves the account's reference in one commit. The policy marks each subject whose status equals `reviewStatus` as `Review required`.
 
 ```json
 {
@@ -137,7 +137,7 @@ curl --silent -H 'Content-Type: application/json' -d '{}' \
 }
 ```
 
-The playground published while it loaded its data. The `accounts` action returns the latest of those replies as `firstRelease`. That release used `reviewStatus: "Active"`, so a status of `Review` got the answer `Clear`. Output from the fresh small data set, trimmed:
+The playground published while it loaded its data. The `accounts` action returns the latest of those replies as `firstRelease`. That release used `reviewStatus: "Active"`, so a subject with the status `Review` received the answer `Clear`. The fresh small data set returns the following output, which is trimmed here.
 
 ```text
 {
@@ -154,9 +154,9 @@ The playground published while it loaded its data. The `accounts` action returns
 }
 ```
 
-`records` holds the selected subject's answer, read at the receipt's position. The receipt's position stays at the activation. The reply's `position` follows the latest background write.
+The `records` field contains the selected subject's answer, which was read at the receipt's position. The receipt's position is the position of the activation and does not change. The reply's `position` is the position of the latest background write.
 
-After the first answer, a background job reads every subject of the account at the activation position and stores one answer each. Poll the `release` action with the `releaseId` to watch it.
+After the first answer, a background job reads every subject of the account at the activation position and stores one answer for each subject. To follow the job's progress, call the `release` action repeatedly with the `releaseId`.
 
 | `progress.state` | Meaning                                                           |
 | ---------------- | ----------------------------------------------------------------- |
@@ -164,15 +164,15 @@ After the first answer, a background job reads every subject of the account at t
 | `complete`       | Every subject of the account has a stored answer.                 |
 | `failed`         | The job stopped. `progress.error` names the error.                |
 
-## What Publish refuses
+## Publish refusals
 
 | Reply                      | Cause                                                                             |
 | -------------------------- | --------------------------------------------------------------------------------- |
 | HTTP 409 `PublishBusy`     | A release is committing, or this account is still writing answers. Wait and poll. |
 | HTTP 404 `ReleaseNotFound` | The `releaseId` is unknown or belongs to another account.                         |
 
-Progress lives in the playground process, so restarting the playground clears it. Publish under live traffic is not measured in 0.1. See [Scorecard and known limits](/current-state).
+The playground process holds the progress in memory, so a restart of the playground clears it. Publish under live traffic was not measured in 0.1, as recorded in [Measured results and known limits](/current-state).
 
-## Next
+## Next page
 
-[Questions across subjects](/questions) asks about every record of one kind at once.
+The next page is [Questions across subjects](/questions). It shows how to ask one question about every record of one kind.

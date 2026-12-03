@@ -1,16 +1,16 @@
 ---
-description: What Triplex is, how to start the playground, and how to run the two kinds of example this guide uses.
+description: What Triplex is, how to start the playground, and how to run the curl examples and the SDK examples that the guide uses.
 ---
 
 # Introduction
 
-This page says what Triplex is, starts the playground, and runs one read with each of the two tools the guide uses. Every later page builds on it.
+This page explains what Triplex is, how to start the playground, and how to run a read with curl and with the TypeScript SDK. Every later page uses these two tools.
 
-Triplex is a fact store. It keeps facts about subjects, remembers every earlier value, and can answer what was true on a date and what the store knew at an earlier point. Version 0.1 is an internal release that keeps all accounts in one Datomic database, with PostgreSQL storing the records on disk.
+Triplex is a fact store. It stores facts about subjects and keeps every earlier value. It can return the values that applied on a date and the values that the store had recorded at an earlier point. Version 0.1 is an internal release that keeps all accounts in one Datomic database, with PostgreSQL storing the records on disk.
 
-## What you need
+## Requirements
 
-Triplex 0.1 ships as a private source checkout. Get the repository URL and release revision from the release team, clone the repository and check out that revision.
+Triplex 0.1 is delivered as a private source checkout. Get the repository URL and release revision from the release team, clone the repository and check out that revision.
 
 | Requirement | Version or state           |
 | ----------- | -------------------------- |
@@ -32,25 +32,25 @@ The playground is a local copy of the store loaded with invented data. It runs a
    pnpm playground start
    ```
 
-3. Keep that terminal open. Use the connection lines when they appear.
+3. Keep that terminal open, and wait for the launcher to print the connection lines described below.
 
 The first start installs and builds the workspace, downloads and checks the Datomic distribution, prepares the Docker images and writes the small invented data set. The launcher then prints these lines.
 
-| Startup line          | Default address                      | What to use it for                                       |
-| --------------------- | ------------------------------------ | -------------------------------------------------------- |
-| `Triplex Console:`    | `http://127.0.0.1:4187/`             | Open the browser Console.                                |
-| `Triplex playground:` | `http://127.0.0.1:4186/`             | Call the local API.                                      |
-| `OpenAPI:`            | `http://127.0.0.1:4186/openapi.json` | Read the list of API actions and their inputs.           |
-| `MCP:`                | `http://127.0.0.1:4186/mcp`          | Connect a [Model Context Protocol client](/agents).      |
-| `claude mcp add`      | `triplex-playground-console`         | Register the Console tools for an [MCP client](/agents). |
+| Startup line          | Default address                      | What to use it for                                                                          |
+| --------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `Triplex Console:`    | `http://127.0.0.1:4187/`             | Open the browser Console.                                                                   |
+| `Triplex playground:` | `http://127.0.0.1:4186/`             | Call the local API.                                                                         |
+| `OpenAPI:`            | `http://127.0.0.1:4186/openapi.json` | Read the list of API actions and their inputs.                                              |
+| `MCP:`                | `http://127.0.0.1:4186/mcp`          | Connect a Model Context Protocol client, as described in [MCP client connections](/agents). |
+| `claude mcp add`      | `triplex-playground-console`         | Register the Console tools for an agent, as described in [MCP client connections](/agents). |
 
-If a line does not appear, see [Troubleshooting](/troubleshooting). To change a port, see [Settings](/settings).
+If a line does not appear, [Troubleshooting](/troubleshooting) lists the startup messages and their causes. The options that change a port are listed in [Playground settings](/settings).
 
-## Run a first read with curl
+## First read with curl
 
 The local API accepts JSON over HTTP. Each operation is called an action, and every action is a `POST` to `/api/<action>`. The examples in this guide use the default address.
 
-Check that the playground is ready.
+The following request checks that the playground is ready.
 
 ```sh
 curl --silent http://127.0.0.1:4186/health
@@ -60,7 +60,7 @@ curl --silent http://127.0.0.1:4186/health
 {"ready":true}
 ```
 
-List the first three subjects of the account `deep-1`.
+The next request lists the first three subjects of the account `deep-1`.
 
 ```sh
 curl --silent -H 'Content-Type: application/json' \
@@ -68,7 +68,7 @@ curl --silent -H 'Content-Type: application/json' \
   http://127.0.0.1:4186/api/people
 ```
 
-Output from the fresh small data set, reformatted:
+The fresh small data set returns the following output, which is reformatted here.
 
 ```text
 {
@@ -93,11 +93,11 @@ Output from the fresh small data set, reformatted:
 }
 ```
 
-Every reply has `ok`, `records`, `receipt`, `position` and `timings`. Later pages explain each one when it first matters, and they leave `timings` out of the printed output. Your timing numbers and trace IDs will differ.
+Every reply has `ok`, `records`, `receipt`, `position` and `timings`. Later pages explain each field where an example first uses it, and they omit `timings` from the printed output. The timing numbers and trace IDs in your replies will differ.
 
-The action is named `people` and the input field is named `personId` for historical reasons in this data set. Both refer to subjects.
+The action is named `people` and the input field is named `personId` because this data set kept its earlier names. Both names refer to subjects.
 
-A request without the JSON content type is refused.
+The API refuses a request that does not set the JSON content type.
 
 ```sh
 curl --silent -d '{}' http://127.0.0.1:4186/api/accounts
@@ -107,11 +107,11 @@ curl --silent -d '{}' http://127.0.0.1:4186/api/accounts
 {"ok":false,"records":[],"receipt":null,"position":null,"timings":{...},"error":{"code":"UnsupportedContentType","message":"Use application/json"}}
 ```
 
-The reply has HTTP status 415. [Errors](/errors) lists every code.
+The reply has HTTP status 415. Every code that the API returns is listed in [Error codes](/error-codes).
 
-## Run a first read with the TypeScript SDK
+## First read with the TypeScript SDK
 
-The software development kit (SDK) is the TypeScript library an application uses to save and read facts. Its examples in this guide run against a store held in memory, so they need no Docker and leave the playground untouched.
+The software development kit (SDK) is the TypeScript library an application uses to save and read facts. The SDK examples in this guide run against a store held in memory, so they do not need Docker and they do not change the playground.
 
 <<< @/snippets/guide/first-facts.ts
 
@@ -129,20 +129,20 @@ node_modules/.bin/tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide
 {"attribute":":person/status","value":{"type":"string","value":"Review"}}
 ```
 
-Every SDK example in the guide is a file under `docs/snippets/guide/` and runs the same way. The repository type-checks these files with `pnpm docs:check`.
+Every SDK example in the guide is a file under `docs/snippets/guide/`, and each file runs with the same command. The repository type-checks these files with `pnpm docs:check`.
 
 ## Stop the playground
 
 1. Save any receipt or response you want to keep.
 2. Open a second terminal in the same checkout.
-3. Stop the playground.
+3. Run the stop command.
 
    ```sh
    pnpm playground stop
    ```
 
-Stopping removes the run's Docker containers, volumes, network and built image. This deletes the local database and your edits. The command prints `Stopped the playground and removed its database.` after cleanup.
+The stop command removes the run's Docker containers, volumes, network and built image, which deletes the local database and your edits. The command prints `Stopped the playground and removed its database.` after cleanup.
 
-## Next
+## Next page
 
-[Subjects and facts](/concepts) explains what the two reads above returned.
+The next page is [Subjects and facts](/concepts). It defines the terms that describe what the two reads on this page returned.

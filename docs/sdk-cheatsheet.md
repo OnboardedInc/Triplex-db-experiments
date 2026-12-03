@@ -4,9 +4,9 @@ description: Every SDK call from the guide on one page, with what it returns and
 
 # SDK cheatsheet
 
-This page lists the SDK calls the guide used. Each row links to the page that explains it. `store` is the `Triples` service from `@triplex-build/triplex`.
+This page lists the SDK calls that the guide uses. Each row links to the page that explains the call. In the tables, `store` is the `Triples` service from `@triplex-build/triplex`.
 
-## Set up
+## Setup
 
 | To                | Write                                                                                    |
 | ----------------- | ---------------------------------------------------------------------------------------- |
@@ -15,7 +15,7 @@ This page lists the SDK calls the guide used. Each row links to the page that ex
 | Run on Datomic    | `makeDatomicRuntime({ url }).layer({ scope, capabilities })`. See [SDK reference](/sdk). |
 | Make a subject ID | `EntityId.make("acct/deep-1/pl:00000001")`                                               |
 
-## Values
+## Value constructors
 
 | Type       | Constructor                              |
 | ---------- | ---------------------------------------- |
@@ -28,39 +28,39 @@ This page lists the SDK calls the guide used. Each row links to the page that ex
 | `json`     | `json({ a: 1 })`                         |
 | `blob`     | `blob(hash, mimeType, size, filename?)`  |
 
-[Value types](/value-types) shows each one saved and read.
+A save and a read of each type are shown in [Value types](/value-types).
 
-## Save
+## Saves
 
-| To                         | Write                                                                                | Explained in                            |
-| -------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------- |
-| Add a fact                 | `{ op: "assert", entityId, attribute, value }`                                       | [Saving facts](/saving-facts)           |
-| Set its valid interval     | Add `validFrom` and `validTo` in milliseconds                                        | [Two kinds of time](/two-kinds-of-time) |
-| Withdraw a fact            | `{ op: "retract", id }`                                                              | [Saving facts](/saving-facts)           |
-| Save operations together   | `store.transact(operations, meta)`                                                   | [Saving facts](/saving-facts)           |
-| Name the save              | `meta.commandId`, `meta.actor`                                                       | [Saving facts](/saving-facts)           |
-| Guard against a stale read | `meta.preconditions: [{ _tag: "EntityState", entityId, tripleIds }]`                 | [Saving facts](/saving-facts)           |
-| Check against a type       | `meta.enforce: GraphConstraint.enforcement(Type.constraints)`, `meta.configSnapshot` | [Entity types and releases](/publish)   |
-| Find a save by command     | `store.transactionByCommand(commandId)`                                              | [Saving facts](/saving-facts)           |
+| To                         | Write                                                                                | Explained in                                              |
+| -------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| Add a fact                 | `{ op: "assert", entityId, attribute, value }`                                       | [Saves and receipts](/saves-and-receipts)                 |
+| Set its valid interval     | Add `validFrom` and `validTo` in milliseconds                                        | [Valid time and record time](/valid-time-and-record-time) |
+| Withdraw a fact            | `{ op: "retract", id }`                                                              | [Saves and receipts](/saves-and-receipts)                 |
+| Save operations together   | `store.transact(operations, meta)`                                                   | [Saves and receipts](/saves-and-receipts)                 |
+| Name the save              | `meta.commandId`, `meta.actor`                                                       | [Saves and receipts](/saves-and-receipts)                 |
+| Guard against a stale read | `meta.preconditions: [{ _tag: "EntityState", entityId, tripleIds }]`                 | [Saves and receipts](/saves-and-receipts)                 |
+| Check against a type       | `meta.enforce: GraphConstraint.enforcement(Type.constraints)`, `meta.configSnapshot` | [Entity types and releases](/publish)                     |
+| Find a save by command     | `store.transactionByCommand(commandId)`                                              | [Saves and receipts](/saves-and-receipts)                 |
 
 `transact` returns `{ txId, position, instant, triples, retracted }`.
 
-## Read
+## Reads
 
-| To                                    | Write                                                                          | Explained in                                        |
-| ------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------- |
-| Read a record's current facts         | `store.entity(id)`                                                             | [Subjects and facts](/concepts)                     |
-| Read as of a valid time               | `store.entity(id, { validAt })`                                                | [Two kinds of time](/two-kinds-of-time)             |
-| Read as recorded earlier              | `store.entity(id, { validAt, recordedAt })`                                    | [Two kinds of time](/two-kinds-of-time)             |
-| Read a subject and what it references | `store.reach(id, basis)`                                                       | [Subjects and facts](/concepts)                     |
-| Read every stored row                 | `store.history(id)`                                                            | [Correcting and retiring](/correcting-and-retiring) |
-| Read a record's saves                 | `store.transactionsForEntity(id, { limit, snapshotPosition, beforePosition })` | [History](/history)                                 |
-| Read the feed                         | `store.transactions({ after, limit, waitMs })`                                 | [The change feed](/change-feed)                     |
-| Read the latest position              | `store.currentPosition()`                                                      | [Positions and pinned reads](/pinned-reads)         |
-| Ask a Datalog query, one page         | `store.query(query, { basis, pageSize, cursor, includeBasis })`                | [Questions across subjects](/questions)             |
-| Ask a Datalog query, all rows         | `store.queryAll(query, { basis })`                                             | [Questions across subjects](/questions)             |
+| To                                    | Write                                                                          | Explained in                                                |
+| ------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| Read a record's current facts         | `store.entity(id)`                                                             | [Subjects and facts](/concepts)                             |
+| Read as of a valid time               | `store.entity(id, { validAt })`                                                | [Valid time and record time](/valid-time-and-record-time)   |
+| Read as recorded earlier              | `store.entity(id, { validAt, recordedAt })`                                    | [Valid time and record time](/valid-time-and-record-time)   |
+| Read a subject and what it references | `store.reach(id, basis)`                                                       | [Subjects and facts](/concepts)                             |
+| Read every stored row                 | `store.history(id)`                                                            | [Corrections and retirements](/corrections-and-retirements) |
+| Read a record's saves                 | `store.transactionsForEntity(id, { limit, snapshotPosition, beforePosition })` | [Journal and field history](/history)                       |
+| Read the feed                         | `store.transactions({ after, limit, waitMs })`                                 | [Change feed](/change-feed)                                 |
+| Read the latest position              | `store.currentPosition()`                                                      | [Positions and pinned reads](/pinned-reads)                 |
+| Ask a Datalog query, one page         | `store.query(query, { basis, pageSize, cursor, includeBasis })`                | [Questions across subjects](/questions)                     |
+| Ask a Datalog query, all rows         | `store.queryAll(query, { basis })`                                             | [Questions across subjects](/questions)                     |
 
-## Types and releases
+## Entity types and releases
 
 | To                  | Write                                                                 |
 | ------------------- | --------------------------------------------------------------------- |
@@ -71,11 +71,11 @@ This page lists the SDK calls the guide used. Each row links to the page that ex
 | Commit a release    | `config.commit({ label, objects: yield* Review.nodes, ref: "test" })` |
 | Move a reference    | `config.setRef("live", release.snapshot.id)`                          |
 
-`config` is `yield* ConfigStore.ConfigStore` from `@triplex-build/triplex/config`. [Entity types and releases](/publish) has the full example.
+In the table, `config` is `yield* ConfigStore.ConfigStore` from `@triplex-build/triplex/config`. The full example is in [Entity types and releases](/publish).
 
-## On the Datomic store
+## Calls on the Datomic store
 
-These come from `@triplex-build/triplex-datomic`.
+These functions and methods are exported from `@triplex-build/triplex-datomic`.
 
 | To                              | Write                                                                  | Explained in                                        |
 | ------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------- |
@@ -85,7 +85,7 @@ These come from `@triplex-build/triplex-datomic`.
 | Remove protected values         | `client.erase(db, commandId, selectors)`                               | [Protected fields and removal on request](/removal) |
 | Spot a pending declaration      | `isProtectedAttributePending(cause)`                                   | [Protected fields and removal on request](/removal) |
 
-## Errors
+## Error tags
 
 | `_tag`                         | Meaning                                       |
 | ------------------------------ | --------------------------------------------- |
@@ -95,9 +95,9 @@ These come from `@triplex-build/triplex-datomic`.
 | `ConstraintViolationError`     | The save breaks a rule of its entity type.    |
 | `WriteError`, `ReadError`      | The store could not write or read.            |
 
-[Errors](/errors) lists what to do for each.
+The action to take for each error is listed in [Error codes](/error-codes).
 
-## One program with the common calls
+## Example program with the common calls
 
 ```ts check
 import { EntityId, KvTriples, Triples, string } from "@triplex-build/triplex";

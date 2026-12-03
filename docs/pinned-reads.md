@@ -1,14 +1,14 @@
 ---
-description: What a position is, how to read a subject at one, and why an answer at a position does not change.
+description: What a position is, how to read a subject at a position, and why an answer at a position does not change.
 ---
 
 # Positions and pinned reads
 
-This page reads a subject at an exact position and explains why that answer stays the same. It builds on [History](/history), where each save had a position, and on [Two kinds of time](/two-kinds-of-time).
+This page shows how to read a subject at an exact position and explains why the answer at a position does not change. It follows [Journal and field history](/history), in which each save had a position, and [Valid time and record time](/valid-time-and-record-time).
 
-## A position numbers a commit
+## Positions
 
-A **position** is the store's number for one commit. Positions count up by commit order across the whole database, for every account. A save's receipt gives its position, and every read reply states the position it answered at.
+A **position** is the store's number for one commit. Positions increase in commit order across the whole database, and all accounts share one sequence. A save's receipt contains its position, and every read reply contains the position that the read used.
 
 ```text
 position:   6 ........ 76 ........ 85 ........ 89
@@ -17,13 +17,13 @@ position:   6 ........ 76 ........ 85 ........ 89
                        Review      Active      playground
 ```
 
-A position is more exact than a record time, because two commits can share a clock time and never share a position.
+A position is more exact than a record time, because two commits can have the same clock time but never the same position.
 
-## A pinned read fixes the position
+## Pinned reads
 
-A **pinned read** is a read at a named position. It sees every commit up to and including that position and nothing after it. A pinned read still needs a valid time, as in [Two kinds of time](/two-kinds-of-time).
+A **pinned read** is a read at a named position. It includes every commit up to and including that position and no later commit. A pinned read also uses a valid time, as described in [Valid time and record time](/valid-time-and-record-time).
 
-The Console tool `read_subject` takes the position in `basis`. [The Console and agents](/console) explains how to call Console tools.
+The Console tool `read_subject` accepts the position in `basis`. The way to call a Console tool with curl is described in [Console and MCP tools](/console).
 
 ```sh
 curl --silent -H 'Content-Type: application/json' \
@@ -31,7 +31,7 @@ curl --silent -H 'Content-Type: application/json' \
   http://127.0.0.1:4187/api/tools/read_subject
 ```
 
-Output from the fresh small data set, trimmed:
+The fresh small data set returns the following output, which is trimmed here.
 
 ```text
 {
@@ -56,28 +56,28 @@ Output from the fresh small data set, trimmed:
 }
 ```
 
-The same call without `basis` answers at position 89 with `Active`. The playground API's `earlier` action does the same job with `position` and `validAt`, as shown in [Two kinds of time](/two-kinds-of-time).
+The same call without `basis` uses position 89 and returns `Active`. The playground API's `earlier` action performs the same read with `position` and `validAt`, as shown in [Valid time and record time](/valid-time-and-record-time).
 
-## An answer at a position does not change
+## Why an answer at a position does not change
 
-Later saves get higher positions. They cannot add a commit at or below a position that already exists. A read at position 76 with one valid time returns the same facts today and after any number of later saves.
+Later saves receive higher positions. A later save cannot add a commit at or below a position that already exists. A read at position 76 with one valid time returns the same facts today and after any number of later saves.
 
-This is what makes a receipt useful. Keep the receipt's position with a decision, and anyone can later read exactly what the store held when the decision was made.
+For this reason, store the receipt's position with any decision that depends on the save. A later read at that position returns exactly what the store had recorded when the decision was made.
 
-There is one exception. After a [removal on request](/removal), a read at an earlier position shows a marker where the removed value was.
+Removal on request is the one exception. After a [removal on request](/removal), a read at an earlier position returns a marker in place of the removed value.
 
-## Compare two reads
+## Comparing two reads
 
-Fix one of the two times and move the other.
+To compare two reads, keep either the position or the valid time the same and change the other.
 
 | To compare                                       | Keep fixed | Change     |
 | ------------------------------------------------ | ---------- | ---------- |
 | Two dates as the store had them at one point     | `position` | `validAt`  |
 | What the store held about one date, then and now | `validAt`  | `position` |
 
-## Pin a read with the SDK
+## Pinned reads with the SDK
 
-A query returns the position it answered at when you pass `includeBasis`. Its `nextCursor` continues the same query at the same position and valid time, even after later saves.
+A query returns the position that it used when you pass `includeBasis`. The query's `nextCursor` continues the same query at the same position and valid time, even after later saves.
 
 <<< @/snippets/release/outputs.ts
 
@@ -89,13 +89,13 @@ node_modules/.bin/tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/relea
 {"receiptPosition":2,"current":"Review","earlier":"Active"}
 ```
 
-The cursor from before the save still reads `Active` after the save. The current read is at the receipt's position and reads `Review`.
+A read with the cursor from before the save still returns `Active` after the save. The current read uses the receipt's position and returns `Review`.
 
-With the Datomic client, pass the position as `basis.recordedPosition` and the valid time as `basis.validAt` to `DatomicClient.rows`. The [SDK reference](/sdk) shows how to build the client's layer.
+With the Datomic client, pass the position as `basis.recordedPosition` and the valid time as `basis.validAt` to `DatomicClient.rows`. The [SDK reference](/sdk) shows how to construct the layer for the Datomic store.
 
-## What a position ahead of the database returns
+## Reads at a position ahead of the head
 
-A position that no commit has reached yet is refused.
+The **head** is the latest position. The Console refuses a read at a position after the head.
 
 ```sh
 curl --silent -H 'Content-Type: application/json' \
@@ -112,8 +112,8 @@ curl --silent -H 'Content-Type: application/json' \
 }
 ```
 
-The head is the latest position. The playground API behaves differently for the same mistake. Its `earlier` action waits up to two seconds for the position and then returns HTTP status 500 with code `BackendError`. Its `save` action returns HTTP status 409 with code `FuturePosition`.
+The playground API responds differently to the same request. Its `earlier` action waits up to two seconds for the position and then returns HTTP status 500 with code `BackendError`. Its `save` action returns HTTP status 409 with code `FuturePosition`.
 
-## Next
+## Next page
 
-[Accounts](/accounts) explains how accounts share one database and one sequence of positions.
+The next page is [Accounts and IDs](/accounts). It explains how accounts share one database and one sequence of positions.

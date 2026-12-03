@@ -1,6 +1,6 @@
-# Playground startup settings
+# Playground settings
 
-Set the ports, fixture and memory when you start the playground. The API, Console and both gateways listen on IPv4 loopback, so they accept requests from the same machine. [Getting started](/getting-started)
+Set the ports, fixture and memory when you start the playground. The API, Console and both gateways listen on IPv4 loopback, so they accept requests from the same machine only. The start command is described in the [Introduction](/getting-started).
 
 | Setting                         | Default | What it changes                                                                                                                                |
 | ------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -16,15 +16,15 @@ Set the ports, fixture and memory when you start the playground. The API, Consol
 | `PLAYGROUND_PNPM_STORE`         | Unset   | Package store directory for workspace setup.                                                                                                   |
 | `DOCKER_HOST`, `DOCKER_CONTEXT` | Unset   | Selects the local Docker connection. A named context, a saved connection, takes precedence over the host setting.                              |
 
-**Choose distinct ports.** Use `0` to let the launcher allocate an available port. Explicit ports must be unreserved and between 1,024 and 65,535.
+**Each listener needs a different port.** Use `0` to make the launcher allocate an available port. Explicit ports must be unreserved and between 1,024 and 65,535.
 
-## Restart to change the local fixture, ports or memory
+## Restarts for a different fixture, port or memory setting
 
-Stop and start the playground to change ports, memory or fixture size. Stopping removes the playground database. Start with a fresh fixture to repeat a save walkthrough.
+Stop and start the playground to change ports, memory or fixture size. Stopping removes the playground database. Start with a newly loaded fixture to repeat a save walkthrough.
 
-The laptop launcher uses the release settings for the gateways and SDK. It gives the read gateway two cores, a 32 MiB object cache and 12 read permits. The server profile uses three assigned cores and a 3,072 MiB object cache with the same permit count.
+The laptop launcher uses the release settings for the gateways and SDK. It assigns the read gateway two cores, a 32 MiB object cache and 12 read permits. The server profile uses three assigned cores and a 3,072 MiB object cache with the same permit count.
 
-The launcher starts PostgreSQL with `synchronous_commit=on` at every memory multiplier. The stack's configuration check reads it back with `SHOW synchronous_commit`. [Release profile](/profile)
+The launcher starts PostgreSQL with `synchronous_commit=on` at every memory multiplier. The stack's configuration check reads the setting with `SHOW synchronous_commit`. The other release settings are listed in the [Release profile](/profile).
 
 ## Release profile settings
 
@@ -32,6 +32,6 @@ The launcher starts PostgreSQL with `synchronous_commit=on` at every memory mult
 
 ## Save and removal settings
 
-`TX2_SUBJECT_SAVE=1` and `TRIPLEX_DATOMIC_ORDERED_SAVES=1` select the subject writer for eligible saves on the lean database layout. `TX2_GROUP_COMMIT=0` keeps saves in separate commits. When a save first uses a field and the attribute catalogue records it, the save commits alone even if grouping is enabled. [SDK example](/sdk)
+`TX2_SUBJECT_SAVE=1` and `TRIPLEX_DATOMIC_ORDERED_SAVES=1` select the subject writer for eligible saves on the lean database layout. `TX2_GROUP_COMMIT=0` keeps saves in separate commits. When a save first uses a field and the attribute catalogue records it, the save commits alone even if grouping is enabled. Saves from the SDK are described in the [SDK reference](/sdk).
 
-The playground declares protection and enables the per-account removal rule in a separate, newly created lean database for its removal example. Both gateways use the same local Docker volume for the removal authority. The playground sets the key deletion grace period to zero for the example. The profile disables timed completion of pending removals and disables database-wide completion. [Removal on request](/removal)
+The playground declares protection and enables the per-account removal rule in a separate, newly created lean database for its removal example. Both gateways use the same local Docker volume for the removal authority. The playground sets the key deletion grace period to zero for the example. The profile disables timed completion of pending removals and disables database-wide completion. The removal example is described in [Protected fields and removal on request](/removal).
