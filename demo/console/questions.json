@@ -15,7 +15,7 @@
     "query": {
       "find": ["?task", "?progress"],
       "where": [
-        ["acct/account-003/pl:00050000", ":person/placement", "?placement"],
+        ["acct/account-003/pl:00050000", ":subject/placement", "?placement"],
         ["?placement", ":placement/task", "?task"],
         ["?task", ":task/progress", "?progress"]
       ]
@@ -111,7 +111,7 @@
     "query": {
       "find": ["?subject", "?open"],
       "where": [
-        ["?subject", ":person/placement", "?placement"],
+        ["?subject", ":subject/placement", "?placement"],
         ["?placement", ":placement/task", "?task"],
         ["not", ["?task", ":task/status", "complete"]]
       ],

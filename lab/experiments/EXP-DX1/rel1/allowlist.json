@@ -130,6 +130,7 @@
     "examples/console/src/**",
     "examples/console/vite.config.ts",
     "examples/console/e2e/**",
+    "examples/shared/console-attributes.ts",
     "examples/demo-mcp/src/config.ts",
     "examples/demo-mcp/src/derive.ts",
     "examples/demo-mcp/src/entities.ts",
@@ -225,7 +226,7 @@
   "templates": {
     "README.md": {
       "file": "README.md",
-      "sha256": "92174306ac0df5b00481d87372c2cfbf99a402572f9abfb78441c21fb957258f"
+      "sha256": "e3af08bbbf837921a0a94cf65d64742108fa28c83552fd00163ff6a8f9db6e9a"
     },
     "CHANGELOG.md": {
       "file": "CHANGELOG.md",

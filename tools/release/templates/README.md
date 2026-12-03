@@ -22,7 +22,7 @@ pnpm playground stop
 
 Stop removes the playground's database, containers, volumes, network, and built image. It closes the Console and local API.
 
-Read the docs and sign in with your Onboarded Google account. [Triplex DB docs](https://triplexdb.pages.dev/)
+Read the docs and sign in with the one-time code sent to your Onboarded email address. [Triplex DB docs](https://triplexdb.pages.dev/)
 
 ## In this repository
 

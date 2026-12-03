@@ -64,6 +64,7 @@ export async function fromClone(
   checkout: string,
   snapshot?: SnapshotInput,
   releaseConsole = false,
+  hostedFallback = false,
 ) {
   const { out, stack, prefix, head, ownerFile, store, signal } = input;
   const manifest =
@@ -112,6 +113,7 @@ export async function fromClone(
     "playground",
     "start",
     ...(snapshot ? ["--tier", snapshot.tier, "--data", snapshot.source] : []),
+    ...(hostedFallback ? ["--tier", hostedSmokeTier] : []),
     "--port",
     "0",
     "--console-port",
@@ -171,6 +173,15 @@ export async function fromClone(
       await delay(500, undefined, { signal });
     }
     assert(api, "The cloned playground did not become ready");
+    // [DX-SUBJ1] Why: prove the launcher reached readiness after its own missing-manifest read.
+    // Rejected: checking only the URL status (it cannot show that the CLI loaded the fixture).
+    if (hostedFallback)
+      assert(
+        (await readFile(join(out, "start.txt"), "utf8")).includes(
+          "Hosted snapshot is absent. Loading the committed fixture.",
+        ),
+        "The cloned playground did not load the missing-manifest fallback",
+      );
     readyEpoch = epoch();
     readyMs = performance.now() - starting;
     const release = releaseConsole
@@ -251,8 +262,9 @@ export async function fromClone(
     join(out, "roundtrip.json"),
     JSON.stringify(
       {
-        tier: snapshot?.tier ?? "small",
+        tier: snapshot?.tier ?? (hostedFallback ? hostedSmokeTier : "small"),
         source: snapshot?.source ?? "tracked fixture",
+        ...(hostedFallback ? { missingManifestFallback: true } : {}),
         sha256: manifest?.checksum ?? loadFixture().checksum,
         head,
         slot: input.slot,

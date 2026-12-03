@@ -175,7 +175,7 @@ row("A store-source question on a heavily saved entity", "0.2 to 5 s", "It reads
 const examples = JSON.parse(readFileSync(join(import.meta.dirname, "../../../demo/console/questions.json"), "utf8")) as { name: string; query: object; from: object | string; basis?: object; explain?: boolean; expect?: string }[];
 const subjectCount = conn.roster.find((r) => r.account === account)!.subjects;
 for (const original of examples) {
-  const ex = adaptExample(original, account, subject, conn.sealed.head, subjectCount);
+  const ex = adaptExample(original, account, subject, conn.sealed.head, subjectCount, conn.subjectAttributeNamespace);
   const out = await tool(`6 example: ${ex.name}`, "query", { query: ex.query, from: ex.from, ...(ex.basis ? { basis: ex.basis } : {}), ...(ex.explain ? { explain: true } : {}) });
   check(`example question runs as designed: ${ex.name}`, ex.expect === "refused" ? String(out["error"]).startsWith("QueryRefused") : !out["error"], out["error"] ?? `${out["total"]} bindings`);
 }

@@ -10,6 +10,7 @@ import {
   InMemoryConfigStore,
 } from "@triplex-build/triplex/config";
 import { Effect } from "effect";
+import { releaseAttributeKey } from "../../shared/console-attributes.ts";
 import {
   compile,
   Config,
@@ -36,7 +37,6 @@ export function configOf(demo: Demo) {
 
 export const LOADER_PREFIXES = new Set(["pl", "wk", "i9", "sec", "doc", "page", "directory"]);
 export const kebab = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
-const attributeKey = /^:[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
 export const VALUE_TYPES = [
   "text",
   "number",
@@ -298,7 +298,7 @@ async function defineOnce(
       Attribute.Use<Attribute.AnyDefinition, boolean, "one" | "many">
     > = {};
     for (const a of input.attributes) {
-      if (!attributeKey.test(a.key))
+      if (!releaseAttributeKey.test(a.key))
         throw new DemoError(
           "InvalidInput",
           `${a.key}: an attribute key is a lowercase keyword such as :review/outcome`,

@@ -1,7 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { releaseAttributeKey } from "../../shared/console-attributes.ts";
 import { DemoError } from "./errors.ts";
+import { adaptExample } from "./query.ts";
 import { Demo, type Target } from "./store.ts";
+
+test("release attribute names start with a letter after the slash", () => {
+  assert.equal(releaseAttributeKey.test(":subject/note"), true);
+  assert.equal(releaseAttributeKey.test(":subject/1"), false);
+});
+
+test("question examples use the connected layout's placement attribute", () => {
+  const example = {
+    from: "store",
+    query: {
+      find: ["?placement"],
+      where: [["acct/account-003/pl:00050000", ":subject/placement", "?placement"]],
+    },
+  };
+  assert.deepEqual(adaptExample(example, "example", 1, 5, 9, "archive").query.where, [
+    ["acct/example/pl:00000001", ":archive/placement", "?placement"],
+  ]);
+  assert.deepEqual(adaptExample(example, "example", 1, 5, 9).query.where, [
+    ["acct/example/pl:00000001", ":subject/placement", "?placement"],
+  ]);
+});
 
 const target: Target = {
   entity: "acct/deep-1/pl:00000001",

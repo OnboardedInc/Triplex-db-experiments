@@ -144,7 +144,7 @@ const examples = JSON.parse(readFileSync(join(import.meta.dirname, "../../../dem
 let ran = 0;
 const bad: string[] = [];
 for (const original of examples) {
-  const ex = adaptExample(original, account, subjectNo, conn.sealed.head, conn.roster[a]!.subjects);
+  const ex = adaptExample(original, account, subjectNo, conn.sealed.head, conn.roster[a]!.subjects, conn.subjectAttributeNamespace);
   const { query, from, basis } = ex;
   const r = await call("query", { query, from, ...(basis ? { basis } : {}) });
   const expectRefused = ex.expect === "refused";
