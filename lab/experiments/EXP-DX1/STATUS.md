@@ -8675,3 +8675,19 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   the right one (no timeout or retry as the fix).
 - **Not yet done:** the cloud session (needs Sam's go-ahead for the rental), the release page's numbers, the
   `v0.1.0` tag.
+
+## 2026-12-02 22:48 EST: hosted CI green after three test-file corrections; `v0.1.0-rc2` tagged in both repositories
+
+- **Hosted failure 1 (`DX-CI1`):** `ordered-body.test.ts`: the stub assumed bodies arrive in send order; the gateway
+  admits by sequence. Forced reversal reproduces both 409s on the old stub; 200 of 200 in four conditions after.
+  Test file only (`0f04a10c2`). The natural hosted schedule was not observed.
+- **Hosted failure 2:** `route-equivalence-round3.test.ts` hit its 60 s limit; fixed in-memory computation, 77.6 s
+  measured in a small Linux container by `DX-CI1` before the provider's filter ended it; the orchestrator set the
+  limit to 300 s with the measurement in a comment (`d06f26715`) and discarded that agent's uncommitted edit to
+  `lab/bin/engine.mjs` in its worktree.
+- **Hosted failure 3 (`DX-CI2`, `590fe0188`):** `examples/playground/fixture.test.ts` compared gzip buffers; Linux's
+  zlib emits other bytes for the same JSON and the assertion's diff exhausted memory. Now compares the decompressed
+  JSON byte for byte; the shipped gzip's SHA-256 is still checked. `pnpm check` exit 0 in two fresh Linux
+  containers (it needed IPv6-enabled bridge endpoints for a Datomic loopback test there; hosted did not).
+- **Hosted run 4 on the private repository: success** (`649b03b38`). `v0.1.0-rc2` tagged on the one branch
+  (`590fe0188`: rc1 plus three test files, no product source) and on the private repository's `main`.
