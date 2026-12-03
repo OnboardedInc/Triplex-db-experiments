@@ -8,9 +8,27 @@ This page is the reference for the playground's JSON API. The Getting started gu
 
 Use the address labeled **Triplex playground**. The application programming interface (API) accepts JSON requests over HTTP on the local machine. An action is one operation, such as `current` to read a subject's current facts.
 
-```text
-Local client → playground API → Datomic gateway → Datomic → PostgreSQL
-```
+<svg role="img" viewBox="0 0 780 64" style="max-width:100%;height:auto;font-family:inherit" xmlns="http://www.w3.org/2000/svg">
+<title>A request passes from the local client through the playground API and the Datomic gateway to Datomic and PostgreSQL</title>
+<rect x="10" y="12" width="128" height="40" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="74.0" y="36.5" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">Local client</text>
+<rect x="168" y="12" width="128" height="40" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="232.0" y="36.5" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">Playground API</text>
+<path d="M138 32 L168 32" style="fill:none;stroke:var(--vp-c-text-2);stroke-width:1.5"/>
+<polygon points="168,32 159.0,27.5 159.0,36.5" style="fill:var(--vp-c-text-2)"/>
+<rect x="326" y="12" width="128" height="40" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="390.0" y="36.5" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">Datomic gateway</text>
+<path d="M296 32 L326 32" style="fill:none;stroke:var(--vp-c-text-2);stroke-width:1.5"/>
+<polygon points="326,32 317.0,27.5 317.0,36.5" style="fill:var(--vp-c-text-2)"/>
+<rect x="484" y="12" width="128" height="40" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="548.0" y="36.5" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">Datomic</text>
+<path d="M454 32 L484 32" style="fill:none;stroke:var(--vp-c-text-2);stroke-width:1.5"/>
+<polygon points="484,32 475.0,27.5 475.0,36.5" style="fill:var(--vp-c-text-2)"/>
+<rect x="642" y="12" width="128" height="40" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="706.0" y="36.5" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">PostgreSQL</text>
+<path d="M612 32 L642 32" style="fill:none;stroke:var(--vp-c-text-2);stroke-width:1.5"/>
+<polygon points="642,32 633.0,27.5 633.0,36.5" style="fill:var(--vp-c-text-2)"/>
+</svg>
 
 The [gateway](/architecture) sends the database request to Datomic.
 
@@ -51,10 +69,10 @@ The [gateway](/architecture) sends the database request to Datomic.
 
 On the fresh small data set, `current` for `acct/deep-1/pl:00000001` returns the note `Log-11a2vw8` at position `89`. `earlier` with no position returns `Log-0sbyl5n` at position `46`. `history` returns six saves, the newest at position `85`.
 
-```text
-Earlier read at position 46 → Log-0sbyl5n
-Current read at position 89 → Log-11a2vw8
-```
+| Read      | Position | Note returned |
+| --------- | -------- | ------------- |
+| `earlier` | `46`     | `Log-0sbyl5n` |
+| `current` | `89`     | `Log-11a2vw8` |
 
 ## Save and receipt recovery
 

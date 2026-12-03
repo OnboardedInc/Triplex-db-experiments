@@ -27,6 +27,16 @@ const sidebar = [
     ],
   },
   {
+    text: "Feature guides",
+    items: [
+      { text: "Reproducing a past read", link: "/reproducing-a-past-read" },
+      { text: "Backdated corrections", link: "/backdated-corrections" },
+      { text: "Retries and command IDs", link: "/retries-and-command-ids" },
+      { text: "Keeping another system in sync", link: "/keeping-another-system-in-sync" },
+      { text: "Using Triplex from an agent", link: "/using-triplex-from-an-agent" },
+    ],
+  },
+  {
     text: "Cheatsheets",
     items: [
       { text: "SDK cheatsheet", link: "/sdk-cheatsheet" },
@@ -37,11 +47,11 @@ const sidebar = [
   {
     text: "Reference and operations",
     items: [
+      { text: "Architecture", link: "/architecture" },
       { text: "SDK reference", link: "/sdk" },
       { text: "Local API reference", link: "/local-api" },
       { text: "Tool catalogue", link: "/tools" },
       { text: "MCP client connections", link: "/agents" },
-      { text: "Architecture", link: "/architecture" },
       { text: "Playground settings", link: "/settings" },
       { text: "Release profile", link: "/profile" },
       { text: "Measured results and known limits", link: "/current-state" },

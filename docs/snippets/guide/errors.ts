@@ -16,6 +16,12 @@ const session = Effect.gen(function* () {
   console.log(failure.message.replace(/_tx\/\w+/, "_tx/..."));
   // #endregion flip
 
+  // #region fields
+  if (failure._tag === "CommandAlreadyCommittedError") {
+    console.log(failure.commandId, failure.transactionId.slice(0, 4) + "...");
+  }
+  // #endregion fields
+
   // #region catch
   const position = yield* first.pipe(
     Effect.map((receipt) => receipt.position),
@@ -25,6 +31,24 @@ const session = Effect.gen(function* () {
   );
   console.log(position);
   // #endregion catch
+
+  // #region tags
+  const answer = yield* store.transact([note("a\0b")]).pipe(
+    Effect.map(() => "saved"),
+    Effect.catchTags({
+      InvalidTripleError: (error) => Effect.succeed(`fix the value: ${error.message}`),
+      TransactionConflictError: () => Effect.succeed("read again"),
+    }),
+  );
+  console.log(answer);
+  // #endregion tags
+
+  // #region wrong-tag
+  const save = store.transact([note("Called back")]);
+  // @ts-expect-error StaleSave is a playground API code. No SDK error has that tag.
+  const wrong = Effect.catchTag(save, "StaleSave", () => Effect.succeed(0));
+  // #endregion wrong-tag
+  void wrong;
 
   // #region uncaught
   const exit = yield* Effect.exit(store.transact([note("a\0b")]));

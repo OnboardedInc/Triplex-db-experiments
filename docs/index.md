@@ -51,6 +51,7 @@ If you already know Triplex and need to look something up, start from what you a
 
 | What you are doing              | Where to look                                                                                                   |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Learning how the store works    | [Architecture](/architecture)                                                                                   |
 | Looking up an SDK call          | [SDK cheatsheet](/sdk-cheatsheet) or [SDK reference](/sdk)                                                      |
 | Looking up a playground action  | [Local API cheatsheet](/local-api-cheatsheet) or [Local API reference](/local-api)                              |
 | Looking up a value type         | [Value types cheatsheet](/value-types-cheatsheet)                                                               |

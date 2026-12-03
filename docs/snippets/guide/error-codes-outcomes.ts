@@ -1,0 +1,134 @@
+import {
+  EntityId,
+  KvTriples,
+  TransactionOutcomeUnknown,
+  Triples,
+  UnsupportedValueTypeError,
+  WriteError,
+  string,
+} from "@triplex-build/triplex";
+import { Effect } from "effect";
+
+const subject = EntityId.make("acct/deep-1/pl:00000001");
+const note = (text: string) =>
+  ({ op: "assert", entityId: subject, attribute: ":person/note", value: string(text) }) as const;
+
+// #region outcome
+type Outcome = "refused" | "already saved" | "look it up";
+
+const outcomeOf = (error: { readonly _tag: string }): Outcome => {
+  switch (error._tag) {
+    case "InvalidTripleError":
+    case "TransactionConflictError":
+    case "ConstraintViolationError":
+      return "refused";
+    case "CommandAlreadyCommittedError":
+      return "already saved";
+    default:
+      return "look it up";
+  }
+};
+// #endregion outcome
+
+const session = Effect.gen(function* () {
+  const store = yield* Triples;
+
+  // #region classify
+  const first = yield* store.transact([note("Form received")], { commandId: "note-0001" });
+  const attempts = {
+    "a NUL character in the note": store.transact([note("a\0b")]),
+    "a precondition that does not hold": store.transact([note("Called back")], {
+      preconditions: [{ _tag: "EntityState", entityId: subject, tripleIds: [] }],
+    }),
+    "the same command ID again": store.transact([note("Form received")], {
+      commandId: "note-0001",
+    }),
+    "an empty command ID": store.transact([note("Form received")], { commandId: "" }),
+  };
+  for (const [label, attempt] of Object.entries(attempts)) {
+    const error = yield* Effect.flip(attempt);
+    console.log(`${label}: ${error._tag} -> ${outcomeOf(error)}`);
+  }
+  console.log("position:", first.position, "->", yield* store.currentPosition());
+  // #endregion classify
+
+  // #region unknown
+  const lost = new TransactionOutcomeUnknown({
+    operationId: "op-1",
+    attemptId: "try-1",
+    commandId: "note-0002",
+  });
+  console.log(lost._tag, lost.reason, lost.commandId);
+  console.log(lost instanceof WriteError, outcomeOf(lost));
+  // #endregion unknown
+
+  // #region recipe
+  // Save once, even when the reply is lost: look the command ID up before sending again.
+  const saveOnce = (
+    text: string,
+    commandId: string,
+    firstTry = store.transact([note(text)], { commandId }),
+  ) =>
+    firstTry.pipe(
+      Effect.map((receipt) => ({ position: receipt.position, how: "saved" })),
+      Effect.catch((error) => {
+        const outcome = outcomeOf(error);
+        if (outcome === "refused") return Effect.fail(error);
+        return Effect.flatMap(store.transactionByCommand(commandId), (found) =>
+          found
+            ? Effect.succeed({ position: found.position, how: "found the earlier save" })
+            : Effect.map(store.transact([note(text)], { commandId }), (receipt) => ({
+                position: receipt.position,
+                how: "sent again",
+              })),
+        );
+      }),
+    );
+  // #endregion recipe
+
+  // #region recipe-runs
+  const unknown = (commandId: string) =>
+    new TransactionOutcomeUnknown({ operationId: commandId, attemptId: "try-1", commandId });
+
+  // The save committed, then the reply was lost.
+  const committedThenLost = store
+    .transact([note("Form checked")], { commandId: "note-0003" })
+    .pipe(Effect.andThen(Effect.fail(unknown("note-0003"))));
+  console.log(yield* saveOnce("Form checked", "note-0003", committedThenLost));
+  console.log("position:", yield* store.currentPosition());
+
+  // The connection failed before the save reached the store.
+  const lostBeforeCommit = Effect.fail(unknown("note-0004"));
+  console.log(yield* saveOnce("Form filed", "note-0004", lostBeforeCommit));
+  console.log("position:", yield* store.currentPosition());
+  // #endregion recipe-runs
+
+  // #region by-reason
+  // WriteError reasons that mean the save was refused and nothing was written.
+  const definite = [
+    "serialization-conflict",
+    "save-too-large",
+    "save-request-too-large",
+    "commit-order",
+    "unsupported-value-type",
+  ];
+
+  const outcomeByReason = (error: { readonly _tag: string; readonly reason?: string }): Outcome =>
+    error._tag === "WriteError" && error.reason !== undefined && definite.includes(error.reason)
+      ? "refused"
+      : outcomeOf(error);
+  // #endregion by-reason
+
+  // #region by-reason-runs
+  const writeErrors = {
+    "no reason": yield* Effect.flip(store.transact([note("Form received")], { commandId: "" })),
+    "unsupported-value-type": new UnsupportedValueTypeError("datomic", "bytes"),
+    "outcome-unknown": unknown("note-0005"),
+  };
+  for (const [label, error] of Object.entries(writeErrors)) {
+    console.log(`${label}: ${outcomeOf(error)} -> ${outcomeByReason(error)}`);
+  }
+  // #endregion by-reason-runs
+});
+
+await Effect.runPromise(session.pipe(Effect.provide(KvTriples.layer)));

@@ -2,23 +2,27 @@ import { EntityId, KvTriples, Triples, string } from "@triplex-build/triplex";
 import { Effect, Option } from "effect";
 
 const subject = EntityId.make("acct/deep-1/pl:00000001");
+const second = EntityId.make("acct/deep-1/pl:00000002");
+const typo = EntityId.make("acct/deep-1/pl:1");
+const text = (value: { type: string; value?: unknown } | undefined) =>
+  value?.type === "string" ? String(value.value) : value?.type;
 
 const session = Effect.gen(function* () {
   const store = yield* Triples;
 
   // #region saves
-  for (const [index, text] of ["Log-1", "Log-2", "Log-3"].entries()) {
+  for (const [index, note] of ["Log-1", "Log-2", "Log-3"].entries()) {
     const live = yield* store.entity(subject);
     yield* store.transact(
       [
         ...live.map((fact) => ({ op: "retract", id: fact.id }) as const),
-        { op: "assert", entityId: subject, attribute: ":person/note", value: string(text) },
+        { op: "assert", entityId: subject, attribute: ":person/note", value: string(note) },
       ],
       { commandId: `note-${index + 1}`, actor: "docs" },
     );
   }
   const current = yield* store.entity(subject);
-  console.log(current.map((fact) => (fact.value.type === "string" ? fact.value.value : "")));
+  console.log(current.map((fact) => text(fact.value)));
   // #endregion saves
 
   // #region journal
@@ -34,10 +38,73 @@ const session = Effect.gen(function* () {
     newest?.changes.map((change) => ({
       op: change.op,
       attribute: change.attribute,
-      value: change.value?.type === "string" ? change.value.value : undefined,
+      value: text(change.value),
     })),
   );
   // #endregion entry
+
+  // #region source
+  const commandOf = new Map(journal.transactions.map((save) => [save.txId, save.commandId]));
+  for (const change of newest?.changes ?? []) {
+    if (change.op !== "retract" || change.assertionTxId === undefined) continue;
+    console.log({
+      withdrawn: text(change.value),
+      writtenBy: commandOf.get(change.assertionTxId),
+      withdrawnBy: newest?.commandId,
+    });
+  }
+  // #endregion source
+
+  // #region lookup
+  const withdrawn = newest?.changes.find((change) => change.op === "retract");
+  if (withdrawn?.assertionTxId === undefined) throw new Error("Expected a withdrawn value");
+  const writer = yield* store.transaction(withdrawn.assertionTxId);
+  console.log({
+    position: writer?.position,
+    commandId: writer?.commandId,
+    changes: writer?.changes.map((change) => `${change.op} ${text(change.value)}`),
+  });
+  // #endregion lookup
+
+  // #region rows
+  for (const row of yield* store.history(subject)) {
+    if (row.attribute !== ":person/note") continue;
+    const storedBy = Option.map(row.txId, (id) => commandOf.get(id));
+    const withdrawnBy = Option.map(row.retractTxId, (id) => commandOf.get(id));
+    console.log(
+      text(row.value),
+      "stored by",
+      Option.getOrElse(storedBy, () => "?"),
+      Option.isSome(row.retractedAt)
+        ? `withdrawn by ${Option.getOrElse(withdrawnBy, () => "?")}`
+        : "live",
+    );
+  }
+  // #endregion rows
+
+  // #region shared
+  const both = yield* store.transact(
+    [
+      { op: "assert", entityId: subject, attribute: ":person/status", value: string("Review") },
+      { op: "assert", entityId: second, attribute: ":person/status", value: string("Review") },
+    ],
+    { commandId: "batch-review", actor: "docs" },
+  );
+  const firstJournal = yield* store.transactionsForEntity(subject);
+  const secondJournal = yield* store.transactionsForEntity(second);
+  console.log({
+    position: both.position,
+    newestForSubject1: firstJournal.transactions[0]?.position,
+    newestForSubject2: secondJournal.transactions[0]?.position,
+  });
+  console.log(firstJournal.transactions[0]?.changes.map((change) => change.entityId));
+  // #endregion shared
+
+  // #region own
+  const entry = firstJournal.transactions[0];
+  const own = entry?.changes.filter((change) => change.entityId === subject) ?? [];
+  console.log(own.length, "of", entry?.changes.length);
+  // #endregion own
 
   // #region page
   const first = yield* store.transactionsForEntity(subject, { limit: 2 });
@@ -49,33 +116,41 @@ const session = Effect.gen(function* () {
   // #endregion page
 
   // #region later
-  yield* store.transact([
-    { op: "assert", entityId: subject, attribute: ":person/status", value: string("Review") },
+  const later = yield* store.transact([
+    { op: "assert", entityId: subject, attribute: ":person/role", value: string("Crew") },
   ]);
+  console.log(later.position);
   // #endregion later
 
   // #region next
   if (first.nextBeforePosition === undefined) throw new Error("Expected a second page");
-  const second = yield* store.transactionsForEntity(subject, {
+  const page2 = yield* store.transactionsForEntity(subject, {
     limit: 2,
     snapshotPosition: first.snapshotPosition,
     beforePosition: first.nextBeforePosition,
   });
   console.log({
-    positions: second.transactions.map((save) => save.position),
-    nextBeforePosition: second.nextBeforePosition,
+    positions: page2.transactions.map((save) => save.position),
+    nextBeforePosition: page2.nextBeforePosition,
   });
   // #endregion next
 
-  // #region rows
-  for (const row of yield* store.history(subject)) {
-    if (row.attribute !== ":person/note") continue;
-    console.log(
-      row.value.type === "string" ? row.value.value : row.value.type,
-      Option.isSome(row.retractedAt) ? "(retracted)" : "(live)",
-    );
+  // #region fresh
+  const fresh = yield* store.transactionsForEntity(subject, { limit: 2 });
+  console.log(fresh.snapshotPosition);
+  for (const save of fresh.transactions) {
+    console.log(save.position, save.commandId, save.actor);
   }
-  // #endregion rows
+  // #endregion fresh
+
+  // #region limit
+  const refused = yield* store.transactionsForEntity(subject, { limit: 5000 }).pipe(Effect.flip);
+  console.log(refused._tag, refused.message);
+  // #endregion limit
+
+  // #region missing
+  console.log(yield* store.transactionsForEntity(typo));
+  // #endregion missing
 });
 
 await Effect.runPromise(session.pipe(Effect.provide(KvTriples.layer)));

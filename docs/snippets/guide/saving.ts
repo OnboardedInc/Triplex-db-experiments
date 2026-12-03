@@ -1,18 +1,26 @@
-import { EntityId, KvTriples, Triples, string } from "@triplex-build/triplex";
-import { Effect } from "effect";
+import { EntityId, KvTriples, Triples, number, string } from "@triplex-build/triplex";
+import { Effect, Option } from "effect";
 
+// #region helpers
 const subject = EntityId.make("acct/deep-1/pl:00000001");
+
+// An assert operation for subject 1 with a text value.
 const fact = (attribute: string, value: string) =>
   ({ op: "assert", entityId: subject, attribute, value: string(value) }) as const;
+// #endregion helpers
 
 const session = Effect.gen(function* () {
   const store = yield* Triples;
-  const current = (attribute: string) =>
+
+  // #region values
+  // The current text values of one field of subject 1.
+  const values = (attribute: string) =>
     Effect.map(store.entity(subject), (facts) =>
       facts
         .filter((item) => item.attribute === attribute)
         .map((item) => (item.value.type === "string" ? item.value.value : item.value.type)),
     );
+  // #endregion values
 
   // #region save
   const receipt = yield* store.transact([
@@ -27,10 +35,45 @@ const session = Effect.gen(function* () {
   });
   // #endregion save
 
+  // #region receipt-fact
+  const status = receipt.triples[0]!;
+  console.log({
+    id: status.id,
+    attribute: status.attribute,
+    sameSave: Option.getOrNull(status.txId) === receipt.txId,
+    recordedAtIsInstant: status.recordedAt === receipt.instant,
+    validFromIsInstant: status.validFrom === receipt.instant,
+  });
+  // #endregion receipt-fact
+
+  // #region lookup-tx
+  const record = yield* store.transaction(receipt.txId);
+  console.log({
+    position: record?.position,
+    sameInstant: record?.instant === receipt.instant,
+    changes: record?.changes.map((change) => `${change.op} ${change.attribute}`),
+  });
+  // #endregion lookup-tx
+
   // #region position
   const next = yield* store.transact([fact(":person/role", "Crew")]);
   console.log(next.position, yield* store.currentPosition());
   // #endregion position
+
+  // #region refused
+  const refused = yield* Effect.flip(
+    store.transact([
+      fact(":person/note", "Score added"),
+      { op: "assert", entityId: subject, attribute: ":person/score", value: number(0 / 0) },
+    ]),
+  );
+  console.log(refused._tag, yield* store.currentPosition());
+  // #endregion refused
+
+  // #region empty
+  const nothing = yield* store.transact([]);
+  console.log(nothing.position, nothing.triples.length, nothing.retracted);
+  // #endregion empty
 
   // #region separate
   yield* store.assert({
@@ -46,9 +89,19 @@ const session = Effect.gen(function* () {
   console.log(yield* store.currentPosition());
   // #endregion separate
 
+  // #region journal
+  const journal = yield* store.transactions({ after: 0 });
+  for (const entry of journal.transactions) {
+    console.log(
+      entry.position,
+      entry.changes.map((change) => change.attribute),
+    );
+  }
+  // #endregion journal
+
   // #region twice
   yield* store.transact([fact(":person/status", "Active")]);
-  console.log(yield* current(":person/status"));
+  console.log(yield* values(":person/status"));
   // #endregion twice
 
   // #region replace
@@ -59,8 +112,28 @@ const session = Effect.gen(function* () {
     fact(":person/status", "Active"),
   ]);
   console.log({ facts: replaced.triples.length, retracted: replaced.retracted });
-  console.log(yield* current(":person/status"));
+  console.log(yield* values(":person/status"));
   // #endregion replace
+
+  // #region kept
+  const everything = yield* store.history(subject);
+  for (const item of everything.filter((item) => item.attribute === ":person/status")) {
+    console.log(item.value.value, Option.isSome(item.retractedAt) ? "withdrawn" : "current");
+  }
+  // #endregion kept
+
+  // #region pattern
+  const swept = yield* store.transact([
+    { op: "retract-pattern", pattern: { entityId: subject, attribute: ":person/status" } },
+    fact(":person/status", "Review"),
+  ]);
+  console.log(swept.retracted, yield* values(":person/status"));
+  // #endregion pattern
+
+  // #region retract-again
+  const again = yield* store.transact([{ op: "retract", id: statuses[0]!.id }]);
+  console.log({ position: again.position, retracted: again.retracted });
+  // #endregion retract-again
 
   // #region command
   const save = store.transact([fact(":person/note", "Form received")], {
@@ -68,9 +141,38 @@ const session = Effect.gen(function* () {
     actor: "docs",
   });
   const first = yield* save;
-  const again = yield* Effect.flip(save);
-  console.log(first.position, again._tag);
+  const repeat = yield* Effect.flip(save);
+  console.log(first.position, repeat._tag);
+  console.log(repeat.message);
+  if (repeat._tag === "CommandAlreadyCommittedError") {
+    console.log(repeat.transactionId === first.txId, yield* store.currentPosition());
+  }
   // #endregion command
+
+  // #region command-content
+  const reused = yield* Effect.flip(
+    store.transact([fact(":person/note", "Form rejected")], { commandId: "note-0001" }),
+  );
+  const notes = yield* values(":person/note");
+  console.log(reused._tag, notes.includes("Form rejected"));
+  // #endregion command-content
+
+  // #region command-scope
+  const elsewhere = yield* Effect.flip(
+    store.transact(
+      [
+        {
+          op: "assert",
+          entityId: EntityId.make("acct/deep-1/pl:00000002"),
+          attribute: ":person/note",
+          value: string("Form received"),
+        },
+      ],
+      { commandId: "note-0001" },
+    ),
+  );
+  console.log(elsewhere._tag, yield* store.currentPosition());
+  // #endregion command-scope
 
   // #region lookup
   const found = yield* store.transactionByCommand("note-0001");
@@ -78,34 +180,108 @@ const session = Effect.gen(function* () {
     position: found?.position,
     actor: found?.actor,
     sameSave: found?.txId === first.txId,
+    changes: found?.changes.map((change) => `${change.op} ${change.attribute}`),
   });
   console.log(yield* store.transactionByCommand("note-9999"));
   // #endregion lookup
 
+  // #region created-by
+  console.log(Option.getOrNull(first.triples[0]!.createdBy));
+  // #endregion created-by
+
+  // #region correlation
+  const intent = JSON.stringify({ subject, note: "Form checked" });
+  const checked = yield* store.transact([fact(":person/note", "Form checked")], {
+    commandId: "note-0002",
+    correlationId: intent,
+  });
+  const stored = yield* store.transactionByCommand("note-0002");
+  console.log(checked.position, stored?.correlationId === intent);
+  // #endregion correlation
+
+  // #region command-empty
+  const blank = yield* Effect.flip(
+    store.transact([fact(":person/note", "No ID")], { commandId: "" }),
+  );
+  console.log(blank._tag, "-", blank.message);
+  // #endregion command-empty
+
   // #region stale
+  const oldRoles = before.filter((item) => item.attribute === ":person/role");
   const stale = yield* Effect.flip(
-    store.transact([fact(":person/role", "Lead")], {
-      commandId: "role-0001",
-      preconditions: [
-        { _tag: "EntityState", entityId: subject, tripleIds: before.map((item) => item.id) },
+    store.transact(
+      [
+        ...oldRoles.map((item) => ({ op: "retract", id: item.id }) as const),
+        fact(":person/role", "Lead"),
       ],
-    }),
+      {
+        commandId: "role-0001",
+        preconditions: [
+          { _tag: "EntityState", entityId: subject, tripleIds: before.map((item) => item.id) },
+        ],
+      },
+    ),
   );
   console.log(stale._tag);
   console.log(stale.message);
-  console.log(yield* current(":person/role"));
+  if (stale._tag === "TransactionConflictError") console.log(stale.entityId);
+  console.log(yield* values(":person/role"), yield* store.currentPosition());
   // #endregion stale
 
   // #region fresh
   const now = yield* store.entity(subject);
-  const guarded = yield* store.transact([fact(":person/nickname", "Vex")], {
-    commandId: "nickname-0001",
-    preconditions: [
-      { _tag: "EntityState", entityId: subject, tripleIds: now.map((item) => item.id) },
+  const roles = now.filter((item) => item.attribute === ":person/role");
+  const guarded = yield* store.transact(
+    [
+      ...roles.map((item) => ({ op: "retract", id: item.id }) as const),
+      fact(":person/role", "Lead"),
     ],
-  });
-  console.log(guarded.position);
+    {
+      commandId: "role-0001",
+      preconditions: [
+        { _tag: "EntityState", entityId: subject, tripleIds: now.map((item) => item.id) },
+      ],
+    },
+  );
+  console.log(guarded.position, yield* values(":person/role"));
   // #endregion fresh
+
+  // #region live
+  const seen = (yield* store.entity(subject)).find((item) => item.attribute === ":person/status")!;
+  // Someone else changes the note, but not the status.
+  yield* store.transact([fact(":person/note", "Called back")]);
+  const swap = yield* store.transact(
+    [{ op: "retract", id: seen.id }, fact(":person/status", "Active")],
+    { preconditions: [{ _tag: "TripleLive", id: seen.id }] },
+  );
+  console.log(swap.position, yield* values(":person/status"));
+  // #endregion live
+
+  // #region live-stale
+  const late = yield* Effect.flip(
+    store.transact([{ op: "retract", id: seen.id }, fact(":person/status", "Review")], {
+      preconditions: [{ _tag: "TripleLive", id: seen.id }],
+    }),
+  );
+  console.log(late._tag);
+  console.log(late.message.replace(seen.id, "<id>"));
+  if (late._tag === "TransactionConflictError") console.log(late.tripleId === seen.id);
+  console.log(yield* values(":person/status"));
+  // #endregion live-stale
+
+  // #region live-missing
+  const unpaired = yield* Effect.flip(
+    store.transact([fact(":person/status", "Review")], {
+      preconditions: [{ _tag: "TripleLive", id: swap.triples[0]!.id }],
+    }),
+  );
+  console.log(unpaired._tag, "-", unpaired.message.replace(swap.triples[0]!.id, "<id>"));
+  // #endregion live-missing
+
+  // #region reserved
+  const reserved = yield* Effect.flip(store.transact([fact(":_tx/actor", "me")]));
+  console.log(reserved._tag, "-", reserved.message);
+  // #endregion reserved
 });
 
 await Effect.runPromise(session.pipe(Effect.provide(KvTriples.layer)));

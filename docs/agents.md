@@ -19,11 +19,45 @@ Stdio means standard input and output. For example, the client starts the Consol
 and exchanges calls and replies with it through the process's input and output. A [gateway](/console) sends each
 database request to Datomic.
 
-```text
-MCP client → playground HTTP                   → Datomic gateway
-MCP client → playground stdio → playground HTTP → Datomic gateway
-MCP client → Console stdio                      → Datomic gateway
-```
+<svg role="img" viewBox="0 0 760 190" style="max-width:100%;height:auto;font-family:inherit" xmlns="http://www.w3.org/2000/svg">
+<title>Three routes from an MCP client to the Datomic gateway: playground HTTP, playground stdio through playground HTTP, and Console stdio</title>
+<rect x="10" y="10" width="120" height="40" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="70.0" y="34.5" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">MCP client</text>
+<rect x="380" y="10" width="150" height="40" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="455.0" y="34.5" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">playground HTTP</text>
+<rect x="600" y="10" width="150" height="40" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="675.0" y="34.5" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">Datomic gateway</text>
+<path d="M130 30 L380 30" style="fill:none;stroke:var(--vp-c-text-2);stroke-width:1.5"/>
+<polygon points="380,30 371.0,25.5 371.0,34.5" style="fill:var(--vp-c-text-2)"/>
+<path d="M530 30 L600 30" style="fill:none;stroke:var(--vp-c-text-2);stroke-width:1.5"/>
+<polygon points="600,30 591.0,25.5 591.0,34.5" style="fill:var(--vp-c-text-2)"/>
+<rect x="10" y="75" width="120" height="40" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="70.0" y="99.5" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">MCP client</text>
+<rect x="180" y="75" width="150" height="40" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="255.0" y="99.5" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">playground stdio</text>
+<rect x="380" y="75" width="150" height="40" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="455.0" y="99.5" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">playground HTTP</text>
+<rect x="600" y="75" width="150" height="40" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="675.0" y="99.5" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">Datomic gateway</text>
+<path d="M130 95 L180 95" style="fill:none;stroke:var(--vp-c-text-2);stroke-width:1.5"/>
+<polygon points="180,95 171.0,90.5 171.0,99.5" style="fill:var(--vp-c-text-2)"/>
+<path d="M330 95 L380 95" style="fill:none;stroke:var(--vp-c-text-2);stroke-width:1.5"/>
+<polygon points="380,95 371.0,90.5 371.0,99.5" style="fill:var(--vp-c-text-2)"/>
+<path d="M530 95 L600 95" style="fill:none;stroke:var(--vp-c-text-2);stroke-width:1.5"/>
+<polygon points="600,95 591.0,90.5 591.0,99.5" style="fill:var(--vp-c-text-2)"/>
+<rect x="10" y="140" width="120" height="40" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="70.0" y="164.5" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">MCP client</text>
+<rect x="180" y="140" width="150" height="40" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="255.0" y="164.5" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">Console stdio</text>
+<rect x="600" y="140" width="150" height="40" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-text-2);stroke-width:1"/>
+<text x="675.0" y="164.5" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">Datomic gateway</text>
+<path d="M130 160 L180 160" style="fill:none;stroke:var(--vp-c-text-2);stroke-width:1.5"/>
+<polygon points="180,160 171.0,155.5 171.0,164.5" style="fill:var(--vp-c-text-2)"/>
+<path d="M330 160 L600 160" style="fill:none;stroke:var(--vp-c-text-2);stroke-width:1.5"/>
+<polygon points="600,160 591.0,155.5 591.0,164.5" style="fill:var(--vp-c-text-2)"/>
+</svg>
+
+Each row is one way for a client to reach the gateway. The first two go through the playground's HTTP API, and the third goes through the Console.
 
 ## Console tool registration in Claude Code
 
