@@ -1375,3 +1375,7 @@ If we look at all the ways that Ben's talked about stuff and if we look at the T
 ## 2026-12-03 16:45 EST: Sam, verbatim
 
 "And then are there any other benefits like this that are hidden somewhere? Can you find me the top 10 other things that you think we should maybe make their own pages or how we can clarify things to call out more of the benefits of this stuff?"
+
+## 2026-12-03 (about 16:50 EST): Sam, verbatim
+
+"Is there? I like the new sidebar group but why recipes? Is there something else besides recipes we could use because they're not really recipes? They're more like, call it, feature guides. That's better. I like your plan for these. Let's go at all those where you said"
