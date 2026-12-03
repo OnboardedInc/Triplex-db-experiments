@@ -140,6 +140,7 @@
     "examples/demo-mcp/src/query.ts",
     "examples/demo-mcp/src/questions.ts",
     "examples/demo-mcp/src/releases.ts",
+    "examples/demo-mcp/src/store.test.ts",
     "examples/demo-mcp/src/store.ts",
     "examples/demo-mcp/src/tools.ts",
     "examples/demo-mcp/src/gate-catalogue.ts",

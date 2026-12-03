@@ -35,9 +35,9 @@ import { useToolMutation } from "@/hooks/use-tool";
 import { ToolError } from "@/lib/api";
 import { useDefaults, useTools } from "@/lib/catalogue";
 import {
+  isReservedAttribute,
   kebab,
   LOADER_PREFIXES,
-  RESERVED_ATTRIBUTE,
   useDescribedTypes,
   useTypes,
   VALUE_TYPES,
@@ -133,7 +133,7 @@ export function NewTypeSheet({ init, onClose }: { init: NewTypeInit | null; onCl
       if (!a.key) return;
       if (!/^:[a-z][a-z0-9-]*\/[a-z0-9-]+$/.test(a.key))
         out[`a${i}`] = "An attribute is a keyword such as :review/outcome.";
-      else if (RESERVED_ATTRIBUTE.test(a.key)) out[`a${i}`] = "This attribute name is reserved.";
+      else if (isReservedAttribute(a.key)) out[`a${i}`] = "This attribute name is reserved.";
       else if (seen.has(a.key)) out[`a${i}`] = "This attribute is listed twice.";
       else {
         const prior = existing.get(a.key);

@@ -136,7 +136,16 @@ const compatibilityNote =
 const pad8 = (n: number) => String(n).padStart(8, "0");
 export type EntityKind = "root" | "profile" | "task";
 export const entityKinds: readonly EntityKind[] = ["root", "profile", "task"];
-const protectedAttribute = /^:(_|subject\/|tenant\/|triplex|f\/|db\/)/;
+const protectedAttribute = /^:(_|tenant\/|triplex|f\/|db\/|console\/)/;
+// [DX-SUBJ1] Why: account and member identify a subject, while fields such as note are editable.
+// Rejected: reserving the entire subject namespace (it also prevents ordinary playground edits).
+export function isReservedAttribute(attribute: string) {
+  return (
+    attribute === ":subject/account" ||
+    attribute === ":subject/member" ||
+    protectedAttribute.test(attribute)
+  );
+}
 const attributePattern = /^:[a-z][a-z0-9-]*\/[a-z0-9-]+$/;
 
 export function plainValue(v: { type: string; value: unknown }) {
@@ -986,11 +995,7 @@ export class Demo {
   }
 
   private validateTarget(t: Target, attribute: string) {
-    if (
-      !attributePattern.test(attribute) ||
-      protectedAttribute.test(attribute) ||
-      attribute.startsWith(":console/")
-    )
+    if (!attributePattern.test(attribute) || isReservedAttribute(attribute))
       throw new DemoError(
         "InvalidAttribute",
         "Use a plain attribute such as :task/field-0 or :review/outcome",

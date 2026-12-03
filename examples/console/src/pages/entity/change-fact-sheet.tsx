@@ -34,6 +34,7 @@ import { ErrorAlert, Refused } from "@/components/console/states";
 import { useToolMutation } from "@/hooks/use-tool";
 import { ToolError } from "@/lib/api";
 import { useConnection, useTools } from "@/lib/catalogue";
+import { isReservedAttribute } from "@/lib/config";
 import { day, json, shortId } from "@/lib/format";
 import { receiptToast } from "@/lib/receipt";
 import type { Fact } from "@/lib/types";
@@ -50,7 +51,7 @@ const schema = z
     validFrom: z.string(),
   })
   .superRefine((v, ctx) => {
-    if (/^:(_|subject\/|tenant\/|triplex|f\/|db\/|console\/)/.test(v.attribute))
+    if (isReservedAttribute(v.attribute))
       ctx.addIssue({
         code: "custom",
         path: ["attribute"],
