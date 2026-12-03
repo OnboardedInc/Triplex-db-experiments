@@ -428,7 +428,7 @@ stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and th
       set -e
       '"$(declare -f plan_dry)"'
       COMMIT='"$COMMIT"' repo='"$repo"'
-      plan_dry lab/experiments/EXP-DX1/v01/build.ts demo/server-up.sh demo/server/inventory.py lab/experiments/EXP-DX1/srv2/session.sh
+      plan_dry lab/experiments/EXP-DX1/v01/build.ts lab/experiments/EXP-DX1/srv2/demo-up.sh demo/server/inventory.py lab/experiments/EXP-DX1/srv2/session.sh
       node --no-warnings --experimental-transform-types '"$here"'/dry-check.ts copy '"$EVID"'
       node --no-warnings --experimental-transform-types '"$here"'/dry-check.ts downloads '"$EVID"'
     '
@@ -438,6 +438,7 @@ stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and th
     # machines); the script refuses a drive that holds / or has a mounted partition, and does nothing when it is mounted.
     run_step DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 "walDevice=$WAL_DEVICE" -- bash -c '
       set -euo pipefail
+      '"$(declare -f demo_down scan_stats)"'
       [[ $WAL_DEVICE == none ]] || bash "$1" "$(dirname "$WAL_ROOT")"
       # [DX-SRV4] Every folder before its first use: DEMO_ROOT before df reads it (SRV3 stopped here on machine A),
       # and the card'"'"'s and the study'"'"'s WAL folders, which their preflights require.
@@ -448,8 +449,12 @@ stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and th
       [[ $(stat -c %d '"$SCRATCH"') != $(stat -c %d '"$WAL_ROOT"') ]] || { echo "SCRATCH and WAL_ROOT must be on different drives" >&2; exit 2; }
       cd '"$BUILD"'/repository
       set -a; . '"$STORAGE_ENV"'; set +a   # AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, S3_ENDPOINT, S3_BUCKET: environment only
-      DEMO_ROOT='"$DEMO_ROOT"' DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 bash demo/server-up.sh --fetch
-      DEMO_ROOT='"$DEMO_ROOT"' bash demo/server-down.sh
+      # [DX-SRV7] Why: stage retains the requested trace alongside its other evidence.
+      # Rejected: the public demo launcher, which forces tracing off.
+      DEMO_ROOT='"$DEMO_ROOT"' DX_PINNED_SHORTCUT=1 DX_PINNED_CUT_LOOKUP=1 \
+        DEMO_TRACE_LEVEL='"$DEMO_TRACE"' TRIPLEX_TRACE_COMPONENTS='"$DEMO_TRACE_COMPONENTS"' \
+        bash lab/experiments/EXP-DX1/srv2/demo-up.sh --fetch
+      demo_down
       # The SCALE1 metadata directory (image.json, transfer.json) beside the fresh archive; pinned by digest.
       mkdir -p '"$SCALE1_IMAGE"'
       export RCLONE_CONFIG_S_TYPE=s3 RCLONE_CONFIG_S_PROVIDER=Other RCLONE_CONFIG_S_ENV_AUTH=false RCLONE_CONFIG_S_ACCESS_KEY_ID=$AWS_ACCESS_KEY_ID \
