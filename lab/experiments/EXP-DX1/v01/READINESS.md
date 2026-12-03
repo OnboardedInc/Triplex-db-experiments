@@ -2560,3 +2560,60 @@ that subject pulls work; the held runs were therefore repeated with `TX2_SWEEP_S
 (JRN1 ran it on its branch). Environment refusals, each rerun and passed: the lab pool (other builders' stacks) refused
 the card toys twice; the ha1 diagnostic slot refused the read and held cases for about 30 minutes; one production gate
 image build failed in containerd ("failed to commit: rename … ingest") and passed when rerun.
+
+## Merge 8
+
+Merge `f769dd59e` combined `fcdf4cd28` and the corrected profile tip `22c696be9`. The incoming history includes the release line `7f921a623`, SDK pending-declaration delay `6bdd67e9e`, catalogue tip `a2d9b724f`, the profile, and its independent review corrections. The merge had no conflicts and retained ruling (e) and both sides’ lab sections.
+
+The version 0.1 profile is one checked-in file; the gateway's built-in defaults are unchanged.
+
+With the catalogue on, a queued save that uses a field for the first time commits alone; later saves of that field group again.
+
+Left for a later version: hand-written copies of profile flags in three launchers, the exact cache-size assertions in the playground launcher, and the archived comparison run's writer options on the server.
+
+A first attempt at this merge changed two stored rows at database creation through a test file's namespace load order; the test file was corrected and the option-off log is byte-equal to the base.
+
+> Ruling (g): `triplex.gateway.release-profile/print-settings!`, `triplex.gateway.removal-commit/worker-complete-ms`, and `triplex.gateway.removal-commit/worker-database-wide` are classified in the load fix's manifest as a startup report that reads settings and writes nothing.
+
+The two gateway startup paths call the reporter only when `TX2_RELEASE_PROFILE` is set. The reporter reads the settings and prints a JSON line. The runtime comparison used fresh legacy and lean databases, with the report set and unset. The stored function keys and hashes matched in every scope. All canonical native rows and replies matched, including with the paired gate's writer options. The evidence has 12 `RULING_G_STORED_EQUAL` and eight `RULING_G_PAIRED_EQUAL` marks (`DX-MRG5/run2/ruling-g/compare-verified.out`). The classification is in `123d9edb5`. The names, paired and inventory checks below ran on `f769dd59e` before that manifest-only classification. Subsequent gates used `123d9edb5`.
+
+### Gates with options off
+
+| Gate | Fresh result and evidence |
+| --- | --- |
+| Names | `NEUTRAL_WORDS would change 0` (`DX-MRG5/run2/neutral.out`). |
+| Stored functions | `DX-S3_IDENTS_COMPARE equal` in 15 settings, with 80 equal keys per setting and zero differences, missing or new keys. Under rulings (a), (b) and (d), the four masked comparisons reported `CCODE_DIFF with only reader-generated names masked: equal`. Each one-token control reported `CCODE_DIFF with only reader-generated names masked: DIFFER` and exited 1 (`DX-MRG5/run2/cat-resume2/inventory80-compare.out`, `ccode/*-diff.out` in the same folder). |
+| Paired logs, replies and keys | `PAIRED7_VERDICT OK`. Both `B2_PAIRED_COMPARE` lines reported identical native logs, replies and post-shred key stores (`DX-MRG5/run2/paired7.out`, `DX-MRG5/run2/cat-resume2/key-paired.out`). |
+| Load fix | `LR2C_INVENTORY OK`, `LR2C_PLANT OK`, `LR2C_PLANT lazy-new-symbol: caught (new ['triplex.gateway.reply/lr1r2-new'])` and `LR1R_COMPARE OK`. Ruling (e) remains in the manifest. The race run recorded 1,600 `ProtectionPolicyMismatch` replies and `:wrong 0`. The deterministic `060ad0fdd` control printed `:planted true, :answer [500 "GatewayError"]`. The historical timing loop printed `:wrong 0` on both runs (`DX-MRG5/run2/load-ruling-g.out`, `DX-MRG5/run2/cat-resume2/load-race{,-base-diagnostic}.out`). |
+| Gateway units | Three arms each printed `{:test 78, :pass 71197, :fail 0, :error 0}` (`DX-MRG5/run2/cat-resume2/gateway-standard.out`). |
+| PostgreSQL | `ERA3_R9ONE_CMP OK pg` and `INT11_R9ONE_EQ OK pg 4 cases` (`DX-MRG5/run2/cat-resume2/r9one-pg-{cmp,eq}.out`). |
+| Stored log, index off and on | `XQ4_EXIT loghash 0` and `XQ4_EXIT loghash-on 0`, with the expected hashes (`DX-MRG5/run2/cat-resume2/stored-{g8log,g8logon}.out`). |
+| SDK request differential | Exit 0, 26 `EQUAL` lines and four empty call-count difference maps (`DX-MRG5/run2/cat-resume2/sdk-differential/compare.txt`). |
+| SDK stack-free | Both modes exited 0 with `Tests  533 passed \| 56 skipped (589)`. The skips require a live gateway (`DX-MRG5/run2/cat-resume2/stack-free-{plain,save-wire}-suite.log`). |
+| SDK live, plain and save-wire | Both modes printed `LIVE_SUM OK files 18 expected 18` and `LIVE_TESTS total 66 passed 66 failed 0 skipped 0` (`DX-MRG5/run2/default-live/sdk-live-{plain,save-wire}-total.out`). |
+| Journal and notices | `DX-RT2_GATE_EXIT 0` with 476 passing assertions in each journal setting. Notices under both rules printed `ACT11_WAYON PASS w0=pass A=pass B=pass` and passed the settled-read and later-batch checks (`DX-MRG5/run2/cat-resume2/journal-rule.out`, `notices-{account,wide}-marks.out` in the same folder). |
+| Removal, database-wide and grace 0 | `REMOVAL_OFF_VERDICT_BYTES_EQUAL` for suites 1–8 and `s5era`. Suite 6 exited 0 on both sides. The other suites had their recorded exit 1 verdicts on both sides (`DX-MRG5/run2/default-removal/removal-off-*-cmp.out`). |
+| Toy scorecard | Package, image and fixture steps exited 0. `**Per card: pass.**` and `DX_V01_PREP1_MIXED {:test 1, :pass 41, :fail 0, :error 0}` (`DX-MRG5/run2/default-card/card/SCORECARD-v0.1.md`, `PREP1-MIXED-TEST.log` in the same folder). |
+
+### Gates with the version 0.1 profile
+
+| Gate | Fresh result and evidence |
+| --- | --- |
+| Gateway units | `{:test 78, :pass 71233, :fail 0, :error 0}` (`DX-MRG5/run2/gateway-profile.out`). |
+| Removal, per account with catalogue and grace 0 | Suites 1, 3, 4, 5, 6, 7 and 8 printed `EXPECTED_FAILURES OK` and exited 0. Suite 2's comparator exited 1 with its two derived-copy lines, sealed and unsealed. Its verdict matched the control byte for byte (`DX-MRG5/run2/final/per-account-*/expected.txt`). |
+| Journal and notices | `DX-RT2_RESULT {"test": 12, "pass": 476, "fail": 0, "error": 0, "cases": 124}` with exit 0, and `ACT11_WAYON PASS` (`DX-MRG5/run2/profile-journal.out`, `DX-MRG5/run2/final/notices/driver.log`). |
+| SDK live, plain and save-wire | Each mode ran 18 files and recorded 66 passed, 0 failed and 0 skipped. Both `reach` runs passed on the first try. `layout-unsupported` passed with its documented native-query and native-log options off. The full-profile run and the historical control both reproduced that file's expected assertion (`DX-MRG5/run2/final/sdk-results.txt`, `sdk-layout-known.json` in the same folder). |
+| Standalone pending-delay live | The merged head and fresh base each exited 1 with `AssertionError: expected 404 to be` the generated scope at `pending-delay-live.test.ts:53:10`. The fixture pauses the legacy history scan. Catalogue-enabled declarations use a separate lookup and never reach that pause. The fixture and test bytes are the same on both heads. The pending-delay behavior under the catalogue remains unverified by this file (`DX-MRG5/run2/pending-delay-comparison.out`, `final/pending-delay{,-base}/plain/` in the same folder). |
+| Toy scorecard | Package, image and fixture steps each exited 0. The scorecard printed `**Per card: pass.**` and the mixed fixture printed `DX_V01_PREP1_MIXED {:test 1, :pass 41, :fail 0, :error 0}`. The fixture released its slot and volume. The exact staged image was removed (`DX-MRG5/run2/profile-card/{SCORECARD-v0.1.md,PREP1-MIXED-TEST.log,image-cleanup.out}`). |
+| Server launcher probes and toy dry run | All three commands exited 0. Read permits had empty differences in all three cases, including the default and explicit override. Save options matched between launch and plan. The dry run reported `[srv6] toy save-path cost on an unadmitted copy: changed tape, missing seeded name and READY state refused` (`DX-MRG5/run2/server-queued-verified.txt` and `server-{permits,writer,plan}-queued.out` in the same folder). |
+| Profile playground | Exit 0, with `Playground liveGate: 13 actions, 18 response records`, `Console live result checks: 27 tools, five Chromium tests`, `start exit 0`, and `stop exit 0`. Both startup lines matched the profile. Cleanup found no containers, volumes, networks or images for the run (`DX-MRG5/run2/playground.out`, `DX-MRG5/run2/playground/owned-after-stop.json`). |
+
+### Exported tree
+
+| Gate | Fresh result and evidence |
+| --- | --- |
+| Export and privacy | `Exported 630 files` from `123d9edb5`. Export and its byte comparison each exited 0. The privacy scan reported `0 diagnostics` (`DX-MRG5/run2/export.out`, `export-privacy.exit`, `privacy-summary.txt` in the same folder). |
+| Install and build | Both exited 0 in the export, using the pinned store (`DX-MRG5/run2/export-install.exit`, `DX-MRG5/run2/playground/build.exit.json`). |
+| `pnpm check` | Exit 1 at `format:check`. Oxfmt reported two formatting files, `packages/core/src/Branded.ts` and `packages/core/test/Branded.test.ts`, and one configuration notice. The first invocation was refused by pnpm's option parser. The recorded check used the same store configuration form as the successful build (`DX-MRG5/run2/export-check.out`, `export-check-run-first40.txt`, `export-check-run-counts.txt` in the same folder). |
+
+The exported check stopped before lint, typecheck, documentation checks, tests and its final build stage. The separate exported build completed. Production-scale server runs were outside this merge. The pending-delay fixture exited before it reached the SDK save.
