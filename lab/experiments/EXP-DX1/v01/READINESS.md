@@ -2617,3 +2617,24 @@ The two gateway startup paths call the reporter only when `TX2_RELEASE_PROFILE` 
 | `pnpm check` | Exit 1 at `format:check`. Oxfmt reported two formatting files, `packages/core/src/Branded.ts` and `packages/core/test/Branded.test.ts`, and one configuration notice. The first invocation was refused by pnpm's option parser. The recorded check used the same store configuration form as the successful build (`DX-MRG5/run2/export-check.out`, `export-check-run-first40.txt`, `export-check-run-counts.txt` in the same folder). |
 
 The exported check stopped before lint, typecheck, documentation checks, tests and its final build stage. The separate exported build completed. Production-scale server runs were outside this merge. The pending-delay fixture exited before it reached the SDK save.
+
+## Merge 9
+
+Merged the release formatting tip `3c6e6fba4` and the documentation tip `9478378ad` with separate merge commits on `936cd60a7`. The tested source is `421f3c5a0eb717015b9fbacc9674e80c0efa7fab`. The combined diff covers two core files, `README.md`, and nine files under `docs/` (`DX-MRG6/merge-stat.txt`, `merge-parents.txt` in the same folder).
+
+Ruling (h) applies. The core package built at the base and merged head with exit 0 in each case. The emitted `Branded.js` files compared byte-for-byte with exit 0 and share SHA-256 `39836f658fe82b223e27b2a5322fb18c40dea4bd91c4681f4d894704fcd096e6` (`DX-MRG6/core-{base,head}-build.exit`, `branded-js-cmp.exit`, `branded-js.sha256`). The test diff wraps the import and the `toBe` call. The only added tokens are trailing commas after the imported `unsafe` name and the expected transaction ID string passed to `toBe` (`DX-MRG6/branded-test-diff-w.txt`, `branded-test-words.txt`).
+
+| Gate | Fresh result and evidence |
+| --- | --- |
+| Neutral words | Exit 0, `NEUTRAL_WORDS would change 0` (`DX-MRG6/neutral-words.out`). |
+| Core unit tests | Exit 0, `Test Files  62 passed (62)` and `Tests  866 passed (866)` (`DX-MRG6/core-unit.out`). |
+| Docs build | Exit 0, `Verified llms.txt, llms-full.txt, and paired HTML and Markdown for 18 pages.` (`DX-MRG6/docs-build.out`). |
+| Docs checks | Exit 0 for the unchanged Markdown checker on `docs/` and the root README (`Typechecked 4 Markdown TypeScript snippets.`), snippet TypeScript, generated outputs (`Homepage outputs match the scenario.`), and the release SDK example (`DX-MRG6/docs-scope-check.out`, `docs-snippet-types.exit`, `docs-outputs.out`, `docs-release-example.out`). |
+| Stack-free SDK | Plain and save-wire each exited 0 with `Tests  533 passed \| 56 skipped (589)`. The skipped files require a live gateway (`DX-MRG6/sdk-{plain,save-wire}.out`). |
+| Export and byte check | Both exited 0. The Merge 8 allowlist exported 630 files from the tested source (`DX-MRG6/export.out`, `export-byte-check.exit`, `export.inventory.json`). |
+| Exported install, build, and full check | All exited 0 on the first run (`DX-MRG6/export-install.exit`, `export-build.exit`, `export-pnpm-check.exit`, with matching `.out` files). |
+| Clean-clone playground | The fresh export and byte check exited 0. The CI start, live gate, stop, and cleanup comparison each exited 0. Stop printed `Stopped the playground and removed its database.` The before and after Docker inventories are both empty, the run directory was removed, and the four ports had no remaining listeners (`DX-MRG6/playground-{export,export-byte-check,start,live-gate,stop,ci}.exit`, `playground/{before,running,after,cleanup.exit,listeners-after}`). |
+
+The auxiliary worktree-wide Markdown check reported four delegated-yield diagnostics in an unchanged lab research file (`DX-MRG6/docs-check.out`, `docs-base-head-blobs.txt`). The docs-only check and the export's unchanged aggregate check passed.
+
+With the catalogue on, the SDK's pending-declaration live fixture was not exercised: it answers 404 on the base and the head alike because its pause hooks the scan the catalogue replaces.
