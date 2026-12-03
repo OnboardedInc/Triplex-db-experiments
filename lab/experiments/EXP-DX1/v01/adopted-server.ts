@@ -99,7 +99,8 @@ if (sequenceArm !== undefined) {
   assert(pgdataSource && copies.length === 1 && forecast);
   const sequence = openSequence(campaign, { input, sealed: sealedPgdata(pgdataSource),
     cut: expected?.bundle.logicalHead ?? seed.realistic?.proof.cut ?? seed.scope.cut,
-    buildSha256: hex(fs.readFileSync(process.env.DX_V01_BUILD_RECEIPT!)), forecast });
+    buildSha256: hex(fs.readFileSync(process.env.DX_V01_BUILD_RECEIPT!)), forecast,
+    ...(process.env.DX_V01_LOADED_ONLY === "1" ? { loadedOnly: true } as const : {}) });
   const progress = startSequentialArm(campaign, sequence, sequenceArm, copies[0]!, Number(startedText));
   spent = progress.elapsed;
   previousSystem = progress.previous.at(-1)?.systemIdentifier;

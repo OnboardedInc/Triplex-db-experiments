@@ -4,20 +4,28 @@ import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { launchProfile } from "../jvm1/launch.mjs";
+import { parseReader, readerLaunch } from "./card-reader.ts";
 import { serverStages } from "./profile.ts";
+import { tapeBinding } from "./production-card.ts";
 import { cellPath, serverCells } from "./server-workload.ts";
 import { assembleSequential, completeSequentialArm, openSequence, sequenceProgress, setAsideArm, startSequentialArm, type SequenceConfig } from "./sequential.ts";
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, loadedOnly = false) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dx-v01-sequential-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const campaign = path.join(root, "campaign");
   const source = "a".repeat(40), imagePin = "b".repeat(64), cut = 12, db = "toy-datomic";
-  const stages = serverStages(launchProfile("server", { txJvm: "j25-zgc" }), true);
+  const reader = loadedOnly ? parseReader("tuned", "12") : undefined;
+  const stages = serverStages(launchProfile(loadedOnly ? "server-32" : "server", {
+    txJvm: "j25-zgc", ...(reader ? { creditMode: "rolling6", ...readerLaunch(reader) } : {}),
+  }), true);
   const sealed = { dir: "/toy-sealed", device: "7", inode: "1", controlSha256: "c".repeat(64) };
   const config: SequenceConfig = { input: { source, age: "1B", writer: "per-person-ordered", jvm: "j21-g1", txJvm: "j25-zgc", writeJvm: "j21-g1", diagnostics: { serialApply: false, lookupEvery: 0 },
     imagePin, transferPin: "d".repeat(64), originalScope: { db, cut: 4 }, separateWal: true, stages,
-    wal: { wal: "/toy-wal", walDevice: "nvme1n1", dataDevice: "nvme0n1" }, agedBundle: "e".repeat(64), agedDump: undefined },
+    wal: { wal: "/toy-wal", walDevice: "nvme1n1", dataDevice: "nvme0n1" }, agedBundle: "e".repeat(64), agedDump: undefined,
+    ...(reader ? { profile: "server-32", reader, windowSeconds: 300, creditMode: "rolling6",
+      tape: tapeBinding("production-S-noburst", 300) } as const : {}) },
+    ...(loadedOnly ? { loadedOnly: true } as const : {}),
     sealed, cut, buildSha256: "f".repeat(64), forecast: "Toy diagnostic forecast" };
   const seq = openSequence(campaign, config);
   let now = 0;
@@ -44,7 +52,8 @@ function fixture(t: TestContext) {
       after: { containers: [], volumes: [], networks: [] } });
     for (const file of ["operations.json", "launch-check.json", "aged-live-check.json"]) write(anchor + "/" + file);
     if (s.loaded) {
-      for (const cell of serverCells) for (const file of ["arm.json", "operations.json"]) write(s.root + cellPath(cell) + "/" + file);
+      const cellFiles = config.input.windowSeconds ? ["arm.json", "operations.json", "telemetry.json"] : ["arm.json", "operations.json"];
+      for (const cell of serverCells) for (const file of cellFiles) write(s.root + cellPath(cell) + "/" + file);
       if (!s.comparison) for (const name of [anchor + "/p7-empty/residency.json", "p8/result.json", "p8/pace-32-fixed.offers.json"]) write(name);
       if (!s.comparison) write(s.root + "mixed-ids.json");
     }
@@ -131,4 +140,16 @@ test("a dry run may start a later part in its own campaign, and only in a dry ru
   t.after(() => { delete process.env.DX_DRY_RUN_FIRST_OFFER; });
   assert.deepEqual(sequenceProgress(f.campaign, undefined, 3), { previous: [], elapsed: 0 });
   assert.equal(f.begin(3, 100).elapsed, 0);
+});
+
+test("SRV6 commits can start and complete only the headline loaded arm in real mode", (t) => {
+  assert.notEqual(process.env.DX_DRY_RUN_FIRST_OFFER, "1");
+  const f = fixture(t, true);
+  assert.deepEqual(sequenceProgress(f.campaign, undefined, 2, true), { previous: [], elapsed: 0 });
+  assert.throws(() => sequenceProgress(f.campaign, undefined, 1, true), /run arm 2/);
+  assert.throws(() => sequenceProgress(f.campaign, f.seq, 2, false), /scope changed/);
+  assert.deepEqual(f.begin(2, 100), { previous: [], elapsed: 0 });
+  f.finish(2);
+  assert.throws(() => f.begin(2, 120), /already started/);
+  assert.throws(() => assembleSequential(f.campaign, f.source), /cannot be assembled as a full card/);
 });

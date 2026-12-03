@@ -256,7 +256,7 @@ server_env() {
   mkdir -p "$SCORECARD_WAL_DIRECTORY" "$WAL_DIR"
 }
 part() {  # $1 part, $2 new copy, $3 campaign, $4 fresh|1B, $5 tape, $6 profile, $7 window seconds, $8 reader; $EXTRA; $CROSS
-  local source aged=() reader=() cross=()
+  local source aged=() reader=() cross=() scope=()
   if [[ $4 == 1B ]]; then source=${PART_SOURCE:-$AGED_PGDATA_SOURCE}; aged=(--aged-bundle "$AGE_HANDOFF_JSON" --aged-bundle-sha256 "$AGE_HANDOFF_SHA256")
   else need FRESH_PGDATA_SOURCE; source=$FRESH_PGDATA_SOURCE; fi
   if [[ $8 == tuned ]]; then
@@ -264,11 +264,12 @@ part() {  # $1 part, $2 new copy, $3 campaign, $4 fresh|1B, $5 tape, $6 profile,
     if [[ -n $CARD_PERMITS ]]; then reader+=(--read-permits "$CARD_PERMITS"); fi
   fi
   [[ -n ${CROSS:-} ]] && cross=(--cross-index "$CROSS")
+  if [[ ${CARD_LOADED_ONLY:-0} == 1 ]]; then scope=(--loaded-only); fi
   env "PATH=$BUILD/tools/bin:$PATH" "DX_V01_BUILD_RECEIPT=$BUILD/BUILD-v0.1.json" ${EXTRA:-} \
     "AGE_JAVA=$AGE_JAVA" "AGE_DATOMIC_HOME=$AGE_DATOMIC_HOME" DX_W1_SERIAL_APPLY=0 PREP1_LOOKUP_EVERY=0 \
     ${DX_DRY_RUN_FIRST_OFFER:+DX_DRY_RUN_FIRST_OFFER=1} \
     "$BUILD/tools/bin/node" lab/bin/scorecard.mjs --commit "$COMMIT" --out "$3" --arm "$1" \
-    --age "$4" --tape "$5" --profile "$6" "${reader[@]}" "${cross[@]}" --credit-mode rolling6 --window-seconds "$7" \
+    --age "$4" --tape "$5" --profile "$6" "${reader[@]}" "${cross[@]}" "${scope[@]}" --credit-mode rolling6 --window-seconds "$7" \
     --jvm j21-g1 --write-jvm j21-g1 --tx-jvm j25-zgc --wal-directory "$SCORECARD_WAL_DIRECTORY" \
     --seed "$SCALE1_IMAGE" --image-sha256 "$SCALE1_IMAGE_SHA256" --transfer-sha256 "$SCALE1_TRANSFER_SHA256" \
     "${aged[@]}" --pgdata-source "$source" --pgdata "$2"
@@ -707,7 +708,7 @@ commits|removal|loss|catalogue-pair)
   case $step in
     commits)
       release_product_opts=$(node "$repo/profiles/v0.1.mjs" server-writer | paste -sd ' ' -)
-      EXTRA="$release_product_opts $(read_opts)" run_step reader=tuned "permits=$CARD_PERMITS" "writer=$release_product_opts" tape=production-S-noburst -- card_parts \
+      CARD_LOADED_ONLY=1 EXTRA="$release_product_opts $(read_opts)" run_step reader=tuned "permits=$CARD_PERMITS" "writer=$release_product_opts" tape=production-S-noburst scope=loaded-only -- card_parts \
         "$EVID/card" 2 1B production-S-noburst server-32 300 tuned;;
     removal)
       notices=off

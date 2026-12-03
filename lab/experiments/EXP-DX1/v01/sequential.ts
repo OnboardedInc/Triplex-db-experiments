@@ -32,6 +32,7 @@ export type SequenceConfig = {
   cut: number;
   buildSha256: string;
   forecast: string;
+  loadedOnly?: true;
 };
 type Sequence = SequenceConfig & { id: string };
 type Invocation = { sequenceSha256: string; arm: number; startedAt: number; copy: Directory };
@@ -152,10 +153,14 @@ function readCompleted(campaign: string, sequence: Sequence, arm: number, verify
 // Rejected: letting a dry run add to, or skip parts in, a real campaign (its records are set aside, see setAsideArm).
 const dryRun = () => process.env.DX_DRY_RUN_FIRST_OFFER === "1";
 
-export function sequenceProgress(campaign: string, sequence: Sequence | undefined, next?: number) {
+// [DX-SRV9] Why: a loaded-only measurement needs arm 2's own seal, copy and receipts, but has no zero-reader comparison.
+// Rejected: the first-offer exemption (it also skips the predecessor checks in a full campaign).
+export function sequenceProgress(campaign: string, sequence: Sequence | undefined, next?: number, loadedOnly = sequence?.loadedOnly === true) {
+  if (sequence) assert.equal(loadedOnly, sequence.loadedOnly === true, "Sequential campaign scope changed");
+  if (loadedOnly) assert.equal(next, 2, "Loaded-only campaigns run arm 2 and cannot be assembled as a full card");
   if (next !== undefined) armPaths(campaign, next);
-  assert(sequence || next === 1 || (dryRun() && next !== undefined), "Start the sequential campaign with arm 1");
-  const previous = dryRun() && next !== undefined ? [] : Array.from({ length: next === undefined ? physicalArms : next - 1 }, (_, i) =>
+  assert(sequence || next === 1 || loadedOnly || (dryRun() && next !== undefined), "Start the sequential campaign with arm 1");
+  const previous = loadedOnly || (dryRun() && next !== undefined) ? [] : Array.from({ length: next === undefined ? physicalArms : next - 1 }, (_, i) =>
     readCompleted(campaign, sequence!, i + 1, next === undefined));
   assert.equal(new Set(previous.map(record => record.attempt)).size, previous.length, "Arm attempt was reused");
   assert.equal(new Set(previous.map(record => record.slot)).size, previous.length, "Arm slot was reused");
@@ -207,7 +212,8 @@ export function completeSequentialArm(campaign: string, sequence: Sequence, arm:
     .map(file => [file, sha(fs.readFileSync(path.join(campaign, file)))]));
   const completedAt = Date.now();
   const anchor = checkAnchor(campaign, sequence, invocation, completedAt);
-  const spent = Array.from({ length: arm - 1 }, (_, i) => readCompleted(campaign, sequence, i + 1, false))
+  if (sequence.loadedOnly) assert.equal(arm, 2);
+  const spent = Array.from({ length: sequence.loadedOnly ? 0 : arm - 1 }, (_, i) => readCompleted(campaign, sequence, i + 1, false))
     .reduce((ms, step) => ms + step.completedAt - step.startedAt, 0);
   assert(spent + completedAt - invocation.startedAt <= timeBudget(sequence?.input.windowSeconds ?? replaySeconds, sequence?.input.age === "realistic", randomLineMinutes(sequence?.input.reader)).ceiling * 60_000, "Sequential campaign exceeded its active time budget");
   write(loc.end, { invocationSha256: sha(bytes), completedAt, files, ...anchor } satisfies Completed);

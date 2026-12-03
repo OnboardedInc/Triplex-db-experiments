@@ -26,6 +26,7 @@ const { values } = parseArgs({
     pgdata: { type: "string", multiple: true }, "pgdata-source": { type: "string" },
     "window-seconds": { type: "string" }, "credit-mode": { type: "string" },
     arm: { type: "string" }, assemble: { type: "boolean" }, renderer: { type: "string" }, "platform-tape": { type: "boolean" },
+    "loaded-only": { type: "boolean" },
     "hourly-usd": { type: "string", default: "1.09" }, help: { type: "boolean" }, plan: { type: "boolean" },
     profile: { type: "string", default: defaultServerProfile },
     tape: { type: "string" },
@@ -38,11 +39,12 @@ const { values } = parseArgs({
 if (values.help) {
   console.log("scorecard.mjs --age fresh|1B|realistic --seed SCALE1_DIRECTORY --image-sha256 SHA --transfer-sha256 SHA --commit COMMIT --out NEW_DIRECTORY [--writer per-person-ordered] [--jvm j21-g1|j25-g1|j25-zgc] [--tx-jvm j21-g1|j25-g1|j25-zgc] [--write-jvm j21-g1|j25-g1|j25-zgc] [--wal-directory DIR] [--window-seconds 90|300] [--credit-mode barrier6|rolling6|rolling8|rolling12|rolling16] [--profile server|server-32] [--tape production-S-noburst|production-S|production-R|production-R-noburst|production-M|production-M-burst|saturday (default production-S-noburst; realistic: saturday; production-M needs DX_S2_PRODUCT=1)] [--reader default|tuned [--read-permits 1..99]]\n--window-seconds also takes any multiple of 30 from 90 to 600; 150 is the shortest whose quiet account offers the P6 gate's 500 commits per side.\nFor prepared PostgreSQL use --pgdata-source SEALED_PGDATA with --pgdata COPY once per arm (headline zero, headline loaded, barrier6).\nFor 1B also provide --aged-bundle FILE --aged-bundle-sha256 SHA. Without prepared directories, also provide --aged-dump FILE --aged-dump-sha256 SHA for 1B.\nscorecard.mjs --plan");
   console.log("For sequential staging, run --arm 1 through --arm 3 in order with one --pgdata per invocation and the same --out. Then run --assemble --commit COMMIT --out DIRECTORY.");
+  console.log("For the loaded arm alone, use --arm 2 --loaded-only. This measures the loaded arm and does not assemble a full card.");
   console.log("To assemble with a later renderer: --assemble --commit CAMPAIGN_COMMIT --renderer CHECKED_OUT_COMMIT --out DIRECTORY (the renderer must descend from the campaign commit and differ only in assembly files; the card names both). Add --platform-tape when assembling on another platform than the campaign's (the tape must hash to its pre-launch binding; floating-point offsets may differ by at most 1e-6 ms).");
   process.exit(0);
 }
 if (values.assemble) {
-  assert(values.commit && values.out && !values.arm && !values.plan, "Use --assemble with --commit and --out");
+  assert(values.commit && values.out && !values.arm && !values.plan && !values["loaded-only"], "Use --assemble with --commit and --out");
   // [DX-CARD1] Why: a campaign whose assembly failed in the renderer can be assembled by a fixed renderer without
   // rerunning it. --renderer names the checked-out commit; --commit stays the campaign's source, which every record
   // of the campaign must still match. The renderer must descend from the source and differ only in assembly files.
@@ -61,6 +63,8 @@ if (values.assemble) {
 assert(values.arm === undefined || /^[1-3]$/.test(values.arm), "Choose arm 1, 2 or 3");
 assert(!values.renderer, "--renderer applies only to --assemble");
 const arm = values.arm === undefined ? undefined : Number(values.arm);
+const loadedOnly = values["loaded-only"] === true;
+assert(!loadedOnly || arm === 2, "Use --loaded-only with --arm 2");
 const price = Number(values["hourly-usd"]);
 assert(/^\d+(?:\.\d+)?$/.test(values["hourly-usd"]!) && Number.isFinite(price) && price > 0);
 assert(isWriter(values.writer) && values.writer === defaultWriter, "The lean server card uses the ordered per-person writer");
@@ -98,7 +102,8 @@ assert(profile !== "server-32" || wal || values.plan, "server-32 runs with the w
 assert(!wal || arm !== undefined || pgdata.length === physicalArms + 1, "Separate WAL needs prepared scorecard copies");
 const { budget, ceiling: minutes } = timeBudget(windowSeconds, values.age === "realistic", randomLineMinutes(reader));
 const mix = values.age === "realistic" ? " Busy mix 80% deep, 15% thin, 5% small plus the quiet deep account." : "";
-const plan = `Headline zero/readers use ${creditMode}. Barrier6 repeats P2 and P6 on the identical stack. The P1–P4 pair uses ${pairSeconds / 60 + randomLineMinutes(reader)} minutes of matched offers.`;
+const plan = loadedOnly ? `Headline loaded arm only, using ${creditMode}.` :
+  `Headline zero/readers use ${creditMode}. Barrier6 repeats P2 and P6 on the identical stack. The P1–P4 pair uses ${pairSeconds / 60 + randomLineMinutes(reader)} minutes of matched offers.`;
 const storage = values.age === "realistic" ? "One sealed and hashed prepared copy per arm." : pgdata.length ? "Starts from prepared PGDATA copies. File-level preparation, build and AGE1 provisioning are separate."
   : "Without prepared PGDATA, this command uses logical dumps. Build and AGE1 provisioning are separate.";
 const forecast = `Budget ${minutes} minutes including cleanup, up to USD ${(minutes / 60 * price).toFixed(2)} per age. ${plan} ${profile === "server" ? "Server profile" : `Profile ${profile} (transactor ${headline.tx.memoryMiB / 1024} GiB cap, ${headline.tx.cacheMiB! / 1024} GiB object cache; role caps ${roleMemoryMiB(headline) / 1024} GiB)`} with read gateway JVM ${jvm}, write gateway JVM ${writeJvm}, headline transactor ${txJvm}, and ${wal ? "separate WAL" : "WAL on PGDATA"}. P2 and P6 offered rates ${serverRates.join(", ")} ${tapeShape(cardTape) === "S" ? "rows/s (offered as one commit per subject's save)" : tapeShape(cardTape) === "R" ? "rows/s (one commit per row)" : "saves/s"} for ${windowSeconds} seconds per cell. Save tape: ${tapeTitle(cardTape)}. Credit selection ${creditMode}. ${storage}${mix}${readerTitle(reader)}${Object.keys(readOptions).length ? ` Read options: ${Object.entries(readOptions).map(([k, v]) => k + "=" + v).join(", ")}.` : ""}${crossIndex === "off" ? "" : ` Cross-subject index on (declaration sha256 ${crossIndexSha256}).`}`;
@@ -128,9 +133,9 @@ let spent = 0;
 if (arm !== undefined) {
   const sequence = existingSequence(campaign);
   if (sequence) assert.equal(sequence.input.source, source, "Sequential campaign source changed");
-  spent = sequenceProgress(campaign, sequence, arm).elapsed;
+  spent = sequenceProgress(campaign, sequence, arm, loadedOnly).elapsed;
   // [DX-INT1] A dry run may start any part in its own new output directory (sequential.ts sequenceProgress).
-  if ((arm === 1 || process.env.DX_DRY_RUN_FIRST_OFFER === "1") && !sequence) {
+  if (!sequence) {
     if (fs.existsSync(out)) assert(fs.readdirSync(out).every(name => new RegExp(`^arm-${arm}-[a-f0-9-]{36}\\.log$`).test(name)),
       "Use a new output directory for sequential staging");
     else fs.mkdirSync(out, { mode: 0o700 });
@@ -160,7 +165,7 @@ const child = spawn("timeout", ["--kill-after=" + budget.cleanup + "m", String(a
     ...cardReadOptionNames]
     .flatMap((name) => process.env[name] ? [[name, process.env[name]]] : []), ...Object.entries(releaseWriter ?? {}),
     ["DX_V01_PROFILE", profile], ["DX_V01_TAPE", cardTape],
-    ...readerEnvironment(reader),
+    ...readerEnvironment(reader), ...(loadedOnly ? [["DX_V01_LOADED_ONLY", "1"]] : []),
     ...(crossIndex === "off" ? (process.env.DX_RELEASE_CATALOGUE ? [["DX_CROSS_INDEX", "0"]] : [])
       : [["DX_CROSS_INDEX", "1"], ["DX_CROSS_INDEX_DECLARATION_SHA256", crossIndexSha256]])]),
 });
