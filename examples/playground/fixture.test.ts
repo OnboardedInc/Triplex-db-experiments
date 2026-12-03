@@ -5,14 +5,20 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { gunzipSync } from "node:zlib";
 import { actions, inputFor, openapi } from "./actions.ts";
 import { generateBundle, openBundle, minuteSaves } from "./bundle.ts";
 import { attrs, expected, fixtureBytes, generate, loadFixture } from "./fixture.ts";
 import { rpc } from "./mcp.ts";
 
-test("committed fixture regenerates byte for byte with deep, wide and dated synthetic data", async () => {
+test("committed fixture JSON regenerates byte for byte with deep, wide and dated synthetic data", async () => {
   const bytes = await readFile(new URL("./people.json.gz", import.meta.url));
-  assert.deepEqual(bytes, fixtureBytes(generate()));
+  // [DX-CI2] Why: compare exact JSON bytes across zlib builds; loadFixture verifies the shipped gzip digest.
+  // Rejected: comparing gzip buffers (the encoding varies and a failing assertion diffs thousands of bytes).
+  assert(
+    gunzipSync(bytes).equals(gunzipSync(fixtureBytes(generate()))),
+    "Regenerated JSON differs from the committed fixture",
+  );
   const { fixture } = loadFixture();
   const [deep, wide, ...small] = fixture.accounts;
   assert(deep && wide && small.length === 3);
