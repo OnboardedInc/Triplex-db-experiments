@@ -8800,3 +8800,11 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Docs:** round four on `exp/DX-DOC6-guided-docs` `018f9e553` (16 Getting started pages rewritten and edited, Architecture explainer, five Feature guides, SVG diagrams; 35 pages). Third workflow running: the three-page entity types section with the owner's names (version, publish, apply policy to account) and four call-outs.
 - **Rename:** review NOT FIT on three findings, fixed at `74b0327fb`; two gates owed (four time-limited Datomic tests failed under host load; live runs skipped for disk). Builder resumed to establish cause on the base tag and finish.
 - Spend USD 5.02 of 39 at 17:27 EST.
+
+## 2026-12-03 17:42 EST: last cloud session ended; the machine is deleted
+
+- Question step 3 (index cost on saves): arm 2 stopped at start, cause not diagnosed; not measured. Per the stated plan there was no fix and retry.
+- Finish step exited 1 (its archive command read a folder it was writing into); evidence taken by the runbook's cutoff path and checked (2,064 entries; per-step copies already on the Mac).
+- Machine deleted through the provider connector; server list read back empty; session key deleted; firewall deleted; archive bucket kept. Rented 4 h 50 min; the machine's counter read USD 5.28 against the USD 40 cap.
+- **Measured at 1 billion in this session:** Publish; index backfill; commit latency; removal on request (with one removal under load); question agreement (11 comparisons). **Not measured:** notices after a removal (read error), index cost on saves, catalogue cost, machine loss (left out).
+- Rename: the four test failures did not reproduce in 18 isolated runs on the branch and the base; both live runs green at `74b0327fb`; reviewer recheck running.
