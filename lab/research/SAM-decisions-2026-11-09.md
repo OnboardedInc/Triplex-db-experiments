@@ -1268,3 +1268,10 @@ And, while the plan was being written:
 
 - **Decision in the message:** the Publish row's read latency result at 1 billion (1.53x and 1.54x in two of six pairs against a 1.5x bar) is accepted for version 0.1.
 - **Reading (orchestrator's):** recorded on the release page as measured and accepted by the owner, not as a pass of the bar.
+
+### 2026-12-03 14:06 EST
+
+> "where the three faults were closed.
+> - It also shows a real limit, which the release page must state plainly: on a large database created before the catalogue, protection cannot be added to a new field through the normal route in 0.1. A database created with the 0.1 profile does not have this limit, because the catalogue answers the check without scanning." explain this? why would we care about databases made before 0.1?
+
+(A question, and a correction of the orchestrator's framing: no database made before 0.1 is anyone's product database. Answered: the only such database is the lab's own 1 billion test archive; it is a limit of the test data, not of the product, and is written on the release page only as the reason removal was not measured at 1 billion. No decision in it.)
