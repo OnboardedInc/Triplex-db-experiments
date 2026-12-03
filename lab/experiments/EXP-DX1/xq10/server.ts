@@ -19,7 +19,10 @@ assert(readyFile && out && !fs.existsSync(out), "usage: server.ts READY_FILE NEW
 fs.mkdirSync(out, { recursive: true });
 const ready = JSON.parse(fs.readFileSync(readyFile, "utf8"));
 const db: string = ready.database ?? ready.db;
-const readUrl: string = ready.readUrl ?? ready.urls?.read;
+// [DX-SRV10] Why: demo/server-up.sh's ready file names the reader by port (readPort), as xq3, xq6, xq7 and api1 read it;
+// this file asked for readUrl and stopped the session's q2 step at start on 2026-12-03. Rejected: changing the ready file
+// (five other readers depend on its fields).
+const readUrl: string = ready.readUrl ?? ready.urls?.read ?? (ready.readPort ? `http://127.0.0.1:${ready.readPort}` : undefined);
 assert(db && readUrl, "the ready file names the database and the read URL");
 const account = accountArg ?? "account-003";
 const client = new datomic.DatomicClient(readUrl, 900_000, undefined, questionArg ? { questionReaderUrl: questionArg } : {});
