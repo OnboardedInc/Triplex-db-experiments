@@ -182,6 +182,8 @@ $ tool read_subject '{"root":"acct/deep-1/pl:00000001"}' | jq -c '[.facts[].enti
 
 Two records. One is the subject's own root, `pl:00000001`, and the other is the account's `directory` record, which the root points at through `:person/account`. The tool shortens each record ID by dropping the account part, `acct/deep-1/`, because every record here is in the same account. Tools that work on one record rather than a whole subject, such as `field_history` and `save_facts`, take the full record ID as `entity`.
 
+When you give `field_history` an account and subject without specifying `kind`, it defaults to `task` and reads the first task's field. Pass `kind: "root"` to read a field on the subject's own record.
+
 ## Reply fields
 
 Every tool's reply is that tool's own answer plus the same few fields added by the Console. Look at the top-level fields of the read we made a moment ago:

@@ -1,8 +1,8 @@
 # Measured results and known limits
 
-The decision to ship Triplex 0.1 accepts the earlier performance results as close enough for internal use. Open performance targets move to 0.2. The results below came from earlier tests on dedicated physical servers.
+The decision to ship Triplex 0.1 accepts the earlier performance results as close enough for internal use. Open performance targets move to 0.2. The results below include earlier tests on dedicated physical servers and the 3 December 2026 session on one rented server with the one-billion-record archive. That session used tags `v0.1.0-rc3`, `v0.1.0-rc4` and `v0.1.0-rc5`, all with the same product code as `v0.1.0-rc2`.
 
-The matched scorecard at both database sizes has not been measured. The measurement is planned for after the release candidate.
+A matched scorecard at both database sizes remains open. The measurement is planned for after the release candidate.
 
 ## Fresh and one-billion-record workloads
 
@@ -14,17 +14,17 @@ The fresh database held about 430 million Datomic records and ten deep accounts 
 
 The verdicts are in fresh and one-billion-record order. Each row links to the full target, measurements and next check.
 
-| Priority                                                                | Bar                                                 | Fresh                                     | 1 billion                          | Verdict               |
-| ----------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------- | ---------------------------------- | --------------------- |
-| [P1 Pinned reads](#p1-pinned-reads)                                     | 256 readers sustain the 64-reader rate              | 893.2 reads/s at 256                      | 18.3 reads/s at 256                | Missed / Missed       |
-| [P2 Commits](#p2-commits)                                               | p50 ≤ 10 ms, p99 ≤ 50 or 100 ms by size             | 5.60 / 22.53 ms on the reference workload | 57.599 ms p99 at 50 offered rows/s | Partial / Partial     |
-| [P3 Ordered feed](#p3-ordered-feed)                                     | Durable p99 ≤ 250 ms at 256 readers                 | 98.303 ms observed p99                    | 30.6 ms observed p99 at 256        | Partial / Partial     |
-| [P4 Current pulls](#p4-current-pulls)                                   | p99 ≤ 25 ms for the weighted mix                    | 50.175 ms p99                             | 44.543 ms p99                      | Partial / Partial     |
-| [P5 Apply policy to account](#p5-apply-policy-to-account)               | Durable answers within 1 s, live p99 ≤ 1.5×         | Saves at 1.7 to 2.3×                      | No qualifying run                  | Missed / Not measured |
-| [P6 Quiet account](#p6-quiet-account)                                   | Loaded p99 ≤ 1.25× alone or within the absolute bar | 43.91 to 61.79 ms save p99                | 12.159 to 21.247 ms save p99       | Missed / Partial      |
-| [P7 Cost at rest](#p7-cost-at-rest)                                     | ≤ 64 bytes per untouched subject, cold p99 ≤ 100 ms | 66.559 ms cold p99                        | 86.015 ms cold p99                 | Partial / Partial     |
-| [P8 Imports during live traffic](#p8-imports-during-live-traffic)       | ≥ 3,000 facts/s, live p99 ≤ 1.5×                    | 3,671 facts/s, save p99 3.05×             | 3,266.074 facts/s                  | Missed / Partial      |
-| [P9 Machine loss and planned moves](#p9-machine-loss-and-planned-moves) | Zero lost saves, resume in 60 s, move in 30 s       | First protected save after 603.4 s        | No qualifying drill                | Missed / Not measured |
+| Priority                                                                | Bar                                                 | Fresh                                     | 1 billion                                                                     | Verdict               |
+| ----------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------- | --------------------- |
+| [P1 Pinned reads](#p1-pinned-reads)                                     | 256 readers sustain the 64-reader rate              | 893.2 reads/s at 256                      | 18.3 reads/s at 256                                                           | Missed / Missed       |
+| [P2 Commits](#p2-commits)                                               | p50 ≤ 10 ms, p99 ≤ 50 or 100 ms by size             | 5.60 / 22.53 ms on the reference workload | 8.575 / 14.399 ms on the fixed repeated-field tape at 256 readers (210 saves) | Partial / Partial     |
+| [P3 Ordered feed](#p3-ordered-feed)                                     | Durable p99 ≤ 250 ms at 256 readers                 | 98.303 ms observed p99                    | 30.6 ms observed p99 at 256                                                   | Partial / Partial     |
+| [P4 Current pulls](#p4-current-pulls)                                   | p99 ≤ 25 ms for the weighted mix                    | 50.175 ms p99                             | 44.543 ms p99                                                                 | Partial / Partial     |
+| [P5 Apply policy to account](#p5-apply-policy-to-account)               | Durable answers within 1 s, live p99 ≤ 1.5×         | Saves at 1.7 to 2.3×                      | 120 of 120 calls within 1 s, worst read p99 ratio 1.54×                       | Missed / Partial      |
+| [P6 Quiet account](#p6-quiet-account)                                   | Loaded p99 ≤ 1.25× alone or within the absolute bar | 43.91 to 61.79 ms save p99                | 12.159 to 21.247 ms save p99                                                  | Missed / Partial      |
+| [P7 Cost at rest](#p7-cost-at-rest)                                     | ≤ 64 bytes per untouched subject, cold p99 ≤ 100 ms | 66.559 ms cold p99                        | 86.015 ms cold p99                                                            | Partial / Partial     |
+| [P8 Imports during live traffic](#p8-imports-during-live-traffic)       | ≥ 3,000 facts/s, live p99 ≤ 1.5×                    | 3,671 facts/s, save p99 3.05×             | 3,266.074 facts/s                                                             | Missed / Partial      |
+| [P9 Machine loss and planned moves](#p9-machine-loss-and-planned-moves) | Zero lost saves, resume in 60 s, move in 30 s       | First protected save after 603.4 s        | No qualifying drill                                                           | Missed / Not measured |
 
 ### P1 Pinned reads
 
@@ -38,9 +38,29 @@ The verdicts are in fresh and one-billion-record order. Each row links to the fu
 
 **Target.** With 256 readers, aim for p50 ≤ 10 ms and p99 ≤ 50 ms for saves of 5 to 10 or 11 to 25 facts, and p99 ≤ 100 ms for saves of 26 to 50 facts. Require exact immediate readback, the original receipt on retries and a limit on how many saves can wait in the queue. Saves and retries are described in the [SDK reference](/sdk).
 
-**Measured.** The fresh reference workload with a bounded save queue and active readers recorded 5.60 ms p50 and 22.53 ms p99. A separate subject-save run at 394 offered rows/s had 41.5 ms p99 in its second half. The aged 90 s subject-save test reported p50 and p99 pairs of 5.663 / 57.599, 8.959 / 40.959, 9.343 / 44.031 and 11.391 / 46.591 ms at 50, 235, 394 and 620 offered rows/s, respectively. The separate tuned test with 256 readers recorded save p99 of 52.48 and 64.77 ms at two pinned positions.
+**Measured.** The fresh reference workload with a bounded save queue and active readers recorded 5.60 ms p50 and 22.53 ms p99. A separate subject-save run at 394 offered rows/s had 41.5 ms p99 in its second half. The separate tuned test with 256 readers recorded save p99 of 52.48 and 64.77 ms at two pinned positions.
 
-**Likely cause and next check.** A wait behind earlier saves explained much of the fresh reference delay. The lowest aged offer rate exceeded 50 ms at p99 and the highest exceeded 10 ms at p50. The short aged windows leave the cause of sustained delays open, and neither age establishes steady results by save size. Keep the same subject-save shape, run longer with enough commits in each size band and check lost replies.
+At one billion on 3 December, the fixed repeated-field tape under 256 readers recorded 8.575 ms p50 and 14.399 ms p99. All 210 saves matched the journal, and the runner checked two of those receipts against stored operation records. This observation falls below the qualification floor of 500 saves per size band. Across the entire fixed-tape run, which included other reader loads, 1,470 saves matched the journal, 16 receipts were checked against stored operation records and latency was 8.959 ms p50 and 36.351 ms p99.
+
+The production-tape comparison used 300 s windows on 3 December and 90 s windows on 26 November. On 3 December the quiet account offered 3.5 saves/s in each window. The loaded windows added a production tape without bursts for the other accounts. The nominal row rate labels identify the workload, and the next column gives the offered rate from the production tape alone.
+
+| Nominal rows/s | Production rows/s, 3 Dec | Quiet account alone, 3 Dec p50 / p99 (ms) | All saves under load, 26 Nov p50 / p99 (ms) | All saves under load, 3 Dec p50 / p99 (ms) | Other accounts, 26 Nov p50 / p99 (ms) | Other accounts, 3 Dec p50 / p99 (ms) |
+| -------------: | -----------------------: | ----------------------------------------: | ------------------------------------------: | -----------------------------------------: | ------------------------------------: | -----------------------------------: |
+|             50 |                     46.5 |                           13.567 / 37.119 |                              5.663 / 57.599 |                             9.471 / 53.247 |                       14.911 / 66.559 |                      14.975 / 57.855 |
+|            235 |                    231.5 |                           11.391 / 30.463 |                              8.959 / 40.959 |                            13.055 / 62.719 |                       11.647 / 43.007 |                      16.255 / 65.535 |
+|            394 |                    390.5 |                           11.903 / 38.143 |                              9.343 / 44.031 |                            13.759 / 59.647 |                       10.687 / 45.311 |                      15.039 / 60.415 |
+|            620 |                    616.5 |                           12.095 / 38.655 |                             11.391 / 46.591 |                            15.679 / 86.527 |                       12.095 / 48.639 |                      16.511 / 87.551 |
+
+All 1,050 saves in each quiet window received acknowledgements before the cutoff, and the runner checked 12 receipts against stored operation records. Every completed save in the fixed and rated windows matched the journal, and no save was refused, expired, retried or recovered. The read-back checked saved fields at the end of each loaded window.
+
+| Nominal rows/s | Loaded saves offered | Completed | Acknowledged before cutoff | Receipts checked against stored records | Fields checked | Subjects checked |
+| -------------: | -------------------: | --------: | -------------------------: | --------------------------------------: | -------------: | ---------------: |
+|             50 |                1,884 |     1,884 |                      1,884 |                                      20 |         10,482 |              209 |
+|            235 |                5,061 |     5,061 |                      5,061 |                                      52 |         53,457 |            1,056 |
+|            394 |                7,969 |     7,969 |                      7,969 |                                      81 |         91,327 |            1,844 |
+|            620 |               11,619 |    11,619 |                     11,617 |                                     118 |        144,194 |            2,886 |
+
+**Cause and next check.** Under production-tape load, p50 across all saves was about 4 ms slower than on the 26 November card. The cause remains open. A wait behind earlier saves explained much of the fresh reference delay. On the 26 November card, the lowest aged offer rate exceeded 50 ms at p99 and the highest exceeded 10 ms at p50. The rated windows on 3 December measured whole workloads. Qualification still needs enough saves in each size band under the specified reader load, immediate read-back and checks for lost replies.
 
 ### P3 Ordered feed
 
@@ -62,9 +82,22 @@ The verdicts are in fresh and one-billion-record order. Each row links to the fu
 
 **Target.** For each 100,000-subject account, within 1 s of the policy activation position, the permanent record must fix the notices owed and every read must return the new answers. Live read and save p99 must stay within 1.5× a run without a policy run. The original sweep target allows 100 s for evaluating every subject and storing every answer. Time to finish writing the background answers and notices is measured separately. Publish is described in [Entity types and versions](/entity-types-and-versions).
 
-**Measured.** A separate fresh run returned correct answers within 1 s for 100 of 100 small policy runs and 120 of 120 large ones. At 39.4 saves/s, save p99 rose to 1.7 to 2.3× the comparison run. The held fresh card had no measurement of policy runs. The aged card had no qualifying window for live ratios, time to the first correct answer or background completion.
+**Measured.** A separate fresh run returned correct answers within 1 s for 100 of 100 small policy runs and 120 of 120 large ones. At 39.4 saves/s, save p99 rose to 1.7 to 2.3× the comparison run. The held fresh card had no measurement of policy runs. The 26 November aged card had no qualifying window for live ratios, time to the first correct answer or background completion.
 
-**Likely cause and next check.** Short pauses affected the whole store, including comparison runs. Repeat with the same live workload with and without a policy run. Record how long background answers and individual notices take to finish writing.
+At one billion on 3 December, all 120 calls to Apply policy to account met the one-second first-correct and deadline read checks for an account of 100,000 subjects. Each ratio below compares p99 with the account action running to p99 in a matched window without it. The save rate is for the account receiving the policy. At the two higher rates, the combined offer rates were 235 and 394 saves/s across all accounts. The two save modes send batches of up to six or keep up to six saves in flight.
+
+| Account saves/s | Save mode | First correct p50 / p99 (ms) | Read p99 without / with (ms) | Read p99 ratio | Save p99 ratio, applied account | Save p99 ratio, all accounts |
+| --------------: | --------- | ---------------------------: | ---------------------------: | -------------: | ------------------------------: | ---------------------------: |
+|             3.5 | Batches   |                  40.4 / 54.1 |                   11.3 / 7.3 |          0.64× |                           0.29× |                        0.29× |
+|             3.5 | Rolling   |                  32.3 / 37.7 |                    3.3 / 2.7 |          0.80× |                           0.83× |                        0.83× |
+|            23.5 | Batches   |                 59.9 / 171.3 |                    4.0 / 3.6 |          0.91× |                           0.82× |                        0.85× |
+|            23.5 | Rolling   |                 60.0 / 443.2 |                    3.5 / 5.4 |          1.53× |                           0.84× |                        0.06× |
+|            39.4 | Batches   |                103.8 / 233.3 |                    5.6 / 8.6 |          1.54× |                           1.19× |                        1.19× |
+|            39.4 | Rolling   |                104.6 / 333.9 |                    7.6 / 7.1 |          0.94× |                           1.04× |                        2.25× |
+
+The read p99 ratios of 1.53× and 1.54× exceeded the 1.5× target. Their status for 0.1 is **measured, accepted by the owner**. The low-rate save ratios use 350 in-window saves per side, below the 500-sample floor. At the top rate, the applied account's save p99 was 1.19× in batches and 1.04× in rolling mode. Across all accounts the ratios were 1.19× and 2.25×, respectively, and both modes still had saves outstanding when their control windows ended.
+
+**Cause and next check.** Short pauses affected the whole store, including comparison runs. At 23.5 saves/s in rolling mode, the control's opening save queue accounts for most of the long wait across all accounts. The cause of that backlog remains open. The run checked when correct answers first became available. The time to finish the full sweep and write the background answers and notices remains unmeasured.
 
 ### P6 Quiet account
 
@@ -105,16 +138,79 @@ The verdicts are in fresh and one-billion-record order. Each row links to the fu
 - **Tuned pinned reads at one billion.** The separate `RD3` test used both pinned options, three read cores, a 3 GiB reader cache and about 23 subject saves/s. The pinned options are described in the [Release profile](/profile).
 - **Separate fresh tests.** The policy-run test used the `f5f8c09ff` runner, the import comparison used `0f12be1de`, and the two-machine drill used `b03e806fd`.
 
+## Protected reads and feed recovery
+
+Read protected values by subject or assertion ID on a supported route. A protected value is never looked up by value. The playground branch configures its removal demo, and a clean-clone run returned HTTP 200 with a receipt and checked the marker at the original position. This result covers one invented value in the demo database. Removal is described in [Protected fields and removal on request](/removal).
+
+Replay through the aged database's older irregular journal still needs a recovery check. Run it before relying on a saved feed cursor from before the end of the aging load. The replay check is listed in the [Roadmap](/roadmap).
+
+### Removal on request at 1 billion
+
+Declaring protection on the lab's test archive took 1,220.257 s, including a full history check because the archive predates the attribute catalogue. Databases created with the 0.1 profile record field names in the catalogue on first use and do not need that scan.
+
+The rule-off and rule-on phases each ran saves at 235 offered rows/s, followed by a separate run with 256 readers. The removal window ran saves at the same offered rate alongside 256 readers for five minutes.
+
+| Per-account removal rule          | Saves completed | Save p50 (ms) | Save p99 (ms) | Read p50 (ms) | Read p99 (ms) | Reads/s |
+| --------------------------------- | --------------: | ------------: | ------------: | ------------: | ------------: | ------: |
+| Off                               |           4,079 |         12.53 |         59.20 |        173.00 |        324.02 | 1,382.9 |
+| On                                |           4,079 |         11.75 |         67.71 |        272.89 |        483.15 |   920.8 |
+| On, during one removal under load |           4,079 |         41.67 |        240.87 |        303.85 |        519.70 |   818.3 |
+
+The removal took 179.6 ms. No saves or reads were refused in any of these windows. Neither gateway returned a removed value at the head or at a position before the removal. At that earlier position each gateway returned two removal markers. The read-back after turning the rule on found zero differences across 52,465 fields on 1,082 subjects.
+
+The notices check recorded a read error before the removal, and the step ended after measuring the removal. Whether notices continue after a removal has no result at one billion. The small-database merge gates passed this check. The cause of the read error remains open.
+
+## Questions across subjects at 1 billion
+
+The session compared the index route and the slow exact route 11 times for one account at one stored position and two valid times. The table gives the time for each answer.
+
+| Question                                                                 |               Answer size | Index time (s) | Slow-route time (s) |
+| ------------------------------------------------------------------------ | ------------------------: | -------------: | ------------------: |
+| Count profiles with a pending background check, later valid time         |                    33,333 |          0.560 |              29.244 |
+| Count profiles with a pending background check, earlier valid time       |                    33,333 |          0.270 |              23.313 |
+| List IDs of profiles with a pending background check, later valid time   |                33,333 IDs |          0.436 |              23.121 |
+| List IDs of profiles with a pending background check, earlier valid time |                33,333 IDs |          0.373 |              22.556 |
+| Count profiles starting on 2 or 3 November 2026, later valid time        |                    20,000 |         22.999 |              24.885 |
+| Count profiles starting on 2 or 3 November 2026, earlier valid time      |                    20,000 |         25.406 |              24.631 |
+| Count subjects, later valid time                                         |                   100,000 |         26.822 |              23.157 |
+| Count subjects, earlier valid time                                       |                   100,000 |         26.588 |              23.005 |
+| Count complete tasks with progress of at least 10                        |                   309,413 |         29.581 |             101.350 |
+| Count tasks per status                                                   | 570,000 tasks in 2 groups |         37.124 |             102.210 |
+| Count tasks with no status                                               |                   216,600 |         32.763 |              99.560 |
+
+All counts agreed. For tasks counted per status, both routes returned 353,400 complete tasks and 216,600 with no status, with the groups in a different order. Group order is unspecified in 0.1, so callers should avoid relying on it. The comparison ended before the question-serving timings under load because the check treated the different order as a difference. The separate step for measuring the index's cost on saves stopped at startup, and its cause remains open.
+
+The offline backfill added 17,934,000 entries in 4,483 batches. The comparison found zero differences across 10,000 subject samples, with 1,000 from each of 10 accounts.
+
+| Backfill step                             |  Time (s) |
+| ----------------------------------------- | --------: |
+| Build entries                             | 2,032.172 |
+| Wait for the index to include the entries |    32.021 |
+| Compare the samples                       |   204.950 |
+| Check a dry run of the rebuild            | 1,820.826 |
+
+The rebuild dry run found zero entries to add or remove.
+
+## Not measured at 1 billion in 0.1
+
+| Check                                                           | Reason                                                                                                                                                                  |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Notices after a removal                                         | The notices check had a read error before the removal and the step ended after measuring the removal.                                                                   |
+| Index cost on saves and question serving under load             | The save-cost step stopped at startup for an undiagnosed reason, and the question comparison ended before the under-load timings because of the group order difference. |
+| Attribute catalogue cost on saves                               | The release candidate tag had no measurement driver for it.                                                                                                             |
+| Machine loss on two machines                                    | The session left out the two-machine drill.                                                                                                                             |
+| SDK resubmission of a pending declaration with the catalogue on | The session did not exercise this SDK path live.                                                                                                                        |
+
 ## Known limits
 
 | Limit                                        | Effect in 0.1                                                                                                                                                                                                                                                                 |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Derived copies option                        | Removal from stored copies such as notice and delivery records requires separate verification. The option is outside the 0.1 profile. See [Roadmap](/roadmap).                                                                                                                |
 | Removal suite 7 under the database-wide rule | Some database-wide completion cases leave the removal acknowledgment record incomplete. The profile sets `TX2_REMOVAL_WORKER_DATABASE_WIDE=0` and `TX2_REMOVAL_WORKER_COMPLETE_MS=0`. The reported suite 7 result used the per-account rule. See [Release profile](/profile). |
-| Stored-function identity                     | The order in which gateway code loads can change generated names and therefore the hash of a stored function, even when its behavior is unchanged. Check function identities before using a new gateway build with an existing database.                                      |
-
-### Protected reads and feed recovery
-
-Read protected values by subject or assertion ID on a supported route. A protected value is never looked up by value. The playground branch configures its removal demo, and a clean-clone run returned HTTP 200 with a receipt and checked the marker at the original position. This result covers one invented value in the demo database. Removal is described in [Protected fields and removal on request](/removal).
-
-Replay through the aged database's older irregular journal still needs a recovery check. Run it before relying on a saved feed cursor from before the end of the aging load. The replay check is listed in the [Roadmap](/roadmap).
+| Stored-function identity                     | Check stored-function identities before using a new gateway build with an existing database, since the order in which gateway code loads can change generated names and therefore the hash even when behavior stays the same.                                                 |
+| Counted questions                            | Group order is unspecified.                                                                                                                                                                                                                                                   |
+| Accounts                                     | The host application must check accounts because the store does not enforce them.                                                                                                                                                                                             |
+| Playground protected-code field              | The protected-code field in the main data set is ordinary text, and only the separate removal example declares protection.                                                                                                                                                    |
+| Console edits                                | The Console can edit `:subject/name` and `:subject/status`, which the playground's subject list relies on.                                                                                                                                                                    |
+| Playground reads                             | A read ahead of the latest position returned HTTP 500 once in the playground.                                                                                                                                                                                                 |
+| Unit test timing                             | The time-limited `read-busy` unit test is sensitive to machine load.                                                                                                                                                                                                          |
