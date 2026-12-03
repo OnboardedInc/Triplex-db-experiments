@@ -8653,3 +8653,25 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Sam, 15:40:** the emailed code is fine for the docs (Google later); taken as the go-ahead for the Access policy.
 - **Merge 9 (`DX-MRG6`, launched):** the two formatting changes and the docs under ruling (h) (reduced gate with
   emitted code byte-equal), the exported tree's three commands, the clean-clone playground job. Then the tag.
+
+## 2026-12-02 21:30 EST: `v0.1.0-rc1` tagged; private repository pushed; docs deployed behind the gate; playground running; hosted CI red on one test
+
+- **Merge 9 (`DX-MRG6`):** `exp/DX-INT1` `3c127fbe9`; ruling (h) held (emitted `Branded.js` byte-equal; the test diff
+  adds two trailing commas); 866 core tests; exported install, build and `pnpm check` exit 0; clean-clone
+  playground start, gate, stop exit 0.
+- **Tag:** `v0.1.0-rc1` on `3c127fbe9`, pushed, `git ls-remote` shows the tag and its commit.
+- **Private repository `OnboardedInc/triplex-db`:** export of the tag (630 files, 0 privacy diagnostics) as the first
+  commit, a second commit correcting the README's sign-in line to the emailed code (the export template still says
+  Google: to fix in `tools/release/templates`); `main` pushed.
+- **Docs:** built in a clean clone and deployed with Wrangler to the Pages project; the production address, a page
+  and the deployment's own address all answer 302 to the Access login without a session.
+- **Playground:** started from the clean clone (`handover/clone/` under the durable project folder) on the lab VM's
+  Docker; Console 127.0.0.1:4187 and API 127.0.0.1:4186 answer 200; opened in Sam's browser; the lab's console on
+  28580 still answers.
+- **Hosted CI run 1: failure, one test.** `packages/datomic/test/ordered-body.test.ts` line 58 ("keeps the valid
+  ordered suffix after a definitive oversize preflight"): after the oversize save is refused, the two that follow
+  are rejected with 409 `CommitOrderGap` where the test expects them fulfilled. Passes on the Mac. All other suites
+  passed. `DX-CI1` launched to reproduce under small-runner conditions, decide SDK fault or test fault, and fix
+  the right one (no timeout or retry as the fix).
+- **Not yet done:** the cloud session (needs Sam's go-ahead for the rental), the release page's numbers, the
+  `v0.1.0` tag.
