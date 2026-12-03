@@ -1326,3 +1326,10 @@ And, while the plan was being written:
 
 - **Decisions in the message:** the docs' voice is that of the Elixir guide page he links: explaining almost conversationally, in steps the reader can run, with many code examples; tables are welcome; the pages must carry more real teaching (they read as lazy) and must not read as robotic.
 - **Reading (orchestrator's):** this corrects an over-correction of his previous note. Conversational is not mannered: second person, plain spoken sentences, reasons given, each idea shown by a small example with its output, one step building on the last; still no metaphor, flourish or slogan, and titles stay the names of things.
+
+### 2026-12-03 16:07 EST
+
+> "A subject is the unit the store holds facts about, such as one onboarding record. Every subject has an ID, which is a string. The playground's first subject is acct/deep-1/pl:00000001." Like this just has no taste. It sounds almost autistic. Your first one sounded almost lazy and vague so now I need to get in the middle.
+
+- **Decision in the message:** the docs' voice sits between the first version (lazy, vague) and the second (flat definitional statements with no taste): the quoted three-sentence definition is the example of what not to write.
+- **Reading (orchestrator's):** a passage should start from what the reader is doing, give a concrete picture, carry a reason, and lead into an example, in sentences of varied length; not a row of bare definitions.
