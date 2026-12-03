@@ -9,5 +9,5 @@ unset DOCKER_CONTEXT DOCKER_TLS DOCKER_TLS_VERIFY DOCKER_CERT_PATH
 umask 077
 mkdir -p /var/tmp/triplex-bm1
 exec 9>/var/tmp/triplex-bm1/dx-bm1-day.lock
-flock -n 9
+flock -n 9 || { echo 'scorecard: could not acquire the bare-metal queue lock' >&2; exit 1; }
 exec node lab/bin/heavy.mjs --label DX-V01-adopted -- node --no-warnings --experimental-transform-types lab/experiments/EXP-DX1/v01/adopted-server.ts "$@"

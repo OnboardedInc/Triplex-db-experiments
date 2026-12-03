@@ -8,8 +8,11 @@
 set -euo pipefail
 template=${1:?stopped template}; prepared=${2:?new prepared directory}; wal=${3:?new WAL directory on the other device}
 [[ $(uname -s) == Linux && $EUID == 0 ]] || { echo "run as root on the rented Linux machine" >&2; exit 2; }
-[[ $(cat "$template/PG_VERSION") == 17 && -d $template/pg_wal && ! -L $template/pg_wal ]]
-for marker in postmaster.pid backup_label standby.signal recovery.signal; do [[ ! -e $template/$marker ]]; done
+[[ -f $template/PG_VERSION && $(cat "$template/PG_VERSION") == 17 && -d $template/pg_wal && ! -L $template/pg_wal ]] ||
+  { echo "prepare-copy: $template must be a PostgreSQL 17 template with a local pg_wal" >&2; exit 2; }
+for marker in postmaster.pid backup_label standby.signal recovery.signal; do
+  [[ ! -e $template/$marker ]] || { echo "prepare-copy: unexpected $marker in the stopped template" >&2; exit 2; }
+done
 for d in "$prepared" "$wal"; do [[ ! -e $d || -z $(ls -A "$d") ]] || { echo "$d is not empty" >&2; exit 2; }; mkdir -p "$d"; done
 [[ $(stat -c %d "$prepared") != $(stat -c %d "$wal") ]] || { echo "PREPARED and WAL must be on different devices" >&2; exit 2; }
 start=$SECONDS
@@ -19,5 +22,6 @@ ln -s /wal "$prepared/pg_wal"
 cp -a "$template/pg_wal/." "$wal/"
 chown --reference="$template/pg_wal" "$wal"; chmod --reference="$template/pg_wal" "$wal"
 cmp "$template/global/pg_control" "$prepared/global/pg_control"
-[[ -z $(find "$prepared" "$wal" -xdev -type f -links +1 -print -quit) ]]
+[[ -z $(find "$prepared" "$wal" -xdev -type f -links +1 -print -quit) ]] ||
+  { echo 'prepare-copy: the prepared PGDATA or WAL contains shared hard links' >&2; exit 2; }
 echo "[act7] prepared copy in $((SECONDS - start)) s: $(du -sh --apparent-size "$prepared" | cut -f1) + WAL $(du -sh "$wal" | cut -f1)"

@@ -247,7 +247,7 @@ server_env() {
   [[ -f $BUILD/BUILD-v0.1.json ]] || { echo "session.sh: no build at $BUILD (run stage first)" >&2; exit 2; }
   [[ $(node -p 'require(process.argv[1]).source' "$BUILD/BUILD-v0.1.json") == "$COMMIT" ]] || { echo "session.sh: the build is not COMMIT" >&2; exit 2; }
   cd "$BUILD/repository"
-  [[ $(git rev-parse HEAD) == "$COMMIT" ]]
+  [[ $(git rev-parse HEAD) == "$COMMIT" ]] || { echo "session.sh: the build checkout at $BUILD/repository is not COMMIT" >&2; exit 2; }
   export SCORECARD_WAL_DIRECTORY=$WAL_ROOT/card-wal WAL_DIR=$WAL_ROOT/study-wal
   # [DX-SRV4] What SRV3's drivers passed by hand: the Docker socket (scale1/bench.ts physical() asserts it), the build
   # receipt (v01/source.ts verifyBuild) and the build's tools first on PATH, for every program a step starts; and the two
@@ -462,13 +462,13 @@ stage)  # A0 / B0: build at COMMIT, fetch and check the 1 billion cluster and th
         RCLONE_CONFIG_S_SECRET_ACCESS_KEY=$AWS_SECRET_ACCESS_KEY RCLONE_CONFIG_S_ENDPOINT=$S3_ENDPOINT RCLONE_CONFIG_S_REGION=${AWS_DEFAULT_REGION:-us-east-1}
       rclone copy "s:$S3_BUCKET/fresh-a" '"$SCALE1_IMAGE"' --include image.json --include transfer.json
       unset RCLONE_CONFIG_S_ACCESS_KEY_ID RCLONE_CONFIG_S_SECRET_ACCESS_KEY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-      [[ $(sha256sum '"$SCALE1_IMAGE"'/image.json | cut -d" " -f1) == '"$SCALE1_IMAGE_SHA256"' ]]
-      [[ $(sha256sum '"$SCALE1_IMAGE"'/transfer.json | cut -d" " -f1) == '"$SCALE1_TRANSFER_SHA256"' ]]
+      [[ $(sha256sum '"$SCALE1_IMAGE"'/image.json | cut -d" " -f1) == '"$SCALE1_IMAGE_SHA256"' ]] || { echo "[srv2] SCALE1 image manifest missing or digest differs" >&2; exit 2; }
+      [[ $(sha256sum '"$SCALE1_IMAGE"'/transfer.json | cut -d" " -f1) == '"$SCALE1_TRANSFER_SHA256"' ]] || { echo "[srv2] SCALE1 transfer manifest missing or digest differs" >&2; exit 2; }
       # [DX-SRV4] adopt.ts readScaleSeal asserts the folder'"'"'s name equals transfer.json'"'"'s tag: say so here, not at the first step.
       tag=$(node -p "require(process.argv[1]).tag" '"$SCALE1_IMAGE"'/transfer.json)
       [[ $(basename '"$SCALE1_IMAGE"') == "$tag" ]] || { echo "SCALE1_IMAGE must end in the tag $tag (readScaleSeal)" >&2; exit 2; }
-      [[ $(sha256sum '"$AGE_HANDOFF_JSON"' | cut -d" " -f1) == '"$AGE_HANDOFF_SHA256"' ]]
-      [[ -f '"$AGE_DATOMIC_HOME"'/datomic-transactor-pro-1.0.7745.jar ]]
+      [[ $(sha256sum '"$AGE_HANDOFF_JSON"' | cut -d" " -f1) == '"$AGE_HANDOFF_SHA256"' ]] || { echo "[srv2] AGE1 handoff missing or digest differs" >&2; exit 2; }
+      [[ -f '"$AGE_DATOMIC_HOME"'/datomic-transactor-pro-1.0.7745.jar ]] || { echo "[srv2] AGE_DATOMIC_HOME lacks the pinned transactor JAR" >&2; exit 2; }
       echo "[srv2] staged: build, cluster, handoff, SCALE1 metadata, Datomic home"
     ' stage "$here/wal-disk.sh"
     # [DX-SRV4] The card's dry run by setting (STAGE_CARD_DRY=1), not by machine letter; `carddry` runs it alone.

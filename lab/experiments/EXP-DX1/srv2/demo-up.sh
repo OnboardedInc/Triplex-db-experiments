@@ -106,14 +106,17 @@ if [[ $toy == 0 && ( ! -e $original || ! -e $handoff ) ]]; then
   unset RCLONE_CONFIG_DEMO_ACCESS_KEY_ID RCLONE_CONFIG_DEMO_SECRET_ACCESS_KEY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
   done_step
   step verify-archive
-  [[ $(sha256sum "$root/download/aged-scorecard.json" | cut -d' ' -f1) == "$handoff_pin" ]]
-  [[ $(sha256sum "$root/download/cluster.tar.zst" | cut -d' ' -f1) == "$archive_pin" ]]
+  [[ $(sha256sum "$root/download/aged-scorecard.json" | cut -d' ' -f1) == "$handoff_pin" ]] ||
+    { echo 'demo-up: downloaded handoff missing or digest differs' >&2; exit 2; }
+  [[ $(sha256sum "$root/download/cluster.tar.zst" | cut -d' ' -f1) == "$archive_pin" ]] ||
+    { echo 'demo-up: downloaded cluster archive missing or digest differs' >&2; exit 2; }
   done_step
   step extract
   rm -rf "$root/original/extract"; mkdir "$root/original/extract"
   zstd -dc -T0 "$root/download/cluster.tar.zst" | tar -x --same-owner --numeric-owner -p -C "$root/original/extract"
   found=$(find "$root/original/extract" -maxdepth 3 -name PG_VERSION -printf '%h\n')
-  [[ -n $found && $(printf '%s\n' "$found" | wc -l) == 1 ]]
+  [[ -n $found && $(printf '%s\n' "$found" | wc -l) == 1 ]] ||
+    { echo 'demo-up: expected exactly one extracted PostgreSQL cluster' >&2; exit 2; }
   mv "$found" "$root/original/cluster"
   rm -rf "$root/original/extract"
   cp "$root/download/aged-scorecard.json" "$handoff"
@@ -127,11 +130,14 @@ fi
 # 3. Identity of the inputs before anything starts.
 step check-handoff
 if [[ $toy == 1 ]]; then
-  [[ -f $handoff && -s $handoff.sha256 && $(shasum -a 256 "$handoff" | cut -d' ' -f1) == "$(cat "$handoff.sha256")" ]]
+  [[ -f $handoff && -s $handoff.sha256 && $(shasum -a 256 "$handoff" | cut -d' ' -f1) == "$(cat "$handoff.sha256")" ]] ||
+    { echo 'demo-up: toy handoff or checksum missing, or digest differs' >&2; exit 2; }
   docker volume inspect "$original" >/dev/null
 else
-  [[ $(sha256sum "$handoff" | cut -d' ' -f1) == "$handoff_pin" ]]
-  [[ $(cat "$original/PG_VERSION") == 17 && ! -e $original/postmaster.pid ]]
+  [[ $(sha256sum "$handoff" | cut -d' ' -f1) == "$handoff_pin" ]] ||
+    { echo 'demo-up: AGE1 handoff missing or digest differs' >&2; exit 2; }
+  [[ -f $original/PG_VERSION && $(cat "$original/PG_VERSION") == 17 && ! -e $original/postmaster.pid ]] ||
+    { echo "demo-up: $original must be a stopped PostgreSQL 17 cluster" >&2; exit 2; }
 fi
 done_step
 
@@ -214,7 +220,8 @@ read -r want_head want_t want_records < <(node -e '
   const b = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
   console.log(b.logicalHead, b.physicalT, b.records)' "$handoff")
 if [[ $kind == 1b ]]; then
-  [[ $want_head == "$sealed_head" && $want_t == "$sealed_t" && $want_records == "$sealed_records" ]]
+  [[ $want_head == "$sealed_head" && $want_t == "$sealed_t" && $want_records == "$sealed_records" ]] ||
+    { echo 'demo-up: handoff head, native basis or record count differs from the pinned seal' >&2; exit 2; }
 fi
 scorecard=skipped
 # [DX-SRV4] DEMO_INDEXED_COPY=1 (server only): DEMO_ORIGINAL is a copy of the sealed cut with the commit-time index
