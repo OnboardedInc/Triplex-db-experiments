@@ -4,7 +4,7 @@ This standalone example shows the application boundary around Triplex's portable
 primitives. A generic site-safety policy requires training evidence for a worker assigned to a
 site. The host application:
 
-- publishes a content-addressed configuration release;
+- publishes a content-addressed configuration version;
 - compiles a host entity schema into content-addressed graph constraints and enforces them in the
   same transaction as operational writes;
 - writes operational placement and evidence facts with causal metadata;

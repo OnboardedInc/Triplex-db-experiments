@@ -808,7 +808,7 @@ export class Playground {
       throw new ActionError(
         409,
         "PublishBusy",
-        "A release is committing or this account is still writing",
+        "This account is already applying a policy or writing answers",
       );
     this.publishing.add(account.id);
     const startedAt = performance.now();
@@ -916,6 +916,9 @@ export class Playground {
         receipt: release.receipt,
         position,
         releaseId: id,
+        policyRunId: id,
+        activationPosition: position,
+        lastAnswerWritePosition: null,
         schema,
         firstAnswerMs: release.firstAnswerMs,
         progress: { state: release.state, written: 0, total: account.count },
@@ -928,7 +931,7 @@ export class Playground {
   private async readRelease(account: Profile, subject: Subject, id: string): Promise<Result> {
     const release = this.releases.get(id);
     if (!release || release.account.id !== account.id)
-      throw new ActionError(404, "ReleaseNotFound", "Choose a release from this account");
+      throw new ActionError(404, "ReleaseNotFound", "Choose a policy run from this account");
     const { state, written, writePosition, lastWriteMs, firstAnswerMs, backgroundMs, error } =
       release;
     const rows = written
@@ -940,6 +943,10 @@ export class Playground {
       receipt: release.receipt,
       position: writePosition,
       releaseId: id,
+      policyRunId: id,
+      activationPosition: release.receipt.position,
+      // [DX-LBL1] Why: old position falls back to activation before the first batch. Rejected: presenting activation as a stored answer write.
+      lastAnswerWritePosition: written ? writePosition : null,
       schema: release.schema,
       firstAnswerMs,
       progress: { state, written, total: account.count, lastWriteMs, backgroundMs, error },
@@ -1157,7 +1164,7 @@ export class Playground {
       }
       case "release": {
         const { account, subject } = this.subject(input);
-        return this.readRelease(account, subject, input.releaseId!);
+        return this.readRelease(account, subject, (input.policyRunId ?? input.releaseId)!);
       }
       case "erase": {
         return this.removeExample(input);

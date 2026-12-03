@@ -6,11 +6,50 @@ import test from "node:test";
 import { releaseAttributeKey } from "../../shared/console-attributes.ts";
 import { DemoError } from "./errors.ts";
 import { adaptExample } from "./query.ts";
+import { configOf } from "./releases.ts";
 import { Demo, loadConnection, type Connection, type Target } from "./store.ts";
+import { errorOf, runTool } from "./tools.ts";
 
-test("release attribute names start with a letter after the slash", () => {
+test("version attribute names start with a letter after the slash", () => {
   assert.equal(releaseAttributeKey.test(":subject/note"), true);
   assert.equal(releaseAttributeKey.test(":subject/1"), false);
+});
+
+test("move_live accepts either version ID spelling or matching IDs", async (t) => {
+  const demo = Object.assign(Object.create(Demo.prototype) as Demo, {
+    connection: { workingCopy: true },
+    scope: '["triplex-scope-v1","test","test","test",0]',
+    writer: { cacheOptions: {}, rowObservers: new Set() },
+  });
+  // An empty store proves which ID reached the real version lookup without needing a gateway.
+  const config = configOf(demo);
+  t.mock.method(config, "load", async () => ({ store: { snapshots: [] } }));
+  for (const input of [
+    { snapshotId: "sha256-original" },
+    { versionId: "sha256-preferred" },
+    { versionId: "sha256-matching", snapshotId: "sha256-matching" },
+  ]) {
+    const id = input.versionId ?? input.snapshotId;
+    await assert.rejects(runTool("move_live", input, "console", demo), (error) => {
+      assert.deepEqual(errorOf(error), {
+        error: { code: "UnknownRelease", message: `No version ${id}. See list_releases.` },
+      });
+      return true;
+    });
+  }
+});
+
+test("move_live refuses missing or conflicting version IDs before reading configuration", async () => {
+  const demo = Object.assign(Object.create(Demo.prototype) as Demo, {
+    connection: {},
+    requireWorkingCopy: () => assert.fail("Invalid IDs reached the version lookup"),
+  });
+  for (const input of [{}, { versionId: "sha256-first", snapshotId: "sha256-second" }]) {
+    await assert.rejects(
+      runTool("move_live", input, "console", demo),
+      (error) => errorOf(error).error.code === "InvalidInput",
+    );
+  }
 });
 
 const placementExample = {

@@ -83,7 +83,7 @@ const kind = z
   .enum(entityKinds as [string, ...string[]])
   .default("task")
   .describe(
-    'Which of the subject\'s entities: "root" (the subject\'s root record), "profile" (worker profile) or "task" (first task)',
+    'Which record? "root" (Subject root), "profile" (Worker profile) or "task" (First task).',
   );
 const attribute = z
   .string()
@@ -123,7 +123,7 @@ const entityRef = {
     .string()
     .optional()
     .describe(
-      "Instead of account, subject and kind: the entity ID, e.g. acct/account-003/review:00000012",
+      "Use an entity ID in place of the account, subject and record selection, e.g. acct/account-003/review:00000012",
     ),
 };
 const scalar = z.union([z.string(), z.number(), z.boolean()]);
@@ -175,13 +175,13 @@ const questionCondition = z.object({
     ),
   related: z
     .object({
-      prefix: z.string().max(64).describe("The related kind, e.g. i9: (tasks)"),
+      prefix: z.string().max(64).describe("Related ID prefix, e.g. i9: (tasks)"),
       shape: z.string().max(512).optional(),
       link: z
         .union([z.literal("key"), z.object({ ref: z.string().min(1).max(512) })])
         .default("key")
         .describe(
-          "key: same number after the kind; {ref}: a reference attribute of the entity asked about",
+          "key: same number after the ID prefix; {ref}: a reference attribute of the entity asked about",
         ),
     })
     .optional()
@@ -314,9 +314,12 @@ export const tools: Tool[] = [
     group: "Types",
     sentences: ["What entity types are there?"],
     description:
-      "The entity types in the release a ref points to (default live): each type with its attribute count and how many entities the console created, plus the release (ID, label, sequence) and where test and live point. Read from Triplex's own configuration records by entity ID, starting from the two refs.",
+      "List each entity type's attribute count and how many entities the Console created. Includes the configuration version (version ID, label and sequence) and the versions selected by test and live. The default is live. Read from Triplex's own configuration records by entity ID, starting from the two refs.",
     input: {
-      ref: z.enum(["live", "test"]).default("live").describe("Which ref's release to read"),
+      ref: z
+        .enum(["live", "test"])
+        .default("live")
+        .describe("Which ref's configuration version to read"),
     },
     changes: false,
     run: (d, a) => listEntityTypes(d, a.ref),
@@ -328,7 +331,7 @@ export const tools: Tool[] = [
     group: "Types",
     sentences: ["Describe the Review type."],
     description:
-      "One entity type as Triplex compiles it from the release (Descriptors.compile): attributes with value type, required, cardinality, unique and reference target; the constraints Triplex generated, each with whether the console checks it on this engine; and the type's revision history across releases.",
+      "One entity type as Triplex compiles it from the configuration version (Descriptors.compile): attributes with value type, required, cardinality, unique and reference target; the constraints Triplex generated, each with whether the console checks it on this engine; and the type's revision history across versions.",
     input: {
       name: z.string().describe("Entity type name, PascalCase, e.g. Review"),
       ref: z.enum(["live", "test"]).default("live"),
@@ -339,13 +342,11 @@ export const tools: Tool[] = [
   }),
   tool({
     name: "define_entity_type",
-    title: "Define an entity type",
+    title: "Create version",
     group: "Types",
-    sentences: [
-      "Define an entity type called Vehicle with a plate (text, required) and a depot (text).",
-    ],
+    sentences: ["Create a version with a Vehicle type, a required text plate and a text depot."],
     description:
-      "Define (or change) an entity type and commit it as a new immutable configuration release with Triplex's ConfigStore.commit: one attribute node per attribute and one entity-schema node with its generated constraints, written as facts in one transaction. test always moves to the new release; live moves too unless moveLive is false. An existing attribute keeps its value type (in Triplex the attribute owns its type)." +
+      "Create an immutable configuration version with a new or changed entity type. Triplex's ConfigStore.commit writes one node per attribute and one entity-schema node with its generated constraints in a single transaction. The test ref selects the new version. The version is also published for new saves unless moveLive is false. An existing attribute keeps its value type (in Triplex the attribute owns its type)." +
       changeNote,
     input: {
       name: z.string().describe("PascalCase type name, e.g. Review"),
@@ -373,11 +374,8 @@ export const tools: Tool[] = [
         )
         .min(1)
         .max(40),
-      label: z.string().optional().describe("Release label; default <type>-<sequence>"),
-      moveLive: z
-        .boolean()
-        .default(true)
-        .describe("Also move live to the new release (default true)"),
+      label: z.string().optional().describe("Version label (default <type>-<sequence>)"),
+      moveLive: z.boolean().default(true).describe("Also publish this version (default true)"),
     },
     changes: true,
     run: (d, a) => defineEntityType(d, a),
@@ -385,17 +383,17 @@ export const tools: Tool[] = [
   }),
   tool({
     name: "list_releases",
-    title: "List configuration releases",
+    title: "List configuration versions",
     group: "Types",
-    sentences: ["Show the configuration releases and where live points."],
+    sentences: ["Show the configuration versions and which one is published."],
     description:
-      "The configuration releases, newest first (ID, label, sequence, parent, object count, the types in it, which refs point to it), and where test and live point. With compare, the object-level difference between two releases (Triplex's changesBetween).",
+      "List configuration versions, newest first, with version ID, label, sequence, parent, object count, entity types and refs. Includes the versions selected by test and live. Use compare for the object-level difference between two versions (Triplex's changesBetween).",
     input: {
       limit: z.number().int().min(1).max(200).default(20),
       compare: z
         .tuple([z.string(), z.string()])
         .optional()
-        .describe("Two release IDs to compare, older first"),
+        .describe("Two version IDs to compare, older first"),
     },
     changes: false,
     run: (d, a) => listReleases(d, a.limit, a.compare),
@@ -403,15 +401,25 @@ export const tools: Tool[] = [
   }),
   tool({
     name: "move_live",
-    title: "Move live to a release",
+    title: "Publish version",
     group: "Types",
-    sentences: ["Move live back to the release before this one."],
+    sentences: ["Publish the previous version again."],
     description:
-      "Point the live ref at another release (Triplex's ConfigStore.setRef, a compare-and-retract on the ref fact). This is how a release is rolled back: no fact and no earlier receipt changes; new typed writes are pinned to the release live points to." +
+      "Publish a configuration version for new typed saves (Triplex's ConfigStore.setRef). To roll back, publish an earlier version again. Publishing calculates nothing. Pass the version ID as versionId or use the existing snapshotId spelling." +
       changeNote,
-    input: { snapshotId: z.string().describe("Release ID (sha256-...) from list_releases") },
+    input: {
+      versionId: z.string().optional().describe("Version ID from list_releases (preferred)"),
+      snapshotId: z.string().optional().describe("Version ID (compatibility alias)"),
+    },
     changes: true,
-    run: (d, a) => moveLive(d, a.snapshotId),
+    run: (d, { versionId, snapshotId }) => {
+      // [DX-LBL1] Why: both spellings select the same configuration version. Rejected: letting either field silently override a conflicting ID.
+      const id = versionId ?? snapshotId;
+      if (id === undefined) throw new DemoError("InvalidInput", "Give a version ID (versionId)");
+      if (versionId !== undefined && snapshotId !== undefined && versionId !== snapshotId)
+        throw new DemoError("InvalidInput", "versionId and snapshotId must match");
+      return moveLive(d, id);
+    },
     route: () => routes.configuration(),
   }),
   tool({
@@ -420,7 +428,7 @@ export const tools: Tool[] = [
     group: "Entities",
     sentences: ["Add a review for subject 7 of account-003 with outcome pending."],
     description:
-      "Create one entity of a type you defined, in one of the ten accounts. Values are checked by the type (value type, required, cardinality; uniqueness is not enforced on this engine) with Triplex's EntityCodec, references must point at existing entities, and the entity gets the next number of its type in that account (acct/<account>/<type>:<8 digits>). One transaction writes its facts with the entity type set and the type's counter replaced, pinned to the release live points to. Returns the entity, its number, the receipt and the read back." +
+      "Create one entity of a type you defined, in one of the ten accounts. Values are checked by the type (value type, required, cardinality; uniqueness is not enforced on this engine) with Triplex's EntityCodec, references must point at existing entities, and the entity gets the next number of its type in that account (acct/<account>/<type>:<8 digits>). One transaction writes its facts with the entity type set and the type's counter replaced, pinned to the published configuration version. Returns the entity, its number, the receipt and the read back." +
       changeNote,
     input: {
       type: z.string().describe("Entity type name, e.g. Review"),
@@ -585,7 +593,7 @@ export const tools: Tool[] = [
     group: "Time",
     sentences: ["Show the full history of :task/field-0 on subject 0's first task."],
     description:
-      "Every stored row of one attribute of one entity, including retracted ones: value, valid from and to, recorded at and position, retracted at and position. Give account, subject and kind, or entity. Its cost follows how often that entity was saved: the gateway reads the entity's whole history (entityHistoryRows) and filters to the attribute afterwards.",
+      "Every stored row of one attribute of one entity, including retracted ones: value, valid from and to, recorded at and position, retracted at and position. Give account, subject and the record selector (kind), or entity. Its cost follows how often that entity was saved: the gateway reads the entity's whole history (entityHistoryRows) and filters to the attribute afterwards.",
     input: {
       ...entityRef,
       attribute,
@@ -654,7 +662,7 @@ export const tools: Tool[] = [
       "Set :task/field-0 on subject 7 of account-003 to reviewed.",
     ],
     description:
-      "Save new values for one entity from now on, guarded by the entity's exact current state; the earlier values stay true for the time before now. Give account, subject and kind (a loader-built subject's entity; text values), or entity (for an entity of a type you defined, values are checked and typed by its type, and the write is pinned to the release live points to). Returns the receipt (transaction, durable position, record time) and reads the values back at that position." +
+      "Save new values for one entity from now on, guarded by the entity's exact current state; the earlier values stay true for the time before now. Give account, subject and the record selector (kind) for a loader-built subject's record with text values, or entity (for an entity of a type you defined, values are checked and typed by its type, and the write is pinned to the published configuration version). Returns the receipt (transaction, durable position, record time) and reads the values back at that position." +
       changeNote,
     input: {
       ...entityRef,
@@ -679,7 +687,7 @@ export const tools: Tool[] = [
       "We learned the outcome of review 12 of account-003 was approved from last Monday. Record that.",
     ],
     description:
-      "A valid-time correction: from a past date on, the attribute had a different value. One transaction retracts and asserts; nothing is erased. Shows both beliefs about that date: as recorded before the correction and as recorded after it. Give account, subject and kind, or entity (typed by its type when it has one)." +
+      "A valid-time correction: from a past date on, the attribute had a different value. One transaction retracts and asserts; nothing is erased. Shows both beliefs about that date: as recorded before the correction and as recorded after it. Give account, subject and the record selector (kind), or entity (typed by its type when it has one)." +
       changeNote,
     input: {
       ...entityRef,
@@ -715,7 +723,7 @@ export const tools: Tool[] = [
     group: "Changes",
     sentences: ["Retire :review/note on review 12 of account-003."],
     description:
-      "Stop a fact being current from now on: the live assertion is retracted and asserted again with its valid time ended now. It disappears from current reads; the time it was true stays in history and in earlier reads. Give account, subject and kind, or entity." +
+      "Stop a fact being current from now on: the live assertion is retracted and asserted again with its valid time ended now. It disappears from current reads; the time it was true stays in history and in earlier reads. Give account, subject and the record selector (kind), or entity." +
       changeNote,
     input: { ...entityRef, attribute },
     changes: true,
@@ -736,7 +744,7 @@ export const tools: Tool[] = [
       "Show the last changes the assistant made.",
     ],
     description:
-      "The committed transactions after a position, in order, with every change (assert or retract, entity, attribute, value, valid time), the actor, the command ID and the configuration release that governed the write. Optionally one account's changes or one actor's. Pass the returned next as after to continue; waitMs long-polls for new transactions. With entity, that entity's transactions newest first. With summary, who changed since after: the subjects changed with transaction and fact counts and how many transactions were read (at most 10 pages of 1,000).",
+      "The committed transactions after a position, in order, with every change (assert or retract, entity, attribute, value, valid time), the actor, the command ID and the configuration version that governed the write. Optionally one account's changes or one actor's. Pass the returned next as after to continue; waitMs long-polls for new transactions. With entity, that entity's transactions newest first. With summary, who changed since after: the subjects changed with transaction and fact counts and how many transactions were read (at most 10 pages of 1,000).",
     input: {
       after: z
         .number()
@@ -794,7 +802,7 @@ export const tools: Tool[] = [
     group: "Derivations",
     sentences: ["Which tasks does subject 50000 still owe, and why?"],
     description:
-      "Evaluate a Triplex derivation (a name, a Datalog query of patterns, comparisons and not, and the identity variables) for one subject with Triplex's Derivation.evaluate: each candidate with its identity, its result, its source facts (fact ID, attribute, transaction, position) and its next valid-time boundary. With compareToPosition, evaluate again at that position and reconcile: added, removed, changed, unchanged. The derivation pins the release live points to. Nothing is materialized." +
+      "Evaluate a Triplex derivation (a name, a Datalog query of patterns, comparisons and not, and the identity variables) for one subject with Triplex's Derivation.evaluate: each candidate with its identity, its result, its source facts (fact ID, attribute, transaction, position) and its next valid-time boundary. With compareToPosition, evaluate again at that position and reconcile: added, removed, changed, unchanged. The derivation pins the published configuration version. Nothing is materialized." +
       ' Example: {"derivation": {"name": "open-tasks", "query": {"find": ["?task", "?progress"], "where": [["?placement", ":placement/task", "?task"], ["?task", ":task/progress", "?progress"], ["not", ["?task", ":task/status", "complete"]]]}, "identity": ["?task"]}, "account": "account-003", "subject": 50000}',
     input: {
       derivation: z.object({
@@ -839,11 +847,11 @@ export const tools: Tool[] = [
   // ---- [DX-XQ8] questions across subjects (the read gateway's ID list and slow exact routes) ------------------------
   tool({
     name: "list_kinds",
-    title: "Kinds of entity in an account",
+    title: "ID prefixes in an account",
     group: "Across subjects",
-    sentences: ["What kinds of entity does account-003 hold, and how many of each?"],
+    sentences: ["Which ID prefixes does account-003 have, and how many IDs share each prefix?"],
     description:
-      "The kinds of entity one account holds (the ID prefixes after acct/<account>/, such as pl: for subjects, i9: for tasks, review: for reviews), each with its count of IDs from the store's ID list, at the head, a past position or a past record time. A kind whose first ID is a prefix and a number also gets a 'roots only' shape (pl:{8 digits} keeps the subjects' root records and drops their placements). Counts are IDs with a fact recorded at or before the position the answer states (holdsFor.position); an ID list has no valid-time axis. Reads stored facts; one read per kind plus the counts, each count stopped at a ceiling and marked countExact false if it stops.",
+      "The ID prefixes one account holds after acct/<account>/ (such as pl: for subjects, i9: for tasks and review: for reviews), each with its count of IDs from the store's ID list, at the head, a past position or a past record time. A prefix whose first ID is that prefix followed by a number also gets a 'roots only' shape (pl:{8 digits} keeps the subjects' root records and drops their placements). Counts are IDs with a fact recorded at or before the position the answer states (holdsFor.position); an ID list has no valid-time axis. Reads stored facts; one read per ID prefix plus the counts, each count stopped at a ceiling and marked countExact false if it stops.",
     input: {
       account,
       basis: basis.describe(
@@ -855,7 +863,7 @@ export const tools: Tool[] = [
         .min(100)
         .max(20_000)
         .optional()
-        .describe("Longest time to spend counting one kind (default 3,000 ms)"),
+        .describe("Longest time to spend counting IDs with one prefix (default 3,000 ms)"),
     },
     changes: false,
     run: (d, a) => listKinds(d, a),
@@ -863,18 +871,18 @@ export const tools: Tool[] = [
   }),
   tool({
     name: "describe_kind",
-    title: "Attributes of a kind",
+    title: "Attributes by ID prefix",
     group: "Across subjects",
     sentences: ["What attributes do the tasks of account-003 have?"],
     description:
-      "The attributes seen on the first entities of one kind in one account (in ID order, default 24), at one position and valid time: each attribute's value types, how many of the sampled entities have it, and a few example values. When the database declares protected attributes, each one is marked protected and not filterable, with the reason, and its values are never returned (the store's own refusal of a question naming it is how it is found). An attribute seen only on later entities is not listed; any attribute name can still be asked. Reads stored facts; holdsFor states the position and valid time.",
+      "The attributes seen on the first entities with one ID prefix in one account (in ID order, default 24), at one position and valid time: each attribute's value types, how many of the sampled entities have it, and a few example values. When the database declares protected attributes, each one is marked protected and not filterable, with the reason, and its values are never returned (the store's own refusal of a question naming it is how it is found). An attribute seen only on later entities is not listed; any attribute name can still be asked. Reads stored facts; holdsFor states the position and valid time.",
     input: {
       account,
       prefix: z
         .string()
         .max(512)
         .describe(
-          "The kind: the text the IDs start with after acct/<account>/, e.g. i9: (tasks), pl: (subjects), review:",
+          "ID prefix, the text IDs start with after acct/<account>/, e.g. i9: (tasks), pl: (subjects), review:",
         ),
       shape: z
         .string()
@@ -906,13 +914,13 @@ export const tools: Tool[] = [
       "Which of account-003's task attributes could be answered from the index?",
     ],
     description:
-      "The attributes the database declares for the commit-time index (one declaration for every account of the one database), each with its family and the position from which the index answers it; with a kind, which of that kind's attributes (seen on its first entities) are declared, which could be, and the declare call that would add them, shown and never run (a declaration is followed by a backfill that needs a quiet window). Protected attributes are never declared.",
+      "The attributes the database declares for the commit-time index (one declaration for every account of the one database), each with its family and the position from which the index answers it; with an ID prefix, which attributes (seen on the first entities with that prefix) are declared, which could be, and the declare call that would add them, shown and never run (a declaration is followed by a backfill that needs a quiet window). Protected attributes are never declared.",
     input: {
       account,
       kind: z
         .object({ prefix: z.string().max(512), shape: z.string().max(512).optional() })
         .optional()
-        .describe("Optional: one kind of the account, to mark its attributes"),
+        .describe("Optional ID prefix for sampling attributes"),
     },
     changes: false,
     run: (d, a) => indexedAttributes(d, a),
@@ -920,14 +928,14 @@ export const tools: Tool[] = [
   }),
   tool({
     name: "list_ids",
-    title: "List the IDs of one kind",
+    title: "List IDs by prefix",
     group: "Across subjects",
     sentences: [
       "How many tasks does account-003 have?",
       "List the first 100 subject IDs of account-003 at position 200.",
     ],
     description:
-      "The IDs of one kind in one account in ID order, from the store's ID list route (one ordered range read, nothing read per entity), or their exact count (pages followed to the end or to the ceiling). At the head (default), a past position (basis.position) or a past record time (basis.recordedAt); the answer states the position it holds for (holdsFor.position) and that it has no valid-time axis: an ID is listed when its entity had a fact recorded at or before that position, live or retired. Pages of 1 to 1,000 with the store's cursor (pass next as cursor; it keeps the first page's position). Reads stored facts. Refusals come back with the store's code and one plain sentence (e.g. CursorMismatch for an edited cursor, InteriorPosition, BasisNotAvailable).",
+      "IDs with one prefix in one account, in ID order, from the store's ID list route (one ordered range read, nothing read per entity), or their exact count (pages followed to the end or to the ceiling). At the head (default), a past position (basis.position) or a past record time (basis.recordedAt); the answer states the position it holds for (holdsFor.position) and that it has no valid-time axis: an ID is listed when its entity had a fact recorded at or before that position, live or retired. Pages of 1 to 1,000 with the store's cursor (pass next as cursor; it keeps the first page's position). Reads stored facts. Refusals come back with the store's code and one plain sentence (e.g. CursorMismatch for an edited cursor, InteriorPosition, BasisNotAvailable).",
     input: {
       account,
       prefix: z
@@ -935,7 +943,7 @@ export const tools: Tool[] = [
         .max(512)
         .default("")
         .describe(
-          "The kind: the text the IDs start with after acct/<account>/, e.g. i9: or pl:; empty lists every ID of the account",
+          "ID prefix, the text IDs start with after acct/<account>/, e.g. i9: or pl:; empty lists every ID of the account",
         ),
       shape: z
         .string()
@@ -950,7 +958,7 @@ export const tools: Tool[] = [
       result: z
         .enum(["ids", "count"])
         .default("ids")
-        .describe("ids: one page of IDs; count: the exact count of the kind"),
+        .describe("ids: one page of IDs; count: the exact count of IDs with the prefix"),
       limit: z.number().int().min(1).max(1000).default(100).describe("IDs per page"),
       order: z.enum(["asc", "desc"]).default("asc"),
       cursor: z
@@ -986,7 +994,7 @@ export const tools: Tool[] = [
       "Which profiles in account-003 have a start date containing -11-?",
     ],
     description:
-      'A question across every entity of one kind in one account, answered exactly by one of two routes of the store, the answer saying which (route.used, route.code: index or sweep) and, when the index did not answer, its typed refusal (route.indexRefusal). route (default auto): the commit-time index when the question is on attributes the database declares (indexed_attributes lists them), at a position the index covers and in a shape it takes (eq, in, range, prefix, exists, missing; up to 4 conditions; list, count, countByValue; reference columns only); otherwise the slow exact route at the same position and valid time. route index or sweep forces one; a forced index refuses what it cannot answer. Both routes give the same answer to every question both take (lab/experiments/EXP-DX1/xq10). The slow exact route: the store lists the kind\'s IDs in order, reads each one\'s facts at ONE position and ONE valid time with the pinned read\'s own code, and tests up to 8 conditions, all required. Result: a list of matching IDs with chosen columns (their values), a count, or a count of subjects per value of one attribute. The answer states the position and valid time it holds for (holdsFor), whether it is complete, how many subjects were examined, and that it reads stored facts (a value a release has not written yet is not seen). Conditions: eq (is), in (is one of, 1 to 64 values), range (from and/or to, inclusive unless fromExclusive/toExclusive; text, integer, number or date), prefix (text starts with), exists (has a value), missing (has no value). Values are plain (true/false, numbers, text; an entity ID is taken as a reference) or { type, value } with type text, reference, integer, number, date or boolean; give type when it is not obvious (an integer attribute does not match a number condition). Also (TX2_SWEEP_SHAPES on the read gateway, on in every demo stack): ne (is not; a subject with no value counts as not that value), contains (text contains the value; caseInsensitive true lower-cases both; values searched whole up to 65,536 characters), and has: a condition over related entities, one level, e.g. {"op": "has", "related": {"prefix": "i9:", "link": "key"}, "where": [{"attribute": ":i9/status", "op": "eq", "value": "pending"}], "quantifier": "some"}; link key ties entities whose ID has the same number after the kind (pl:00000005 and i9:00000005:t2), link {ref: attribute} follows a reference attribute of the entity asked about; quantifier some (default), none, or {op: gte|gt|lte|lt|eq, value}. anyOf: 1 to 4 groups of conditions, the entity matches when every where condition and at least one group hold; 8 conditions in all, a has counting one plus its own. result top: the N best (limit, at most 1,000) by order {by, type: text|integer|number|date, direction: asc|desc}, after reading every entity of the kind once (ties by ID, entities without a value last). result sum with of: the exact sum and average of an integer attribute. Protected attributes are never filtered, grouped, ordered, summed or listed: such a question is refused (ProtectedValueLookup). mode: fill (default: pages until limit rows, the end, or ceilingMs, default 5 s), toEnd (to the end or ceilingMs, default 60 s; at most 5,000 rows returned), or page (one store page, for callers that page themselves). Pass next as cursor to continue at the same position and valid time; an edited cursor is refused (CursorMismatch). It is slow on a deep account (about 1 to 2 ms per subject at 1 billion records): count a sample first. Every refusal comes back with the store\'s code and one plain sentence. Example: {"account": "account-003", "kind": {"prefix": "i9:"}, "where": [{"attribute": ":i9/status", "op": "eq", "value": "pending"}], "columns": [":task/progress"]}',
+      'A question across every entity with one ID prefix in one account, answered exactly by one of two routes of the store, the answer saying which (route.used, route.code: index or sweep) and, when the index did not answer, its typed refusal (route.indexRefusal). route (default auto): the commit-time index when the question is on attributes the database declares (indexed_attributes lists them), at a position the index covers and in a shape it takes (eq, in, range, prefix, exists, missing; up to 4 conditions; list, count, countByValue; reference columns only); otherwise the slow exact route at the same position and valid time. route index or sweep forces one; a forced index refuses what it cannot answer. Both routes give the same answer to every question both take (lab/experiments/EXP-DX1/xq10). The slow exact route: the store lists IDs with the selected prefix in order, reads each one\'s facts at ONE position and ONE valid time with the pinned read\'s own code, and tests up to 8 conditions, all required. Result: a list of matching IDs with chosen columns (their values), a count, or a count of subjects per value of one attribute. The answer states the position and valid time it holds for (holdsFor), whether it is complete, how many subjects were examined, and that it reads stored facts (policy answers appear after they are stored). Conditions: eq (is), in (is one of, 1 to 64 values), range (from and/or to, inclusive unless fromExclusive/toExclusive; text, integer, number or date), prefix (text starts with), exists (has a value), missing (has no value). Values are plain (true/false, numbers, text; an entity ID is taken as a reference) or { type, value } with type text, reference, integer, number, date or boolean; give type when it is not obvious (an integer attribute does not match a number condition). Also (TX2_SWEEP_SHAPES on the read gateway, on in every demo stack): ne (is not; a subject with no value counts as not that value), contains (text contains the value; caseInsensitive true lower-cases both; values searched whole up to 65,536 characters), and has: a condition over related entities, one level, e.g. {"op": "has", "related": {"prefix": "i9:", "link": "key"}, "where": [{"attribute": ":i9/status", "op": "eq", "value": "pending"}], "quantifier": "some"}; link key ties entities whose ID has the same number after the ID prefix (pl:00000005 and i9:00000005:t2), link {ref: attribute} follows a reference attribute of the entity asked about; quantifier some (default), none, or {op: gte|gt|lte|lt|eq, value}. anyOf: 1 to 4 groups of conditions, the entity matches when every where condition and at least one group hold; 8 conditions in all, a has counting one plus its own. result top: the N best (limit, at most 1,000) by order {by, type: text|integer|number|date, direction: asc|desc}, after reading every entity with the selected ID prefix once (ties by ID, entities without a value last). result sum with of: the exact sum and average of an integer attribute. Protected attributes are never filtered, grouped, ordered, summed or listed: such a question is refused (ProtectedValueLookup). mode: fill (default: pages until limit rows, the end, or ceilingMs, default 5 s), toEnd (to the end or ceilingMs, default 60 s; at most 5,000 rows returned), or page (one store page, for callers that page themselves). Pass next as cursor to continue at the same position and valid time; an edited cursor is refused (CursorMismatch). It is slow on a deep account (about 1 to 2 ms per subject at 1 billion records): count a sample first. Every refusal comes back with the store\'s code and one plain sentence. Example: {"account": "account-003", "kind": {"prefix": "i9:"}, "where": [{"attribute": ":i9/status", "op": "eq", "value": "pending"}], "columns": [":task/progress"]}',
     input: {
       account,
       kind: z
@@ -1003,13 +1011,13 @@ export const tools: Tool[] = [
             .optional()
             .describe('Optional ID shape, e.g. "pl:{8 digits}" for subject roots only'),
         })
-        .describe("Which entities: one kind of one account (list_kinds lists them)"),
+        .describe("ID prefix in this account (see list_kinds)"),
       where: z
         .array(questionCondition)
         .max(8)
         .default([])
         .describe(
-          "Up to 8 conditions, all required (AND); none asks about every entity of the kind",
+          "Up to 8 conditions, all required (AND); none asks about every entity with the selected ID prefix",
         ),
       anyOf: z
         .array(z.array(questionCondition).min(1).max(8))

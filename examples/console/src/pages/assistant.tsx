@@ -78,6 +78,12 @@ function controlOf(s: JsonSchema): "text" | "number" | "boolean" | "enum" | "lis
   return "json";
 }
 
+const recordLabels: Record<string, string> = {
+  root: "Subject root",
+  profile: "Worker profile",
+  task: "First task",
+};
+
 function typeWords(s: JsonSchema): string {
   if (s.enum) return s.enum.map(String).join(" | ");
   if (s.anyOf)
@@ -224,13 +230,22 @@ function TryIt({
         <FieldGroup>
           {Object.entries(props).map(([k, s]) => {
             const c = controlOf(s);
+            // [DX-LBL1] Why: use product labels in the generated form. Rejected: changing the submitted keys or values (existing callers use them).
+            const recordSelector = k === "kind" && c === "enum";
+            const label = recordSelector
+              ? "Which record?"
+              : tool.group === "Across subjects" && (k === "kind" || k === "prefix")
+                ? "ID prefix"
+                : tool.name === "move_live" && k === "versionId"
+                  ? "Version ID"
+                  : k;
             return (
               <Field key={k}>
                 <FieldLabel className="font-mono text-xs">
-                  {k}
+                  {label}
                   {required.has(k) && " *"}
                   <span className="text-muted-foreground ml-2 font-sans font-normal">
-                    {typeWords(s)}
+                    {!recordSelector && typeWords(s)}
                   </span>
                 </FieldLabel>
                 {c === "boolean" ? (
@@ -243,13 +258,13 @@ function TryIt({
                     value={texts[k] ?? ""}
                     onValueChange={(v) => setTexts((x) => ({ ...x, [k]: v }))}
                   >
-                    <SelectTrigger className="w-56">
+                    <SelectTrigger className="w-56" aria-label={label}>
                       <SelectValue placeholder="Choose" />
                     </SelectTrigger>
                     <SelectContent>
                       {s.enum!.map((e) => (
                         <SelectItem key={String(e)} value={String(e)}>
-                          {String(e)}
+                          {recordSelector ? (recordLabels[String(e)] ?? String(e)) : String(e)}
                         </SelectItem>
                       ))}
                     </SelectContent>

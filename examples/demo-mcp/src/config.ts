@@ -282,7 +282,7 @@ export class Config {
       )
         throw new DemoError(
           "ConfigurationMoved",
-          "Another release was committed while this one was prepared. Read the types again and retry.",
+          "Another version was created. Read the types again and retry.",
         );
       try {
         const result = await this.run(

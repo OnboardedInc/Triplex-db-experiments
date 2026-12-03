@@ -48,13 +48,13 @@ const templates: Record<string, (i: Record<string, unknown>) => string> = {
   list_entity_types: () => "What entity types are there?",
   describe_entity_type: (i) => `Describe the ${i["name"]} type.`,
   define_entity_type: (i) =>
-    `Define an entity type called ${i["name"]} with ${(
+    `Create a version with an entity type called ${i["name"]} and these attributes ${(
       (i["attributes"] as { key: string; valueType: string; required?: boolean }[]) ?? []
     )
       .map((a) => `${a.key} (${a.valueType}${a.required ? ", required" : ""})`)
       .join(", ")}.`,
-  list_releases: () => "Show the configuration releases and where live points.",
-  move_live: (i) => `Move live to release ${String(i["snapshotId"]).slice(0, 16)}.`,
+  list_releases: () => "Show the configuration versions and which one is published.",
+  move_live: (i) => `Publish version ${String(i["versionId"] ?? i["snapshotId"]).slice(0, 16)}.`,
   list_entities: (i) => `List the ${i["type"]} entities in ${i["account"]}.`,
   read_entity: (i) =>
     `Read ${i["entity"]}${i["asSubject"] ? " as a subject" : ""}${basisWords(i["basis"])}.`,
@@ -68,7 +68,8 @@ const templates: Record<string, (i: Record<string, unknown>) => string> = {
   evaluate_derivation: (i) =>
     `Evaluate the derivation ${(i["derivation"] as { name?: string })?.name ?? ""} for this subject.`,
   // [DX-XQ8] Questions across subjects.
-  list_kinds: (i) => `What kinds of entity does ${i["account"]} hold, and how many of each?`,
+  list_kinds: (i) =>
+    `Which ID prefixes does ${i["account"]} have, and how many IDs share each prefix?`,
   describe_kind: (i) => `What attributes do the ${i["prefix"]} entities of ${i["account"]} have?`,
   list_ids: (i) =>
     i["result"] === "count"

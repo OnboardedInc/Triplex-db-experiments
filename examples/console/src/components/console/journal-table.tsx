@@ -50,7 +50,7 @@ export function JournalTable({
     },
     {
       id: "release",
-      header: "Release",
+      header: "Configuration version",
       cell: (c) => {
         const r = releaseOf(c.row.original, labels);
         if (!("configSnapshot" in c.row.original) && !("release" in c.row.original)) return null;

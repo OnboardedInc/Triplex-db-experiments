@@ -280,7 +280,7 @@ function Definition({ d }: { d: DescribeType }) {
               header: "Revision",
               cell: (c) => <Mono>{c.row.original.revision.slice(0, 18)}...</Mono>,
             },
-            { accessorKey: "release", header: "Release" },
+            { accessorKey: "release", header: "Version" },
             {
               accessorKey: "change",
               header: "Change",
@@ -379,7 +379,7 @@ export function TypePage() {
           )
         }
       >
-        Entity type in release {d.data?.release?.label ?? types.data?.release?.label ?? "..."} (
+        Entity type in version {d.data?.release?.label ?? types.data?.release?.label ?? "..."} (
         {d.data?.ref ?? "live"}).
         {summary?.created !== undefined &&
           summary?.created !== null &&
@@ -388,7 +388,7 @@ export function TypePage() {
       </PageTitle>
       {notFound ? (
         <Refused
-          reason={`${name} is not a type in the release live points to. ${(d.error as Error).message}`}
+          reason={`${name} is absent from the published configuration version. ${(d.error as Error).message}`}
         />
       ) : (
         <Tabs value={tab} onValueChange={(t) => setParams({ tab: t })}>
@@ -437,7 +437,7 @@ export function TypesPage() {
         title="Entity types"
         actions={<Button onClick={() => sheets.openNewType()}>New entity type</Button>}
       >
-        The types in the release live points to
+        The types in the published configuration version
         {types.data?.release ? `: ${types.data.release.label}` : ""}.
       </PageTitle>
       {types.isError ? (
@@ -445,7 +445,7 @@ export function TypesPage() {
       ) : types.isPending ? (
         <TableSkeleton />
       ) : !types.data?.types.length ? (
-        <EmptyState title="No release yet. Define the first entity type.">
+        <EmptyState title="No configuration version yet. Define the first entity type.">
           <Button onClick={() => sheets.openNewType()}>New entity type</Button>
         </EmptyState>
       ) : (

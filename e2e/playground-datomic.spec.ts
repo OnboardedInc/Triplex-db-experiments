@@ -2,7 +2,9 @@ import { expect, test } from "@playwright/test";
 
 test.skip(!process.env["PLAYGROUND_TEST_URL"], "Run the pool-admitted Datomic playground gate");
 
-test("read, compare, update, replay and publish in the Datomic playground", async ({ page }) => {
+test("read, compare, update, replay and apply policy in the Datomic playground", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Explore the fact store" })).toBeVisible();
   await expect(page.getByRole("status")).toContainText(/\d+ records/);
@@ -20,9 +22,9 @@ test("read, compare, update, replay and publish in the Datomic playground", asyn
   await expect(page.getByRole("status")).toContainText("StaleSave");
   await page.getByRole("button", { name: "Send twice" }).click();
   await expect(page.getByRole("status")).toContainText("Two submissions, one transaction");
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.locator("#progress")).toContainText("complete", { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "Materialized release answer" })).toBeVisible();
+  await page.getByRole("button", { name: "Apply policy to account", exact: true }).click();
+  await expect(page.locator("#progress")).toContainText("Answers written", { timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Stored policy answer" })).toBeVisible();
   await expect(page.locator("#feed-rows")).toContainText("publish:", { timeout: 10_000 });
   await page.getByText("Request and reply JSON", { exact: true }).click();
   await expect(page.locator("#reply-json")).toContainText("receipt");
@@ -90,7 +92,7 @@ test.describe("Console playground", () => {
     await expect(page.getByText(":placement/status", { exact: true })).toBeVisible();
   });
 
-  test("the Questions page loads kinds from the playground", async ({ page }) => {
+  test("the Questions page loads ID prefixes from the playground", async ({ page }) => {
     await page.goto(consoleUrl + "/questions");
     await expect(page.getByTestId("kind-picker")).toContainText("Subjects");
   });

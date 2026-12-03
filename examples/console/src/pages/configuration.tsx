@@ -1,5 +1,4 @@
-// [DX-CON1] Configuration (DESIGN.md 8.11): releases and refs, compare two releases, move live. It always reads the
-// current configuration. The console never says "Publish": it says Commit release and Move live.
+// [DX-LBL1] Why: publishing selects the configuration for new saves. Rejected: calling it policy application (it calculates no answers).
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -100,8 +99,8 @@ function Objects({ types }: { types: string[] }) {
         ]}
       />
       <p className="text-muted-foreground text-xs">
-        The logical objects of the release live points to, read through describe_entity_type for
-        each type.
+        The logical objects of the published version, read through describe_entity_type for each
+        type.
       </p>
     </div>
   );
@@ -125,6 +124,8 @@ export function ConfigurationPage() {
   if (tools.isSuccess && !tools.has("list_releases"))
     return <NotInCatalogue tool="list_releases" what="Configuration" />;
   const live = q.data?.refs.live;
+  const publishLabel = (version: Release) =>
+    live && version.sequence < live.sequence ? "Publish this version again" : "Publish version";
   const columns: ColumnDef<Release, unknown>[] = [
     {
       accessorKey: "sequence",
@@ -138,7 +139,7 @@ export function ConfigurationPage() {
     },
     {
       accessorKey: "id",
-      header: "Release ID",
+      header: "Version ID",
       cell: (c) => (
         <Mono className="break-normal whitespace-nowrap">{short(c.row.original.id)}</Mono>
       ),
@@ -193,7 +194,7 @@ export function ConfigurationPage() {
               disabled={!tools.has("move_live")}
               data-testid="move-live"
             >
-              Move live here
+              {publishLabel(c.row.original)}
             </Button>
           )}
         </span>
@@ -209,12 +210,13 @@ export function ConfigurationPage() {
         title="Configuration"
         actions={<Button onClick={() => sheets.openNewType()}>New entity type</Button>}
       >
-        Releases of the whole configuration, immutable and content-addressed; test and live are
-        refs.
+        Each configuration version is immutable. Publishing a version only selects it for new saves
+        and calculates nothing. Applying a policy to an account selects the policy and stores one
+        answer per subject.
       </PageTitle>
       <Tabs value={tab} onValueChange={(t) => setParams({ tab: t })}>
         <TabsList>
-          <TabsTrigger value="releases">Releases</TabsTrigger>
+          <TabsTrigger value="releases">Versions</TabsTrigger>
           <TabsTrigger value="objects">Objects</TabsTrigger>
         </TabsList>
         <TabsContent value="releases" className="mt-4 space-y-4">
@@ -226,7 +228,7 @@ export function ConfigurationPage() {
           ) : q.isPending ? (
             <TableSkeleton />
           ) : !q.data?.releases.length ? (
-            <EmptyState title="No release yet.">
+            <EmptyState title="No configuration version yet.">
               <Button onClick={() => sheets.openNewType()}>New entity type</Button>
             </EmptyState>
           ) : (
@@ -240,13 +242,14 @@ export function ConfigurationPage() {
               <DataTable columns={columns} data={q.data.releases} dense rowKey={(r) => r.id} />
               {q.data.total !== undefined && q.data.total > q.data.releases.length && (
                 <p className="text-muted-foreground text-xs">
-                  The newest {q.data.releases.length} of {q.data.total} releases.
+                  The newest {q.data.releases.length} of {q.data.total} versions.
                 </p>
               )}
               {moved && (
                 <div className="rounded-md border p-3 text-sm" data-testid="moved">
                   <div className="font-medium">
-                    live moved from {moved.before?.label ?? "none"} to {moved.after.label}
+                    Published version {moved.after.label}
+                    {moved.before ? ` (previously ${moved.before.label})` : ""}
                   </div>
                   <div>
                     Types before: {moved.typesBefore.join(", ") || "none"}. Types after:{" "}
@@ -284,17 +287,13 @@ export function ConfigurationPage() {
                   )}
                 </div>
               )}
-              <p className="text-muted-foreground text-xs">
-                Moving live changes the release that new writes are pinned to. It changes no fact
-                and no earlier receipt.
-              </p>
             </>
           )}
           {move.error && (move.error as { code?: string }).code === "AlreadyLive" ? (
             <Refused reason={(move.error as Error).message} />
           ) : move.error && /Conflict/.test((move.error as { code?: string }).code ?? "") ? (
             <ErrorAlert
-              error={new Error("live moved while you were looking. Reload.")}
+              error={new Error("The published version changed. Reload.")}
               onRetry={() => q.refetch()}
             />
           ) : move.error ? (
@@ -312,11 +311,10 @@ export function ConfigurationPage() {
       <AlertDialog open={Boolean(confirm)} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Move live to {confirm?.label}?</AlertDialogTitle>
+            <AlertDialogTitle>{confirm && publishLabel(confirm)}?</AlertDialogTitle>
             <AlertDialogDescription>
-              live points to {live?.label}. After the move, new typed writes are pinned to{" "}
-              {confirm?.label}, whose types are {confirm?.types?.join(", ") || "none"}. No fact and
-              no earlier receipt changes.
+              New typed saves will use version {confirm?.label}, whose types are{" "}
+              {confirm?.types?.join(", ") || "none"}. Publishing calculates nothing.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -330,7 +328,7 @@ export function ConfigurationPage() {
                   {
                     onSuccess: (answer) => {
                       setMoved(answer);
-                      receiptToast(answer as never, `live moved to ${answer.after.label}`, () =>
+                      receiptToast(answer as never, `Published version ${answer.after.label}`, () =>
                         navigate("/journal"),
                       );
                     },
@@ -338,7 +336,7 @@ export function ConfigurationPage() {
                 )
               }
             >
-              Move live
+              {confirm && publishLabel(confirm)}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

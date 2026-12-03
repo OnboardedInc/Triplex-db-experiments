@@ -447,7 +447,7 @@ try {
     const now = (await tool("list_releases", { limit: 1 })).refs.live;
     if (liveBefore && now?.id !== liveBefore.id) {
       await tool("move_live", { snapshotId: liveBefore.id });
-      note("cleanup", `live moved back to ${liveBefore.label}`);
+      note("cleanup", `Published version ${liveBefore.label} again`);
     } else note("cleanup", `live is ${now?.label ?? "none"}, as before`);
   } catch (error) {
     problems.push(`cleanup failed: ${error.message}`);
