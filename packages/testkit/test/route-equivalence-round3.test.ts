@@ -210,7 +210,9 @@ it("round3: custom purge-cut dropped-row fault is caught with a clean control", 
   await expect(
     makeRouteEquivalenceCases({ ...options, fixture: boundaryFixture(true) })[0]!.run(),
   ).rejects.toThrow();
-}, 60_000);
+  // [DX-CI1] Why: a fixed amount of in-memory computation (no waits): 77.6 s measured in a small Linux container,
+  // over the old 60 s limit on a hosted runner. Rejected: generating fewer cases (it would check less).
+}, 300_000);
 it("round3: coverage binds the frozen executed plan rather than regenerating defaults", () => {
   const options = customOptions();
   const plan = makeRouteExecutionPlan({ ...options, fixture: boundaryFixture() });
