@@ -13,7 +13,7 @@ Local client -> Playground service -> Write gateway -> Datomic transactor
 
 ## A save writes the facts and journal in one commit
 
-1. **Check the account and subject.** The playground reads the expected assertion IDs, then sends the save through the TypeScript SDK. [Subjects, facts and accounts](/concepts)
+1. **Check the account and subject.** The playground reads the expected assertion IDs, then sends the save through the TypeScript SDK. [Saving facts](/saving-facts)
 2. **Commit the save.** The write gateway prepares the Datomic transaction. The transactor checks the write and commits the facts and their journal together. The journal records the save and its changes, including the command ID when supplied.
 3. **Return the receipt.** The 0.1 profile keeps PostgreSQL synchronous commit on so PostgreSQL waits for the local write to be durable before acknowledging it. The save returns `txId` and a Triplex `position`. The SDK can look up the journal entry by transaction or command ID. [Release profile](/profile)
 
@@ -25,4 +25,4 @@ The change feed scans the committed Datomic log in order. Its `t` identifies a s
 
 ## The host checks access in the shared database
 
-The playground seeds every account fixture into the same database scope, the store's database identity. Its handlers check `accountId` and `personId` before reading or editing the subject. The fixture's historical field name `personId` holds a subject ID. Hosts that use the SDK and gateway directly must check which accounts callers may access. [Subjects, facts and accounts](/concepts)
+The playground seeds every account fixture into the same database scope, the store's database identity. Its handlers check `accountId` and `personId` before reading or editing the subject. The fixture's historical field name `personId` holds a subject ID. Hosts that use the SDK and gateway directly must check which accounts callers may access. [Accounts](/accounts)

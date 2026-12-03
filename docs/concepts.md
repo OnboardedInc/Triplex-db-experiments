@@ -1,35 +1,130 @@
-# Subjects, facts and accounts
+---
+description: What a subject is, what a fact is, and how to read a subject's current values.
+---
 
-Triplex stores typed facts about subjects. A subject is something the application tracks, such as a placement or a form. A fact gives the subject ID, a field name, a value and the interval when that value applies.
+# Subjects and facts
 
-| Part of a fact                       | Example from the invented playground fixture |
-| ------------------------------------ | -------------------------------------------- |
-| Subject ID                           | `acct/deep-1/pl:00000001`                    |
-| Field name, also called an attribute | `:person/status`                             |
-| Typed value                          | The string `Review`                          |
-| Validity starts                      | January 6, 2020 UTC                          |
+This page defines a subject and a fact and reads one subject's current values. It builds on the two reads in the [Introduction](/getting-started).
 
-A reference value points to another record's ID, such as a placement's reference to a form. Text and references are different value types. The playground stores `:person/account` as a reference from the example subject to `acct/deep-1/directory`.
+## A subject is what the facts describe
 
-## Select a subject within an account
+A **subject** is the unit the store holds facts about, such as one onboarding record. Every subject has an ID, which is a string. The playground's first subject is `acct/deep-1/pl:00000001`.
 
-Send `accountId` and `personId` together to the playground's subject actions. The fixture's historical field name `personId` holds a subject ID. The playground checks that the selected subject belongs to the selected account before reading or saving it.
+The store does not need a subject to be created first. A subject exists once at least one fact names its ID.
 
-All accounts share one Datomic database backed by PostgreSQL. The fixture generator includes the account ID `deep-1` in the example subject ID. In applications, use the IDs your host assigns and keep the account ID with them.
+## A fact is a subject, an attribute and a value
 
-## Compare valid time and recorded time
+A **fact** says one thing about one subject. It has three parts, and the store adds the time the value applies.
 
-**Valid time** is when a value applies. In the small fixture, the example subject has status `Review` starting January 6 and `Active` starting February 10. Set `validAt` in epoch milliseconds, the number of milliseconds since January 1, 1970 UTC.
+| Part of a fact | What it is                                              | Example from the playground        |
+| -------------- | ------------------------------------------------------- | ---------------------------------- |
+| Subject ID     | The subject the fact describes                          | `acct/deep-1/pl:00000001`          |
+| Attribute      | The field name, a keyword that starts with a colon      | `:person/status`                   |
+| Value          | A typed value                                           | The text `Active`                  |
+| Valid interval | When the value applies, from a start to an optional end | From February 10, 2020 UTC, no end |
 
-**Recorded time** is when the store recorded the fact. Suppose a March save corrects a status that applied from February. A read fixed at a commit before the correction sees the old status for February. A read fixed at the correction's commit sees the corrected status for the same February date.
+The playground's attribute names start with `:person/` for historical reasons in this data set. They name fields of a subject.
 
-```text
-                              Before March save    After March save
-Same February valid time     Old status           Corrected status
+An attribute name is a lowercase keyword with a namespace, such as `:employer/name`. [Value types](/value-types) covers the value. [Two kinds of time](/two-kinds-of-time) covers the interval.
+
+## Read a subject's current values
+
+The `current` action returns the facts that apply now. Send the account ID and the subject ID.
+
+```sh
+curl --silent -H 'Content-Type: application/json' \
+  -d '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}' \
+  http://127.0.0.1:4186/api/current
 ```
 
-A **commit position** is the store's ordered number for a commit. The receipt, the result returned by a save, gives you that number. A read at that position includes what the store recorded through that commit. [Pinned reads](/pinned-reads)
+Output from the fresh small data set, reformatted and trimmed:
 
-## Replace an assertion in one save
+```text
+{
+  "records": [
+    { "entityId": "acct/deep-1/pl:00000001", "attribute": ":person/account",
+      "value": "acct/deep-1/directory", "validFrom": 1578268800000, "validTo": null,
+      "assertionId": "01M8WVQP9MVP69VADDF63B2CM9", "recordedPosition": 6 },
+    { "entityId": "acct/deep-1/pl:00000001", "attribute": ":person/name",
+      "value": "Vexari 03EWC01", "validFrom": 1578268800000, "validTo": null,
+      "assertionId": "01M8WVQP9MVP69VADDF63B2CM8", "recordedPosition": 6 },
+    { "entityId": "acct/deep-1/pl:00000001", "attribute": ":person/note",
+      "value": "Log-11a2vw8", "validFrom": 1581292800000, "validTo": null,
+      "assertionId": "01M8WVQVBHK0RG5QHRZR6KRRKP", "recordedPosition": 85 },
+    { "entityId": "acct/deep-1/pl:00000001", "attribute": ":person/status",
+      "value": "Active", "validFrom": 1581292800000, "validTo": null,
+      "assertionId": "01M8WVQVBHK0RG5QHRZR6KRRKR", "recordedPosition": 85 },
+    ... (164 more rows)
+  ],
+  "receipt": null,
+  "position": 89,
+  "validAt": 1581379200000,
+  "ok": true
+}
+```
 
-An assertion is a stored instance of a fact, such as a subject's status of `Review` starting at `validFrom`. It applies up to but excluding `validTo`, when an end is supplied. Retract the old assertion and add the replacement in one save. Earlier reads can still show the original assertion, subject to removal on request. [Removal on request](/removal)
+Each row in `records` is one fact.
+
+| Field              | Meaning                                                                                   |
+| ------------------ | ----------------------------------------------------------------------------------------- |
+| `entityId`         | The ID of the record the fact describes.                                                  |
+| `attribute`        | The field name.                                                                           |
+| `value`            | The value.                                                                                |
+| `validFrom`        | When the value starts to apply, in milliseconds since January 1, 1970 UTC.                |
+| `validTo`          | When it stops applying. `null` means no end.                                              |
+| `assertionId`      | The ID of this stored fact. An **assertion** is one stored instance of a fact.            |
+| `recordedPosition` | The number of the save that stored it. [Positions](/pinned-reads) explains the numbering. |
+
+The reply's `validAt` is the time the read asked about. The playground fixes it at February 11, 2020 UTC for its invented data.
+
+## A subject can own related records
+
+The read returned 168 rows because a subject is more than its root record. The **root record** is the subject's main record, with the subject's own ID. Related records, such as placements and their tasks, have IDs that start with the root's ID.
+
+```text
+acct/deep-1/pl:00000001             root record, 8 facts
+acct/deep-1/pl:00000001/custom:1    a related record
+acct/deep-1/pl:00000001/placement:1 a related record
+... (129 more related records)
+```
+
+`current` reads the root and its related records together. On this page and the next ones, "the subject" means the root record unless the text says otherwise.
+
+## Read the same values with the SDK
+
+`Triples.entity` returns the current facts of one record. The Introduction's example called it.
+
+```ts
+const program = Effect.gen(function* () {
+  const store = yield* Triples;
+  return yield* store.entity(subject);
+});
+```
+
+```text
+{"attribute":":person/account","value":{"type":"ref","value":"acct/deep-1/directory"}}
+{"attribute":":person/name","value":{"type":"string","value":"Vexari 03EWC01"}}
+{"attribute":":person/status","value":{"type":"string","value":"Review"}}
+```
+
+The SDK returns each value with its type. The playground API returns the bare value.
+
+## What an unknown subject returns
+
+A subject ID that is not in the account is refused.
+
+```sh
+curl --silent -H 'Content-Type: application/json' \
+  -d '{"accountId":"deep-1","personId":"acct/deep-1/pl:99999999"}' \
+  http://127.0.0.1:4186/api/current
+```
+
+```text
+{"records":[],"receipt":null,"position":null,"ok":false,"timings":{...},"error":{"code":"PersonNotFound","message":"Choose a person in this account"}}
+```
+
+The reply has HTTP status 404. With the SDK, reading an ID that has no facts is not an error. `store.entity` returns an empty list.
+
+## Next
+
+[Value types](/value-types) lists every type a value can have.

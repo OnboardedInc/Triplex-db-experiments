@@ -33,8 +33,9 @@ It loads a small invented data set and starts a browser Console and a local JSON
 The fixture accounts share one Datomic database backed by PostgreSQL.
 The removal example uses a separate database.
 
-Start with Getting started, then choose the SDK guide, Console tour, Local API, or Operations and
-review. Every guide has a Markdown version. The home page is available as index.md.`;
+Start with the Getting started path and read its pages in order. Then use the Cheatsheets and the
+Reference and operations pages. Every page has a Markdown version. The home page is available as
+index.md.`;
 
 interface Page {
   readonly route: string;
@@ -188,6 +189,8 @@ export const renderLlmsFiles = async (
 
   const index = ["# Triplex 0.1", "", `> ${summary}`, "", keyFacts, ""];
   const home = byRoute.get("/");
+  // The sidebar is the ordered guide; index the home page ahead of it when the sidebar omits it.
+  if (home && !listed.has("/")) index.push("## Home", "", entry(home), "");
   for (const group of groups) {
     const entries = group.routes.flatMap((route) => {
       const page = byRoute.get(route);

@@ -1,0 +1,61 @@
+---
+description: The eight value types on one page, with the constructor, stored shape and refused values of each.
+---
+
+# Value types cheatsheet
+
+This page repeats [Value types](/value-types) as tables. Constructors come from `@triplex-build/triplex`.
+
+## The eight types
+
+| Type       | Constructor                              | Stored shape                                                                                            | Use for                     |
+| ---------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------- |
+| `string`   | `string("Review")`                       | `{"type":"string","value":"Review"}`                                                                    | Text                        |
+| `number`   | `number(0.5)`                            | `{"type":"number","value":0.5}`                                                                         | Measurements and ratios     |
+| `integer`  | `integer(42n)` or `integer("42")`        | `{"type":"integer","value":"42"}`                                                                       | Exact whole numbers         |
+| `boolean`  | `boolean(true)`                          | `{"type":"boolean","value":true}`                                                                       | Yes or no                   |
+| `datetime` | `datetime(new Date())` or `datetime(ms)` | `{"type":"datetime","value":1578268800000}`                                                             | An instant                  |
+| `ref`      | `ref(EntityId.make("..."))`              | `{"type":"ref","value":"acct/deep-1/directory"}`                                                        | A link to another record    |
+| `json`     | `json({ a: 1 })`                         | `{"type":"json","value":{"a":1}}`                                                                       | A small structured document |
+| `blob`     | `blob(hash, mimeType, size, filename?)`  | `{"type":"blob","value":"sha256-2f6a","mimeType":"application/pdf","size":48211,"filename":"form.pdf"}` | A description of a file     |
+
+## What each type refuses
+
+| Type       | Refused                                                                                         |
+| ---------- | ----------------------------------------------------------------------------------------------- |
+| `string`   | Over 1,048,576 UTF-8 bytes, a NUL character, text that is not well-formed Unicode               |
+| `number`   | `NaN`, infinity, negative zero                                                                  |
+| `integer`  | A JavaScript number, non-canonical text such as `007`, a value outside signed 64 bits           |
+| `boolean`  | Anything other than `true` or `false`                                                           |
+| `datetime` | A value that is not finite, negative zero, outside the range of a JavaScript `Date`             |
+| `ref`      | The same as `string`                                                                            |
+| `json`     | `undefined`, functions, cycles, `NaN`, negative zero, arrays with gaps, nesting deeper than 128 |
+| `blob`     | A size that is negative or not a whole number, text fields outside the `string` limits          |
+
+A refused value fails the whole save with `InvalidTripleError`. There is no decimal type in 0.1.
+
+## Attribute constructors and the type they store
+
+These come from `@triplex-build/triplex/config`. [Entity types and releases](/publish) uses them.
+
+| Attribute constructor | Stored type | Note                                           |
+| --------------------- | ----------- | ---------------------------------------------- |
+| `Attribute.text`      | `string`    |                                                |
+| `Attribute.number`    | `number`    |                                                |
+| `Attribute.integer`   | `number`    | A JavaScript whole number, exact up to 53 bits |
+| `Attribute.int64`     | `integer`   | Exact across the signed 64-bit range           |
+| `Attribute.boolean`   | `boolean`   |                                                |
+| `Attribute.date`      | `string`    | A calendar date as text                        |
+| `Attribute.instant`   | `datetime`  |                                                |
+| `Attribute.enumOf`    | `string`    | One of a fixed list                            |
+| `Attribute.ref`       | `ref`       | Names the target entity type                   |
+
+## Where each surface narrows the types
+
+| Surface                   | Accepts                                                                          |
+| ------------------------- | -------------------------------------------------------------------------------- |
+| SDK                       | All eight types                                                                  |
+| Playground `save` action  | Text for `:person/note`, `:person/role` and `:person/status`                     |
+| Console `save_facts`      | Text for the data set's records. Typed values for records of a type you defined. |
+| Protected write path      | `string` only                                                                    |
+| Questions across subjects | Conditions on text, reference, integer, number, date and boolean values          |

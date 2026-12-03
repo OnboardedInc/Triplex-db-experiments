@@ -1,27 +1,119 @@
-# Read a subject at an exact commit
+---
+description: What a position is, how to read a subject at one, and why an answer at a position does not change.
+---
 
-Use the save receipt's [commit position](/concepts) to read what the store knew just after that save. The playground's `current` action captures a position before reading and returns it with the facts. The `earlier` action accepts a `position` and `validAt`. If you omit them, it uses the small fixture's `earlyPosition` and `earlyAt`. [Local tools](/tools)
+# Positions and pinned reads
 
-## Set the commit position and valid time
+This page reads a subject at an exact position and explains why that answer stays the same. It builds on [History](/history), where each save had a position, and on [Two kinds of time](/two-kinds-of-time).
 
-A pinned read fixes the commit position, which controls which saves it can see. Set [valid time](/concepts) to choose the date when the facts must apply. With the Datomic SDK's `DatomicClient.rows`, pass these values as `basis.recordedPosition` and `basis.validAt`. The playground reads the chosen subject and the subjects it owns, such as its forms, at that same pair of values.
+## A position numbers a commit
+
+A **position** is the store's number for one commit. Positions count up by commit order across the whole database, for every account. A save's receipt gives its position, and every read reply states the position it answered at.
 
 ```text
-Earlier position    ---- save an invented status change ----    Receipt position
-      |                                                                 |
-      +----------------------- same validAt ----------------------------+
-   Old status                                                       New status
+position:   6 ........ 76 ........ 85 ........ 89
+            first      status      status      latest commit
+            facts      still       becomes     in the fresh
+                       Review      Active      playground
 ```
 
-- **Compare business dates at one commit.** Keep `position` fixed and change `validAt`.
-- **Compare what the store knew about one date.** Send two `earlier` requests with the same `validAt` and different positions. To compare with `current`, use the fixture's `currentAt` as `validAt` because `earlier` always computes its `diff` against `currentPosition` at `currentAt`. The `accounts` action returns the fixture's time values.
+A position is more exact than a record time, because two commits can share a clock time and never share a position.
 
-## Page a subject's history at one position
+## A pinned read fixes the position
 
-Keep the first page's `snapshotPosition`, the fixed commit position for the scan. History pages list the subject's saves newest first. Start another scan to see saves made after the first scan's position.
+A **pinned read** is a read at a named position. It sees every commit up to and including that position and nothing after it. A pinned read still needs a valid time, as in [Two kinds of time](/two-kinds-of-time).
 
-1. Call `Triples.transactionsForEntity` with the subject ID and an optional `limit`. Keep the returned `snapshotPosition`. The playground's `history` action returns this position as `position`.
-2. Send the page's `nextBeforePosition` as `beforePosition` with the same `snapshotPosition`. The next page starts strictly before that boundary.
-3. Stop when the SDK omits `nextBeforePosition` or the playground returns `null`.
+The Console tool `read_subject` takes the position in `basis`. [The Console and agents](/console) explains how to call Console tools.
 
-A feed cursor resumes scanning the Datomic log. Save it separately from your history position. [Change feed](/change-feed)
+```sh
+curl --silent -H 'Content-Type: application/json' \
+  -d '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":76}}' \
+  http://127.0.0.1:4187/api/tools/read_subject
+```
+
+Output from the fresh small data set, trimmed:
+
+```text
+{
+  "account": "deep-1",
+  "subject": 1,
+  "subjectId": "acct/deep-1/pl:00000001",
+  "facts": [
+    {
+      "entity": "pl:00000001",
+      "attribute": ":person/status",
+      "value": "Review",
+      "type": "string",
+      "validFrom": "2020-01-06T00:00:00.000Z",
+      "validTo": null,
+      "recordedAt": "2020-01-06T00:00:00.000Z",
+      "id": "01M8WVQP9MVP69VADDF63B2CMB"
+    }
+  ],
+  "basis": "recorded at position 76, valid now",
+  "position": 76,
+  ...
+}
+```
+
+The same call without `basis` answers at position 89 with `Active`. The playground API's `earlier` action does the same job with `position` and `validAt`, as shown in [Two kinds of time](/two-kinds-of-time).
+
+## An answer at a position does not change
+
+Later saves get higher positions. They cannot add a commit at or below a position that already exists. A read at position 76 with one valid time returns the same facts today and after any number of later saves.
+
+This is what makes a receipt useful. Keep the receipt's position with a decision, and anyone can later read exactly what the store held when the decision was made.
+
+There is one exception. After a [removal on request](/removal), a read at an earlier position shows a marker where the removed value was.
+
+## Compare two reads
+
+Fix one of the two times and move the other.
+
+| To compare                                       | Keep fixed | Change     |
+| ------------------------------------------------ | ---------- | ---------- |
+| Two dates as the store had them at one point     | `position` | `validAt`  |
+| What the store held about one date, then and now | `validAt`  | `position` |
+
+## Pin a read with the SDK
+
+A query returns the position it answered at when you pass `includeBasis`. Its `nextCursor` continues the same query at the same position and valid time, even after later saves.
+
+<<< @/snippets/release/outputs.ts
+
+```sh
+node_modules/.bin/tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/release/outputs.ts
+```
+
+```text
+{"receiptPosition":2,"current":"Review","earlier":"Active"}
+```
+
+The cursor from before the save still reads `Active` after the save. The current read is at the receipt's position and reads `Review`.
+
+With the Datomic client, pass the position as `basis.recordedPosition` and the valid time as `basis.validAt` to `DatomicClient.rows`. The [SDK reference](/sdk) shows how to build the client's layer.
+
+## What a position ahead of the database returns
+
+A position that no commit has reached yet is refused.
+
+```sh
+curl --silent -H 'Content-Type: application/json' \
+  -d '{"root":"acct/deep-1/pl:00000001","basis":{"position":9999}}' \
+  http://127.0.0.1:4187/api/tools/read_subject
+```
+
+```text
+{
+  "error": {
+    "code": "InvalidInput",
+    "message": "Position 9999 is after the head 89"
+  }
+}
+```
+
+The head is the latest position. The playground API behaves differently for the same mistake. Its `earlier` action waits up to two seconds for the position and then returns HTTP status 500 with code `BackendError`. Its `save` action returns HTTP status 409 with code `FuturePosition`.
+
+## Next
+
+[Accounts](/accounts) explains how accounts share one database and one sequence of positions.
