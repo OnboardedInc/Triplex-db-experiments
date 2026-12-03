@@ -8724,3 +8724,22 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   outside `lab/`).
 - **Not verifiable on the Mac:** the provider's real answers, the system timer's cadence, the full-size steps.
 - **Before any order:** the usage reading (asked of Sam at 09:57; the reading tool is not available here).
+
+## 2026-12-03 13:09 EST: server session 6 under way: machine A ordered 12:51 EST, guards read back, staging done, Publish running
+
+- **Usage rule:** Sam waived the 80% rule at 12:36 (all models 96%, the session's model 54%, reset 6 December 16:00
+  New York; he holds a reset). Said to him once that the all-models figure can stop the orchestrator mid-session.
+- **Operator kit (`DX-SRV8`, private folder, not in any repository):** settings for both machines, timer and ledger
+  templates, a runbook of exact commands; dry check admitted 13 launches, refused 10 at the booking limit (exit 98)
+  and 2 at the delete line (exit 99). **DC (catalogue save-path cost) is left out: the measuring driver is not in
+  the tagged tree. Not measured in 0.1.**
+- **Order:** one f4.metal.small at USD 1.09 an hour in the archive's site; SSH-only firewall assigned; session key
+  limited to the machine's address. **The provider's scheduled deletion can only be set to the end of the billing
+  cycle (read back as 18 December), so it is a weak backstop; the timer and the operator are the working guards.**
+- **Timer, within two minutes of the order:** `HTTP 200`, `active`, next tick in 59 s, `triggers: none`, idle
+  limit 30 minutes, spend limit 39.
+- **S0:** `bootstrap done: node v22.23.2`, tag `v0.1.0-rc3` checked out clean, ledger hashes equal.
+- **S1 (prediction: 16 to 40 min, `DEMO READY head=28309866 records=1000251169`):** `[srv6] stage exit 0`;
+  `DEMO READY head=28309866 records=1000251169 t=62888918`, total 906 s; the stack line shows the profile's reader
+  (cores 5,6,11, cache 3072m). Prediction held. Spend at the end of S1: USD 0.33.
+- **P1 launched at 13:09 EST.**
