@@ -159,7 +159,7 @@
     "examples/playground/live-gate.ts",
     "examples/playground/mcp.ts",
     "examples/playground/model.ts",
-    "examples/playground/people.json.gz",
+    "examples/playground/subjects.json.gz",
     "examples/playground/profile-live.test.ts",
     "examples/playground/service.ts",
     "examples/playground/SHA256SUMS",
@@ -366,45 +366,45 @@
     }
   ],
   "fixture": {
-    "path": "examples/playground/people.json.gz",
-    "sha256": "ecc860be761126dbacf6b5ea0a23d2ec2ad8f12a3c507bea12adeca3436cc3bd",
+    "path": "examples/playground/subjects.json.gz",
+    "sha256": "d4d2d97b86db7cb8afcf07234afa6e8aa1db870633f4ce9e1c346d75e39f1879",
     "checksum": "examples/playground/SHA256SUMS",
-    "version": 2,
+    "version": 3,
     "seed": 5352457,
     "accounts": [
       {
         "id": "deep-1",
         "name": "Quorvex 1",
         "shape": "deep",
-        "people": 16,
+        "subjects": 16,
         "catalog": 206
       },
       {
         "id": "wide-2",
         "name": "Quorvex 2",
         "shape": "wide",
-        "people": 160,
+        "subjects": 160,
         "catalog": 206
       },
       {
         "id": "small-3",
         "name": "Quorvex 3",
         "shape": "small",
-        "people": 4,
+        "subjects": 4,
         "catalog": 206
       },
       {
         "id": "small-4",
         "name": "Quorvex 4",
         "shape": "small",
-        "people": 5,
+        "subjects": 5,
         "catalog": 206
       },
       {
         "id": "small-5",
         "name": "Quorvex 5",
         "shape": "small",
-        "people": 7,
+        "subjects": 7,
         "catalog": 206
       }
     ]

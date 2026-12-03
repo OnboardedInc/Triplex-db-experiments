@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 const account = "deep-1";
 const root = "acct/deep-1/pl:00000001";
-const note = ":person/note";
+const note = ":subject/note";
 const early = "2020-01-06T00:00:00.000Z";
 const question = { find: ["?note"], where: [[root, note, "?note"]] };
 const number = { account, subject: 1 };
@@ -129,7 +129,7 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
       const profile = connection.roster.find(
         (/** @type {{account:string}} */ row) => row.account === account,
       );
-      assert.equal(profile.people, 16);
+      assert.equal(profile.subjects, 16);
       /** @type {string[]} */
       const nativeIds = [];
       /** @type {string[]} */
@@ -137,24 +137,24 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
       /** @type {string[]} */
       let nativeFields = [];
       let nativeSampleName = "";
-      for (let n = profile.firstPerson; n < profile.firstPerson + profile.people; n++) {
-        const person = `acct/${account}/pl:${String(n).padStart(8, "0")}`;
+      for (let n = profile.firstSubject; n < profile.firstSubject + profile.subjects; n++) {
+        const subjectId = `acct/${account}/pl:${String(n).padStart(8, "0")}`;
         const rows = await native(
-          `[:find ?key ?value :in $ $rules :where [?p :triplex.entity/id "${person}"] [?f :f/subject ?p] [?f :f/attr ?a] [?a :triplex.attr/key ?key] [(triplex.gateway.query/visible $ ?f ${connection.playground.validAt} nil ${position})] [(triplex.gateway.query/scalar $ ?f) ?value]]`,
+          `[:find ?key ?value :in $ $rules :where [?p :triplex.entity/id "${subjectId}"] [?f :f/subject ?p] [?f :f/attr ?a] [?a :triplex.attr/key ?key] [(triplex.gateway.query/visible $ ?f ${connection.playground.validAt} nil ${position})] [(triplex.gateway.query/scalar $ ?f) ?value]]`,
         );
         const facts = new Map(rows);
-        assert.match(String(facts.get(":person/name")), /^Vexari /);
-        nativeIds.push(person);
-        if (facts.get(":person/status") === "Review") reviewIds.push(person);
-        if (person === root) {
+        assert.match(String(facts.get(":subject/name")), /^Vexari /);
+        nativeIds.push(subjectId);
+        if (facts.get(":subject/status") === "Review") reviewIds.push(subjectId);
+        if (subjectId === root) {
           nativeFields = rows.map((/** @type {string[]} */ [key]) => key).sort();
-          nativeSampleName = String(facts.get(":person/name"));
+          nativeSampleName = String(facts.get(":subject/name"));
         }
       }
       const nativeIndexed = nativeFields.filter((field) =>
-        [":person/name", ":person/status"].includes(field),
+        [":subject/name", ":subject/status"].includes(field),
       );
-      assert.deepEqual(nativeIndexed, [":person/name", ":person/status"]);
+      assert.deepEqual(nativeIndexed, [":subject/name", ":subject/status"]);
       assert(
         reviewIds.includes(root),
         "The status written by the playground action must be visible",
@@ -176,7 +176,7 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
           assert.equal(body.position, position);
           assert.equal(body.sampled, 1);
           const name = body.attributes.find(
-            (/** @type {{attribute:string}} */ field) => field.attribute === ":person/name",
+            (/** @type {{attribute:string}} */ field) => field.attribute === ":subject/name",
           );
           assert.deepEqual(name.examples, [nativeSampleName]);
           assert.deepEqual(
@@ -208,7 +208,7 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
           basis,
           result: "count",
           route: "index",
-          where: [{ attribute: ":person/status", op: "eq", value: "Review" }],
+          where: [{ attribute: ":subject/status", op: "eq", value: "Review" }],
         },
         (body) => {
           assert.equal(body.position, position);

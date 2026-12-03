@@ -7,9 +7,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { consoleGate, liveGate } from "../../../../examples/playground/live-gate.ts";
 import { loadFixture } from "../../../../examples/playground/fixture.ts";
-import { publicPlayground } from "../../../../examples/playground/r2.ts";
 import { manifestReader } from "../../../../examples/playground/bundle.ts";
-import { parseSnapshot } from "../../../../examples/playground/snapshot.ts";
+import {
+  hostedSmokeSource,
+  hostedSmokeTier,
+  parseSnapshot,
+  publicPlayground,
+} from "../../../../examples/playground/snapshot.ts";
 import { repo, Stack } from "../../../../examples/playground/stack.ts";
 
 const run = promisify(execFile);
@@ -41,7 +45,11 @@ export async function roundTrip(input: CloneInputs & SnapshotInput) {
   assert.equal(url.origin, publicPlayground);
   assert.equal(
     url.href,
-    publicPlayground + "/v0.1/" + tier + "/" + input.sha256.slice(0, 16) + "/",
+    // [DX-SUBJ1] Why: the smoke launcher can locate its manifest before publication.
+    // Rejected: treating its fixture-addressed key as a manifest-addressed URL.
+    tier === hostedSmokeTier
+      ? hostedSmokeSource()
+      : publicPlayground + "/v0.1/" + tier + "/" + input.sha256.slice(0, 16) + "/",
   );
   const checkout = join(out, "clone");
   try {
