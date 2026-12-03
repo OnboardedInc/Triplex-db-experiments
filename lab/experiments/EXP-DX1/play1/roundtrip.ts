@@ -192,7 +192,13 @@ export async function fromClone(
         flag: "wx",
       });
     }
-    await release?.check(actions);
+    // [DX-SUBJ1] Why: the browser and tool checks each need a result from the live clone.
+    // Rejected: skipping the browser when a tool assertion fails (it loses independent UI coverage).
+    try {
+      await release?.check(actions);
+    } finally {
+      await release?.browser();
+    }
     await snapshot?.chromium(api, checkout);
   } finally {
     try {

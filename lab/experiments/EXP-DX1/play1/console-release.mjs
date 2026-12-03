@@ -305,6 +305,8 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
       );
       assert.equal(observed.size, 27);
       assert.deepEqual([...observed.keys()].sort(), catalogue.map((tool) => tool.name).sort());
+    },
+    async browser() {
       const browser = await run(
         process.execPath,
         [
