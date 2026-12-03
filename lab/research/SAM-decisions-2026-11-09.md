@@ -1333,3 +1333,10 @@ And, while the plan was being written:
 
 - **Decision in the message:** the docs' voice sits between the first version (lazy, vague) and the second (flat definitional statements with no taste): the quoted three-sentence definition is the example of what not to write.
 - **Reading (orchestrator's):** a passage should start from what the reader is doing, give a concrete picture, carry a reason, and lead into an example, in sentences of varied length; not a row of bare definitions.
+
+### 2026-12-03 16:08 EST
+
+> And you need to really call out the "so what," right? It isn't just Informative. You're trying to show the benefits and contrast it against what the reader might expect, or what is interesting about it and cool, as well as teaching, etc. I really like the target that you gave the agent. That's really great.
+
+- **Decisions in the message:** the illustrative passage given to the docs agent (the "Everything you store in Triplex is a fact about some subject..." opening) is approved as the voice. Beyond informing, each page states the "so what": the benefit, the contrast with what the reader would expect (for example from an ordinary database), and what is interesting about the behaviour.
+- **Reading (orchestrator's):** the "so what" is stated literally, as a consequence the reader can check in an example, not as praise of the product.
