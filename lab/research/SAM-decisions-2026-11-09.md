@@ -1275,3 +1275,10 @@ And, while the plan was being written:
 > - It also shows a real limit, which the release page must state plainly: on a large database created before the catalogue, protection cannot be added to a new field through the normal route in 0.1. A database created with the 0.1 profile does not have this limit, because the catalogue answers the check without scanning." explain this? why would we care about databases made before 0.1?
 
 (A question, and a correction of the orchestrator's framing: no database made before 0.1 is anyone's product database. Answered: the only such database is the lab's own 1 billion test archive; it is a limit of the test data, not of the product, and is written on the release page only as the reason removal was not measured at 1 billion. No decision in it.)
+
+### 2026-12-03 14:06 EST
+
+> (quoting the orchestrator: "I am not retrying it. A retry needs a script change, and the plan forbids tuning during the session. ... The removal step's clean-up failed after the refusal and left four containers running. ...") I think this is fine for us to retry it and fix it so it can run after this other one runs
+
+- **Decision in the message:** the removal step may be fixed (session scripts) and retried in this session, after the step now running.
+- **Reading (orchestrator's):** this covers script fixes that let a planned step run; it is not permission to tune the product or its settings to improve a number. The fix goes through the same path as the others: lab files only, a new lab-only tag, a fresh checkout on the machine.
