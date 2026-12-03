@@ -1312,3 +1312,10 @@ And, while the plan was being written:
 
 - **Decisions in the message:** the docs carry no mannered prose; sentences are full and clear (a bare link used as a sentence's subject, as in "Value types covers the value", is not); page titles are the name of the thing the page documents, not a blog-style title ("Two kinds of time" is wrong for the page on valid time and record time).
 - **Reading (orchestrator's):** applies to the whole new docs version: every title, every cross-reference sentence, every lead.
+
+### 2026-12-03 15:59 EST
+
+> [screenshot of the new docs: "The playground's attribute names start with :person/ for historical reasons in this data set. They name fields of a subject."] what does it mean they have person/ for historical reasons??? that is confusing
+
+- **Decision in the message:** none stated; the sentence is confusing and should not be in the docs.
+- **Reading (orchestrator's):** the cause is in the product, not the docs: the playground's invented data and local API still use "person" names (`:person/...`, `personId`, `/api/people`, `PersonNotFound`) from before his rule of 2026-11-23 to say "subject". Consistent with that rule, the names are renamed to "subject" in the playground before 0.1 rather than explained; the docs then need no such sentence.
