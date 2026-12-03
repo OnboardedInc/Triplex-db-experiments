@@ -1261,3 +1261,10 @@ And, while the plan was being written:
 
 - **Decision in the message:** the usage rule of the session plan (nothing ordered above 80%) is waived by him for this session because he holds a usage reset he can apply.
 - **Reading (orchestrator's):** order under the other guards unchanged. The all-models figure is the one that can stop the orchestrator mid-session; the timer's 30-minute idle limit and the provider's scheduled deletion bound the cost if that happens before he applies the reset. Said so to him once; not asked again.
+
+### 2026-12-03 13:44 EST
+
+> "- Read latency missed the 1.5× bar by a little in two of six pairs. Read p99 with Publish was 1.53× and 1.54× its control (5.4 ms and 8.6 ms in absolute terms). In the other four pairs it was below its control." this is fine for now, I accept this.
+
+- **Decision in the message:** the Publish row's read latency result at 1 billion (1.53x and 1.54x in two of six pairs against a 1.5x bar) is accepted for version 0.1.
+- **Reading (orchestrator's):** recorded on the release page as measured and accepted by the owner, not as a pass of the bar.
