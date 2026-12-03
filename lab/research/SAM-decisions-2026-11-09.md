@@ -1288,3 +1288,9 @@ And, while the plan was being written:
 > How close are we to being done? It's just these two tests and then you have to write the docs or something or what's next?
 
 (A question; answered with the remaining steps to the 0.1 tag. No decision in it.)
+
+### 2026-12-03 14:21 EST
+
+> Where are the docs? I can't see them. Are they already linked somewhere?
+
+(A question; answered with the docs address, how its sign-in works, and a local copy served on the Mac. No decision in it.)
