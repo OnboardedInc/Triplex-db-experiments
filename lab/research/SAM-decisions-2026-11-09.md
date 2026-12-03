@@ -1346,3 +1346,11 @@ And, while the plan was being written:
 > Are the docs site updates all done from this round or are they still working?
 
 (A question; answered: the third pass is finished and served locally; two follow-ups remain. No decision in it.)
+
+## 2026-12-03 (about 16:45 EST): Sam, verbatim
+
+"Okay what I actually want you to do is:
+- Launch a dynamic workflow of one Opus agent per page in the Getting Started, and do another round with all of the exact examples, feedback, and stuff that you gave. I still think that they got kind of lazy and didn't make each page be as good as they could be. I want you to do one agent per page, using Opus on high effort, where each prompt that you give to each of them has the full examples of stuff that we want to do better.
+- I want a Fable agent on medium to redo the architecture page to make that be a magnum opus style: "Here's how Datomic works in full." Put that at the very top of the reference and operations.
+- Move architecture to the top and make that be the full explainer of everything.
+- Anywhere that you're using an ASCII diagram, can you make an SVG diagram instead?"
