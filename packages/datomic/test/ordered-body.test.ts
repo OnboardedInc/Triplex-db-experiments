@@ -7,19 +7,36 @@ import { DatomicClient } from "../src/DatomicClient.js";
 it("keeps the valid ordered suffix after a definitive oversize preflight", async () => {
   const cap = 4 * 1024 * 1024;
   const wire: { id: string; bytes: number; sequence: number }[] = [];
+  const admitted: string[] = [];
+  const buffered = new Map<number, () => void>();
+  const smallBodyQueued = Promise.withResolvers<void>();
+  let nextSequence = 1;
+  let requests = 0;
   const server = http.createServer(async (req, res) => {
+    requests++;
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk);
     const data = Buffer.concat(chunks);
+    // [DX-CI1] Why: force the larger body to reach ordering after the small one, then buffer by sequence like the gateway.
+    // Rejected: equating client write completion with server parse order (different sockets can finish reading out of order).
+    if (data.length === cap) await smallBodyQueued.promise;
     const body = JSON.parse(data.toString("utf8"));
     const entry = { id: body.operationId, bytes: data.length, sequence: body.sendSequence };
     wire.push(entry);
-    const expected = wire.filter((r) => r.bytes <= cap).length;
-    if (data.length > cap)
+    if (data.length > cap) {
       res.writeHead(400).end('{"code":"InvalidValue","message":"Request too large"}');
-    else if (entry.sequence !== expected)
-      res.writeHead(409).end('{"code":"CommitOrderGap","message":"Missing predecessor"}');
-    else res.end(JSON.stringify({ operationId: entry.id, sequence: entry.sequence }));
+      return;
+    }
+    buffered.set(entry.sequence, () => {
+      admitted.push(entry.id);
+      res.end(JSON.stringify({ operationId: entry.id, sequence: entry.sequence }));
+    });
+    while (buffered.has(nextSequence)) {
+      const admit = buffered.get(nextSequence)!;
+      buffered.delete(nextSequence++);
+      admit();
+    }
+    if (data.length < cap) smallBodyQueued.resolve();
   });
   server.listen(0, "localhost");
   await once(server, "listening");
@@ -58,17 +75,19 @@ it("keeps the valid ordered suffix after a definitive oversize preflight", async
     expect(results).toEqual([
       {
         status: "rejected",
-        reason: expect.objectContaining({ status: 400, code: "InvalidValue" }),
+        reason: expect.objectContaining({ status: 400, code: "InvalidValue", bytes: cap + 1 }),
       },
       { status: "fulfilled", value: { operationId: "limit", sequence: 1 } },
       { status: "fulfilled", value: { operationId: "next", sequence: 2 } },
     ]);
-    expect(wire.map((r) => [r.id, r.sequence])).toEqual([
-      ["limit", 1],
-      ["next", 2],
+    expect(requests).toBe(2);
+    expect(wire).toEqual([
+      { id: "next", sequence: 2, bytes: bytesFor("next") },
+      { id: "limit", sequence: 1, bytes: cap },
     ]);
-    expect(wire[0]?.bytes).toBe(cap);
+    expect(admitted).toEqual(["limit", "next"]);
   } finally {
+    smallBodyQueued.resolve();
     client.close();
     server.closeAllConnections();
     server.close();
