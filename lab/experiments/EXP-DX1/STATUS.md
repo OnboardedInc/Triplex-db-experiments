@@ -8816,3 +8816,10 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Rename** `exp/DX-SUBJ1-subject-names` `6c305ddf1`: recheck findings fixed (older v2 connection files, direct MCP examples); second recheck running.
 - **DX-LBL1** (builder) started from the rename head: Console and playground labels and tool descriptions to the decided names, aliases only where cheap (`versionId`, `policyRunId`, `activationPosition`, `lastAnswerWritePosition`), nothing removed.
 - Order from here: recheck fit, merge rename and labels into the one branch with rc5's lab line, tag, upload the hosted snapshot, export, private repo CI, re-capture the docs' examples on a dedicated playground, independent fact review of the docs, release page numbers, tag 0.1.0, hand-over.
+
+## 2026-12-03 18:54 EST: v0.1.0-rc6 tagged (rename and labels); docs re-capture running
+
+- **`v0.1.0-rc6`** = `00537d9b5` on `exp/DX-INT1`: rc5 plus the rename to subject (review FIT at the third check) and the Console and playground labels (version, publish, apply policy to account). `packages/` and `profiles/` are identical to rc2.
+- **Label review:** NOT FIT with four findings (all fixed), then one finding at the recheck: if another operator publishes between the Console's two reads, a version already live can be offered as "Publish this version again" and the click is refused with `AlreadyLive`. Ruling: accepted for 0.1 (a screen can be stale after it is drawn; the store refuses cleanly).
+- **Hosted snapshot** `r2-smoke-v3` uploaded; a hosted-tier run restored it with no fallback, 13 of 13 actions.
+- **Docs branch** merged with rc6 (`da9ec2a1a`); measured numbers on the results page; cohesion pass done. A second playground from a clean export of rc6 runs on other ports; four builders are re-capturing every example with the new names and labels (read-only). Then: the 28 steps that write, the export allowlist for the new pages, an independent fact check.
