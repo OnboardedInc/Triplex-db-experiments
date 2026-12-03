@@ -138,9 +138,23 @@ case $mode in
 run|dry-run)
   read_config
   mkdir -p "$state"
-  if [[ $mode == run && -e $state/gone ]]; then exit 0; fi   # the provider already answered 204 or 404: stop quietly
+  if [[ $mode == run && -e $state/gone ]]; then exit 0; fi
+  pending=0
+  if [[ $mode == run && -e $state/delete-pending ]]; then
+    # [DX-SRV7] Why: acceptance can leave provisioned resources and billing active.
+    # Rejected: treating HTTP 202 as absence or allowing a later idle reset to stop polling.
+    pending=1
+    code=$(api GET)
+    if [[ $code == 404 ]]; then
+      : > "$state/gone"
+      say "confirmed gone: the provider answered HTTP 404 to the read after an accepted delete"
+      exit 0
+    fi
+    say "delete pending: read answered HTTP $code; sending DELETE again"
+  fi
   read -r steps containers docker_state < <(activity)
   reasons=$(triggers)
+  if ((pending)); then reasons=${reasons:+$reasons$'\n'}"pending provider deletion"; fi
   if [[ -z $reasons ]]; then
     # One quiet line at most every 10 minutes when nothing holds, so the log shows the timer is alive.
     if (( $(now) / 60 % 10 == 0 )) || [[ $mode == dry-run ]]; then say "alive: no trigger; steps $steps, containers $containers, docker $docker_state, spend USD $(spend_now)"; fi
@@ -157,7 +171,14 @@ run|dry-run)
   attempt=$(( $(cat "$state/attempts" 2>/dev/null || echo 0) + 1 )); echo "$attempt" > "$state/attempts"
   code=$(api DELETE)
   case $code in
-    204|200|202) : > "$state/gone"; say "DELETED: the provider answered HTTP $code to the delete (attempt $attempt)";;
+    200|202) : > "$state/delete-pending"; say "delete pending: the provider answered HTTP $code to the delete (attempt $attempt); checking again in 1 minute";;
+    204)
+      if ((pending)); then
+        say "delete pending: the provider answered HTTP 204 to the retry (attempt $attempt); checking again in 1 minute"
+      else
+        : > "$state/gone"
+        say "DELETED: the provider answered HTTP 204 to the delete (attempt $attempt)"
+      fi;;
     404) : > "$state/gone"; say "already gone: the provider answered HTTP 404; nothing more to do";;
     *) say "DELETE NOT DONE: the provider answered HTTP $code (attempt $attempt); trying again in 1 minute while the trigger holds";;
   esac

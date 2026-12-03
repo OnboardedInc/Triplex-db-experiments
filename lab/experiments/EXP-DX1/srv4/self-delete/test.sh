@@ -87,6 +87,22 @@ ok "404: one DELETE, then quiet (no call and no log line on the next ticks)" '[[
 echo 500 > "$out/api/mode"
 newcase server-error "DEADLINE_EPOCH=$((now - 5))"; sd run; sd run
 ok "500: retried" '[[ $(requests DELETE) == 2 ]] && grep -q "HTTP 500 (attempt 2)" "$c/log"'
+
+newcase accepted-present
+date > "$c/out/STOP-DELETE-NOW"
+echo 202 > "$out/api/mode"; sd run
+ok "202: accepted, awaiting confirmed absence" '[[ $(requests DELETE) == 1 && $(requests GET) == 0 && -e $c/state/delete-pending && ! -e $c/state/gone ]] && grep -q "HTTP 202 to the delete" "$c/log"'
+mv "$c/out/STOP-DELETE-NOW" "$c/old-trigger"
+echo 204 > "$out/api/mode"; sd run
+ok "202 then present: GET 200 and another DELETE even after the trigger clears" '[[ $(requests GET) == 1 && $(requests DELETE) == 2 && ! -e $c/state/gone ]] && grep -q "read answered HTTP 200; sending DELETE again" "$c/log"'
+echo 404 > "$out/api/mode"; sd run; sd run
+ok "202 then absent: GET 404 ends polling" '[[ $(requests GET) == 2 && $(requests DELETE) == 2 && -e $c/state/gone ]] && grep -q "confirmed gone: the provider answered HTTP 404 to the read" "$c/log"'
+
+newcase accepted-server-error "DEADLINE_EPOCH=$((now - 5))"
+echo 202 > "$out/api/mode"; sd run
+echo 500 > "$out/api/mode"; sd run; sd run; sd run
+ok "202 then repeated 500: each tick reads and retries deletion without marking gone" '[[ $(requests GET) == 3 && $(requests DELETE) == 4 && ! -e $c/state/gone ]] && [[ $(grep -c "read answered HTTP 500; sending DELETE again" "$c/log") == 3 ]] && grep -q "HTTP 500 (attempt 4)" "$c/log"'
+
 echo 204 > "$out/api/mode"
 # 13. Dry run: everything but the DELETE, and it says so.
 newcase dry "DEADLINE_EPOCH=$((now - 5))" "STORAGE_ENV=$out/storage.env"; sd dry-run
