@@ -4,7 +4,7 @@ description: Every SDK call from the guide on one page, with what it returns and
 
 # SDK cheatsheet
 
-This page lists the SDK calls that the guide uses. Each row links to the page that explains the call. In the tables, `store` is the `Triples` service from `@triplex-build/triplex`.
+This is every SDK call from the guide on one page, for when you know what you want and need the exact spelling. Each row links back to the page that explains it. In the tables, `store` is the `Triples` service from `@triplex-build/triplex`.
 
 ## Setup
 
@@ -28,7 +28,7 @@ This page lists the SDK calls that the guide uses. Each row links to the page th
 | `json`     | `json({ a: 1 })`                         |
 | `blob`     | `blob(hash, mimeType, size, filename?)`  |
 
-A save and a read of each type are shown in [Value types](/value-types).
+[Value types](/value-types) saves and reads one of each, and shows what is refused.
 
 ## Saves
 
@@ -71,11 +71,11 @@ A save and a read of each type are shown in [Value types](/value-types).
 | Commit a release    | `config.commit({ label, objects: yield* Review.nodes, ref: "test" })` |
 | Move a reference    | `config.setRef("live", release.snapshot.id)`                          |
 
-In the table, `config` is `yield* ConfigStore.ConfigStore` from `@triplex-build/triplex/config`. The full example is in [Entity types and releases](/publish).
+Here `config` is `yield* ConfigStore.ConfigStore` from `@triplex-build/triplex/config`. The worked example is in [Entity types and releases](/publish).
 
 ## Calls on the Datomic store
 
-These functions and methods are exported from `@triplex-build/triplex-datomic`.
+These need the Datomic store and come from `@triplex-build/triplex-datomic`.
 
 | To                              | Write                                                                  | Explained in                                        |
 | ------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------- |
@@ -95,7 +95,7 @@ These functions and methods are exported from `@triplex-build/triplex-datomic`.
 | `ConstraintViolationError`     | The save breaks a rule of its entity type.    |
 | `WriteError`, `ReadError`      | The store could not write or read.            |
 
-The action to take for each error is listed in [Error codes](/error-codes).
+[Error codes](/error-codes) says what to do about each one, and shows how to handle one tag with `Effect.catchTag`.
 
 ## Example program with the common calls
 

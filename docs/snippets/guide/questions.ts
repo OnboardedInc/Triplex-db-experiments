@@ -1,8 +1,10 @@
 import { EntityId, KvTriples, Triples, string } from "@triplex-build/triplex";
 import { Effect } from "effect";
 
-const program = Effect.gen(function* () {
+const session = Effect.gen(function* () {
   const store = yield* Triples;
+
+  // #region seed
   const statuses = ["Active", "Review", "Review", "Active", "Review"];
   yield* store.transact(
     statuses.flatMap((status, index) => {
@@ -13,6 +15,7 @@ const program = Effect.gen(function* () {
       ] as const;
     }),
   );
+  // #endregion seed
 
   // #region list
   const page = yield* store.query(
@@ -38,6 +41,17 @@ const program = Effect.gen(function* () {
   });
   console.log(counts.results);
   // #endregion count
+
+  // #region malformed
+  const malformed = yield* Effect.flip(
+    store.queryAll({
+      find: ["?status"],
+      where: [["?subject", ":person/status", "?status"]],
+      aggregate: [["count", "?subject", "?subjects"]],
+    }),
+  );
+  console.log(malformed._tag, "-", malformed.message);
+  // #endregion malformed
 });
 
-await Effect.runPromise(program.pipe(Effect.provide(KvTriples.layer)));
+await Effect.runPromise(session.pipe(Effect.provide(KvTriples.layer)));

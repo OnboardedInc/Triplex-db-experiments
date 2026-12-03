@@ -1,16 +1,18 @@
 ---
-description: What Triplex is, how to start the playground, and how to run the curl examples and the SDK examples that the guide uses.
+description: What Triplex is, how to start the playground, and how to run the two kinds of example that the guide uses.
 ---
 
 # Introduction
 
-This page explains what Triplex is, how to start the playground, and how to run a read with curl and with the TypeScript SDK. Every later page uses these two tools.
+By the end of this page you will have a Triplex playground running on your machine and you will have read from it twice, once with curl and once with the TypeScript SDK. Every later page uses those two tools, so getting them working now saves you time on all of them.
 
-Triplex is a fact store. It stores facts about subjects and keeps every earlier value. It can return the values that applied on a date and the values that the store had recorded at an earlier point. Version 0.1 is an internal release that keeps all accounts in one Datomic database, with PostgreSQL storing the records on disk.
+Triplex is a fact store. In an ordinary table, saving a new status overwrites the old one and yesterday's answer is gone. Triplex keeps every value it was ever given, with the dates each value applied and the moment it was recorded. That means you can ask two questions a table cannot answer: what was true on a given date, and what did we have on record at the time we made a decision.
+
+Version 0.1 is an internal release. It keeps all accounts in one Datomic database, with PostgreSQL storing the records on disk.
 
 ## Requirements
 
-Triplex 0.1 is delivered as a private source checkout. Get the repository URL and release revision from the release team, clone the repository and check out that revision.
+Triplex 0.1 is delivered as a private source checkout. Ask the release team for the repository URL and the release revision, clone the repository and check out that revision. You need these four things installed:
 
 | Requirement | Version or state           |
 | ----------- | -------------------------- |
@@ -19,11 +21,11 @@ Triplex 0.1 is delivered as a private source checkout. Get the repository URL an
 | pnpm        | 10.11.0                    |
 | Docker      | Running locally            |
 
-The hosted documentation accepts Onboarded email addresses only. Sign in with the one-time code sent to your email address.
+The hosted documentation accepts Onboarded email addresses only. You sign in with a one-time code sent to your email address.
 
 ## Start the playground
 
-The playground is a local copy of the store loaded with invented data. It runs a browser Console and a local JSON API from one checkout.
+The playground is a local copy of the store, loaded with invented data. It gives you a browser Console and a JSON API to try things against, and you can delete it when you are done.
 
 1. Open a terminal at the root of your clone.
 2. Start the playground.
@@ -32,117 +34,108 @@ The playground is a local copy of the store loaded with invented data. It runs a
    pnpm playground start
    ```
 
-3. Keep that terminal open, and wait for the launcher to print the connection lines described below.
+3. Keep that terminal open and wait for the connection lines.
 
-The first start installs and builds the workspace, downloads and checks the Datomic distribution, prepares the Docker images and writes the small invented data set. The launcher then prints these lines.
+The first start takes a while, because it installs and builds the workspace, downloads Datomic, prepares the Docker images and writes the invented data. When it is ready, the launcher prints the addresses you will use. Here is what each line is for:
 
-| Startup line          | Default address                      | What to use it for                                                                          |
-| --------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `Triplex Console:`    | `http://127.0.0.1:4187/`             | Open the browser Console.                                                                   |
-| `Triplex playground:` | `http://127.0.0.1:4186/`             | Call the local API.                                                                         |
-| `OpenAPI:`            | `http://127.0.0.1:4186/openapi.json` | Read the list of API actions and their inputs.                                              |
-| `MCP:`                | `http://127.0.0.1:4186/mcp`          | Connect a Model Context Protocol client, as described in [MCP client connections](/agents). |
-| `claude mcp add`      | `triplex-playground-console`         | Register the Console tools for an agent, as described in [MCP client connections](/agents). |
+| Startup line          | Default address                      | What you use it for                                                            |
+| --------------------- | ------------------------------------ | ------------------------------------------------------------------------------ |
+| `Triplex Console:`    | `http://127.0.0.1:4187/`             | The browser Console.                                                           |
+| `Triplex playground:` | `http://127.0.0.1:4186/`             | The local API that the curl examples call.                                     |
+| `OpenAPI:`            | `http://127.0.0.1:4186/openapi.json` | The list of API actions and their inputs.                                      |
+| `MCP:`                | `http://127.0.0.1:4186/mcp`          | A connection for an agent. We set one up in [Console and MCP tools](/console). |
+| `claude mcp add`      | `triplex-playground-console`         | The command that registers the Console tools with an agent.                    |
 
-If a line does not appear, [Troubleshooting](/troubleshooting) lists the startup messages and their causes. The options that change a port are listed in [Playground settings](/settings).
+If a line never appears, [Troubleshooting](/troubleshooting) goes through the startup messages one by one. If a port is already taken on your machine, you can pick another one with the options in [Playground settings](/settings).
 
 ## First read with curl
 
-The local API accepts JSON over HTTP. Each operation is called an action, and every action is a `POST` to `/api/<action>`. The examples in this guide use the default address.
-
-The following request checks that the playground is ready.
+The local API takes JSON over HTTP. Each operation is called an action, and you call an action with a `POST` to `/api/<action>`. We will call the API on almost every page, so we define two small shell functions and one variable once. Paste these into your terminal:
 
 ```sh
-curl --silent http://127.0.0.1:4186/health
+api()  { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4186/api/$1"; }
+tool() { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4187/api/tools/$1"; }
+S='{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}'
 ```
 
-```text
+`api` calls a playground action and `tool` calls a Console tool. `S` names the subject we follow through the whole guide. The playground's data uses names that start with `:person/`. Read them as fields of a subject. The API's `people` action and `personId` field follow the same naming. The examples also pipe replies through [jq](https://jqlang.org) to pick out the part we are looking at, so install it if you do not have it.
+
+First, check that the playground has finished loading:
+
+```console
+$ curl --silent http://127.0.0.1:4186/health
 {"ready":true}
 ```
 
-The next request lists the first three subjects of the account `deep-1`.
+Now ask for the first three subjects of the account `deep-1`:
 
-```sh
-curl --silent -H 'Content-Type: application/json' \
-  -d '{"accountId":"deep-1","limit":3}' \
-  http://127.0.0.1:4186/api/people
+```console
+$ api people '{"accountId":"deep-1","limit":3}' | jq -c '.records[]'
+{"id":"acct/deep-1/pl:00000001","name":"Vexari 03EWC01"}
+{"id":"acct/deep-1/pl:00000002","name":"Vexari 0X0D6Z7"}
+{"id":"acct/deep-1/pl:00000003","name":"Vexari 0SBYL5N"}
 ```
 
-The fresh small data set returns the following output, which is reformatted here.
+Each line is one subject with its ID and an invented name.
 
-```text
-{
-  "records": [
-    { "id": "acct/deep-1/pl:00000001", "name": "Vexari 03EWC01" },
-    { "id": "acct/deep-1/pl:00000002", "name": "Vexari 0X0D6Z7" },
-    { "id": "acct/deep-1/pl:00000003", "name": "Vexari 0SBYL5N" }
-  ],
-  "receipt": null,
-  "position": 89,
-  "nextOffset": 3,
-  "ok": true,
-  "timings": {
-    "totalMs": 9.298707999289036,
-    "clientMs": 0.08349609375,
-    "gatewayMs": 3.200927734375,
-    "transactorMs": null,
-    "storageMs": null,
-    "peerWaitMs": null,
-    "traceId": "7536bc78dc5fd09000000000000000d5"
-  }
-}
+We asked for three with `limit`. Change one thing and ask for the next two instead:
+
+```console
+$ api people '{"accountId":"deep-1","limit":2,"offset":3}' | jq -c '.records[]'
+{"id":"acct/deep-1/pl:00000004","name":"Vexari 11N2GNJ"}
+{"id":"acct/deep-1/pl:00000005","name":"Vexari 0UEXR60"}
 ```
 
-Every reply has `ok`, `records`, `receipt`, `position` and `timings`. Later pages explain each field where an example first uses it, and they omit `timings` from the printed output. The timing numbers and trace IDs in your replies will differ.
+We used jq to show only `records`, but every reply carries more than that. Look at the top-level fields of the same reply:
 
-The action is named `people` and the input field is named `personId` because this data set kept its earlier names. Both names refer to subjects.
-
-The API refuses a request that does not set the JSON content type.
-
-```sh
-curl --silent -d '{}' http://127.0.0.1:4186/api/accounts
+```console
+$ api people '{"accountId":"deep-1","limit":3}' | jq -c 'keys'
+["nextOffset","ok","position","receipt","records","timings"]
+$ api people '{"accountId":"deep-1","limit":3}' \
+    | jq -c '{ok, position, receipt, nextOffset}'
+{"ok":true,"position":89,"receipt":null,"nextOffset":3}
 ```
 
-```text
-{"ok":false,"records":[],"receipt":null,"position":null,"timings":{...},"error":{"code":"UnsupportedContentType","message":"Use application/json"}}
+Every reply has `ok`, `records`, `receipt`, `position` and `timings`. Notice `position`: it is 89 on a freshly started playground, and it tells you exactly which state of the database this answer was read from. Later pages use that number to read the same state again, long after the data has changed. We get there in [Positions and pinned reads](/pinned-reads). `timings` says how long each part took, and your numbers will differ from ours.
+
+It is easy to forget the content type when you write the curl command by hand. Try it without our `api` function:
+
+```console
+$ curl --silent -d '{}' http://127.0.0.1:4186/api/accounts | jq -c '.error'
+{"code":"UnsupportedContentType","message":"Use application/json"}
 ```
 
-The reply has HTTP status 415. Every code that the API returns is listed in [Error codes](/error-codes).
+The API refuses the request with HTTP status 415 and tells you what to send. Refusals always have this shape, a `code` for your program and a `message` for you, and [Error codes](/error-codes) lists all of them.
 
 ## First read with the TypeScript SDK
 
-The software development kit (SDK) is the TypeScript library an application uses to save and read facts. The SDK examples in this guide run against a store held in memory, so they do not need Docker and they do not change the playground.
+The software development kit (SDK) is the TypeScript library your application uses to save and read facts. In this guide the SDK examples run against a store held in memory. That keeps them fast, they need no Docker, and they cannot change your playground, so you can run them as often as you like.
+
+Here is a complete program. It saves three facts about a subject and reads them back:
 
 <<< @/snippets/guide/first-facts.ts
 
-`Triples` is the SDK's service for saving and reading facts. `KvTriples.layer` supplies the in-memory store. The SDK is built on [Effect](https://effect.website), so a program is a value that you run with `Effect.runPromise`.
+Three names in it are new. `Triples` is the SDK's service for saving and reading facts. `KvTriples.layer` supplies the in-memory store. The SDK is built on [Effect](https://effect.website), which is why the program is a value that we hand to `Effect.runPromise` at the end.
 
-Run the example from the repository root after `pnpm install --frozen-lockfile`.
+Run it from the repository root after `pnpm install --frozen-lockfile`:
 
-```sh
-node_modules/.bin/tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/first-facts.ts
-```
-
-```text
+```console
+$ node_modules/.bin/tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/first-facts.ts
 {"attribute":":person/account","value":{"type":"ref","value":"acct/deep-1/directory"}}
 {"attribute":":person/name","value":{"type":"string","value":"Vexari 03EWC01"}}
 {"attribute":":person/status","value":{"type":"string","value":"Review"}}
 ```
 
-Every SDK example in the guide is a file under `docs/snippets/guide/`, and each file runs with the same command. The repository type-checks these files with `pnpm docs:check`.
+We saved three facts and got three back, each with its attribute and a typed value. Every SDK example in the guide is a file under `docs/snippets/guide/` and runs with this same command. From here on we show only the lines that matter, a few at a time, with what they print. The repository type-checks all of these files with `pnpm docs:check`, so they stay correct as the SDK changes.
 
 ## Stop the playground
 
-1. Save any receipt or response you want to keep.
-2. Open a second terminal in the same checkout.
-3. Run the stop command.
+When you are finished for the day, stop the playground from a second terminal in the same checkout:
 
-   ```sh
-   pnpm playground stop
-   ```
+```sh
+pnpm playground stop
+```
 
-The stop command removes the run's Docker containers, volumes, network and built image, which deletes the local database and your edits. The command prints `Stopped the playground and removed its database.` after cleanup.
+Stopping removes the run's Docker containers, volumes, network and built image. That deletes the local database and any edits you made, so copy out any receipt or reply you want to keep first. The command prints `Stopped the playground and removed its database.` when it is done.
 
-## Next page
-
-The next page is [Subjects and facts](/concepts). It defines the terms that describe what the two reads on this page returned.
+Leave it running for now. Next we look at what those two reads actually returned, in [Subjects and facts](/concepts).

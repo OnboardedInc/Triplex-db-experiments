@@ -4,7 +4,7 @@ description: Every playground action on one page, with a request body you can pa
 
 # Local API cheatsheet
 
-This page lists the playground's 13 actions. Every action is a `POST` with a JSON body to `/api/<action>` on the playground address.
+These are the playground's 13 actions on one page, each with a body you can paste. Every action is a `POST` with a JSON body to `/api/<action>` on the playground address. The guide wraps that in a small `api` function, defined in the [Introduction](/getting-started).
 
 ## Request and reply shape
 
@@ -23,7 +23,7 @@ curl --silent -H 'Content-Type: application/json' -d '<body>' http://127.0.0.1:4
 
 Two more addresses are `GET` requests. `/health` returns `{"ready":true}` once the data is loaded, and `/openapi.json` lists every action's inputs.
 
-In the request bodies below, `S` stands for the two subject fields. The field is named `personId` because this data set kept its earlier names, and it contains a subject ID.
+In the request bodies below, `S` stands for the two fields that name a subject. `personId` holds a subject ID.
 
 ```json
 { "accountId": "deep-1", "personId": "acct/deep-1/pl:00000001" }
@@ -54,7 +54,7 @@ The `native` action runs read-only Datomic Datalog, which is the database's quer
 | `erase`     | The two IDs in `accounts.removalExample`               | Removes the invented protected value in the separate database.                                    | `NotRemovalExample`, `ErasureUnavailable`      | [Protected fields and removal on request](/removal) |
 | `load`      | `{"savesPerSecond":0,"readsPerSecond":1,"seconds":1}`  | Runs a short read and save exercise. A save rate above zero changes a dedicated invented subject. | `EmptyLoad`, `LoadBusy`                        | [Tool catalogue](/tools)                            |
 
-The following block is a `save` request body.
+A `save` body looks like this:
 
 ```json
 {
@@ -79,4 +79,4 @@ The `changes` field accepts `:person/note` up to 500 characters, `:person/role` 
 | `native` rows returned | 200              |
 | Address                | `127.0.0.1` only |
 
-The stop command removes the playground's database, so begin with a new `current` read after a restart.
+Stopping the playground removes its database, so after a restart begin with a new `current` read.

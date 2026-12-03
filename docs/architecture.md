@@ -25,4 +25,4 @@ The change feed scans the committed Datomic log in order. Its `t` identifies a s
 
 ## Access checks in the shared database
 
-The playground seeds every account fixture into the same database scope, which is the store's database identity. Its handlers check `accountId` and `personId` before reading or editing the subject. The fixture's historical field name `personId` holds a subject ID. Hosts that use the SDK and gateway directly must check which accounts callers may access, as described in [Accounts and IDs](/accounts).
+The playground seeds every account fixture into the same database scope, which is the store's database identity. Its handlers check `accountId` and `personId` before reading or editing the subject. The `personId` field holds a subject ID. Hosts that use the SDK and gateway directly must check which accounts callers may access, as described in [Accounts and IDs](/accounts).

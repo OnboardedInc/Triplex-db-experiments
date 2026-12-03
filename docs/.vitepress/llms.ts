@@ -75,10 +75,12 @@ const regionOf = (source: string, region: string | undefined) => {
   const start = lines.findIndex((line) => line.trim() === `// #region ${region}`);
   const end = lines.findIndex((line) => line.trim() === `// #endregion ${region}`);
   if (start === -1 || end === -1) throw new Error(`Missing snippet region "${region}"`);
-  return lines
-    .slice(start + 1, end)
-    .filter((line) => !marker.test(line))
-    .join("\n");
+  const body = lines.slice(start + 1, end).filter((line) => !marker.test(line));
+  // Regions sit inside a function body; remove the shared indent, as the HTML page does.
+  const indent = Math.min(
+    ...body.filter((line) => line.trim() !== "").map((line) => /^ */.exec(line)![0].length),
+  );
+  return body.map((line) => line.slice(Number.isFinite(indent) ? indent : 0)).join("\n");
 };
 
 /** Converts the small HTML vocabulary supported in Markdown pages. */

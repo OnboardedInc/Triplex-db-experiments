@@ -4,7 +4,7 @@ description: The eight value types on one page, with the constructor, stored sha
 
 # Value types cheatsheet
 
-This page contains the tables from [Value types](/value-types) without the examples. The constructors are exported from `@triplex-build/triplex`.
+These are the tables from [Value types](/value-types) with the examples taken out, for when you need to check a type quickly. The constructors come from `@triplex-build/triplex`.
 
 ## The eight types
 
@@ -32,11 +32,11 @@ This page contains the tables from [Value types](/value-types) without the examp
 | `json`     | `undefined`, functions, cycles, `NaN`, negative zero, arrays with gaps, nesting deeper than 128 |
 | `blob`     | A size that is negative or not a whole number, text fields outside the `string` limits          |
 
-If the store refuses one value, the whole save fails with `InvalidTripleError`. There is no decimal type in 0.1.
+One refused value fails the whole save with `InvalidTripleError`, and nothing is stored. There is no decimal type in 0.1, so keep an amount as an `integer` of the smallest unit or as text.
 
 ## Attribute constructors and their stored types
 
-These constructors are exported from `@triplex-build/triplex/config`. They are used in [Entity types and releases](/publish).
+These come from `@triplex-build/triplex/config`, and [Entity types and releases](/publish) uses them to define a type.
 
 | Attribute constructor | Stored type | Note                                           |
 | --------------------- | ----------- | ---------------------------------------------- |

@@ -40,8 +40,8 @@ MCP client → Console stdio                      → Datomic gateway
 
 1. List the tools with `tools/list`. The input schema in the reply lists the fields that each
    tool accepts. The live playground returned 13 actions and the Console returned 27 tools.
-2. Call `current` on either playground connection with these arguments. The fixture keeps the
-   historical field name `personId` for the subject ID.
+2. Call `current` on either playground connection with these arguments. The `personId` field
+   holds the subject ID.
 
    ```json
    { "accountId": "deep-1", "personId": "acct/deep-1/pl:00000001" }

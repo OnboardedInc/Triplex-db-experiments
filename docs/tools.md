@@ -21,7 +21,7 @@ described in [MCP client connections](/agents).
 ## Playground actions
 
 Use `accountId: "deep-1"` and `personId: "acct/deep-1/pl:00000001"` wherever the table says
-**subject**. The fixture keeps the historical field name `personId` for the subject ID. An
+**subject**. The `personId` field holds the subject ID. An
 account is a group of subjects, and an attribute is the name of a field, such as `:person/note`. The `validAt`
 field sets the [time at which the facts apply](/pinned-reads), such as the earlier date for a note.
 The reply fields and the retry rules are listed in the [Local API reference](/local-api).

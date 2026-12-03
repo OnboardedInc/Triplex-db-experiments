@@ -1,100 +1,142 @@
 ---
-description: What a save is, what its receipt holds, why one subject's change is one save, and what a refused save returns.
+description: What a save is, what its receipt gives you, how to replace a value, how command IDs make retries safe, and what a refused save looks like.
 ---
 
 # Saves and receipts
 
-This page explains a save and its receipt. It shows how to replace a value, how to name a save with a command ID, and what two refused saves return. It follows [Value types](/value-types), which saved eight facts without explaining the save.
+By the end of this page you will be able to save a change so that it is all there or not there at all, prove afterwards that it happened, retry it safely when the network drops your reply, and avoid overwriting somebody else's change. These are the things you normally build yourself around a database, with transactions, an audit table and an idempotency key. Here they are part of the save.
 
-## Saves and commits
+We start again with an empty in-memory store and subject 1.
 
-A **save** is one call that writes one or more facts. The store commits all of the facts in a save or none of them. A **commit** is one completed save in the store's ordered record of saves.
+## A save and its receipt
 
-With the SDK, a save is one call to `Triples.transact`. The call takes a list of operations and optional details about the save.
+A save is one call that writes one or more facts. With the SDK that call is `transact`, and it takes a list of operations. Save two facts and print what comes back:
 
 <<< @/snippets/guide/saving.ts#save
-
-```sh
-node_modules/.bin/tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/saving.ts
-```
 
 ```text
 { txId: '_tx/...', position: 1, facts: 2, retracted: 0 }
 ```
 
-An operation with `op: "assert"` adds a fact. The example added two facts in one save and received one receipt.
+What comes back is the **receipt**. It is your proof that the store committed the save, and it has a few fields you will use all the time:
 
-## Receipts
+| Receipt field | What it tells you                                                                                    |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| `txId`        | The ID of this save.                                                                                 |
+| `position`    | The save's number in the store's order of commits.                                                   |
+| `instant`     | When the store recorded the save, in milliseconds. The playground API calls this field `recordedAt`. |
+| `triples`     | The facts the save added, each with its assertion ID.                                                |
+| `retracted`   | How many earlier facts the save withdrew.                                                            |
 
-A **receipt** is the result that a save returns after the store has committed it.
+`position` is 1 because this is the first save in a new store. A **commit** is one completed save, and every commit gets the next number. Save once more and check:
 
-| Receipt field | Meaning                                                                                                                              |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `txId`        | The ID of this save.                                                                                                                 |
-| `position`    | The save's number in the store's order of commits. Reads at a position are described in [Positions and pinned reads](/pinned-reads). |
-| `instant`     | When the store recorded the save, in milliseconds since January 1, 1970 UTC. The playground calls it `recordedAt`.                   |
-| `triples`     | The facts the save added, each with its assertion ID.                                                                                |
-| `retracted`   | How many earlier facts the save withdrew.                                                                                            |
+<<< @/snippets/guide/saving.ts#position
 
-Each commit receives the next higher position. The example's save was the first save in a new store, so its position is 1.
+```text
+2 2
+```
 
-## One save for each change to a subject
+The second save got position 2, and `currentPosition` agrees that 2 is where the store now stands. Positions are worth keeping. Store a receipt's position next to a decision your application makes, and later you can read exactly what the store held at that moment. We do that in [Positions and pinned reads](/pinned-reads).
 
-Put every fact that one change affects into one `transact` call. For example, a form with ten fields is one save with ten operations. One save produces one commit, one receipt and one entry in the [change feed](/change-feed), and no read can return only part of the change.
+## One save for each change
 
-The SDK also has `assert` and `retract` methods for a single fact. Each call to these methods is a separate commit, so ten calls to `assert` produce ten commits and ten positions.
+We put two facts in the first save on purpose. The rule is simple: everything one change touches goes into one `transact` call. A form with ten fields is one save with ten operations.
 
-## Replacing a value in one save
+The SDK also has `assert`, which saves a single fact. It is tempting to call it once per field. Try it with two fields and watch the position:
 
-To change a value, withdraw the old assertion and add the new one in one save. An operation with `op: "retract"` withdraws an assertion by its ID.
+<<< @/snippets/guide/saving.ts#separate
+
+```text
+4
+```
+
+The position went from 2 to 4. Two calls made two commits. That matters for two reasons. Between the two commits, a reader could see the first name without the last name. And anything that follows changes, such as the [change feed](/change-feed), gets two unrelated events where there was one edit. With one `transact` call you get one commit, one receipt and one feed entry, and nobody ever reads half of your change.
+
+## Replacing a value
+
+Here is the mistake almost everyone makes first. The status is `Review` and we want it to be `Active`. In a table you would write the new value over the old one. So assert the new status and read it back:
+
+<<< @/snippets/guide/saving.ts#twice
+
+```text
+[ 'Active', 'Review' ]
+```
+
+Now the subject has two statuses. Asserting adds a fact. It does not replace anything, because the store has no rule that says a subject has only one status.
+
+To change a value you say both halves: withdraw the old assertion and add the new one, in the same save. An operation with `op: "retract"` withdraws an assertion by its ID. We read the subject, pick out the status facts, and replace them:
 
 <<< @/snippets/guide/saving.ts#replace
 
 ```text
-{ position: 2, facts: 1, retracted: 1 }
+{ facts: 1, retracted: 2 }
+[ 'Active' ]
 ```
 
-The `preconditions` entry makes the save conditional. The `EntityState` precondition lists the assertion IDs that you read before you prepared the change. If the subject's current assertions differ from that list when the save commits, the whole save fails.
+One fact added, two withdrawn, and the subject has one status again. Because both halves are in one save, there is no moment when the subject has no status or two.
 
-The store does not delete the old value. The old value remains readable through the journal and field history, which are described in [Journal and field history](/history).
+Notice we said withdraw, not delete. The old `Review` is still stored, and a later page reads it back. That is the difference from an `UPDATE`: the new value takes over, and the old one becomes history instead of disappearing.
 
 ## Command IDs
 
-A **command ID** is a name that you choose for one intended save. The store accepts each command ID once. A second save with the same command ID fails with `CommandAlreadyCommittedError`, and `transactionByCommand` returns the original save.
+Suppose you send a save and the connection drops before the reply arrives. You do not know whether it committed, and if you send it again and it had, you have saved twice. A **command ID** settles this. It is a name you choose for one intended save, and the store accepts each command ID once.
 
-<<< @/snippets/guide/saving.ts#duplicate
+Give a save a command ID, run it, and then run the very same save again:
+
+<<< @/snippets/guide/saving.ts#command
 
 ```text
-CommandAlreadyCommittedError
-{ position: 2, sameSave: true }
+7 CommandAlreadyCommittedError
 ```
 
-Use the command ID when the reply to a save is lost. Look up the command ID with `transactionByCommand`, or send the same save again. A `CommandAlreadyCommittedError` on the second attempt confirms that the first attempt committed.
+The first attempt committed at position 7. The second failed with `CommandAlreadyCommittedError` and wrote nothing. So a retry is always safe: either it commits, or it tells you the first attempt already did.
+
+You can also ask directly. `transactionByCommand` returns the save for a command ID, or `null` if there is none:
+
+<<< @/snippets/guide/saving.ts#lookup
+
+```text
+{ position: 7, actor: 'docs', sameSave: true }
+null
+```
+
+We got the original save back, with its position and the `actor` we named, which is a label for who made the save. A command ID we never used returns `null`. So after a lost reply you have two ways to find out what happened, and neither can save twice.
 
 ## Refused saves
 
-The store refuses a save that was prepared from an outdated read. The example reuses the assertion IDs that it read before the replacement.
+The last problem is two users editing the same subject. You read it, someone else changes it, and then you save on top of a state that no longer exists. A table lets the second write win silently. Here you can make your save conditional on what you read.
+
+Earlier, in the replace example, we kept the facts we read in `before`. The subject has changed since then. Try a save that says "only if the subject still has exactly those facts":
 
 <<< @/snippets/guide/saving.ts#stale
 
 ```text
-TransactionConflictError - Expected entity acct/deep-1/pl:00000001 to have the observed fact set, but another transaction changed it
-position: 2
+TransactionConflictError
+Expected entity acct/deep-1/pl:00000001 to have the observed fact set, but another transaction changed it
+[ 'Crew' ]
 ```
 
-The store wrote nothing, and its position is still 2. To continue, read the subject again and prepare the save from the new read.
+The save is refused with `TransactionConflictError`, and the role is still `Crew`: nothing was written. The `EntityState` precondition lists the assertion IDs you saw, and if the subject's current facts are not exactly that list when the save commits, the whole save fails.
+
+The fix is always the same. Read again, look at what changed, and prepare the save from the fresh read:
+
+<<< @/snippets/guide/saving.ts#fresh
+
+```text
+8
+```
+
+That one commits, at position 8.
 
 ## Saves through the playground API
 
-The `save` action performs the same steps. The request contains the subject, the `position` from your last `current` read as `expectedPosition`, a new `commandId`, and the fields to change.
+The playground's `save` action does all of this for you in one request: the replace, the command ID and the precondition. You give it the subject, the `position` of your last `current` read as `expectedPosition`, a `commandId`, and the fields to change:
 
 ```sh
-curl --silent -H 'Content-Type: application/json' \
-  -d '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-note-1","changes":{":person/note":"Form received",":person/status":"Review"}}' \
-  http://127.0.0.1:4186/api/save
+api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-note-1","changes":{":person/note":"Form received",":person/status":"Review"}}'
 ```
 
-The following block shows the shape of the reply on a fresh playground. The IDs and times in your reply will differ.
+We have not run this one for you, because it changes the playground and the later pages print values from a fresh one. If you run it, the reply has this shape, with your own IDs and times:
 
 ```text
 {
@@ -114,17 +156,25 @@ The following block shows the shape of the reply on a fresh playground. The IDs 
 }
 ```
 
-`changes` accepts `:person/note`, `:person/role` and `:person/status`, and the status must be `Active` or `Review`. Both fields changed in one commit at position 90.
+Both fields changed in one commit at position 90, and there is the receipt. Send exactly the same request again and you get the same receipt back with `duplicate: true`.
 
-A second request with exactly the same body returns the same receipt with `duplicate: true`. The action can also return two refusals with HTTP status 409.
+One refusal is safe to try, because the API checks the request before it touches the database. The status only takes `Active` or `Review`, so send something else:
 
-| Reply code      | Cause                                                             | What to do                                                       |
+```console
+$ api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-note-2","changes":{":person/status":"Done"}}' \
+    | jq -c '.error'
+{"code":"InvalidInput","message":"Invalid request.changes.:person/status"}
+$ api current "$S" | jq '.position'
+89
+```
+
+The request was refused and the position is still 89. The other refusals you will meet from `save` are about timing, and both come back with HTTP status 409:
+
+| Reply code      | Why it happens                                                    | What to do                                                       |
 | --------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `StaleSave`     | The subject changed after the read at `expectedPosition`.         | Read `current` again and send a new save with a new `commandId`. |
 | `CommandReused` | The `commandId` already belongs to a save with different content. | Give the new change its own `commandId`.                         |
 
-The other codes that the `save` action can return are listed in [Error codes](/error-codes).
+They are the same two ideas we saw with the SDK: a precondition that no longer holds, and a command ID that is already taken. The rest of the codes are in [Error codes](/error-codes).
 
-## Next page
-
-The next page is [Valid time and record time](/valid-time-and-record-time). It explains `validFrom`, `validTo` and the time at which the store records a save.
+Every fact we saved on this page applied "from now on". A fact can also say when it applies, and that is the subject of [Valid time and record time](/valid-time-and-record-time).

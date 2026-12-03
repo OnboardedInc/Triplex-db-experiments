@@ -1,41 +1,83 @@
 ---
-description: Valid time and record time, with an example and with reads as of a date and as of an earlier save.
+description: Valid time and record time, built up one save at a time, with reads as of a date and as of an earlier save.
 ---
 
 # Valid time and record time
 
-This page explains valid time and record time, the two times that the store keeps for every fact. It shows how to read one subject as of a valid time and as of a record time. It follows [Saves and receipts](/saves-and-receipts), in which each fact had a `validFrom` and each receipt had a position.
+By the end of this page you will be able to ask two different questions about the past and get two different, correct answers: what was this subject's status on a given date, and what did we have on record about that date at some earlier moment. Most databases can answer neither without extra tables. The second question is the one auditors ask, and it is the reason Triplex stores two times with every fact.
+
+We start with an empty in-memory store and subject 1 again. The dates are all in 2020, so the examples use a small helper that turns a month and a day into milliseconds:
+
+<<< @/snippets/guide/times.ts#helpers
 
 ## Valid time
 
-**Valid time** is the time at which a fact is true in the world that the application describes. The caller sets the valid time. A fact applies from `validFrom` up to, and not including, `validTo`. A fact with no `validTo` applies with no end.
+**Valid time** is when a fact is true in the real world. You set it. A fact applies from its `validFrom` up to, but not including, its `validTo`.
 
-If a save leaves out `validFrom`, the fact applies from the moment of the save.
+Say our subject went into review on January 6. We save that today, and we say when it became true with `validFrom`. Then we read the status as of two different dates by passing `validAt`:
+
+<<< @/snippets/guide/times.ts#first
+
+```text
+[ 'Review' ]
+[]
+```
+
+On January 20 the status is `Review`. On January 1 there is none, because the fact does not apply until January 6. The store did not need to be running on January 6 for this to work. Valid time is a statement about the world, and you can record it late.
+
+A fact with no `validTo` has no end. Check ours:
+
+<<< @/snippets/guide/times.ts#open
+
+```text
+true true
+```
+
+It starts on January 6 and it is open-ended, so every date after January 6 gets `Review`. That is what a current value is: a fact whose interval has not been closed.
+
+## A second save
+
+On February 10 the subject becomes `Active`. We now know how to change a value from the last page: withdraw the old fact and add the new one in one save. With valid time there is one more step, because `Review` was true for a while and we do not want to lose that. So the save does three things. It withdraws the open-ended `Review`, puts `Review` back with an end date, and adds `Active` from that date:
+
+<<< @/snippets/guide/times.ts#second
+
+```text
+1 2
+```
+
+Two saves, positions 1 and 2. Now read the status on four dates:
+
+<<< @/snippets/guide/times.ts#valid
+
+```text
+[ 'Review' ]
+[ 'Review' ]
+[ 'Active' ]
+[ 'Active' ]
+```
+
+January 20 and February 9 are `Review`. February 10 and 11 are `Active`. February 10 itself is `Active` because an interval includes its start and excludes its end.
+
+This is the first thing a table cannot do. An `UPDATE` would have left you with `Active` and nothing else. Here the subject has a status for every date, and you choose the date when you read.
 
 ## Record time
 
-**Record time** is the time the store committed the save. The store sets the record time on every save. Each commit also receives a **position**, which is its number in the store's order of commits. Two commits can have the same clock time but never the same position, so a read that must be exact uses the position.
+Every one of those four reads used everything the store has. But the store did not always have it. Between the first save and the second, it had only been given `Review`.
 
-The two times are independent. A save that is recorded today can contain a value that has applied since last month.
+**Record time** is when the store committed a save. You do not set it. The store sets it on every save, and it is the `instant` on the receipt. A read can go back along this axis too, with `recordedAt`.
 
-## Example with two saves
+Ask the same question twice. The valid time stays on February 11. Only the record time moves, first to the first save and then to the second:
 
-In the example, the first save sets the subject's status to `Review` from January 6. A second save, which is recorded later, sets the status to `Active` from February 10.
-
-<<< @/snippets/guide/two-times.ts
-
-```sh
-node_modules/.bin/tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/two-times.ts
-```
+<<< @/snippets/guide/times.ts#recorded
 
 ```text
-valid January 1:    no value
-valid January 20:   Review
-valid February 11:  Active
-valid February 11, as recorded after the first save: Review
+[ 'Review' ]
+[ 'Active' ]
 ```
 
-The first three reads use different valid times and include everything that the store has recorded. The last read uses the valid time February 11 and the record time of the first save. At that record time the store had not yet recorded `Active`.
+Same subject, same date, two answers. As recorded after the first save, the status on February 11 was `Review`, because the store had not been given anything else yet. As recorded after the second save, it is `Active`.
+
+This is the part that usually surprises people, and it is what the whole design is for. If a report ran between the two saves and said `Review`, that report was right according to the records at the time, and you can prove it by reading as of that record time. Nothing about the later save changed what the earlier read returns. Put the two axes side by side:
 
 ```text
                          Valid January 20    Valid February 11
@@ -43,116 +85,79 @@ Recorded at save 1       Review              Review
 Recorded at save 2       Review              Active
 ```
 
-The second save did not overwrite the first fact. It withdrew the `Review` assertion that had no end and stored `Review` again with an end on February 10. All three stored rows can be read as described in [Journal and field history](/history).
+Each read picks one cell of this grid. The pair of times a read uses is called its **basis**, and both fields are optional:
 
-## Reads as of a date with the SDK
+| Basis field  | The question it answers                    | If you leave it out        |
+| ------------ | ------------------------------------------ | -------------------------- |
+| `validAt`    | What applied at this valid time            | Now                        |
+| `recordedAt` | What the store had recorded by this moment | Everything recorded so far |
 
-Every SDK read accepts an optional **basis**, which is the pair of times that the read uses.
+Record times can tie when two saves land in the same millisecond, so each commit also gets a **position**, its number in the store's order of commits. A position never ties. When a read has to be exact, you use the position, and [Positions and pinned reads](/pinned-reads) shows how.
 
-| Basis field  | Asks                                     | When left out              |
-| ------------ | ---------------------------------------- | -------------------------- |
-| `validAt`    | What applied at this valid time          | Now                        |
-| `recordedAt` | What the store had recorded by this time | Everything recorded so far |
+## Leaving out validFrom
 
-Both fields are in milliseconds since January 1, 1970 UTC.
+Here is something that is easy to get wrong. If you leave out `validFrom`, the fact applies from the moment of the save, which is today. Save a note without it and read it two ways, once with no basis and once as of February 11, 2020:
 
-```ts
-const asRecordedEarlier = Effect.gen(function* () {
-  const store = yield* Triples;
-  return yield* store.entity(subject, {
-    validAt: Date.UTC(2020, 1, 11),
-    recordedAt: first.instant,
-  });
-});
-```
-
-## Reads as of a date with the playground API
-
-The playground data contains the same two changes. The status of subject 1 was `Review` from January 6, and the save at position 85 set it to `Active` from February 10. The `earlier` action accepts a `validAt` and a `position`.
-
-```sh
-curl --silent -H 'Content-Type: application/json' \
-  -d '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76,"validAt":1581379200000}' \
-  http://127.0.0.1:4186/api/earlier
-```
-
-The fresh small data set returns the following output, which is reformatted and trimmed to the status row here.
+<<< @/snippets/guide/times.ts#default
 
 ```text
-{
-  "records": [
-    { "entityId": "acct/deep-1/pl:00000001", "attribute": ":person/status",
-      "value": "Review", "validFrom": 1578268800000, "validTo": null,
-      "assertionId": "01M8WVQP9MVP69VADDF63B2CMB", "recordedPosition": 6 },
-    ... (167 more rows)
-  ],
-  "receipt": null,
-  "position": 76,
-  "validAt": 1581379200000,
-  "currentPosition": 89,
-  "diff": [
-    { "entityId": "acct/deep-1/pl:00000001", "attribute": ":person/note",
-      "earlier": "Log-1ho9wmp", "current": "Log-11a2vw8" },
-    { "entityId": "acct/deep-1/pl:00000001", "attribute": ":person/status",
-      "earlier": "Review", "current": "Active" }
-  ],
-  "ok": true
-}
+1
+0
 ```
 
-The `diff` field lists the values that differ from the current read. The same request with other positions and valid times returned the statuses in the following table.
+With no basis the note is there. As of February 2020 it is not, because it only became valid when we saved it. When a value seems to be missing from a read of a past date, check whether the save gave it a `validFrom`.
 
-| `position` | `validAt`                   | Status returned | Why                                                    |
-| ---------- | --------------------------- | --------------- | ------------------------------------------------------ |
-| 89         | 1579478400000 (January 20)  | `Review`        | `Review` applied on that date.                         |
-| 89         | 1581379200000 (February 11) | `Active`        | `Active` applies from February 10.                     |
-| 76         | 1581379200000 (February 11) | `Review`        | Position 76 is before the save that recorded `Active`. |
-| 89         | 1577836800000 (January 1)   | No rows         | No fact applied before January 6.                      |
+## Both times in the playground
 
-## Both times in one Console tool call
+The playground's subject 1 has the same history as our example: `Review` from January 6, then a save at position 85 that made it `Active` from February 10. Its `earlier` action takes a `validAt` in milliseconds and a `position`, so we can read the same grid from real data. The latest position is 89. Read the status as of January 20:
 
-The Console tool `read_subject_at` returns three views of one date in one call. The way to call a Console tool with curl is described in [Console and MCP tools](/console).
-
-```sh
-curl --silent -H 'Content-Type: application/json' \
-  -d '{"root":"acct/deep-1/pl:00000001","at":"2020-02-11T00:00:00Z","attribute":":person/status","position":76}' \
-  http://127.0.0.1:4187/api/tools/read_subject_at
+```console
+$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":89,"validAt":1579478400000}' \
+    | jq -c '.records[] | select(.attribute == ":person/status") | {value, validFrom, validTo, recordedPosition}'
+{"value":"Review","validFrom":1578268800000,"validTo":1581292800000,"recordedPosition":85}
 ```
 
-The call returns the following output, which is trimmed to the comparison here.
+`Review`, valid from January 6 (`1578268800000`) to February 10 (`1581292800000`). Notice `recordedPosition`: this closed-off `Review` was written by save 85, the same save that added `Active`. Now move the valid time to February 11 and keep the position:
 
-```text
-{
-  "account": "deep-1",
-  "subject": 1,
-  "at": "2020-02-11T00:00:00.000Z",
-  "believedAsRecordedAt": "position 76",
-  "differences": [
-    {
-      "fact": "pl:00000001 :person/status",
-      "current": ["Active"],
-      "trueThenAsKnownNow": ["Active"],
-      "believedThen": ["Review"]
-    }
-  ],
-  ...
-  "position": 89
-}
+```console
+$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":89,"validAt":1581379200000}' \
+    | jq -c '.records[] | select(.attribute == ":person/status") | {value, validFrom, validTo, recordedPosition}'
+{"value":"Active","validFrom":1581292800000,"validTo":null,"recordedPosition":85}
 ```
 
-The `trueThenAsKnownNow` field is the value for that date according to everything that the store has recorded so far. The `believedThen` field is the value for that date according to what the store had recorded at position 76.
+`Active`, with no end. Finally keep February 11 and go back to position 76, which is before save 85:
 
-The tool accepts a position or a record time, and it refuses a request that contains both.
-
-```text
-{
-  "error": {
-    "code": "InvalidInput",
-    "message": "Give recordedAt or position, not both"
-  }
-}
+```console
+$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76,"validAt":1581379200000}' \
+    | jq -c '.records[] | select(.attribute == ":person/status") | {value, validFrom, validTo, recordedPosition}'
+{"value":"Review","validFrom":1578268800000,"validTo":null,"recordedPosition":6}
 ```
 
-## Next page
+`Review` again, and this time it is the original open-ended fact from save 6. At position 76 the store had not been given `Active` yet. The reply also tells you how that earlier view differs from the current one:
 
-The next page is [Corrections and retirements](/corrections-and-retirements). It shows how to use valid time to change the values that the store returns for past dates.
+```console
+$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76,"validAt":1581379200000}' \
+    | jq -c '.diff[]'
+{"entityId":"acct/deep-1/pl:00000001","attribute":":person/note","earlier":"Log-1ho9wmp","current":"Log-11a2vw8"}
+{"entityId":"acct/deep-1/pl:00000001","attribute":":person/status","earlier":"Review","current":"Active"}
+```
+
+Two fields differ between what was on record at position 76 and what is on record now, and `diff` gives you both versions of each.
+
+The Console has a tool that lays out all three views of one date at once: the current value, the value for that date as known now, and the value for that date as recorded earlier. We call Console tools with the `tool` function from the first page:
+
+```console
+$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-11T00:00:00Z","attribute":":person/status","position":76}' \
+    | jq -c '.differences[]'
+{"fact":"pl:00000001 :person/status","current":["Active"],"trueThenAsKnownNow":["Active"],"believedThen":["Review"]}
+```
+
+`trueThenAsKnownNow` is February 11 using everything recorded so far. `believedThen` is February 11 as it stood at position 76. The tool takes a position or a record time, but not both. Send both and it refuses:
+
+```console
+$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-11T00:00:00Z","position":76,"recordedAt":"2020-02-03T00:00:00Z"}' \
+    | jq -c '.error'
+{"code":"InvalidInput","message":"Give recordedAt or position, not both"}
+```
+
+So far each save recorded something new. Sometimes what you learn is that an earlier value was wrong. Fixing that without losing what you had on record is next, in [Corrections and retirements](/corrections-and-retirements).
