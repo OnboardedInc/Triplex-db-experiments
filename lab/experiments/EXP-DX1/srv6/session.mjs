@@ -3,6 +3,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { releaseProfile } from "../../../../profiles/v0.1.mjs";
@@ -95,13 +96,31 @@ function readLedger() {
 }
 const dollars = (minutes) => minutes * rate / 60;
 const stopFile = path.join(outRoot, "STOP-DELETE-NOW");
+const launchLock = path.join(outRoot, "dispatch", ".launch");
+// [DX-SRV7] Why: final decisions and marker publication share a short lock across this output root.
+// Rejected: using the worker's active lock, which would defer a cutoff until that worker exits.
+async function withLaunchLock(action) {
+  const deadline = performance.now() + 5000;
+  for (;;) {
+    try {
+      fs.mkdirSync(launchLock, { mode: 0o700 });
+      break;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      if (performance.now() >= deadline) throw new Error("Timed out waiting for the SRV6 launch lock");
+      await delay(25);
+    }
+  }
+  try { return action(); }
+  finally { fs.rmdirSync(launchLock); }
+}
 function deleteForecast({ elapsed, live }) {
   return elapsed + dollars(reserveMinutes * live.length);
 }
 function admission(clocks) {
   const { elapsed, live, ledger } = clocks;
   const projectedDelete = deleteForecast(clocks);
-  if (fs.existsSync(stopFile) || projectedDelete >= deleteAt) {
+  if (projectedDelete >= deleteAt) {
     return { elapsed, live, projected: projectedDelete, allow: false, deletion: true };
   }
   if (step === "finish") {
@@ -129,7 +148,6 @@ function admission(clocks) {
     (loss ? reserveMinutes : 0) + (holdLoss ? rows.loss[0] * 2 + reserveMinutes * 2 : 0));
   return { elapsed, live, projected, allow: projected <= booking && remaining > 0 };
 }
-const fit = admission(readLedger());
 const out = path.join(outRoot, "dispatch", settings.MACHINE, tag);
 fs.mkdirSync(path.dirname(out), { recursive: true, mode: 0o700 });
 fs.mkdirSync(out, { mode: 0o700 });
@@ -139,7 +157,6 @@ const record = {
   ...(step === "catalogue-pair" ? { label: "save-path cost on an unadmitted copy" } : {}),
   settingsSha256: sha(settingsBytes), machine: settings.MACHINE, dry,
   stepMinutes: minutes, billedMachines: machines, reserveMinutes,
-  startedAt: new Date().toISOString(), admission: fit,
 };
 const recordPath = path.join(out, "run-record.json");
 const write = () => {
@@ -147,7 +164,6 @@ const write = () => {
   fs.writeFileSync(next, JSON.stringify(record, null, 2) + "\n", { flag: "wx", mode: 0o600 });
   fs.renameSync(next, recordPath);
 };
-write();
 const close = (exit) => {
   record.end = { at: new Date().toISOString(), exit };
   write();
@@ -169,30 +185,10 @@ function markDeletion(clocks) {
   }
   console.error(`[srv6] STOP: deletion cutoff USD ${deleteAt}; elapsed USD ${clocks.elapsed.toFixed(2)}, forecast with cleanup USD ${projectedDelete.toFixed(2)}; STOP-DELETE-NOW set`);
 }
-console.log(`[srv6] ${step} elapsed USD ${fit.elapsed.toFixed(2)}; forecast USD ${fit.projected.toFixed(2)}; ${machines} billed machine(s)`);
-if (fit.deletion) {
-  markDeletion(fit);
-  close(99);
-} else if (!fit.allow) {
-  console.log(`[srv6] REFUSED ${step}: forecast exceeds USD ${booking} including reserve`);
-  close(98);
-} else if (dry) {
-  // [DX-SRV6] Why: use the same step mapping and parse the chosen launcher without starting an engine.
-  // Rejected: passing a server step to a fake provider or reusing production evidence.
-  const code = legacyStep ? execFileSync("bash", ["-n", path.join(repo, dx, "srv2/session.sh")]) : undefined;
-  assert(code === undefined || code.length === 0);
-  const dryArgs = legacyStep ? ["bash", path.join(repo, dx, "srv2/session.sh"), legacyStep, "--settings", values.settings, "--action", "srv6-describe"] : null;
-  if (dryArgs) console.log(execFileSync(dryArgs[0], dryArgs.slice(1), { encoding: "utf8" }).trim());
-  console.log(`[srv6] parsed ${step} (toy dry-run)`);
-  close(0);
-} else if (legacyStep === null) {
-  console.log("[srv6] second order fits the spend forecast; apply the usage, timer and scheduled-deletion rules");
-  close(0);
-} else {
+function startWorker() {
   if (step !== "finish" && fs.existsSync(path.join(outRoot, legacyStep))) {
     console.error("[srv6] legacy step evidence already exists; preserve it and stop");
-    close(2);
-    process.exit(2);
+    return 2;
   }
   // [DX-SRV6] Why: the second role may start in parallel on B. Locally a single
   // paid step owns the slot. Rejected: letting two detached launches share scratch.
@@ -200,14 +196,25 @@ if (fit.deletion) {
   try { fs.mkdirSync(lock, { mode: 0o700 }); } catch (error) {
     if (error.code !== "EEXIST") throw error;
     console.error("[srv6] another local step owns the slot; list machines and reconcile");
-    close(2);
-    process.exit(2);
+    return 2;
   }
-  fs.writeFileSync(path.join(lock, "tag"), tag + "\n");
-  const child = spawn("bash", [path.join(repo, dx, "srv2/session.sh"), legacyStep, "--settings", values.settings], {
-    detached: true, stdio: "inherit", env: { ...process.env, SRV6_DISPATCH: legacyStep },
-  });
+  const releaseWorker = () => {
+    fs.rmSync(path.join(lock, "tag"), { force: true });
+    fs.rmdirSync(lock);
+  };
+  let child;
+  try {
+    fs.writeFileSync(path.join(lock, "tag"), tag + "\n");
+    child = spawn("bash", [path.join(repo, dx, "srv2/session.sh"), legacyStep, "--settings", values.settings], {
+      detached: true, stdio: "inherit", env: { ...process.env, SRV6_DISPATCH: legacyStep },
+    });
+  } catch (error) {
+    releaseWorker();
+    throw error;
+  }
   let stopping = false;
+  let finished = false;
+  let checking = false;
   let terminate;
   const stop = () => {
     if (child.pid && !stopping) {
@@ -223,9 +230,16 @@ if (fit.deletion) {
       console.error("[srv6] time ceiling reached; preserve available evidence and delete promptly");
       stop();
     }
-    try {
+    if (checking) return;
+    checking = true;
+    void withLaunchLock(() => {
+      if (finished) return;
+      if (fs.existsSync(stopFile)) {
+        stop();
+        return;
+      }
       const clocks = readLedger();
-      if (fs.existsSync(stopFile) || deleteForecast(clocks) >= deleteAt) {
+      if (deleteForecast(clocks) >= deleteAt) {
         markDeletion(clocks);
         stop();
         return;
@@ -236,20 +250,61 @@ if (fit.deletion) {
         console.error("[srv6] stop line reached; collect evidence and delete promptly");
         stop();
       }
-    } catch {
+    }).catch(() => {
       console.error("[srv6] could not check the ledger or set the deletion marker; stop and list the machines");
       stop();
-    }
+    }).finally(() => { checking = false; });
   }, 5000);
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
   const done = (code) => {
+    if (finished) return;
+    finished = true;
     clearInterval(watch);
     clearTimeout(terminate);
-    fs.unlinkSync(path.join(lock, "tag"));
-    fs.rmdirSync(lock);
+    releaseWorker();
     close(stopping ? 99 : code ?? 1);
   };
   child.on("error", () => done(1));
   child.on("exit", done);
+}
+
+const exit = await withLaunchLock(() => {
+  // [DX-SRV7] Why: reject a latched deletion even if the ledger is temporarily unavailable.
+  // Rejected: admitting from a snapshot taken before this lock.
+  const markerPresent = fs.existsSync(stopFile);
+  const fit = markerPresent ? { allow: false, deletion: true, markerPresent } : admission(readLedger());
+  record.startedAt = new Date().toISOString();
+  record.admission = fit;
+  write();
+  if (markerPresent) {
+    console.error("[srv6] STOP: STOP-DELETE-NOW already present; no dispatch started");
+    return 99;
+  }
+  console.log(`[srv6] ${step} elapsed USD ${fit.elapsed.toFixed(2)}; forecast USD ${fit.projected.toFixed(2)}; ${machines} billed machine(s)`);
+  if (fit.deletion) {
+    markDeletion(fit);
+    return 99;
+  }
+  if (!fit.allow) {
+    console.log(`[srv6] REFUSED ${step}: forecast exceeds USD ${booking} including reserve`);
+    return 98;
+  }
+  if (dry) return;
+  if (legacyStep === null) {
+    console.log("[srv6] second order fits the spend forecast; apply the usage, timer and scheduled-deletion rules");
+    return 0;
+  }
+  return startWorker();
+});
+if (exit !== undefined) close(exit);
+else if (dry) {
+  // [DX-SRV6] Why: use the same step mapping and parse the chosen launcher without starting an engine.
+  // Rejected: passing a server step to a fake provider or reusing production evidence.
+  const code = legacyStep ? execFileSync("bash", ["-n", path.join(repo, dx, "srv2/session.sh")]) : undefined;
+  assert(code === undefined || code.length === 0);
+  const dryArgs = legacyStep ? ["bash", path.join(repo, dx, "srv2/session.sh"), legacyStep, "--settings", values.settings, "--action", "srv6-describe"] : null;
+  if (dryArgs) console.log(execFileSync(dryArgs[0], dryArgs.slice(1), { encoding: "utf8" }).trim());
+  console.log(`[srv6] parsed ${step} (toy dry-run)`);
+  close(0);
 }

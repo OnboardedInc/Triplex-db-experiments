@@ -16,6 +16,7 @@ for file in "$here"/*.mjs "$here/notice-probe.ts" "$here/../actv-lazy/join/held-
   "$here/../srv4/protect/"{stack,run}.ts "$here/../v01/run.ts"; do
   node --no-warnings --experimental-transform-types --check "$file"
 done
+node "$here/admission-race.test.mjs" "$out/admission-race"
 now=$(date +%s)
 fixture() {
   local kind=$1 a=$2 b=${3:-} role=${4:-A}
