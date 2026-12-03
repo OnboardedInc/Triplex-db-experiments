@@ -8630,3 +8630,26 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
   (`evidence/DX-PRF1/resume6/`).
 - **Merge 8 restarted (resume 2):** merge redone from `fcdf4cd28` with `22c696be9`; every gate again into
   `evidence/DX-MRG5/run2/`, the paired gate early.
+
+## 2026-12-02 21:15 EST: merge 8 of 8 on the one branch (`936cd60a7`); a small ninth merge for formatting and docs launched
+
+- **Merge 8 (`DX-MRG5`, run 2, `evidence/DX-MRG5/run2/`):** pushed fast-forward, `git ls-remote`
+  `936cd60a7e019665fdc18036b332f01eff598cc6`. Ruling (g) held on its evidence (12 identical inventories and eight
+  identical native-log comparisons with the start-up report on and off); `LR2C_INVENTORY OK`, `LR2C_PLANT OK` with
+  the planted symbol caught, `LR1R_COMPARE OK`. 80 keys in 15 settings; `PAIRED7_VERDICT OK`; unit arms 71,197
+  three times and 71,233 with the profile; PostgreSQL and both index settings; 26 `EQUAL`; four live matrices of 18
+  files and 66 tests, 0 skipped (profile off and on, both modes); option-off removal verdicts byte-identical;
+  profile removal equal to the controls (suite 2 its two lines); journal, notices, both toy scorecards; playground
+  13 actions, 27 console checks, 5 Chromium cases; server probes no differences; export 630 files, 0 privacy
+  diagnostics, install and build exit 0.
+- **Two items it left:** the exported tree's `pnpm check` exits 1 on the formatting of two core files (the fix
+  exists: `exp/DX-EXP2-export-fixes` `3c6e6fba4`); the pending-delay live fixture answers 404 on base and head
+  alike because its pause hooks the scan the catalogue replaces, so SDK resubmission with the catalogue on is not
+  exercised live (release page limit).
+- **Beside the merge, on Sam's request for more in parallel:** `DX-EXP2` (export dry run: install, build 0; check 1
+  then 0 after the formatting fix; two CI check rehearsals failed on three timing tests that pass alone, Mac under
+  load) and `DX-DOC5` (`exp/DX-DOC5-rc-fill` `9478378ad`: 17 of 18 items confirmed; sign-in wording is the emailed
+  code; three areas wait for the session's numbers).
+- **Sam, 15:40:** the emailed code is fine for the docs (Google later); taken as the go-ahead for the Access policy.
+- **Merge 9 (`DX-MRG6`, launched):** the two formatting changes and the docs under ruling (h) (reduced gate with
+  emitted code byte-equal), the exported tree's three commands, the clean-clone playground job. Then the tag.
