@@ -1319,3 +1319,10 @@ And, while the plan was being written:
 
 - **Decision in the message:** none stated; the sentence is confusing and should not be in the docs.
 - **Reading (orchestrator's):** the cause is in the product, not the docs: the playground's invented data and local API still use "person" names (`:person/...`, `personId`, `/api/people`, `PersonNotFound`) from before his rule of 2026-11-23 to say "subject". Consistent with that rule, the names are renamed to "subject" in the playground before 0.1 rather than explained; the docs then need no such sentence.
+
+### 2026-12-03 16:06 EST
+
+> Okay but now it reads way too technical. If you look at this page, they do a pretty good job of explaining it, almost conversationally, written in nice scriptable things, with lots of code examples. I like that you used the table but I think the pages feel kind of lazy. I feel like you can do a better job. Now they're just way, way, way too robotic so we need to not make them robotic and make them sound more like this. https://elixir.hexdocs.pm/lists-and-tuples.html
+
+- **Decisions in the message:** the docs' voice is that of the Elixir guide page he links: explaining almost conversationally, in steps the reader can run, with many code examples; tables are welcome; the pages must carry more real teaching (they read as lazy) and must not read as robotic.
+- **Reading (orchestrator's):** this corrects an over-correction of his previous note. Conversational is not mannered: second person, plain spoken sentences, reasons given, each idea shown by a small example with its output, one step building on the last; still no metaphor, flourish or slogan, and titles stay the names of things.
