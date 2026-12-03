@@ -1252,3 +1252,12 @@ And, while the plan was being written:
 
 - **Decision in the message:** go-ahead for the last cloud session's rental under the $40 cap.
 - **Reading (orchestrator's):** one session, at most two machines, every guard of the plan; nothing else is needed from him unless a guard stops the session.
+
+### 2026-12-03 12:36 EST
+
+> but I have a usage reset we can use, don't worry about it
+
+(Sent with a screenshot of the usage page: current week, all models 96% used; current week, this session's model 54% used; both reset on 6 December at 16:00 New York time.)
+
+- **Decision in the message:** the usage rule of the session plan (nothing ordered above 80%) is waived by him for this session because he holds a usage reset he can apply.
+- **Reading (orchestrator's):** order under the other guards unchanged. The all-models figure is the one that can stop the orchestrator mid-session; the timer's 30-minute idle limit and the provider's scheduled deletion bound the cost if that happens before he applies the reset. Said so to him once; not asked again.
