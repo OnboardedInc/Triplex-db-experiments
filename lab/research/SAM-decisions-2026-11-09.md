@@ -1493,3 +1493,19 @@ Orchestrator's reading: automatic policy evaluation (answers produced when facts
 >
 > For backdated corrections I think policies should have a temporal rule for when they're in effect. If you look up the Dogwood policy, the Dogwood rules that are open source by Amazon, they have some ideas around temporal stuff. I think policies should have dates that they're in force so that you don't recalculate them over things that don't matter anymore.
 > I think policy changes themselves can have a special. You talked about scale. I think for policy changes themselves we can accept a background job. I really care more about the scale of inserting stuff and then making sure that's all saved in the one commit. We already know that we have to make policy changes be performant in the future so we don't need to deal with that more now. Any more questions on me?
+
+## 2026-12-04 17:33 EST: policy evaluation, answers to questions A to D (verbatim)
+
+> But policies enforced from this date to this date: you could use the same ideas, right, because it could just be the way that they describe it. For Dogwood it's just, I think, that you write rules. You literally write rules that can match to this stuff in the same way that you could write rules for us about when it's enforced for. I think it's relevant. Oh just an idea but yeah, it's something to kind of borrow.
+>
+> I think what happens when a save changes a shared record: we should go with everything in one commit always for now. Maybe for the 0.2 roadmap we move on to the second option, which is same commit for the saved record and a bounded number of related ones, and then a background job beyond that. I think that's something we can do in 0.2 maybe but for now let's keep it all in one commit. That's for question A.
+>
+> Question B: No, in this version a policy does need to read an answer. Because let's say that there's a policy that says that everyone must have a completed I-9 before they go to work. I guess I'm going to explain how we don't need task first but everyone must have a completed I-9 before they go to work. That would be a completed I-9 task of a certain type before their first day.
+>
+> We would then make a policy that says: if you haven't started yet and you don't have this completed task and there's no task already open for you to do this, then create a task of the correct type.
+>
+> I also want something that's kind of like, let's say, your certificate has to be up to date. Let's say that you need a valid driver's license while you're working at the company because you're a driver, right? What happens is as time ticks by, the current answer of that stuff is still true, right? It's still valid because the expiration date hasn't passed.
+>
+> At some point the expiration day gets within, let's say, 30 days of expiring and then you'd have a policy that would say: if you're within 30 days of this thing, then you'd create an answer that says you're expired or you're nearing expiration. If it's nearing expiration as an answer, then we have a different policy that says: if you have a nearing expiration answer attached to you, then based on that answer you need to create a task if there's not already a task open.
+>
+> Does that make sense or maybe you could help me figure it out if we need that all based on the cases? Yes a policy is written as a derivation. I think that that's fine although what's the other option for question C? For question D let's go with 0.2.1 for this. Does that all make sense? I feel like there could be more questions again.
