@@ -44,7 +44,7 @@ tool read_many_subjects '{"account":"deep-1","subjects":[1,2,3]}' \
 # Reply fields: database
 tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' | jq -c '.database | {label, workingCopy}'
 
-# Console links: the two forms, unpinned
+# Console links: the two forms when reading the latest state
 tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' | jq -r '.consoleUrl'
 tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note"}' | jq -r '.consoleUrl'
 # Console links: pinned at the latest position, then at an older one
@@ -52,7 +52,7 @@ tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note","
     | jq -c '{position, consoleUrl}'
 tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note","basis":{"position":46}}' \
     | jq -c '{position, value: .facts[0].value, consoleUrl}'
-# Console links: read_many_subjects always carries its position
+# Console links: read_many_subjects carries the selected subjects and their cut
 tool read_many_subjects '{"account":"deep-1","subjects":[1,2,3]}' | jq -r '.consoleUrl'
 
 # Input checks: a misspelled optional field, then the correct spelling
@@ -102,7 +102,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
 node examples/playground/cli.ts console-mcp </dev/null 2>&1 | grep '^Error'
 # Read-only marks: the Console tools
 curl --silent http://127.0.0.1:4187/api/catalogue \
-    | jq -c '.tools[] | select(.name == "read_subject" or .name == "save_facts") | {name, readOnlyHint: .annotations.readOnlyHint}'
+    | jq -c '.tools[] | select(.name == "read_subject" or .name == "save_facts" or .name == "remove_on_request") | {name, readOnlyHint: .annotations.readOnlyHint, destructiveHint: .annotations.destructiveHint}'
 # Read-only marks: the API's actions that write or remove
 mcp '{"jsonrpc":"2.0","id":6,"method":"tools/list"}' \
-    | jq -c '.result.tools[] | select(.name == "save" or .name == "erase") | {name, readOnlyHint: .annotations.readOnlyHint}'
+    | jq -c '.result.tools[] | select(.name == "save" or .name == "erase") | {name, readOnlyHint: .annotations.readOnlyHint, destructiveHint: .annotations.destructiveHint}'

@@ -43,7 +43,12 @@ V1=$(tool list_releases '{}' | jq -r '.refs.test.id')
 page_tool move_live "{\"versionId\":\"$V1\"}" | jq -c '{before, after, typesAfter, receipt: .receipt.position, note}'
 
 # NEEDS-WRITABLE The Console: create a certification in deep-1
-page_tool create_entity '{"type":"Certification","account":"deep-1","attributes":{":certification/name":"Forklift",":certification/status":"valid",":certification/expires":"2027-06-30"}}' | jq -c '{entity, number, release, receipt: .receipt.position, readbackMatches, uniqueness}'
+page_tool create_entity '{"type":"Certification","account":"deep-1","validFrom":"2020-02-11","attributes":{":certification/name":"Forklift",":certification/status":"valid",":certification/expires":"2027-06-30"}}' | jq -c '{entity, number, release, receipt: .receipt.position, readbackMatches, uniqueness}'
+
+# The Console: list and read the certification at the playground's default valid time
+tool list_entities '{"type":"Certification","account":"deep-1"}' | jq -c '.entities[] | {entity, present}'
+tool read_entity '{"entity":"acct/deep-1/certification:00000000"}' \
+    | jq -c '.facts[] | select(.attribute | startswith(":certification/")) | {attribute, value, validFrom}'
 
 # Applying a policy to an account: the reply kept from the last run at startup
 api accounts '{}' | jq -c '.firstRelease | {label: .schema.label, policyRunId, activationPosition, lastAnswerWritePosition, receipt: .receipt.position, records, progress: .progress.state}'

@@ -91,7 +91,7 @@ $ curl --silent http://127.0.0.1:4187/api/catalogue \
 [{"name":"define_entity_type","warns":true},{"name":"move_live","warns":true},{"name":"create_entity","warns":true},{"name":"save_facts","warns":true},{"name":"correct_past_value","warns":true},{"name":"retire_fact","warns":true},{"name":"remove_on_request","warns":false}]
 ```
 
-Six of the seven say it in words, so the warning reaches the agent even through a client that ignores the read-only marks. The seventh, `remove_on_request`, describes a removal instead. It carries the same not-read-only mark, and on the playground it can remove only the separate example on [Protected fields and removal on request](/removal).
+Six of the seven say it in words, so the warning reaches the agent even through a client that ignores the read-only marks. The seventh, `remove_on_request`, describes a removal. It carries `readOnlyHint: false` and `destructiveHint: true`. On the playground it can remove only the separate example on [Protected fields and removal on request](/removal).
 
 ### Permission rules for the twenty read tools
 
@@ -209,11 +209,11 @@ $ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject
 
 `Active`, true since February 10, read at position 89. The `id` is the ID of the stored fact. An agent that quotes this ID in its answer lets you check exactly which fact it read, rather than taking its word for the value.
 
-The reply carries a link to the same subject in the Console. The command keeps the path so you can open it under your Console's address.
+The reply carries a link to the same subject at the cut the tool read. The command keeps the path so you can open it under your Console's address.
 
 ```console
 $ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status"}' | jq -c '{position, consolePath: (.consoleUrl | sub("^https?://[^/]+"; ""))}'
-{"position":89,"consolePath":"/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1"}
+{"position":89,"consolePath":"/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1&recorded=89&valid=2020-02-11T00%3A00%3A00.000Z"}
 ```
 
 An agent that includes `consoleUrl` in its report gives you a page to open, so you can look at the subject yourself instead of reading the agent's summary of it.
@@ -512,7 +512,6 @@ If the connection drops after the agent sends `save_facts`, the agent cannot tel
 
 ## Limits in 0.1
 
-<!-- recheck after DX-FIX1 -->
 These are the limits you are most likely to run into when an agent works on the playground. The right-hand column says what to do about each one.
 
 | Limit                                                                                                                     | What to do                                                                                                                                                          |
@@ -525,7 +524,7 @@ These are the limits you are most likely to run into when an agent works on the 
 | Some schema descriptions use the larger demo database as their example, such as `account-003` and subject numbers from 0. | Rely on the refusal messages, which state the playground's accounts and ranges.                                                                                     |
 | An input that does not match a tool's schema is refused as MCP text, not as an `error` object with a `code`.              | In a program, handle both forms.                                                                                                                                    |
 | `remove_on_request` removes only the playground's separate removal example.                                               | See [The removal example in the playground](/removal#the-removal-example-in-the-playground).                                                                        |
-| The playground API's own MCP server marks `erase` as read-only, although it removes data.                                 | Do not give an agent that server with automatic approval of read-only tools, as [Read-only marks](/console#read-only-marks) explains.                               |
+| The playground MCP server marks `erase` with `readOnlyHint: false` and `destructiveHint: true`.                           | Use your client's permission rules to require approval for removal. See [Read-only marks](/console#read-only-marks).                                               |
 
 Every reply on this page came from calling the server directly with `mcp_tool` or `tool`, not from a recorded Claude Code conversation. Which tools an agent chooses, and in what order, depends on the agent and on what you ask it.
 

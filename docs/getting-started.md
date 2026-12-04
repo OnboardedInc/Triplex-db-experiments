@@ -499,11 +499,11 @@ $ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/sta
 
 The two IDs are identical. Each stored fact has its own ID, so this is one fact read through two different servers, not two copies that happen to agree. Notice also that the tool takes its input in its own shape: `root` names the subject, where the API used the two fields in `S`. [Console and MCP tools](/console) goes through the tools and their inputs.
 
-The tool's reply also carries a link to the same subject in the Console:
+The tool's reply also carries a link to the same subject at the position and valid time the tool read.
 
 ```console
 $ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status"}' | jq -r '.consoleUrl'
-http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1
+http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1&recorded=89&valid=2020-02-11T00%3A00%3A00.000Z
 ```
 
 Open it in your browser to see our subject's facts laid out as a page.

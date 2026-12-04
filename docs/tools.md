@@ -131,7 +131,7 @@ the ways to call a tool are described in [Console and MCP tools](/console).
 | `read_many_subjects`   | `account: "deep-1"` and `subjects: [1,2]`.                                                                                                                 | Up to 16 subjects at one position. Repeated numbers give `InvalidInput`.                                                                                                               |
 | `read_subject_at`      | Subject or `root`, `at` as an ISO date-time, optional `attribute`, and either `recordedAt` or `position`.                                                  | Counts for three views (now, the date `at` as known now, and the date `at` as recorded earlier) and the facts that differ between them. Give `attribute` to also get each view's rows. Without `recordedAt` or `position`, the earlier view is recorded at `at` too. Passing both recorded-time fields gives `InvalidInput`. |
 | `field_history`        | Entity or account and subject with optional `kind`, plus `attribute` and optional `limit` (40 by default, at most 2,000).                                  | Valid and recorded intervals and retractions for that field, newest rows kept. Leaving out `attribute` gives `InvalidInput`; a field with no stored rows returns zero rows.             |
-| `query`                | `query` with `find` and `where`, and `from` with one subject, several subjects or `"store"`. Optional `basis`, `pageSize`, `cursor` and `explain`.         | Result bindings, a cursor for the next page and an optional plan. An unreadable cursor gives `InvalidCursor`. The limits are listed below the table.                                   |
+| `query`                | `query` with `find` and `where`, and `from` with one subject, several subjects or `"store"`. Optional `basis`, `pageSize`, `cursor` and `explain`.         | Result bindings, a cursor for the next page and an optional plan. The limits and cursor rules are below.                                                                               |
 | `change_feed`          | Optional `after`, `account`, `limit`, `actor`, `summary`, `waitMs`, or `entity` and `before` for an entity journal.                                        | Transactions, with `next` for another feed page or `nextBefore` for an entity journal. Summary without `after` gives `InvalidInput`.                                                   |
 | `evaluate_derivation`  | Subject or `root`, `derivation` with `name`, `query`, `identity`, optional `basis` and `compareToPosition`.                                                | Computed answers and supporting facts. An unsupported query shape gives `QueryRefused`.                                                                                                |
 
@@ -144,8 +144,13 @@ The `query` tool has these limits in 0.1:
 - On one or several subjects, a pattern cannot bind the transaction (a fourth element), because those reads work on a copy of the subject's facts that has no journal.
 - An answer with more than 10,000 bindings is refused; add a clause or a limit.
 
-<!-- recheck after DX-FIX1 -->
-Pass a `cursor` back only with the query and the `from` that produced it. A cursor from a different query is refused with `InvalidCursor`.
+Pass a `cursor` back with the same query and `from` source to continue at the first page's recorded and valid times. A different query, a different source or a cursor in the old format returns HTTP 400 with this body.
+
+```json
+{"error":{"code":"InvalidCursor","message":"This cursor is not from this query"}}
+```
+
+Omit `cursor` to start the query again.
 
 ## Console tools for questions across subjects
 

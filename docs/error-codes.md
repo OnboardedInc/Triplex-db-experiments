@@ -552,7 +552,6 @@ The rest of what can go wrong in a Console save comes from reading the tools' co
 
 ### Every code the Console tools return
 
-<!-- recheck after DX-FIX1 -->
 The table lists the codes by where they come from. The first rows are the server's own checks, which are the only ones with a status other than 400. As in the API's table, read the "Written?" column first. It describes the tool's save. A write tool that has already committed can still fail afterwards while it reads its result back, with one of the read or gateway codes below, so for a write tool any code other than a definite refusal of the input means you have to look. The table lists the common codes; a tool can also return its own code or a gateway's code from the operation it ran, and the server answers HTTP 500 if something fails outside a tool.
 
 | HTTP | Code                       | Why it happens                                                                             | Written?    | What to do                                               |
@@ -588,7 +587,7 @@ The table lists the codes by where they come from. The first rows are the server
 | 400  | `WriteError`               | A write tool's save failed in the store, possibly with an unknown outcome.                 | Look it up  | Read the subject's journal before calling again.         |
 | 400  | `QueryRefused`             | The query would read every record, or uses a clause this tool does not run.                | No          | Ask one subject, or use `ask_across_subjects`.           |
 | 400  | `DatalogValidationError`   | The query is malformed.                                                                    | No          | Fix the query. The message names the variable or clause. |
-| 400  | `InvalidCursor`            | A `query` cursor belongs to another query.                                                 | No          | Start the query again.                                   |
+| 400  | `InvalidCursor`            | A `query` cursor belongs to another query or source, or uses the old format.                | No          | Start the query again without a cursor.                  |
 | 400  | `Deadline`                 | The store stopped the query at its 30-second deadline.                                     | No          | Ask a narrower question.                                 |
 | 400  | `ReadDeclined`             | The read gateway declined the read.                                                        | No          | Try again.                                               |
 | 400  | `Inconsistent`             | A page of a question moved position while it was read.                                     | No          | Ask the question again.                                  |

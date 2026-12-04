@@ -720,7 +720,7 @@ export async function countByRoleFromIndex(client: DatomicClient, db: string) {
 
 A busy account (`SweepBusy` or `IndexBusy`) is not a refusal: the SDK waits and retries, up to 200 attempts by default, which you can change with `busyAttempts`.
 
-We have not run these two functions against the playground, because the guide's SDK examples use the in-memory store. The next section shows what that store can do with questions.
+On a fresh playground, `reviewReport` returned ten matching IDs at position 89. `countByRoleFromIndex` returned `undefined` because the index does not cover `:subject/role`.
 
 ## Questions in the in-memory store
 

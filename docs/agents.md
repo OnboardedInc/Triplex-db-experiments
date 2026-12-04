@@ -74,10 +74,9 @@ Each row is one way for a client to reach the gateway. The first two go through 
 
 1. List the tools with `tools/list`. The input schema in the reply lists the fields that each
    tool accepts. The live playground returned 13 actions and the Console returned 27 tools.
-   Each tool also carries annotations that tell a client whether it changes data.
-   <!-- recheck after DX-FIX1 -->
-   The playground marks the actions that can change data, such as `save`, `publish` and `erase`,
-   as not read-only, and marks `erase` as destructive because it removes a value for good.
+   On both servers, tools that change data carry `readOnlyHint: false`. The playground's
+   `erase` and the Console's `remove_on_request` also carry `destructiveHint: true` because
+   they remove protected values. Every other tool carries `destructiveHint: false`.
 2. Call `current` on either playground connection with these arguments. The `subjectId` field
    holds the subject ID.
 
@@ -96,9 +95,8 @@ Each row is one way for a client to reach the gateway. The first two go through 
    ```
 
 5. Find the note in `facts` in the Console's JSON text reply. Keep the returned `position`.
-   <!-- recheck after DX-FIX1 -->
-   Open `consoleUrl` to see the subject in the Console at the position and valid time the answer
-   was read at.
+   Open `consoleUrl` to see the subject in the Console at the cut the tool read. In this example
+   the link contains `recorded=89` and sets `valid` to midnight UTC on February 11, 2020.
 
 ## A save through playground MCP and receipt recovery
 

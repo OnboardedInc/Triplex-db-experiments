@@ -431,12 +431,13 @@ The **Versions** tab on the **Configuration** page shows versions newest first, 
 
 ### Create records
 
-The type's own page has a **New Certification** button. An agent calls `create_entity` with the same values. Unless you pass `validFrom`, the facts are valid from the real current time, while the playground's reads default to its own present, February 11, 2020; on the playground, add `"validFrom": "2020-02-11"` to the call, or set the page's **Valid** control to a date on or after the day you created the record, or the new record will show no facts.
+The type's own page has a **New Certification** button. Under **Valid from**, choose **a past date** and enter February 11, 2020 so the record is visible at the playground's default valid time. An agent calls `create_entity` with the values below. If you omit `validFrom`, the facts are valid from the current time. To see them in the playground, set **Valid** to that time or later.
 
 ```json
 {
   "type": "Certification",
   "account": "deep-1",
+  "validFrom": "2020-02-11",
   "attributes": {
     ":certification/name": "Forklift",
     ":certification/status": "valid",
@@ -449,6 +450,18 @@ The reply includes the record ID, the version used and the receipt position.
 
 ```text
 {"entity":"acct/deep-1/certification:00000000","number":0,"release":{"id":"sha256-8da939b44fd5decd61867957038627f8c0cc584a9b8d1f563c6370af21856000","label":"certification-1"},"receipt":92,"readbackMatches":true,"uniqueness":"not checked on this engine (gap G4)"}
+```
+
+The record now appears in the type's list, and opening it shows the three facts from February 11, 2020. These calls use the default valid time.
+
+```console
+$ tool list_entities '{"type":"Certification","account":"deep-1"}' | jq -c '.entities[] | {entity, present}'
+{"entity":"acct/deep-1/certification:00000000","present":true}
+$ tool read_entity '{"entity":"acct/deep-1/certification:00000000"}' \
+    | jq -c '.facts[] | select(.attribute | startswith(":certification/")) | {attribute, value, validFrom}'
+{"attribute":":certification/expires","value":"2027-06-30","validFrom":"2020-02-11T00:00:00.000Z"}
+{"attribute":":certification/name","value":"Forklift","validFrom":"2020-02-11T00:00:00.000Z"}
+{"attribute":":certification/status","value":"valid","validFrom":"2020-02-11T00:00:00.000Z"}
 ```
 
 The Console numbers records within their type and account, so the first certification in `deep-1` is `acct/deep-1/certification:00000000`, with the account in the ID, unlike the REST routes above. Before it saves, it decodes each value against the version on `live`, with the same decoder the REST routes use, so an unlisted status is refused here too. It checks that a reference points at a record with current facts, and for a reference to any type other than `Subject` it also checks that the record is of that type; a reference to `Subject` only has to exist. It does not check `unique`. A type can have up to 40 attributes, but `create_entity` takes at most 20 in one call, so in 0.1 a type with more than 20 required attributes cannot be created through the Console. Each save records the version `live` named when it was made.

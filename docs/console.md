@@ -223,48 +223,43 @@ The same Console code can be pointed at other databases, so a pasted answer alwa
 
 ## Console links
 
-The last field, `consoleUrl`, is a link to the same answer in the browser. It depends on how you asked. Name the subject by `root` and it points at the subject's record page:
+The last field, `consoleUrl`, opens the same subject at the cut the tool read. Name the subject by `root` and the link points at the subject's record page.
 
 ```console
 $ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' | jq -r '.consoleUrl'
-http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1
+http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1&recorded=89&valid=2020-02-11T00%3A00%3A00.000Z
 ```
 
-Name it by account and number and the link follows that form:
+Name it by account and number and the link follows that form.
 
 ```console
 $ tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note"}' | jq -r '.consoleUrl'
-http://127.0.0.1:4187/accounts/deep-1/subjects/1
+http://127.0.0.1:4187/accounts/deep-1/subjects/1?recorded=89&valid=2020-02-11T00%3A00%3A00.000Z
 ```
 
-Both open the same subject. Look at what neither link contains: a position. Both reads were at the latest position, 89, but the links say only "subject 1", so they open whatever the latest state is when you click. If someone saves a new note in between, the page shows the new note, not the one the read returned.
-
-To get a link that holds on to what was read, pin the read. Take the `position` from the reply and send it back as `basis`, the way [Positions and pinned reads](/pinned-reads) did with the local API:
+Both links open the same subject at position 89 and midnight UTC on February 11, 2020. The tool included both times even though we asked for the latest state. You can also request that position explicitly by passing `basis.position`, as on [Positions and pinned reads](/pinned-reads).
 
 ```console
 $ tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note","basis":{"position":89}}' \
     | jq -c '{position, consoleUrl}'
-{"position":89,"consoleUrl":"http://127.0.0.1:4187/accounts/deep-1/subjects/1?position=89"}
+{"position":89,"consoleUrl":"http://127.0.0.1:4187/accounts/deep-1/subjects/1?recorded=89&valid=2020-02-11T00%3A00%3A00.000Z"}
 ```
 
-<!-- recheck after DX-FIX1 -->
-Now the link ends in `?position=89`, and it opens subject 1 at position 89, at the valid time the read used, however far the playground moves on. Change one thing and pin an older position:
+The link again puts the position in `recorded` and the valid instant in `valid`. If you read by `basis.recordedAt`, `recorded` contains that ISO record time. Change the position to read an older note.
 
 ```console
 $ tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note","basis":{"position":46}}' \
     | jq -c '{position, value: .facts[0].value, consoleUrl}'
-{"position":46,"value":"Log-0sbyl5n","consoleUrl":"http://127.0.0.1:4187/accounts/deep-1/subjects/1?position=46"}
+{"position":46,"value":"Log-0sbyl5n","consoleUrl":"http://127.0.0.1:4187/accounts/deep-1/subjects/1?recorded=46&valid=2020-02-11T00%3A00%3A00.000Z"}
 ```
 
-<!-- recheck after DX-FIX1 -->
-Open that link and the browser shows the subject as it stood at position 46, with the note `Log-0sbyl5n`, not today's `Log-11a2vw8`. This is why a pinned link is useful: when a script or an agent tells you what it found, the link opens the same state it read, even after the data has changed. An agent that says "subject 1's note was `Log-0sbyl5n`" and gives you this link has given you a way to check it. If you want that from an agent every time, ask it to pass `basis.position` on its reads.
+Open that link and the browser shows `Log-0sbyl5n` at position 46 and the same valid instant. At position 89 the note is `Log-11a2vw8`. When an agent reports what it found, ask it to include `consoleUrl` so you can reopen the state it read.
 
-<!-- recheck after DX-FIX1 -->
-You do not have to pin `read_many_subjects`. Its link always carries the position, because the whole point of that tool is that its subjects were read together at one position. The link opens the account's page at that position, not a page of the three subjects:
+`read_many_subjects` reads the selected subjects together and includes their numbers, recorded cut and valid instant in the link. It opens those subjects on the account page. Each subject's link keeps the same cut.
 
 ```console
 $ tool read_many_subjects '{"account":"deep-1","subjects":[1,2,3]}' | jq -r '.consoleUrl'
-http://127.0.0.1:4187/accounts/deep-1?subjects=1%2C2%2C3&position=89
+http://127.0.0.1:4187/accounts/deep-1?subjects=1%2C2%2C3&recorded=89&valid=2020-02-11T00%3A00%3A00.000Z
 ```
 
 ## Input checks
@@ -381,7 +376,7 @@ Open `http://127.0.0.1:4187/`. The sidebar has **Home**, then a **Data** group w
 To reach our subject:
 
 1. Under **Accounts**, choose `deep-1`.
-2. In **Go to subject**, enter `1` and choose **Open**. You arrive at `/accounts/deep-1/subjects/1`, the address the second link in [Console links](#console-links) pointed at.
+2. In **Go to subject**, enter `1` and choose **Open**. You arrive at `/accounts/deep-1/subjects/1`, the same subject page shown in [Console links](#console-links).
 3. The subject page has five tabs: **Facts**, **History**, **Both time axes**, **Journal** and **Derivations**. **Read as subject** is on, so **Facts** shows both records we found with `read_subject`, the root and the directory.
 
 Every screen gets its data from tool calls. The page asks the Console server the same `POST /api/tools/<name>` you send with `tool`; besides those, the browser loads only the connection details and the tool catalogue, from `/api/connection` and `/api/catalogue`. This table shows which tool each screen calls, so you know which curl command gives you the same data:
@@ -534,25 +529,25 @@ The agent then sees the 27 tools from [The tool catalogue](#the-tool-catalogue):
 
 ### Read-only marks
 
-Each tool in a `tools/list` reply carries annotations, and the one that matters most is `readOnlyHint`. It is how a server tells a client which calls cannot change anything. The Console's marks follow the catalogue's `changes` flag:
+Each tool in a `tools/list` reply carries annotations. A tool that only reads has `readOnlyHint: true`, and a tool that can write has `readOnlyHint: false`. On the Console only `remove_on_request` has `destructiveHint: true`.
 
 ```console
 $ curl --silent http://127.0.0.1:4187/api/catalogue \
-    | jq -c '.tools[] | select(.name == "read_subject" or .name == "save_facts") | {name, readOnlyHint: .annotations.readOnlyHint}'
-{"name":"read_subject","readOnlyHint":true}
-{"name":"save_facts","readOnlyHint":false}
+    | jq -c '.tools[] | select(.name == "read_subject" or .name == "save_facts" or .name == "remove_on_request") | {name, readOnlyHint: .annotations.readOnlyHint, destructiveHint: .annotations.destructiveHint}'
+{"name":"read_subject","readOnlyHint":true,"destructiveHint":false}
+{"name":"save_facts","readOnlyHint":false,"destructiveHint":false}
+{"name":"remove_on_request","readOnlyHint":false,"destructiveHint":true}
 ```
 
-<!-- recheck after DX-FIX1 -->
-The API's server has one mark that is wrong in Triplex 0.1. Compare `save` with `erase`:
+The playground API's MCP server marks both `save` and `erase` as writes. Only `erase` has `destructiveHint: true`.
 
 ```console
 $ mcp '{"jsonrpc":"2.0","id":6,"method":"tools/list"}' \
-    | jq -c '.result.tools[] | select(.name == "save" or .name == "erase") | {name, readOnlyHint: .annotations.readOnlyHint}'
-{"name":"save","readOnlyHint":false}
-{"name":"erase","readOnlyHint":true}
+    | jq -c '.result.tools[] | select(.name == "save" or .name == "erase") | {name, readOnlyHint: .annotations.readOnlyHint, destructiveHint: .annotations.destructiveHint}'
+{"name":"save","readOnlyHint":false,"destructiveHint":false}
+{"name":"erase","readOnlyHint":false,"destructiveHint":true}
 ```
 
-`erase` removes the protected value of the example on [Protected fields and removal on request](/removal), but it is marked read-only. An agent client that uses this mark to decide which calls to ask you about would not ask about this one. Until the mark is fixed, do not give an agent the API's server with automatic approval of read-only tools.
+Both removal tools remove the protected value of the example on [Protected fields and removal on request](/removal).
 
 That is the end of the guided path. The last page, [Reference index](/reference-index), lists where each idea was explained and points you to the cheatsheets and the reference pages, including [Tool catalogue](/tools), which has every tool's inputs, and [MCP client connections](/agents), which covers other MCP clients.
