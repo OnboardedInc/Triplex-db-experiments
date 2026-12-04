@@ -1,3 +1,7 @@
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
 test.skip(!process.env["PLAYGROUND_TEST_URL"], "Run the pool-admitted Datomic playground gate");
@@ -43,7 +47,16 @@ test.describe("Console playground", () => {
   test("numbered subjects use the connected account's root and preserve tool link bases", async ({
     page,
     request,
-  }) => {
+  }, testInfo) => {
+    test.setTimeout(60_000);
+    const call = async (tool: string, data: object) => {
+      const reply = await request.post(consoleUrl + "/api/tools/" + tool, {
+        headers: { origin: consoleUrl! },
+        data,
+      });
+      expect(reply.ok(), await reply.text()).toBeTruthy();
+      return reply.json();
+    };
     const read = page.waitForResponse((response) =>
       response.url().endsWith("/api/tools/read_entity"),
     );
@@ -58,14 +71,6 @@ test.describe("Console playground", () => {
     await expect(page.getByText(":subject/name", { exact: true })).toBeVisible();
 
     await test.step("Open a historical subject, comparison and field history from tool replies", async () => {
-      const call = async (tool: string, data: object) => {
-        const reply = await request.post(consoleUrl + "/api/tools/" + tool, {
-          headers: { origin: consoleUrl! },
-          data,
-        });
-        expect(reply.ok(), await reply.text()).toBeTruthy();
-        return reply.json();
-      };
       const subject = { account: "deep-1", subject: 1 };
       const attribute = ":subject/note";
       const basis = { position: 46, validAt: "2020-01-06T00:00:00.000Z" };
@@ -112,6 +117,197 @@ test.describe("Console playground", () => {
       await expect(page.getByRole("row")).toHaveCount(3);
       await page.getByRole("link", { name: "acct/deep-1/pl:00000001" }).click();
       await expect(page.getByText(oldValue, { exact: true })).toBeVisible();
+    });
+
+    await test.step("Refuse conflicting cursor cuts and reopen both fractional clocks", async () => {
+      const subject = { account: "deep-1", subject: 1 };
+      const recordedAt = 1578268800000.5;
+      const validAt = 1578268800000.75;
+      const basis = { recordedAt, validAt };
+      const pinned = await call("read_subject", { ...subject, basis });
+      const readExact = page.waitForResponse((r) => r.url().endsWith("/api/tools/read_entity"));
+      await page.goto(pinned.consoleUrl);
+      const exact = await readExact;
+      expect(exact.status()).toBe(200);
+      expect(exact.request().postDataJSON().basis).toEqual(basis);
+
+      const { headAtBringUp: position } = await call("database_summary", {});
+      const validNow = Date.UTC(2020, 1, 11) + 0.75;
+      const queryBasis = { position, validAt: validNow };
+      const input = {
+        query: { find: ["?subject"], where: [["?subject", ":subject/name", "?name"]] },
+        from: { subjects: { account: subject.account, subjects: [1, 2] } },
+        pageSize: 1,
+      };
+      const first = await call("query", { ...input, basis: queryBasis });
+      expect(first.total).toBe(2);
+      expect(first.cursor).toBeTruthy();
+      const next = await call("query", {
+        ...input,
+        cursor: first.cursor,
+        basis: queryBasis,
+      });
+      expect(next.page.offset).toBe(1);
+      for (const conflict of [
+        { position: position + 1, validAt: validNow },
+        { position, validAt: Math.floor(validNow) },
+      ]) {
+        const response = await request.post(consoleUrl + "/api/tools/query", {
+          headers: { origin: consoleUrl! },
+          data: { ...input, cursor: first.cursor, basis: conflict },
+        });
+        expect(response.status()).toBe(400);
+        expect(await response.json()).toMatchObject({ error: { code: "InvalidCursor" } });
+      }
+
+      const batch = await call("ask_across_subjects", {
+        account: subject.account,
+        kind: { prefix: "pl:", shape: "pl:{8 digits}" },
+        basis: { position, validAt },
+        limit: 1,
+      });
+      expect(batch.holdsFor.validAtMs).toBe(validAt);
+      expect(new URL(batch.rows[0].consoleLink).searchParams.get("validAtMs")).toBe(
+        String(validAt),
+      );
+      const describe = page.waitForResponse((r) => r.url().endsWith("/api/tools/describe_kind"));
+      await page.goto(batch.consoleUrl);
+      expect((await describe).request().postDataJSON().basis).toEqual({ position, validAt });
+    });
+
+    await test.step("Replay a correction on a reachable record after a later correction", async () => {
+      const subject = { account: "deep-1", subject: 2 };
+      // The small fixture's root references its directory. Its separately stored tasks have no root edge.
+      const child = "acct/deep-1/directory";
+      const attribute = ":account/name";
+      const reached = await call("read_subject", subject);
+      expect(reached.facts).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ attribute: ":subject/account", type: "ref", value: child }),
+          expect.objectContaining({ entity: "directory", attribute }),
+        ]),
+      );
+      const validFrom = "2020-01-06T00:00:00.000Z";
+      const firstValue = `First child correction ${testInfo.retry}`;
+      const laterValue = `Later child correction ${testInfo.retry}`;
+      const first = await call("correct_past_value", {
+        entity: child,
+        attribute,
+        validFrom,
+        value: firstValue,
+      });
+      const before = first.believedBasis.recordedPosition;
+      const after = first.readBasis.recordedPosition;
+      const probe = Date.parse(validFrom) + 1;
+      expect(first.believedBasis.validAt).toBe(probe);
+      expect(first.readBasis.validAt).toBe(probe);
+      const comparison = await call("read_subject_at", { ...subject, at: probe, position: before });
+      expect(comparison.differences).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            fact: "directory :account/name",
+            trueThenAsKnownNow: [firstValue],
+          }),
+        ]),
+      );
+      const later = await call("correct_past_value", {
+        entity: child,
+        attribute,
+        validFrom,
+        value: laterValue,
+      });
+      expect(later.position).toBeGreaterThan(after);
+
+      const readbacks = [
+        page.waitForResponse(
+          (r) =>
+            r.url().endsWith("/api/tools/read_entity") &&
+            r.request().postDataJSON().basis?.position === before,
+        ),
+        page.waitForResponse(
+          (r) =>
+            r.url().endsWith("/api/tools/read_entity") &&
+            r.request().postDataJSON().basis?.position === after,
+        ),
+      ];
+      await page.goto(first.consoleUrl);
+      for (const result of await Promise.all(readbacks)) {
+        expect(result.status()).toBe(200);
+        expect(result.request().postDataJSON().basis.validAt).toBe(probe);
+      }
+      const views = page.getByTestId("time-table");
+      await expect(views.getByRole("columnheader", { name: "Before correction" })).toBeVisible();
+      await expect(views.getByRole("columnheader", { name: "After correction" })).toBeVisible();
+      await expect(views.getByText(firstValue, { exact: true })).toBeVisible();
+      await expect(views.getByText(laterValue, { exact: true })).toHaveCount(0);
+
+      await page.goto(comparison.consoleUrl);
+      const childChange = views
+        .getByRole("row")
+        .filter({ hasText: child })
+        .filter({ hasText: attribute });
+      await expect(childChange.getByText(firstValue, { exact: true }).first()).toBeVisible();
+      await expect(views.getByText(laterValue, { exact: true })).toHaveCount(0);
+    });
+
+    await test.step("Open the comparison at the seed-clock floor and omit links below it", async () => {
+      const connection = JSON.parse(await readFile(".runtime/playground/console.json", "utf8"));
+      expect(connection.playground.actionUrl).toBe(process.env["PLAYGROUND_TEST_URL"]);
+      const floor = 1578268800001;
+      const earlier = floor - 0.5;
+      const state = testInfo.outputPath("seed-floor-console.json");
+      await mkdir(dirname(state), { recursive: true });
+      await writeFile(state, JSON.stringify({ ...connection, clocks: { seedRecordedAt: floor } }), {
+        mode: 0o600,
+      });
+      // [DX-FIX1] Why: exercise both real handlers against one gateway but an independent connection.
+      // Rejected: editing the active playground's connection or stubbing either response.
+      const env = { ...process.env, TRIPLEX_DEMO_STATE: state, PLAYGROUND_MANAGED_CONSOLE: "1" };
+      delete (env as NodeJS.ProcessEnv)["TRIPLEX_CONSOLE_URL"];
+      const server = fork(resolve("examples/demo-mcp/src/page.ts"), ["0"], {
+        env,
+        stdio: ["ignore", "ignore", "inherit", "ipc"],
+      });
+      const exited = once(server, "exit");
+      try {
+        const [ready] = await Promise.race([
+          once(server, "message", { signal: AbortSignal.timeout(10_000) }),
+          exited.then(() => {
+            throw new Error("The seed-floor Console exited during startup");
+          }),
+        ]);
+        const url = `http://127.0.0.1:${(ready as { port: number }).port}`;
+        const root = "acct/deep-1/pl:00000001";
+        const post = (name: string, data: object) =>
+          request.post(url + "/api/tools/" + name, { data, headers: { origin: url } });
+        const older = await post("read_subject_at", { root, at: earlier });
+        expect(older.status()).toBe(200);
+        const olderAnswer = await older.json();
+        expect(olderAnswer.believedBasis).toEqual({ recordedAt: earlier, validAt: earlier });
+        expect(olderAnswer).not.toHaveProperty("consoleUrl");
+        const refused = await post("read_entity", {
+          entity: root,
+          basis: { recordedAt: earlier, validAt: earlier },
+        });
+        expect(refused.status()).toBe(400);
+        expect(await refused.json()).toMatchObject({ error: { code: "RecordTimeOutOfRange" } });
+
+        const atFloor = await post("read_subject_at", { root, at: earlier, recordedAt: floor });
+        expect(atFloor.status()).toBe(200);
+        const linked = await atFloor.json();
+        expect(new URL(linked.consoleUrl).origin).toBe(url);
+        const floorRead = page.waitForResponse(
+          (reply) =>
+            reply.url() === url + "/api/tools/read_entity" &&
+            reply.request().postDataJSON().basis?.recordedAt === floor,
+        );
+        await page.goto(linked.consoleUrl);
+        expect((await floorRead).status()).toBe(200);
+        await expect(page.getByTestId("time-table")).toBeVisible();
+      } finally {
+        if (server.exitCode === null && server.signalCode === null) server.kill();
+        await exited;
+      }
     });
   });
 

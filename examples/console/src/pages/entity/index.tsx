@@ -16,7 +16,7 @@ import {
   Slow,
   TableSkeleton,
 } from "@/components/console/states";
-import { recordedWords, useBasis, validWords } from "@/lib/basis";
+import { recordedWords, urlMilliseconds, useBasis, validWords } from "@/lib/basis";
 import { useTools } from "@/lib/catalogue";
 import { n, plural, shortId } from "@/lib/format";
 import { ChangeFactSheet } from "./change-fact-sheet";
@@ -222,7 +222,13 @@ export function EntityPage() {
               facts={read.facts}
               entity={read.facts.some((f) => f.entity === selected) ? selected : target.entity}
               attribute={attribute}
-              at={search.get("at") ?? undefined}
+              asSubject={
+                asSubject &&
+                search.has("comparisonPosition") &&
+                (search.has("comparisonValid") || search.has("comparisonValidAtMs"))
+              }
+              at={urlMilliseconds(search.get("atMs")) ?? search.get("at") ?? undefined}
+              believedAtMs={urlMilliseconds(search.get("believedAtMs"))}
               believed={
                 search.get("believedPosition") ??
                 search.get("believed") ??
@@ -231,13 +237,23 @@ export function EntityPage() {
                   : undefined)
               }
               comparisonPosition={search.get("comparisonPosition") ?? undefined}
-              comparisonValid={search.get("comparisonValid") ?? undefined}
+              comparisonValid={
+                urlMilliseconds(search.get("comparisonValidAtMs")) ??
+                search.get("comparisonValid") ??
+                undefined
+              }
               onChange={(p) =>
-                set(
-                  "believed" in p
-                    ? { ...p, believedPosition: undefined, recordedAt: undefined }
-                    : p,
-                )
+                set({
+                  ...p,
+                  ...("at" in p ? { atMs: undefined } : {}),
+                  ...("believed" in p
+                    ? {
+                        believedAtMs: undefined,
+                        believedPosition: undefined,
+                        recordedAt: undefined,
+                      }
+                    : {}),
+                })
               }
             />
           ) : (

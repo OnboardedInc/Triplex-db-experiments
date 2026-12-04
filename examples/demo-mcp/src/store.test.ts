@@ -10,7 +10,7 @@ import { DemoError } from "./errors.ts";
 import { adaptExample } from "./query.ts";
 import { configOf } from "./releases.ts";
 import { Demo, loadConnection, type Connection, type Target } from "./store.ts";
-import { catalogue, errorOf, runTool, tools } from "./tools.ts";
+import { byName, catalogue, errorOf, runTool, tools } from "./tools.ts";
 
 test("Console advertises every writer and marks removal destructive", () => {
   const writers = new Set([
@@ -84,6 +84,7 @@ test("query cursors continue at their original basis and refuse a different quer
       ...input,
       query: { where: input.query.where, orderBy: input.query.orderBy, find: input.query.find },
       cursor: first.cursor,
+      basis: { position: 7, validAt: new Date(validAt).toISOString() },
     },
     "console",
     demo,
@@ -97,6 +98,9 @@ test("query cursors continue at their original basis and refuse a different quer
   for (const different of [
     { ...input, cursor: old },
     { ...input, cursor: first.cursor, from: { subject: { root: root + "-other" } } },
+    { ...input, cursor: first.cursor, basis: { position: 8, validAt } },
+    { ...input, cursor: first.cursor, basis: { position: 7, validAt: validAt + 1 } },
+    { ...input, cursor: first.cursor, basis: { recordedAt: validAt } },
     {
       ...input,
       cursor: first.cursor,
@@ -111,9 +115,190 @@ test("query cursors continue at their original basis and refuse a different quer
   assert.equal(reads, 2);
 });
 
+test("record-time cursors and tool links retain exact fractional cuts", async () => {
+  const root = "acct/example/pl:00000001";
+  const recordedAt = 1578268800000.5;
+  const validAt = 1578268800000.75;
+  let reads = 0;
+  const demo = Object.assign(Object.create(Demo.prototype) as Demo, {
+    connection: { roster: [] },
+    head: async () => ({ position: 7 }),
+    reader: {
+      readDemandWorld: async (_scope: string, entity: string, cut: unknown) => {
+        reads++;
+        assert.equal(entity, root);
+        assert.deepEqual(cut, { recordedAt, validAt });
+        return {
+          entities: 1,
+          triples: ["first", "second"].map((value) => ({
+            id: value,
+            entityId: root,
+            attribute: ":subject/note",
+            value: { type: "string", value },
+            validFrom: 0,
+            validTo: Option.none(),
+            entityType: Option.none(),
+            recordedAt: 0,
+          })),
+        };
+      },
+    },
+  });
+  const input = {
+    query: {
+      find: ["?note"],
+      where: [["?subject", ":subject/note", "?note"]],
+      orderBy: [{ variable: "?note", direction: "asc" }],
+    },
+    from: { subject: { root } },
+    pageSize: 1,
+    basis: { recordedAt, validAt },
+  };
+  const first = (await runTool("query", input, "console", demo)) as { cursor: string };
+  assert.ok(first.cursor);
+  const next = await runTool(
+    "query",
+    { ...input, cursor: first.cursor, basis: { recordedAt: String(recordedAt) } },
+    "console",
+    demo,
+  );
+  assert.deepEqual((next as { bindings: unknown[] }).bindings, [{ "?note": "second" }]);
+  for (const basis of [
+    { recordedAt: recordedAt + 0.25 },
+    { validAt: Math.floor(validAt) },
+    { position: 7 },
+  ]) {
+    await assert.rejects(
+      runTool("query", { ...input, cursor: first.cursor, basis }, "console", demo),
+      (error) => errorOf(error).error.code === "InvalidCursor",
+    );
+  }
+  assert.equal(reads, 2);
+
+  const reply = (await runTool("read_subject", { root, basis: input.basis }, "console", demo)) as {
+    consoleUrl: string;
+  };
+  assert.deepEqual(Object.fromEntries(new URL(reply.consoleUrl).searchParams), {
+    asSubject: "1",
+    recordedAtMs: String(recordedAt),
+    validAtMs: String(validAt),
+  });
+  const path = byName.get("correct_past_value")!.route(
+    { attribute: ":subject/note" },
+    {
+      entity: root,
+      believedBasis: { recordedPosition: 98, validAt },
+      readBasis: { recordedPosition: 99, validAt },
+    },
+    demo,
+  );
+  assert.ok(path);
+  const url = new URL(path, "https://example.invalid");
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    recorded: "98",
+    validAtMs: String(validAt),
+    tab: "time",
+    atMs: String(validAt),
+    believed: "98",
+    comparisonPosition: "99",
+    asSubject: "0",
+    attribute: ":subject/note",
+  });
+});
+
 test("version attribute names start with a letter after the slash", () => {
   assert.equal(releaseAttributeKey.test(":subject/note"), true);
   assert.equal(releaseAttributeKey.test(":subject/1"), false);
+});
+
+test("a comparison before the Console's seed-clock floor keeps its answer without a link", async () => {
+  const root = "acct/example/pl:00000001";
+  const attribute = ":subject/note";
+  const cuts: unknown[] = [];
+  let rowReads = 0;
+  const demo = Object.assign(Object.create(Demo.prototype) as Demo, {
+    connection: { roster: [], clocks: { seedRecordedAt: 1000, lastRecordedAt: 1200 } },
+    head: async () => ({ position: 7 }),
+    validNow: () => 1100,
+    reader: {
+      readDemandWorld: async (_scope: string, entity: string, cut: unknown) => {
+        assert.equal(entity, root);
+        cuts.push(cut);
+        return {
+          entities: 1,
+          triples: [
+            {
+              entityId: root,
+              attribute,
+              value: { type: "string", value: "Seeded value" },
+              validFrom: 0,
+              validTo: Option.none(),
+              recordedAt: 998,
+            },
+          ],
+        };
+      },
+      rows: async () => {
+        rowReads++;
+        return [];
+      },
+    },
+  });
+  const older = { root, at: 999, attribute };
+  for (const request of [older, { ...older, recordedAt: 999 }]) {
+    const reply = await runTool("read_subject_at", request, "console", demo);
+    assert.equal(Object.hasOwn(reply, "consoleUrl"), false);
+    assert.deepEqual((reply as { believedBasis: unknown }).believedBasis, {
+      recordedAt: 999,
+      validAt: 999,
+    });
+    assert.equal(
+      (reply as { believedThen: { value: string }[] }).believedThen[0]?.value,
+      "Seeded value",
+    );
+  }
+  assert.equal(cuts.length, 6);
+  assert.deepEqual(cuts[2], { recordedAt: 999, validAt: 999 });
+  assert.deepEqual(cuts[5], cuts[2]);
+
+  await assert.rejects(
+    runTool(
+      "read_entity",
+      { entity: root, basis: { recordedAt: 999, validAt: 999 } },
+      "console",
+      demo,
+    ),
+    (error) => errorOf(error).error.code === "RecordTimeOutOfRange",
+  );
+  assert.equal(rowReads, 0);
+  const atFloor = (await runTool(
+    "read_subject_at",
+    { ...older, recordedAt: 1000 },
+    "console",
+    demo,
+  )) as {
+    consoleUrl: string;
+  };
+  const linked = new URL(atFloor.consoleUrl).searchParams;
+  assert.equal(linked.get("recordedAtMs"), "1000");
+  assert.equal(linked.get("validAtMs"), "999");
+  await runTool(
+    "read_entity",
+    {
+      entity: root,
+      basis: {
+        recordedAt: Number(linked.get("recordedAtMs")),
+        validAt: Number(linked.get("validAtMs")),
+      },
+    },
+    "console",
+    demo,
+  );
+  assert.equal(rowReads, 1);
+  const pinned = (await runTool("read_subject_at", { ...older, position: 7 }, "console", demo)) as {
+    consoleUrl: string;
+  };
+  assert.equal(new URL(pinned.consoleUrl).searchParams.get("recorded"), "7");
 });
 
 test("move_live accepts either version ID spelling or matching IDs", async (t) => {

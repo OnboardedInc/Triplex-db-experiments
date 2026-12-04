@@ -47,7 +47,7 @@ import { PageTitle } from "@/components/console/layout";
 import { ErrorAlert, NotInCatalogue } from "@/components/console/states";
 import { useTool, type ToolCall } from "@/hooks/use-tool";
 import { callTool, ToolError, type Answer, type Basis } from "@/lib/api";
-import { useBasis, type BasisState } from "@/lib/basis";
+import { toBasis, useBasis, type BasisState } from "@/lib/basis";
 import { useConnection, useTools } from "@/lib/catalogue";
 import { subjectAttribute } from "../../../shared/console-attributes.ts";
 import { ms, n } from "@/lib/format";
@@ -1369,6 +1369,8 @@ function WhenControls() {
           onChange={(e) => setRecordedAt(e.target.value)}
           onBlur={() =>
             recordedAt &&
+            (basis.recorded.mode !== "recordedAt" ||
+              recordedAt !== basis.recorded.at.slice(0, 16)) &&
             apply({ ...basis, recorded: { mode: "recordedAt", at: recordedAt + "Z" } })
           }
           data-testid="as-of-time"
@@ -1403,7 +1405,9 @@ function WhenControls() {
           value={validOn}
           onChange={(e) => setValidOn(e.target.value)}
           onBlur={() =>
-            validOn && apply({ ...basis, valid: { mode: "date", date: validOn + "Z" } })
+            validOn &&
+            (basis.valid.mode !== "date" || validOn !== basis.valid.date.slice(0, 16)) &&
+            apply({ ...basis, valid: { mode: "date", date: validOn + "Z" } })
           }
           data-testid="valid-time"
         />
@@ -1413,17 +1417,9 @@ function WhenControls() {
   );
 }
 
-/** The question's basis in the tool's form (position or record time, and valid time). */
-function questionBasis(b: BasisState): Basis | undefined {
-  const out: Basis = {};
-  if (b.recorded.mode === "position") out.position = b.recorded.position;
-  if (b.recorded.mode === "recordedAt") out.recordedAt = new Date(b.recorded.at).toISOString();
-  if (b.valid.mode === "date") out.validAt = new Date(b.valid.date).toISOString();
-  return Object.keys(out).length ? out : undefined;
-}
 /** The ID list's basis: no valid time (an ID list has no valid-time axis). */
 function listBasis(b: BasisState): Basis | undefined {
-  const { validAt: _v, ...rest } = questionBasis(b) ?? {};
+  const { validAt: _v, ...rest } = toBasis(b) ?? {};
   return Object.keys(rest).length ? rest : undefined;
 }
 
@@ -1434,8 +1430,13 @@ const cellValue = (vs: unknown[] | undefined) =>
     vs.map((v) => (v === null ? "null" : String(v))).join(", ")
   );
 
-function entityLink(id: string, roster: { account: string }[], position: number, validAt: string) {
-  const at = `recorded=${position}&valid=${encodeURIComponent(validAt)}`;
+function entityLink(
+  id: string,
+  roster: { account: string }[],
+  position: number,
+  validAtMs: number,
+) {
+  const at = new URLSearchParams({ recorded: String(position), validAtMs: String(validAtMs) });
   const m = /^acct\/([^/]+)\/pl:(\d{8})$/.exec(id);
   if (m && roster.some((r) => r.account === m[1]))
     return { to: `/accounts/${m[1]}/subjects/${Number(m[2])}?${at}`, subject: Number(m[2]) };
@@ -1568,7 +1569,7 @@ function ConnectedQuestionsPage() {
 
   const described = useTool<DescribeAnswer>(
     "describe_kind",
-    { account, prefix, ...(shape ? { shape } : {}), basis: questionBasis(basis), sample: 50 },
+    { account, prefix, ...(shape ? { shape } : {}), basis: toBasis(basis), sample: 50 },
     { enabled: Boolean(account && kindKey) && tools.has("describe_kind"), keepPrevious: true },
   );
   const attributes = described.data?.attributes ?? [];
@@ -1618,7 +1619,7 @@ function ConnectedQuestionsPage() {
             : {}),
           ...(result === "list" && columns.length ? { columns } : {}),
           ...(result === "countByValue" || result === "sum" ? { of } : {}),
-          ...(questionBasis(basis) ? { basis: questionBasis(basis)! } : {}),
+          ...(toBasis(basis) ? { basis: toBasis(basis)! } : {}),
           ...(pageSubjects !== 256 ? { pageSubjects } : {}),
           ...(route !== "auto" ? { route } : {}),
         }
@@ -1671,7 +1672,7 @@ function ConnectedQuestionsPage() {
         : {}),
       ...(e.columns ? { columns: e.columns } : {}),
       ...(e.of ? { of: e.of } : {}),
-      ...(questionBasis(basis) ? { basis: questionBasis(basis)! } : {}),
+      ...(toBasis(basis) ? { basis: toBasis(basis)! } : {}),
       ...(pageSubjects !== 256 ? { pageSubjects } : {}),
       ...(route !== "auto" ? { route } : {}),
     };
@@ -1707,7 +1708,7 @@ function ConnectedQuestionsPage() {
       cell: (c) => {
         const id = c.row.original.id;
         if (!h) return <Mono>{id}</Mono>;
-        const link = entityLink(id, roster, h.position, h.validAt);
+        const link = entityLink(id, roster, h.position, h.validAtMs);
         return (
           <Link to={link.to} className="underline-offset-4 hover:underline" data-testid="row-link">
             {link.subject !== null && (
@@ -1888,7 +1889,7 @@ function ConnectedQuestionsPage() {
                     attributes={{ filterable, notFilterable, byName }}
                     account={account}
                     kinds={kindList}
-                    basis={questionBasis(basis)}
+                    basis={toBasis(basis)}
                   />
                 ))}
                 <div className="flex flex-wrap gap-2">
@@ -1995,7 +1996,7 @@ function ConnectedQuestionsPage() {
                             attributes={{ filterable, notFilterable, byName }}
                             account={account}
                             kinds={kindList}
-                            basis={questionBasis(basis)}
+                            basis={toBasis(basis)}
                           />
                         ))}
                         <Button

@@ -23,7 +23,8 @@ import { AskAssistant } from "@/components/console/ask-assistant";
 import { Mono } from "@/components/console/data-table";
 import { EmptyState, ErrorAlert, NotInCatalogue, TableSkeleton } from "@/components/console/states";
 import { useTool } from "@/hooks/use-tool";
-import { callTool, type Answer } from "@/lib/api";
+import { callTool, type Answer, type Basis } from "@/lib/api";
+import { urlMilliseconds } from "@/lib/basis";
 import { useConnection, useTools } from "@/lib/catalogue";
 import { day, ms, n, shortId } from "@/lib/format";
 import { beforeLastChange } from "@/lib/session";
@@ -34,26 +35,35 @@ import type { Target } from "./model";
 function Controls({
   attributes,
   attribute,
+  showAll,
   date,
   believed,
   onChange,
 }: {
   attributes: string[];
   attribute: string | undefined;
+  showAll?: boolean;
   date: string;
   believed: string;
   onChange: (p: Record<string, string | undefined>) => void;
 }) {
   const [dateDraft, setDateDraft] = useState(date);
   const [believedDraft, setBelievedDraft] = useState(believed);
+  const applyBelieved = () => {
+    if (believedDraft !== believed) onChange({ believed: believedDraft || undefined });
+  };
   return (
     <div className="flex flex-wrap items-center gap-3">
       <span className="text-sm">Attribute</span>
-      <Select value={attribute ?? ""} onValueChange={(a) => onChange({ attribute: a })}>
+      <Select
+        value={attribute ?? (showAll ? "*" : "")}
+        onValueChange={(a) => onChange({ attribute: a === "*" ? undefined : a })}
+      >
         <SelectTrigger className="h-8 w-64 font-mono text-xs" data-testid="time-attribute">
           <SelectValue placeholder="Choose an attribute" />
         </SelectTrigger>
         <SelectContent>
+          {showAll && <SelectItem value="*">All changed fields</SelectItem>}
           {attributes.map((a) => (
             <SelectItem key={a} value={a} className="font-mono text-xs">
               {a}
@@ -79,8 +89,8 @@ function Controls({
         placeholder="position or record time"
         data-testid="time-believed"
         onChange={(e) => setBelievedDraft(e.target.value)}
-        onBlur={() => onChange({ believed: believedDraft || undefined })}
-        onKeyDown={(e) => e.key === "Enter" && onChange({ believed: believedDraft || undefined })}
+        onBlur={applyBelieved}
+        onKeyDown={(e) => e.key === "Enter" && applyBelieved()}
       />
       <span className="text-muted-foreground text-xs">
         a position, or a record time inside the database's range
@@ -102,10 +112,12 @@ export function TimeTab(props: {
   facts: Fact[];
   entity: string;
   attribute?: string;
-  at?: string;
+  asSubject?: boolean;
+  at?: string | number;
   believed?: string;
+  believedAtMs?: number;
   comparisonPosition?: string;
-  comparisonValid?: string;
+  comparisonValid?: string | number;
   onChange: (p: Record<string, string | undefined>) => void;
 }) {
   const tools = useTools();
@@ -119,8 +131,9 @@ function useDefaults(
   facts: Fact[],
   entity: string,
   attribute?: string,
-  at?: string,
+  at?: string | number,
   believed?: string,
+  believedAtMs?: number,
 ) {
   const connection = useConnection().data;
   const attributes = [
@@ -136,18 +149,26 @@ function useDefaults(
     .map((f) => f.recordedPosition ?? f.position ?? 0);
   const latest = positions.length ? Math.max(...positions) : 0;
   const fallback = latest > 0 ? latest - 1 : (beforeLastChange() ?? connection?.sealed?.head);
-  const believedText = believed ?? (fallback !== undefined ? String(fallback) : "");
+  const believedText =
+    believedAtMs === undefined
+      ? (believed ?? (fallback !== undefined ? String(fallback) : ""))
+      : Number.isInteger(believedAtMs)
+        ? new Date(believedAtMs).toISOString()
+        : String(believedAtMs);
   // [DX-FIX1] Why: a tool link can identify a valid instant within a day.
   // Rejected: changing an exact timestamp to the date control's default noon.
-  const preciseAt = at && /^\d+$/.test(at) ? Number(at) : at;
+  const preciseAt = typeof at === "string" ? (urlMilliseconds(at) ?? at) : at;
   const linkedAt = preciseAt === undefined ? NaN : new Date(preciseAt).getTime();
   const date = (Number.isFinite(linkedAt) ? new Date(linkedAt) : new Date())
     .toISOString()
     .slice(0, 10);
-  const position = /^\d+$/.test(believedText) ? Number(believedText) : undefined;
+  const position =
+    believedAtMs === undefined && /^\d+$/.test(believedText) ? Number(believedText) : undefined;
   const recordedAt =
-    position === undefined && believedText && !Number.isNaN(Date.parse(believedText))
-      ? new Date(believedText).toISOString()
+    position === undefined
+      ? (believedAtMs ??
+        urlMilliseconds(believedText) ??
+        (Number.isNaN(Date.parse(believedText)) ? undefined : new Date(believedText).toISOString()))
       : undefined;
   return {
     connection,
@@ -158,44 +179,75 @@ function useDefaults(
     position,
     recordedAt,
     validAt:
-      at && !/^\d{4}-\d{2}-\d{2}$/.test(at) && Number.isFinite(linkedAt)
-        ? new Date(linkedAt).toISOString()
-        : new Date(date + "T12:00:00Z").toISOString(),
+      typeof preciseAt === "number"
+        ? preciseAt
+        : typeof at === "string" && !/^\d{4}-\d{2}-\d{2}$/.test(at) && Number.isFinite(linkedAt)
+          ? new Date(linkedAt).toISOString()
+          : new Date(date + "T12:00:00Z").toISOString(),
   };
 }
 
+function comparisonRows(views: Fact[][]) {
+  const rows = new Map<
+    string,
+    { key: string; entity: string; attribute: string; values: unknown[][] }
+  >();
+  for (const [i, facts] of views.entries()) {
+    for (const { entity, attribute, value } of facts) {
+      const key = JSON.stringify([entity, attribute]);
+      let row = rows.get(key);
+      if (!row) {
+        row = { key, entity, attribute, values: views.map(() => []) };
+        rows.set(key, row);
+      }
+      row.values[i]!.push(value);
+    }
+  }
+  return [...rows.values()]
+    .sort((a, b) => a.entity.localeCompare(b.entity) || a.attribute.localeCompare(b.attribute))
+    .map((row) => ({
+      ...row,
+      changed: new Set(row.values.map((values) => JSON.stringify(values))).size > 1,
+    }));
+}
+
 function ByEntity({
+  target,
   facts,
   entity,
   attribute,
+  asSubject,
   at,
   believed,
+  believedAtMs,
   comparisonPosition,
   comparisonValid,
   onChange,
 }: Parameters<typeof TimeTab>[0]) {
-  const d = useDefaults(facts, entity, attribute, at, believed);
+  const d = useDefaults(facts, entity, attribute, at, believed, believedAtMs);
   const believedBasis = {
     validAt: d.validAt,
     ...(d.position !== undefined
       ? { position: d.position }
-      : d.recordedAt
+      : d.recordedAt !== undefined
         ? { recordedAt: d.recordedAt }
         : {}),
   };
   const position =
     comparisonPosition && /^\d+$/.test(comparisonPosition) ? Number(comparisonPosition) : undefined;
-  const calls = [
-    {
-      name: "read_entity",
-      input: {
-        entity,
-        basis: position === undefined ? undefined : { position, validAt: comparisonValid },
-      },
-    },
-    { name: "read_entity", input: { entity, basis: { position, validAt: d.validAt } } },
-    { name: "read_entity", input: { entity, basis: believedBasis } },
-  ];
+  const correction = position !== undefined && comparisonValid === undefined;
+  const later = { position, validAt: d.validAt };
+  const bases: Array<Basis | undefined> = correction
+    ? [believedBasis, later]
+    : [
+        position === undefined ? undefined : { position, validAt: comparisonValid },
+        later,
+        believedBasis,
+      ];
+  const calls = bases.map((basis) => ({
+    name: "read_entity",
+    input: { entity: asSubject ? target.entity : entity, basis, asSubject: asSubject || undefined },
+  }));
   const results = useQueries({
     queries: calls.map((c) => ({
       queryKey: ["tool", c.name, c.input],
@@ -216,22 +268,29 @@ function ByEntity({
   });
   const failed = results.find((r) => r.isError);
   const all = results.every((r) => r.data);
-  const attrs = [
-    ...new Set(results.flatMap((r) => r.data?.facts.map((f) => f.attribute) ?? [])),
-  ].sort();
-  const differs = attrs.filter(
-    (a) => new Set(results.map((r) => valuesOf(r.data?.facts, a))).size > 1,
-  );
-  const headers = [
-    "Now",
-    `True on ${dayWords}, as known now`,
-    `Believed at ${d.position !== undefined ? `position ${n(d.position)}` : d.recordedAt?.slice(0, 16).replace("T", " ")} about ${dayWords}`,
-  ];
+  const views = results.map((r) => (asSubject ? r.data?.subject?.facts : r.data?.facts) ?? []);
+  // [DX-FIX1] Why: every cut of a subject includes its reach, with a separate value per entity and field.
+  // Rejected: grouping child facts under the root or collapsing two children that share a field.
+  const rows = comparisonRows(views);
+  const differs = rows.filter((row) => row.changed);
+  const chosen = asSubject ? attribute : d.chosen;
+  const shown = chosen ? rows.filter((row) => row.attribute === chosen) : differs;
+  const attrs = asSubject
+    ? [...new Set([...d.attributes, ...rows.map((row) => row.attribute)])].sort()
+    : d.attributes;
+  const headers = correction
+    ? ["Before correction", "After correction"]
+    : [
+        "Now",
+        `True on ${dayWords}, as known now`,
+        `Believed at ${d.position !== undefined ? `position ${n(d.position)}` : d.believedText} about ${dayWords}`,
+      ];
   return (
     <div className="space-y-3">
       <Controls
-        attributes={d.attributes}
-        attribute={d.chosen}
+        attributes={attrs}
+        attribute={chosen}
+        showAll={asSubject === true}
         date={d.date}
         believed={d.believedText}
         onChange={onChange}
@@ -255,25 +314,27 @@ function ByEntity({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                <TableRow className="hover:bg-transparent">
-                  <TableCell>
-                    <Mono>{d.chosen}</Mono>
-                  </TableCell>
-                  {results.map((r, i) => (
-                    <TableCell
-                      key={i}
-                      className={cn(
-                        "w-1/4 text-base whitespace-normal break-all",
-                        i === 2 &&
-                          valuesOf(r.data?.facts, d.chosen) !==
-                            valuesOf(results[1]!.data?.facts, d.chosen) &&
-                          "font-semibold",
-                      )}
-                    >
-                      <Mono className="text-sm">{valuesOf(r.data?.facts, d.chosen)}</Mono>
+                {shown.map((row) => (
+                  <TableRow key={row.key} className="hover:bg-transparent">
+                    <TableCell>
+                      {asSubject && <Mono className="block">{shortId(row.entity)}</Mono>}
+                      <Mono>{row.attribute}</Mono>
                     </TableCell>
-                  ))}
-                </TableRow>
+                    {row.values.map((values, i) => (
+                      <TableCell
+                        key={i}
+                        className={cn(
+                          "w-1/4 text-base whitespace-normal break-all",
+                          row.changed && i === row.values.length - 1 && "font-semibold",
+                        )}
+                      >
+                        <Mono className="text-sm">
+                          {values.length ? values.map(String).join(", ") : "no value"}
+                        </Mono>
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
                 <TableRow className="hover:bg-transparent">
                   <TableCell className="text-muted-foreground">Position</TableCell>
                   {results.map((r, i) => (
@@ -310,11 +371,10 @@ function ByEntity({
             </Table>
           </div>
           <p className="text-sm" data-testid="time-summary">
-            {n(differs.length)} of {n(attrs.length)}{" "}
-            {attrs.length === 1 ? "attribute differs" : "attributes differ"} between the three views
-            {differs.length ? `: ${differs.join(", ")}` : ""}.
+            {n(differs.length)} of {n(rows.length)}{" "}
+            {rows.length === 1 ? "field differs" : "fields differ"} between the views.
           </p>
-          {results[2]!.data!.facts.length === 0 && (
+          {!correction && views[2]?.length === 0 && (
             <p className="text-muted-foreground text-xs">
               Nothing was recorded about this entity at that position or record time. Record time on
               this database runs from{" "}
@@ -335,18 +395,19 @@ function BySubject({
   attribute,
   at,
   believed,
+  believedAtMs,
   onChange,
 }: Parameters<typeof TimeTab>[0]) {
   const tools = useTools();
-  const d = useDefaults(facts, entity, attribute, at, believed);
+  const d = useDefaults(facts, entity, attribute, at, believed, believedAtMs);
   const ns = target.account ? `acct/${target.account}/` : "";
   const input = {
     account: target.account,
     subject: target.subject,
-    at: d.validAt,
+    at: String(d.validAt),
     attribute: d.chosen,
     position: tools.accepts("read_subject_at", "position") ? d.position : undefined,
-    recordedAt: d.recordedAt,
+    recordedAt: d.recordedAt === undefined ? undefined : String(d.recordedAt),
   };
   const q = useTool<ReadAt>("read_subject_at", input, { enabled: Boolean(d.chosen) });
   const pick = (list: AtView[] | undefined) =>

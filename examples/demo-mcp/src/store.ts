@@ -1169,14 +1169,18 @@ export class Demo {
         typed?.configSnapshot,
       );
       const probe = from + 1;
+      // [DX-FIX1] Why: the link replays the two cuts used by these readbacks.
+      // Rejected: deriving the earlier position or using the correction's start time in the browser.
+      const believedBasis = { recordedPosition: before, validAt: probe };
+      const readBasis = { recordedPosition: receipt.position, validAt: probe };
       const [oldBelief, newBelief] = await Promise.all([
         this.reader.rows(this.db, {
           entityIds: [t.entity],
-          basis: { recordedPosition: before, validAt: probe },
+          basis: believedBasis,
         }),
         this.reader.rows(this.db, {
           entityIds: [t.entity],
-          basis: { recordedPosition: receipt.position, validAt: probe },
+          basis: readBasis,
           basisWaitMs: 2000,
         }),
       ]);
@@ -1188,6 +1192,8 @@ export class Demo {
         correctedFrom: iso(from),
         correctedUntil: iso(end ?? null),
         receipt,
+        believedBasis,
+        readBasis,
         beliefs: {
           [`as recorded before the correction (position ${before}), value on ${iso(probe)}`]:
             pick(oldBelief),

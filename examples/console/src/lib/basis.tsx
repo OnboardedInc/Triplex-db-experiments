@@ -8,11 +8,17 @@ import type { Basis } from "./api";
 export type Recorded =
   | { mode: "latest" }
   | { mode: "position"; position: number }
-  | { mode: "recordedAt"; at: string };
-export type Valid = { mode: "now" } | { mode: "date"; date: string };
+  | { mode: "recordedAt"; at: string; milliseconds?: number };
+export type Valid = { mode: "now" } | { mode: "date"; date: string; milliseconds?: number };
 export type BasisState = { recorded: Recorded; valid: Valid };
 
 const LATEST: BasisState = { recorded: { mode: "latest" }, valid: { mode: "now" } };
+
+export function urlMilliseconds(text: string | null): number | undefined {
+  if (!text || !/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(text)) return;
+  const ms = Number(text);
+  return Number.isFinite(new Date(ms).getTime()) ? ms : undefined;
+}
 
 export function parseBasis(params: URLSearchParams): BasisState {
   // [DX-FIX1] Why: older tool replies used their input field names in URLs.
@@ -25,22 +31,44 @@ export function parseBasis(params: URLSearchParams): BasisState {
   };
   const r = params.get("recorded") ?? params.get("position") ?? legacyInstant("recordedAt");
   const v = params.get("valid") ?? legacyInstant("validAt");
+  const recordedAtMs = urlMilliseconds(params.get("recordedAtMs"));
+  const validAtMs = urlMilliseconds(params.get("validAtMs"));
+  // [DX-FIX1] Why: keep exact request numbers alongside ISO values used by the date controls.
+  // Rejected: deriving gateway times from the displayed date strings.
   const recorded: Recorded =
-    r && /^\d+$/.test(r)
-      ? { mode: "position", position: Number(r) }
-      : r && !Number.isNaN(Date.parse(r))
-        ? { mode: "recordedAt", at: r }
-        : { mode: "latest" };
+    recordedAtMs !== undefined
+      ? {
+          mode: "recordedAt",
+          at: new Date(recordedAtMs).toISOString(),
+          milliseconds: recordedAtMs,
+        }
+      : r && /^\d+$/.test(r)
+        ? { mode: "position", position: Number(r) }
+        : r && !Number.isNaN(Date.parse(r))
+          ? { mode: "recordedAt", at: r }
+          : { mode: "latest" };
   const valid: Valid =
-    v && !Number.isNaN(Date.parse(v)) ? { mode: "date", date: v } : { mode: "now" };
+    validAtMs !== undefined
+      ? { mode: "date", date: new Date(validAtMs).toISOString(), milliseconds: validAtMs }
+      : v && !Number.isNaN(Date.parse(v))
+        ? { mode: "date", date: v }
+        : { mode: "now" };
   return { recorded, valid };
 }
 
 export function basisParams(b: BasisState): Record<string, string> {
   const out: Record<string, string> = {};
   if (b.recorded.mode === "position") out["recorded"] = String(b.recorded.position);
-  if (b.recorded.mode === "recordedAt") out["recorded"] = b.recorded.at;
-  if (b.valid.mode === "date") out["valid"] = b.valid.date;
+  if (b.recorded.mode === "recordedAt") {
+    const ms = b.recorded.milliseconds;
+    if (ms === undefined) out["recorded"] = b.recorded.at;
+    else out["recordedAtMs"] = String(ms);
+  }
+  if (b.valid.mode === "date") {
+    const ms = b.valid.milliseconds;
+    if (ms === undefined) out["valid"] = b.valid.date;
+    else out["validAtMs"] = String(ms);
+  }
   return out;
 }
 
@@ -48,8 +76,10 @@ export function basisParams(b: BasisState): Record<string, string> {
 export function toBasis(b: BasisState): Basis | undefined {
   const out: Basis = {};
   if (b.recorded.mode === "position") out.position = b.recorded.position;
-  if (b.recorded.mode === "recordedAt") out.recordedAt = new Date(b.recorded.at).toISOString();
-  if (b.valid.mode === "date") out.validAt = new Date(b.valid.date).toISOString();
+  if (b.recorded.mode === "recordedAt")
+    out.recordedAt = b.recorded.milliseconds ?? new Date(b.recorded.at).toISOString();
+  if (b.valid.mode === "date")
+    out.validAt = b.valid.milliseconds ?? new Date(b.valid.date).toISOString();
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -78,6 +108,8 @@ export function BasisProvider({ children }: { children: ReactNode }) {
           const next = new URLSearchParams(prev);
           next.delete("recorded");
           next.delete("valid");
+          next.delete("recordedAtMs");
+          next.delete("validAtMs");
           next.delete("position");
           next.delete("recordedAt");
           next.delete("validAt");
