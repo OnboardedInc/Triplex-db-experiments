@@ -17,7 +17,7 @@ import { Effect } from "effect";
 import { compile, snapshotFor, tagOf } from "./config.ts";
 import { DemoError } from "./errors.ts";
 import { configOf, kebab, setCreatedCounts } from "./releases.ts";
-import { currentActor, type Demo } from "./store.ts";
+import { currentActor, parseInstant, type Demo } from "./store.ts";
 
 export type Basis = {
   validAt?: string | number | undefined;
@@ -27,20 +27,22 @@ export type Basis = {
 const pad8 = (n: number) => String(n).padStart(8, "0");
 const iso = (ms: number | null | undefined) =>
   ms === null || ms === undefined || !Number.isFinite(ms) ? null : new Date(ms).toISOString();
-const instant = (v: string | number, name: string) => {
-  const ms = typeof v === "number" ? v : /^\d+$/.test(v) ? Number(v) : Date.parse(v);
-  if (!Number.isFinite(ms) || ms < 0)
-    throw new DemoError("InvalidInput", `${name} must be an ISO date or epoch milliseconds`);
-  return ms;
-};
+
+export function parseBasisInstant(value: string | number, name: string) {
+  return parseInstant(
+    typeof value === "string" && /^\d+\.\d+$/.test(value) ? Number(value) : value,
+    name,
+  );
+}
 
 /** A basis resolved to what the gateway takes: an exact position (head when none given) or a record time, and a valid time. */
 export async function resolveBasis(demo: Demo, basis: Basis = {}) {
   if (basis.position !== undefined && basis.recordedAt !== undefined)
     throw new DemoError("InvalidInput", "Give recordedAt or position, not both");
-  const validAt = basis.validAt === undefined ? demo.validNow() : instant(basis.validAt, "validAt");
+  const validAt =
+    basis.validAt === undefined ? demo.validNow() : parseBasisInstant(basis.validAt, "validAt");
   if (basis.recordedAt !== undefined) {
-    const recordedAt = instant(basis.recordedAt, "recordedAt");
+    const recordedAt = parseBasisInstant(basis.recordedAt, "recordedAt");
     const first = Number(demo.connection.clocks?.["seedRecordedAt"] ?? NaN);
     const last =
       demo.connection.lastRecordedAtBringUp ??
@@ -285,7 +287,7 @@ export function createEntity(
     const values = await decode(descriptor, input.attributes);
     const references = await checkReferences(demo, descriptor, values as never);
     const validFrom =
-      input.validFrom === undefined ? Date.now() : instant(input.validFrom, "validFrom");
+      input.validFrom === undefined ? Date.now() : parseInstant(input.validFrom, "validFrom");
     const commandId = input.commandId ?? `console:create:${randomUUID()}`;
     // One process never races itself for a number: creates of one type in one account queue here. Another process's
     // create is caught by the counter precondition and retried (at most three times).

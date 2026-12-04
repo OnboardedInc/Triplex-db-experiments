@@ -211,20 +211,37 @@ const questionCondition = z.object({
     .optional()
     .describe("For has: some (default), none, or a count comparison"),
 });
-// [DX-FIX1] Why: links use the cut sent to the gateway, including the actual default valid instant.
-// Rejected: serializing the requested basis or substituting the database head for an explicit record time.
+// [DX-FIX1] Why: numeric time parameters preserve the gateway's exact cut, including fractional milliseconds.
+// Rejected: ISO-only links, which round down fractional milliseconds through Date.
 function basisParams(out: Record<string, unknown>, key = "readBasis") {
   const cut = out[key] as ReadCut | undefined;
   if (cut)
     return {
-      recorded:
-        cut.recordedAt === undefined
-          ? cut.recordedPosition
-          : new Date(cut.recordedAt).toISOString(),
-      valid: new Date(cut.validAt).toISOString(),
+      recorded: cut.recordedPosition,
+      recordedAtMs: cut.recordedAt,
+      validAtMs: cut.validAt,
     };
-  const holds = out["holdsFor"] as { position: number | null; validAt: string | null } | undefined;
-  return { recorded: holds?.position ?? undefined, valid: holds?.validAt ?? undefined };
+  const holds = out["holdsFor"] as
+    | { position: number | null; validAt: string | null; validAtMs?: number }
+    | undefined;
+  return {
+    recorded: holds?.position ?? undefined,
+    validAtMs: holds?.validAtMs,
+    valid: holds?.validAtMs === undefined ? (holds?.validAt ?? undefined) : undefined,
+  };
+}
+
+function timeComparisonParams(out: Record<string, unknown>) {
+  const believed = basisParams(out, "believedBasis");
+  const current = basisParams(out);
+  return {
+    ...believed,
+    tab: "time",
+    atMs: believed.validAtMs,
+    believed: believed.recorded,
+    believedAtMs: believed.recordedAtMs,
+    comparisonPosition: current.recorded,
+  };
 }
 const changeNote =
   " CHANGES THE DATABASE: a real, durable, synchronous commit through the write gateway. Refused unless the connection is a demo working copy.";
@@ -262,8 +279,8 @@ export const routes = {
  * [DX-XQ8] Where one answer row opens: a subject's root on its Subject page, any other entity on its Entity page, both
  * at the position and valid time the answer holds for (the console's basis parameters).
  */
-export function rowRoute(d: Demo, id: string, position: number, validAt: string | null) {
-  const at = { recorded: position, valid: validAt ?? undefined };
+export function rowRoute(d: Demo, id: string, position: number, validAtMs: number) {
+  const at = { recorded: position, validAtMs };
   const m = /^acct\/([^/]+)\/pl:(\d{8})$/.exec(id);
   const known = m && d.connection.roster.some((r) => r.account === m[1]);
   return known ? routes.subject(m![1]!, Number(m![2]), at) : routes.entity(id, at);
@@ -468,7 +485,7 @@ export const tools: Tool[] = [
     group: "Entities",
     sentences: ["List the reviews in account-003."],
     description:
-      "The entities of one type in one account, by number (this engine has no index by entity type): one read of the type's counter, then one read of the page's entity IDs at the basis. Each entity with its attribute values.",
+      "The entities of one type in one account, by number (this engine has no index by entity type): one read of the type's counter, then one read of the page's entity IDs at the basis. Each entity with its attribute values. The Console link opens the type list at the answer's fact basis, with the current type definition and allocation counter.",
     input: {
       type: z.string().describe("Entity type name, e.g. Review"),
       account,
@@ -570,12 +587,12 @@ export const tools: Tool[] = [
       "Both time axes: what we now believe was true on a date (valid time), and what the store believed about that date at a record time or an exact position (default: the same date), with the facts that differ from today. Give account and subject, or root.",
     input: {
       ...subjectRef,
-      at: z.string().describe("ISO date-time or epoch milliseconds"),
+      at: z.union([z.string(), z.number()]).describe("ISO date-time or epoch milliseconds"),
       attribute: attribute
         .optional()
         .describe("Only this attribute; also lists the three views in full"),
       recordedAt: z
-        .string()
+        .union([z.string(), z.number()])
         .optional()
         .describe("Record time for the 'believed' view; default is the same instant as at"),
       position: z
@@ -592,19 +609,14 @@ export const tools: Tool[] = [
       return d.readSubjectAt(a, a.at, a.attribute, a.recordedAt, a.position);
     },
     route: (a, out) => {
-      const believed = basisParams(out, "believedBasis");
-      const current = basisParams(out);
       const extra = {
-        ...believed,
-        tab: "time",
-        at: believed.valid,
+        ...timeComparisonParams(out),
+        asSubject: 1,
         attribute: a.attribute,
-        believed: believed.recorded,
-        comparisonPosition: current.recorded,
-        comparisonValid: current.valid,
+        comparisonValidAtMs: basisParams(out).validAtMs,
       };
       return a.root
-        ? routes.entity(String(out["subjectId"]), { asSubject: 1, ...extra })
+        ? routes.entity(String(out["subjectId"]), extra)
         : routes.subject(String(out["account"]), a.subject!, extra);
     },
   }),
@@ -652,7 +664,7 @@ export const tools: Tool[] = [
     sentences: ["Which tasks of subject 50000 are not complete?"],
     description:
       "Run a Triplex Datalog query (the public DatalogQuery JSON: find, where, and optionally aggregate, having, orderBy, limit, offset, rules) against one subject (default; pulled in one request, then evaluated by Triplex's in-memory engine, so joins, not, or, aggregates and recursive rules work), up to 16 subjects at one identical position, or the store directly (only when every where clause names a literal entity or compares values). Questions that would read every record are refused before anything is sent, with the reason. Exact integers are evaluated as numbers inside 53 bits." +
-      " A cursor continues the same query and source at the first page's basis. A mismatched or old-format cursor returns InvalidCursor. Start again without a cursor." +
+      " A cursor continues the same query and source at the first page's basis. A mismatched query, source, or explicit basis, or an old-format cursor, returns InvalidCursor. Start again without a cursor. The cursor has no signature and should be treated as an opaque value from the previous reply. The Console link opens the Query page at the answer's basis. Enter the original query and source to run it again." +
       ' Example: {"query": {"find": ["?task"], "where": [["?p", ":placement/task", "?task"], ["not", ["?task", ":task/status", "complete"]]]}, "from": {"subject": {"account": "account-003", "subject": 50000}}}',
     input: {
       query: z
@@ -748,9 +760,9 @@ export const tools: Tool[] = [
     },
     route: (a, out) =>
       routes.entity(String(out["entity"]), {
-        tab: "time",
+        ...timeComparisonParams(out),
+        asSubject: 0,
         attribute: a.attribute,
-        at: a.validFrom,
       }),
   }),
   tool({
@@ -838,7 +850,7 @@ export const tools: Tool[] = [
     group: "Derivations",
     sentences: ["Which tasks does subject 50000 still owe, and why?"],
     description:
-      "Evaluate a Triplex derivation (a name, a Datalog query of patterns, comparisons and not, and the identity variables) for one subject with Triplex's Derivation.evaluate: each candidate with its identity, its result, its source facts (fact ID, attribute, transaction, position) and its next valid-time boundary. With compareToPosition, evaluate again at that position and reconcile: added, removed, changed, unchanged. The derivation pins the published configuration version. Nothing is materialized." +
+      "Evaluate a Triplex derivation (a name, a Datalog query of patterns, comparisons and not, and the identity variables) for one subject with Triplex's Derivation.evaluate: each candidate with its identity, its result, its source facts (fact ID, attribute, transaction, position) and its next valid-time boundary. With compareToPosition, evaluate again at that position and reconcile: added, removed, changed, unchanged. The derivation pins the published configuration version. Nothing is materialized. The Console link opens the subject's Derivations tab at the answer's basis. Enter the original derivation and comparison position to replay it." +
       ' Example: {"derivation": {"name": "open-tasks", "query": {"find": ["?task", "?progress"], "where": [["?placement", ":placement/task", "?task"], ["?task", ":task/progress", "?progress"], ["not", ["?task", ":task/status", "complete"]]]}, "identity": ["?task"]}, "account": "account-003", "subject": 50000}',
     input: {
       derivation: z.object({
@@ -1150,7 +1162,7 @@ export const tools: Tool[] = [
             ...out,
             rows: out.rows.map((r) => ({
               ...r,
-              consoleLink: consoleOrigin() + rowRoute(d, r.id, at.position, at.validAt),
+              consoleLink: consoleOrigin() + rowRoute(d, r.id, at.position, at.validAtMs),
             })),
           }
         : out;

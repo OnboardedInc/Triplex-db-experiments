@@ -712,7 +712,12 @@ export function describeKind(
         };
       }),
       probes: { protectedChecks: probes },
-      holdsFor: { position: page.position, validAt: iso(validAt), asked: basis.words },
+      holdsFor: {
+        position: page.position,
+        validAt: iso(validAt),
+        validAtMs: validAt,
+        asked: basis.words,
+      },
       facts: "stored" as const,
       position: page.position,
     };

@@ -18,7 +18,7 @@ import { CanonicalJson } from "@triplex-build/triplex/content";
 import { validateDatalogQuery, type DatalogQuery } from "@triplex-build/triplex/datalog";
 import { makeDatomicQueryExecutor } from "@triplex-build/triplex-datomic";
 import { subjectAttribute } from "../../shared/console-attributes.ts";
-import { resolveBasis, type Basis } from "./entities.ts";
+import { parseBasisInstant, resolveBasis, type Basis } from "./entities.ts";
 import { DemoError } from "./errors.ts";
 import { approvedQuery } from "./guard.ts";
 import type { Demo, ReadCut } from "./store.ts";
@@ -216,6 +216,28 @@ const decodeCursor = (s: string, fingerprint: string) => {
   throw new DemoError("InvalidCursor", "This cursor is not from this query");
 };
 
+// [DX-FIX1] Why: a supplied basis on continuation must agree with the original recorded selector
+// and valid instant. Rejected: resolving omitted axes again from the current head or clock.
+function checkCursorBasis(cursor: QueryCursor, basis: Basis) {
+  const mismatch = () =>
+    new DemoError("InvalidCursor", "The requested basis differs from the cursor");
+  const matchesTime = (input: string | number, expected: number | undefined) => {
+    if (expected === undefined) return false;
+    try {
+      return parseBasisInstant(input, "cursor basis") === expected;
+    } catch {
+      return false;
+    }
+  };
+  if (
+    (basis.position !== undefined &&
+      (cursor.recordedAt !== undefined || basis.position !== cursor.position)) ||
+    (basis.recordedAt !== undefined && !matchesTime(basis.recordedAt, cursor.recordedAt)) ||
+    (basis.validAt !== undefined && !matchesTime(basis.validAt, cursor.validAt))
+  )
+    throw mismatch();
+}
+
 export function runQuery(
   demo: Demo,
   input: {
@@ -237,6 +259,7 @@ export function runQuery(
     });
     const fingerprint = queryFingerprint(query, input.from);
     const cursor = input.cursor === undefined ? undefined : decodeCursor(input.cursor, fingerprint);
+    if (cursor && input.basis) checkCursorBasis(cursor, input.basis);
     const q = query as unknown as {
       find: unknown[];
       where: unknown[];
