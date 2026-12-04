@@ -1454,3 +1454,7 @@ Orchestrator's reading: (1) the tab names "Both time axes" and "Answers" are rej
 > I just sent a screenshot of both time axes. Those make no sense. That screen is very confusing. I don't know how you would ever know how to use that.
 
 Orchestrator's reading: no fixed starter type; every entity type in the playground is an ordinary, editable, versioned entity type. The playground's data and behaviour model Onboarded: employees, clients, jobs, placements, policies, tasks (forms may exist as a type but there is no form filling). Tasks are assigned by policy; when a policy changes, new tasks are created. The "Both time axes" screen is rejected as a design, not only as a name.
+
+## 2026-12-04 16:54 EST: what the basic playground should show (verbatim)
+
+> I want the basic playground to show how you can recreate the core primitives of Onboarded but inside of this playground and then have policy changes drive real actions and be able to evaluate those policies, etc.
