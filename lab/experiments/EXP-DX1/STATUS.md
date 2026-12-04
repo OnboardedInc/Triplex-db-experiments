@@ -8852,3 +8852,10 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Hosted CI on the private repo's `v0.1.0`: Check and Playground clean clone both green.
 - Lab VM restarted at 16 GiB (8 CPUs, 100 GiB disk, guest `nohlt` on); pool limit back to 19 GiB; default Docker context restored; the earlier demo database containers started again; the playground started again from the final clone and answers on the default local ports.
 - Nothing is rented. Open with the owner: the voice of two reference pages, one page title, deployment sign-in by Google after 0.1, the naming questions for Ben.
+
+## 2026-12-04 12:09 EST: after 0.1.0: two reference pages rewritten, Console and playground design study delivered
+
+- Owner's answers (morning): docs are fine for now; rewrite Troubleshooting and Measured results in the guide's voice; rename the settings page to "0.1 runtime settings"; keep the names (nothing goes to Ben); Google sign-in for the docs waits on the owner adding Google as a sign-in method (the existing Google client is used by another site's own code, not by Access).
+- Page renamed (docs branch `a271cfe6f`). Both pages rewritten (uncommitted): Measured results keeps all 603 numeric tokens, review found 18 wording findings, being applied; Troubleshooting grew from 47 to about 620 lines with each message tied to code, fact check running.
+- Owner asked for a study of what the Console and playground should become. Delivered privately (design report, mock-up, ten screenshots). Findings: the Console was built for the 1 billion record database and its examples and help text describe data the playground does not hold; the playground data has no correction, retirement or visible entity type, so the time screens show no difference on first open; the seeded version and policy run are invisible because the Console follows only the names test and live. Proposal in four phases; phase 1 is Console-only.
+- A session restart stopped the playground's host processes and two agents; all restarted or resumed; no finished work lost.
