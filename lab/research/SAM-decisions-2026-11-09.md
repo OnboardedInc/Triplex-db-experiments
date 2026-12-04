@@ -1442,3 +1442,15 @@ Orchestrator's reading: keep the current Console's visual components and layout 
 > I think we need to think a lot about how the records don't say what kind of record it is. There's a record for Alder Ren and what does that mean? Shouldn't it say what type of record, like that's the employee record, right? I'm confused: what's Alder Ren? Why isn't that entity type? Why is it called subject? It doesn't make any sense. Shouldn't they be called employee or something? Does that make sense? But this round's a lot closer in the mockup.
 
 Orchestrator's reading: (1) the tab names "Both time axes" and "Answers" are rejected; plain names with a short explanation are needed; "Journal" is acceptable but needs explaining. This overrides the orchestrator's earlier recommendation to keep the docs' words as Console labels for those two. (2) Every record must show what type of record it is. (3) In the playground's data the main entity type should be a real-world type such as Employee, not "Subject". The earlier rule (2026-11-23) to write "subject" and not "person" for the unit the store holds facts about is read as still holding for the store's generic concept in docs; the question of the Console's wording is put back to Sam.
+
+## 2026-12-04 16:53 EST: the playground becomes Onboarded-based; all entity types ordinary (verbatim, with a screenshot of the "Both time axes" tab for Reed Pine showing 0 of 3 fields differ)
+
+> I don't want to add a fixed type called `Subject`. We should call that `Employee` or something. Wait shouldn't everything be an ordinary entity type? You made it sound like there are things that are not ordinary entity types. They should all be ordinary entity types.
+>
+> Now that I think about it can we just make this exactly `Onboarded`? Can we make the playground be `Onboarded`-based, with policies and tasks? We don't need to have forms. Just have tasks get assigned based on stuff. Don't worry about forms.
+>
+> Policies, tasks, forms, jobs, clients, and placements. It happens so that if policies change, new tasks get created. That's what we should do for the playground.
+>
+> I just sent a screenshot of both time axes. Those make no sense. That screen is very confusing. I don't know how you would ever know how to use that.
+
+Orchestrator's reading: no fixed starter type; every entity type in the playground is an ordinary, editable, versioned entity type. The playground's data and behaviour model Onboarded: employees, clients, jobs, placements, policies, tasks (forms may exist as a type but there is no form filling). Tasks are assigned by policy; when a policy changes, new tasks are created. The "Both time axes" screen is rejected as a design, not only as a name.
