@@ -8846,3 +8846,9 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Playground** restarted from a clean clone of the final private repo on the default local ports (head 89, subject names); the earlier playground and the capture playground stopped.
 - **Announcement** drafted and reviewed against the owner's writing rules and the docs' facts; final text kept privately for the owner to send.
 - Left to do: confirm the 0.1.0 CI runs; lab VM back to 16 GiB (pool 19); memory and hand-over notes.
+
+## 2026-12-03 21:55 EST: v0.1.0 done
+
+- Hosted CI on the private repo's `v0.1.0`: Check and Playground clean clone both green.
+- Lab VM restarted at 16 GiB (8 CPUs, 100 GiB disk, guest `nohlt` on); pool limit back to 19 GiB; default Docker context restored; the earlier demo database containers started again; the playground started again from the final clone and answers on the default local ports.
+- Nothing is rented. Open with the owner: the voice of two reference pages, one page title, deployment sign-in by Google after 0.1, the naming questions for Ben.
