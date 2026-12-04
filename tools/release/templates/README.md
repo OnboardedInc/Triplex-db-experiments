@@ -22,7 +22,7 @@ pnpm playground stop
 
 Stop removes the playground's database, containers, volumes, network, and built image. It closes the Console and local API.
 
-Read the docs and sign in with the one-time code sent to your Onboarded email address. [Triplex DB docs](https://triplexdb.pages.dev/)
+Start with the [playground guide](docs/getting-started.md). The [docs home](docs/index.md) links to the guided examples and the [reference index](docs/reference-index.md) for the TypeScript SDK, local API, Console and MCP tools. To read the hosted docs, sign in with the one-time code sent to your Onboarded email address. [Triplex DB docs](https://triplexdb.pages.dev/)
 
 ## In this repository
 
@@ -42,6 +42,6 @@ Read the docs and sign in with the one-time code sent to your Onboarded email ad
 - Recovery from older feed cursors in the one-billion-record database still needs a test.
 - The store reads protected values by subject or assertion ID on supported routes. Lookup by value is unavailable.
 
-[Performance scorecard and known limits](https://triplexdb.pages.dev/current-state)
+[Measured results and known limits](docs/current-state.md)
 
 [`SOURCE`](SOURCE) records the lab commit that produced this checkout. [`NOTICE.md`](NOTICE.md) lists third-party attribution.
