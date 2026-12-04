@@ -1435,7 +1435,7 @@ Orchestrator's reading (mine, to be confirmed by him): phases 1 (make today's pl
 
 Orchestrator's reading: keep the current Console's visual components and layout (shadcn) exactly; change behaviour only. A click on a subject row opens a slide-over from the right, about 80% of the width, with tabs at the top, instead of a separate subject page. Mock up the remaining screens.
 
-## 2026-12-04 15:13 EST: Console mock-up round 4, feedback (verbatim, with three screenshots: the entity type list, the slide-over's Facts tab, the Both time axes tab)
+## 2026-12-04 16:49 EST (recorded; received after 15:10): Console mock-up round 4, feedback (verbatim, with three screenshots: the entity type list, the slide-over's Facts tab, the Both time axes tab)
 
 > This mockup's a lot better, but can we look up things like both time axes? That's not something that you would write. What's "answers"? That doesn't really make any sense. What's a journal? I guess the journal's more clear but the answers don't make any sense. You have to explain that better and both time axes is just very confusing.
 >
