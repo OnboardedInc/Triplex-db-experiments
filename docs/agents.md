@@ -9,11 +9,11 @@ with JSON inputs. Start the playground before you connect a client, as described
 [Introduction](/getting-started). The playground provides actions such as `current`, and the
 Console provides tools such as `read_subject`.
 
-| Tools                         | What to configure                                                                            |
-| ----------------------------- | -------------------------------------------------------------------------------------------- |
+| Tools                         | What to configure                                                                                                                                                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Playground actions over HTTP  | Use the full address labeled **MCP**, which ends in `/mcp`, with a client that sends MCP requests as HTTP `POST` and accepts JSON replies. The endpoint has no `GET` event stream and answers `GET` with HTTP 405. |
-| Playground actions over stdio | Run `node` with arguments `["examples/playground/cli.ts", "mcp"]` from the checkout.         |
-| Console tools over stdio      | Run `node` with arguments `["examples/playground/cli.ts", "console-mcp"]` from the checkout. |
+| Playground actions over stdio | Run `node` with arguments `["examples/playground/cli.ts", "mcp"]` from the checkout.                                                                                                                               |
+| Console tools over stdio      | Run `node` with arguments `["examples/playground/cli.ts", "console-mcp"]` from the checkout.                                                                                                                       |
 
 Stdio means standard input and output. For example, the client starts the Console child process
 and exchanges calls and replies with it through the process's input and output. A [gateway](/architecture#the-processes) sends each

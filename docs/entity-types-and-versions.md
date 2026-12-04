@@ -461,14 +461,14 @@ The SDK created the version, and the stored note is still the string it was. A f
 
 This table puts the comparison with a SQL schema change in one place. The right-hand column is what this page showed:
 
-| When the rules change                  | In a SQL database                                        | In Triplex 0.1                                                                 |
-| -------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| A new required field                   | `ALTER TABLE`, then a default or a backfill for old rows | A new version; old records stay as they are, and `evaluate` lists the gaps     |
-| The stored data                        | Rewritten by the migration                               | Not touched: review 1 still holds the facts saved at position 1                |
-| Tables and columns                     | Added or changed                                         | None: a version writes only records under `_triplex/config/`                   |
+| When the rules change                  | In a SQL database                                        | In Triplex 0.1                                                                                   |
+| -------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| A new required field                   | `ALTER TABLE`, then a default or a backfill for old rows | A new version; old records stay as they are, and `evaluate` lists the gaps                       |
+| The stored data                        | Rewritten by the migration                               | Not touched: review 1 still holds the facts saved at position 1                                  |
+| Tables and columns                     | Added or changed                                         | None: a version writes only records under `_triplex/config/`                                     |
 | Putting the change into use            | Running the migration, usually as part of a deploy       | Publishing: two facts on one name the first time, three after that, with 2 reviews stored or 504 |
-| Going back                             | A down migration                                         | Publishing the earlier version again                                           |
-| Which rules a record was written under | Not recorded                                             | In the save's journal entry, when the save passes the configuration version ID |
+| Going back                             | A down migration                                         | Publishing the earlier version again                                                             |
+| Which rules a record was written under | Not recorded                                             | In the save's journal entry, when the save passes the configuration version ID                   |
 
 ## Managing entity types in code or at runtime
 

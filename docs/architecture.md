@@ -87,10 +87,10 @@ Because datoms only accumulate, "the database as of transaction 4927" is a fixed
 
 The newest transaction included in a value is its **basis t**. From any value you can ask for three filtered views. This table says which datoms each one shows:
 
-| View      | What it shows                                              |
-| --------- | ---------------------------------------------------------- |
-| `as-of`   | The database as it was at a `t`, ignoring everything later |
-| `since`   | Only the datoms added after a `t`                          |
+| View      | What it shows                                               |
+| --------- | ----------------------------------------------------------- |
+| `as-of`   | The database as it was at a `t`, ignoring everything later  |
+| `since`   | Only the datoms added after a `t`                           |
 | `history` | Every datom the database still holds, including retractions |
 
 A PostgreSQL query sees a snapshot too, but the snapshot ends with the transaction that took it. A Datomic view is rebuilt from the datoms the database keeps, so you can write down a `t`, come back much later, and ask for the same view again. Two Datomic features make that view differ from the first one, and both are deliberate: excision deletes datoms from every later view and from the log, and an attribute declared with `:db/noHistory` does not keep its older values. Triplex uses neither for your facts; it has its own way to remove a value, which we come to at the end of this page.
@@ -310,11 +310,11 @@ A peer needs memory for three things: its copy of the memory index, its object c
 
 Datomic gives us an ordered, permanent record with views of the past. A fact store for onboarding records needs four more things, and each one explains a piece of the second part:
 
-| Triplex needs                                             | What Datomic has                                                                                                            |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| **Valid time**: the dates a fact is true in the world     | One time axis, the order of transactions. It records when something was written and not the period it describes.            |
-| **Accounts**: many customers in one database              | No boundary inside a database. Every peer can read every datom.                                                             |
-| **Removal on request**                                    | Excision, which deletes datoms permanently. It is a background operation whose work can grow with the size of the database. |
+| Triplex needs                                             | What Datomic has                                                                                                                              |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Valid time**: the dates a fact is true in the world     | One time axis, the order of transactions. It records when something was written and not the period it describes.                              |
+| **Accounts**: many customers in one database              | No boundary inside a database. Every peer can read every datom.                                                                               |
+| **Removal on request**                                    | Excision, which deletes datoms permanently. It is a background operation whose work can grow with the size of the database.                   |
 | **Safe retries**: the same save sent twice is stored once | No automatic retry of arbitrary transactions. After a lost connection the outcome can be unknown, and the application decides what to resend. |
 
 There is also a fifth, smaller one. Datomic's `t` is not a count of your saves, as we will see. Triplex gives every commit a position, and positions count commits.
@@ -772,12 +772,12 @@ A save is acknowledged at one point: after PostgreSQL has made the log write dur
 
 Here is what each process stopping means for requests in the playground's arrangement, which runs one of each:
 
-| Process that stops | Saves                         | Reads                                                             |
-| ------------------ | ----------------------------- | ----------------------------------------------------------------- |
-| Transactor         | Wait or fail until it is back | The read gateway can still answer at positions it already has, from its memory and from storage. A read that must wait for a newer position waits for the transactor. |
+| Process that stops | Saves                         | Reads                                                                                                                                                                   |
+| ------------------ | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Transactor         | Wait or fail until it is back | The read gateway can still answer at positions it already has, from its memory and from storage. A read that must wait for a newer position waits for the transactor.   |
 | Write gateway      | Fail until it is back         | The read gateway keeps serving, but the playground's `current`, `earlier` and `feed` actions and its journal reads go through the write gateway first, so they fail too |
-| Read gateway       | Continue on the write gateway | Fail until it is back, then start cold with an empty object cache |
-| PostgreSQL         | Fail                          | Fail for anything that is not already in a peer's memory          |
+| Read gateway       | Continue on the write gateway | Fail until it is back, then start cold with an empty object cache                                                                                                       |
+| PostgreSQL         | Fail                          | Fail for anything that is not already in a peer's memory                                                                                                                |
 
 The first row is the one that differs most from a single PostgreSQL server, where losing the server loses reads and writes together. In Datomic, peers keep answering from what they hold and from storage while the transactor is away. The second row is a limit of how the playground is wired, not of Datomic: a host that gets positions from receipts, and sends reads only to the read gateway, can keep those reads working while the write gateway is down.
 
@@ -808,13 +808,13 @@ Most mechanisms on this page are selected by a setting in the 0.1 profile. This 
 
 The architecture also tells you where to expect the limits, and each one has a measurement. This table points from the mechanism to the result:
 
-| Because of                            | Expect                                                    | Measured under                    |
-| ------------------------------------- | --------------------------------------------------------- | --------------------------------- |
-| One transactor queue for all accounts | Save latency that rises with the queue, for every account | P2 Commits, P6 Quiet account      |
+| Because of                            | Expect                                                    | Measured under                     |
+| ------------------------------------- | --------------------------------------------------------- | ---------------------------------- |
+| One transactor queue for all accounts | Save latency that rises with the queue, for every account | P2 Commits, P6 Quiet account       |
 | The object cache in each peer         | First reads that must load segments from storage          | P7 Cost at rest (cold first reads) |
-| The `as-of` path for changed subjects | Pinned reads that cost more on a heavily saved database   | P1 Pinned reads                   |
-| The indexing job                      | Slower saves while a large import is being indexed        | P8 Imports during live traffic    |
-| The feed sharing the read gateway     | Feed delay that depends on read load                      | P3 Ordered feed                   |
-| The failover arrangement              | A wait before saves resume after a machine loss           | P9 Machine loss and planned moves |
+| The `as-of` path for changed subjects | Pinned reads that cost more on a heavily saved database   | P1 Pinned reads                    |
+| The indexing job                      | Slower saves while a large import is being indexed        | P8 Imports during live traffic     |
+| The feed sharing the read gateway     | Feed delay that depends on read load                      | P3 Ordered feed                    |
+| The failover arrangement              | A wait before saves resume after a machine loss           | P9 Machine loss and planned moves  |
 
 All of those results, with their targets and the conditions they were measured under, are in [Measured results and known limits](/current-state). The reference pages that follow this one describe each surface in detail, starting with the [SDK reference](/sdk).

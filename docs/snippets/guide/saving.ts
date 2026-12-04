@@ -219,9 +219,7 @@ const session = Effect.gen(function* () {
   const ana = yield* open;
   const ben = yield* open;
   const roleIn = (read: typeof ana) =>
-    read.facts
-      .filter((item) => item.attribute === ":subject/role")
-      .map((item) => item.value.value);
+    read.facts.filter((item) => item.attribute === ":subject/role").map((item) => item.value.value);
   console.log(roleIn(ana), roleIn(ben), yield* store.currentPosition());
   // #endregion editors-read
 

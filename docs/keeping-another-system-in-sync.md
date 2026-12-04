@@ -467,16 +467,16 @@ Two things went wrong. After eight commits the copy keyed by field already has t
 
 This table collects the refusals and the quiet cases from this page and from [Change feed](/change-feed), with what to do about each:
 
-| Request                                        | What comes back                                                   | What to do                                                     |
-| ---------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------- |
-| SDK `limit` below 1 or above 1,000             | `ReadError`, "Transaction page limit must be between 1 and 1000"  | Ask for 1,000 or fewer and read more pages.                    |
-| SDK `after` negative, fractional or a string   | `ReadError`, "Transaction cursor must be a non-negative integer"  | Send the `next` you stored, as a number.                       |
-| SDK `waitMs` above 30,000 on the Datomic store | `ReadError`, "Transaction wait must be between 0 and 30000 ms"    | Wait for 30 seconds at most and call again.                    |
-| Console `after` as a string                    | `InvalidInput`, "Invalid input: expected number, received string" | Write the number without quotes.                               |
-| Console `waitMs` above 30,000                  | `InvalidInput`, "Too big: expected number to be <=30000"          | Wait for 30 seconds at most and call again.                    |
+| Request                                        | What comes back                                                   | What to do                                                                                   |
+| ---------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| SDK `limit` below 1 or above 1,000             | `ReadError`, "Transaction page limit must be between 1 and 1000"  | Ask for 1,000 or fewer and read more pages.                                                  |
+| SDK `after` negative, fractional or a string   | `ReadError`, "Transaction cursor must be a non-negative integer"  | Send the `next` you stored, as a number.                                                     |
+| SDK `waitMs` above 30,000 on the Datomic store | `ReadError`, "Transaction wait must be between 0 and 30000 ms"    | Wait for 30 seconds at most and call again.                                                  |
+| Console `after` as a string                    | `InvalidInput`, "Invalid input: expected number, received string" | Write the number without quotes.                                                             |
+| Console `waitMs` above 30,000                  | `InvalidInput`, "Too big: expected number to be <=30000"          | Wait for 30 seconds at most and call again.                                                  |
 | A cursor past the head, on any of these        | An empty page with no error                                       | Store the database ID with the cursor and compare it on start; clear the copy if it changed. |
-| A cursor set to 0 on an empty page             | Every commit again, from position 1                               | Move the cursor only when a page has a `next`.                 |
-| A filtered Console page with no transactions   | An empty list with a `next`                                       | Move the cursor to `next`; only `next: null` means caught up.  |
+| A cursor set to 0 on an empty page             | Every commit again, from position 1                               | Move the cursor only when a page has a `next`.                                               |
+| A filtered Console page with no transactions   | An empty list with a `next`                                       | Move the cursor to `next`; only `next: null` means caught up.                                |
 
 ## Removals in the feed
 

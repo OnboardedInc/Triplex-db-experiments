@@ -32,20 +32,20 @@ These are the SDK calls the guide uses most, on one page, for when you know what
 
 ## Saves
 
-| To                         | Write                                                                                | Explained in                                                       |
-| -------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| Add a fact                 | `{ op: "assert", entityId, attribute, value }`                                       | [Saves and receipts](/saves-and-receipts)                          |
-| Set its valid interval     | Add `validFrom` and `validTo` in milliseconds                                        | [Valid time and record time](/valid-time-and-record-time)          |
-| Withdraw a fact            | `{ op: "retract", id }`                                                              | [Saves and receipts](/saves-and-receipts)                          |
-| Withdraw by pattern        | `{ op: "retract-pattern", pattern }`, which matches facts whatever their dates        | [Saves and receipts](/saves-and-receipts#replacing-a-value)        |
-| Save operations together   | `store.transact(operations, meta)`                                                   | [Saves and receipts](/saves-and-receipts)                          |
-| Name the save              | `meta.commandId`, `meta.actor`                                                       | [Saves and receipts](/saves-and-receipts)                          |
-| Guard against a stale read | `meta.preconditions: [{ _tag: "EntityState", entityId, tripleIds }]`, with every fact on record (see below) | [Saves and receipts](/saves-and-receipts#preconditions) |
-| Guard one fact you withdraw | `meta.preconditions: [{ _tag: "TripleLive", id }]`, with a `retract` of the same `id` | [Saves and receipts](/saves-and-receipts#preconditions) |
-| Check values against a type | `TypeSchema.compile(Type.schema)` on input before the save, or build facts with the type's handles | [Manage entity types in code](/entity-types-in-code#checking-values-from-outside-your-program) |
-| Check a type's rules at save | `meta.enforce: GraphConstraint.enforcement(Type.constraints)` | [Manage entity types in code](/entity-types-in-code#checked-saves) |
-| Record the version a save used | `meta.configSnapshot: version.snapshot.id` | [Manage entity types in code](/entity-types-in-code#checked-saves) |
-| Find a save by command     | `store.transactionByCommand(commandId)`                                              | [Saves and receipts](/saves-and-receipts)                          |
+| To                             | Write                                                                                                       | Explained in                                                                                   |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Add a fact                     | `{ op: "assert", entityId, attribute, value }`                                                              | [Saves and receipts](/saves-and-receipts)                                                      |
+| Set its valid interval         | Add `validFrom` and `validTo` in milliseconds                                                               | [Valid time and record time](/valid-time-and-record-time)                                      |
+| Withdraw a fact                | `{ op: "retract", id }`                                                                                     | [Saves and receipts](/saves-and-receipts)                                                      |
+| Withdraw by pattern            | `{ op: "retract-pattern", pattern }`, which matches facts whatever their dates                              | [Saves and receipts](/saves-and-receipts#replacing-a-value)                                    |
+| Save operations together       | `store.transact(operations, meta)`                                                                          | [Saves and receipts](/saves-and-receipts)                                                      |
+| Name the save                  | `meta.commandId`, `meta.actor`                                                                              | [Saves and receipts](/saves-and-receipts)                                                      |
+| Guard against a stale read     | `meta.preconditions: [{ _tag: "EntityState", entityId, tripleIds }]`, with every fact on record (see below) | [Saves and receipts](/saves-and-receipts#preconditions)                                        |
+| Guard one fact you withdraw    | `meta.preconditions: [{ _tag: "TripleLive", id }]`, with a `retract` of the same `id`                       | [Saves and receipts](/saves-and-receipts#preconditions)                                        |
+| Check values against a type    | `TypeSchema.compile(Type.schema)` on input before the save, or build facts with the type's handles          | [Manage entity types in code](/entity-types-in-code#checking-values-from-outside-your-program) |
+| Check a type's rules at save   | `meta.enforce: GraphConstraint.enforcement(Type.constraints)`                                               | [Manage entity types in code](/entity-types-in-code#checked-saves)                             |
+| Record the version a save used | `meta.configSnapshot: version.snapshot.id`                                                                  | [Manage entity types in code](/entity-types-in-code#checked-saves)                             |
+| Find a save by command         | `store.transactionByCommand(commandId)`                                                                     | [Saves and receipts](/saves-and-receipts)                                                      |
 
 `transact` returns `{ txId, position, instant, triples, retracted }`.
 
@@ -91,13 +91,13 @@ Here `config` is `yield* ConfigStore.ConfigStore` from `@triplex-build/triplex/c
 
 These need the Datomic store and come from `@triplex-build/triplex-datomic`.
 
-| To                              | Write                                                                  | Explained in                                        |
-| ------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------- |
-| Ask across subjects, one page   | `askPage(client, db, { account, from, where, result })`                | [Questions across subjects](/questions)             |
+| To                              | Write                                                                                                                   | Explained in                                        |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Ask across subjects, one page   | `askPage(client, db, { account, from, where, result })`                                                                 | [Questions across subjects](/questions)             |
 | Ask across subjects, every page | `askAll(client, db, request, maxPages?)`; it always starts from the first page and stops after 100,000 pages by default | [Questions across subjects](/questions)             |
-| Read rows at a position         | `client.rows(db, { entityIds, basis: { recordedPosition, validAt } })` | [Positions and pinned reads](/pinned-reads)         |
-| Remove protected values         | `client.erase(db, commandId, selectors)`                               | [Protected fields and removal on request](/removal) |
-| Spot a pending declaration      | `isProtectedAttributePending(cause)`                                   | [Protected fields and removal on request](/removal) |
+| Read rows at a position         | `client.rows(db, { entityIds, basis: { recordedPosition, validAt } })`                                                  | [Positions and pinned reads](/pinned-reads)         |
+| Remove protected values         | `client.erase(db, commandId, selectors)`                                                                                | [Protected fields and removal on request](/removal) |
+| Spot a pending declaration      | `isProtectedAttributePending(cause)`                                                                                    | [Protected fields and removal on request](/removal) |
 
 ## Error tags
 

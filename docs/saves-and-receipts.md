@@ -458,10 +458,10 @@ WriteError - Transaction precondition <id> must have a matching retract operatio
 
 Here are the two kinds side by side. Read the last column to choose between them:
 
-| Precondition  | What it compares                      | The save is refused when        | Use it for                               |
-| ------------- | ------------------------------------- | ------------------------------- | ---------------------------------------- |
+| Precondition  | What it compares                                        | The save is refused when                             | Use it for                               |
+| ------------- | ------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------- |
 | `EntityState` | Every fact on record for one record, whatever its dates | A fact was added to that record or withdrawn from it | A form that edits the subject as a whole |
-| `TripleLive`  | One fact that the same save withdraws | That fact is no longer current  | Replacing one value that you read        |
+| `TripleLive`  | One fact that the same save withdraws                   | That fact is no longer current                       | Replacing one value that you read        |
 
 ## Refused saves
 
@@ -510,13 +510,13 @@ This protects the record of each save. No save, by mistake or on purpose, can ch
 
 Here are the refusals you will meet most often when you save through the SDK. Read the last column first: only `CommandAlreadyCommittedError` means a save with your command ID is already stored, and for every other refusal you change the save before you send it again. `transact` can also fail with a `ReadError`, when the store cannot read what it needs for its checks, and the Datomic store has outcomes of its own; [Error codes](/error-codes) lists them with what to do about each.
 
-| Error                          | Why the save was refused                                                                                                             | What to do                                                                         |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| `InvalidTripleError`           | A value the store cannot keep exactly, as listed in [Value types](/value-types).                                                     | Fix the value.                                                                     |
-| `TransactionConflictError`     | A precondition no longer holds. `entityId` or `tripleId` names what changed.                                                         | Read again and build a new save from the fresh read.                               |
+| Error                          | Why the save was refused                                                                                                             | What to do                                                                                                                                             |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `InvalidTripleError`           | A value the store cannot keep exactly, as listed in [Value types](/value-types).                                                     | Fix the value.                                                                                                                                         |
+| `TransactionConflictError`     | A precondition no longer holds. `entityId` or `tripleId` names what changed.                                                         | Read again and build a new save from the fresh read.                                                                                                   |
 | `CommandAlreadyCommittedError` | The command ID already belongs to a committed save.                                                                                  | If the ID was used for this change only, treat the change as done. Otherwise compare the original save, from `transactionByCommand`, with your change. |
-| `ConstraintViolationError`     | The save passed rules in its `enforce` option and would add a violation of one of them, or make an existing one worse.               | Change the save so that it keeps the rule.                                         |
-| `WriteError`                   | An empty or over-long command ID, a `TripleLive` precondition without its `retract`, a reserved name, or an outcome that is unknown. | Read the message. For an unknown outcome, look the command ID up before resending. |
+| `ConstraintViolationError`     | The save passed rules in its `enforce` option and would add a violation of one of them, or make an existing one worse.               | Change the save so that it keeps the rule.                                                                                                             |
+| `WriteError`                   | An empty or over-long command ID, a `TripleLive` precondition without its `retract`, a reserved name, or an outcome that is unknown. | Read the message. For an unknown outcome, look the command ID up before resending.                                                                     |
 
 A save is meant for one change, not for loading data in bulk. On the Datomic store, the request that carries one save can be at most 4 MiB, and a larger one is refused before it is sent.
 
@@ -568,7 +568,7 @@ The save committed at position 90. The transaction ID and record time change on 
 | `ok`        | `true` when the save is stored.                                                                      |
 | `receipt`   | The save's `txId`, `position` and `recordedAt`, and the `commandId` you sent, without the prefix.    |
 | `position`  | The save's position.                                                                                 |
-| `records`   | The facts of the subject's root record, read at the save's position and the playground's today.     |
+| `records`   | The facts of the subject's root record, read at the save's position and the playground's today.      |
 | `duplicate` | `false` when this request made the save, and `true` when it returned the receipt of an earlier save. |
 | `timings`   | How long the request took, and where the time went.                                                  |
 
@@ -656,14 +656,14 @@ $ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expecte
 
 Here are the codes that `save` can return about the save itself, with their HTTP status. Your program should branch on the code, not on the message:
 
-| Status | Code              | Why it happens                                                                                 | What to do                                                                                          |
-| ------ | ----------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| 400    | `InvalidInput`    | A field is missing, too long or not allowed, such as a status other than `Active` or `Review`. | Fix the field named in the message.                                                                 |
-| 404    | `AccountNotFound` | The `accountId` is not one of the playground's accounts.                                       | Check the account ID with `accounts`.                                                               |
-| 404    | `SubjectNotFound` | The `subjectId` is not a subject in that account.                                              | Check the account and subject IDs.                                                                  |
-| 409    | `FuturePosition`  | `expectedPosition` is ahead of the database.                                                   | Read `current` again and use its `position`.                                                        |
-| 409    | `StaleSave`       | The subject changed after the read at `expectedPosition`, or did not exist at that position.   | Read `current` again and send a new save. The refused one stored nothing, its `commandId` included. |
-| 409    | `CommandReused`   | The `commandId` already belongs to a save with different content.                              | Give the new change its own `commandId`.                                                            |
+| Status | Code              | Why it happens                                                                                                                    | What to do                                                                                                                                                                    |
+| ------ | ----------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `InvalidInput`    | A field is missing, too long or not allowed, such as a status other than `Active` or `Review`.                                    | Fix the field named in the message.                                                                                                                                           |
+| 404    | `AccountNotFound` | The `accountId` is not one of the playground's accounts.                                                                          | Check the account ID with `accounts`.                                                                                                                                         |
+| 404    | `SubjectNotFound` | The `subjectId` is not a subject in that account.                                                                                 | Check the account and subject IDs.                                                                                                                                            |
+| 409    | `FuturePosition`  | `expectedPosition` is ahead of the database.                                                                                      | Read `current` again and use its `position`.                                                                                                                                  |
+| 409    | `StaleSave`       | The subject changed after the read at `expectedPosition`, or did not exist at that position.                                      | Read `current` again and send a new save. The refused one stored nothing, its `commandId` included.                                                                           |
+| 409    | `CommandReused`   | The `commandId` already belongs to a save with different content.                                                                 | Give the new change its own `commandId`.                                                                                                                                      |
 | 500    | `BackendError`    | Something in the stack failed. This can happen after the save committed, for example while the playground reads the subject back. | Send the exact same request again with the same `commandId`. If the save committed, you get its receipt with `duplicate: true`; if not, the request is handled as a new save. |
 
 The first six codes are refusals: nothing was written. `BackendError` is the one code that does not tell you whether the save happened, and it has `receipt: null` and `position: null` even when the save did commit. That is the lost reply from [Command IDs](#command-ids), and the same command ID resolves it. These are the same ideas we met in the SDK: a precondition that no longer holds, a command ID that is already taken, and an outcome you settle by resending with the same ID. The codes that any action can return, such as a request that is too large, are in [Error codes](/error-codes).

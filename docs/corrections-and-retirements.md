@@ -290,9 +290,9 @@ TripleLive: committed at position 4
 
 `EntityState` refused, because the subject's set of live facts changed when the note was added. `TripleLive` committed, because the `Review` fact it guards was still live. This table shows when to pick each:
 
-| Precondition  | What it lists                  | It refuses the save when             | Use it when                                                      |
-| ------------- | ------------------------------ | ------------------------------------ | ---------------------------------------------------------------- |
-| `TripleLive`  | One fact the save withdraws    | That fact has already been withdrawn | You need the facts you replace to still be there, and a fact someone else adds would not make your save wrong. |
+| Precondition  | What it lists                                      | It refuses the save when                             | Use it when                                                                                                            |
+| ------------- | -------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `TripleLive`  | One fact the save withdraws                        | That fact has already been withdrawn                 | You need the facts you replace to still be there, and a fact someone else adds would not make your save wrong.         |
 | `EntityState` | Every live fact of the subject, whatever its dates | A fact was added to the subject or withdrawn from it | The new values depend on the whole subject, as in a form save, or a fact someone else adds would make your save wrong. |
 
 The second row matters for corrections more than it first appears. `TripleLive` checks only the facts your correction withdraws. If a colleague adds a new status for part of your stretch without withdrawing anything, every `TripleLive` check still passes, your correction commits, and that stretch ends up with two statuses. When that would make the correction wrong, guard it with `EntityState` over every live fact of the subject, built from `history`, as the `EntityState` examples on this page are.

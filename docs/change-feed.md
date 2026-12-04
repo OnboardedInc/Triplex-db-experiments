@@ -498,16 +498,16 @@ $ api feed '{"waitMs":5000}' | jq -c '.error'
 
 Here are the fields of a `feed` reply in one place. The first three are the ones a reader loop uses:
 
-| Field                  | What it is                                                                                                                 |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `nextT`                | The cursor to send as `fromT` on the next request. It equals `fromT` when the page is empty.                               |
-| `t`                    | The log number of one entry.                                                                                               |
-| `kind`                 | `commit` for a Triplex commit. `skipped`, with `reason: "non-triplex"`, has nothing to apply.                              |
-| `positions`            | The Triplex positions in the entry, as strings of digits.                                                                  |
-| `txIds`, `commandIds`  | The save IDs and command IDs. A playground save with `commandId` `docs-note-1` appears as `playground-save:docs-note-1`.   |
-| `operationId`          | The gateway's ID for the write.                                                                                            |
-| `stamp`, `stampStatus` | The record time in milliseconds, and `decided` once it is final.                                                           |
-| `changes`              | Each fact added or withdrawn: `op`, `entity`, `attribute`, `assertionId`, the valid interval and its `position`. No value. |
+| Field                  | What it is                                                                                                                                                        |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nextT`                | The cursor to send as `fromT` on the next request. It equals `fromT` when the page is empty.                                                                      |
+| `t`                    | The log number of one entry.                                                                                                                                      |
+| `kind`                 | `commit` for a Triplex commit. `skipped`, with `reason: "non-triplex"`, has nothing to apply.                                                                     |
+| `positions`            | The Triplex positions in the entry, as strings of digits.                                                                                                         |
+| `txIds`, `commandIds`  | The save IDs and command IDs. A playground save with `commandId` `docs-note-1` appears as `playground-save:docs-note-1`.                                          |
+| `operationId`          | The gateway's ID for the write.                                                                                                                                   |
+| `stamp`, `stampStatus` | The record time in milliseconds, and `decided` once it is final.                                                                                                  |
+| `changes`              | Each fact added or withdrawn: `op`, `entity`, `attribute`, `assertionId`, the valid interval and its `position`. No value.                                        |
 | `position`             | The playground's position, read immediately before it polled the log, for comparison with the positions in the entries. A commit returned by a wait can be newer. |
 
 ## Cursor mistakes in the playground
@@ -647,17 +647,17 @@ As a position, 4949 is far past 89, so the reply is empty and there is no error.
 
 The three feeds differ in their cursor and in what a change carries. Check the first three rows before you write a reader against any of them:
 
-|                     | SDK `transactions`            | Playground `feed`                  | Console `change_feed`                   |
-| ------------------- | ----------------------------- | ---------------------------------- | --------------------------------------- |
-| Cursor              | A position, `after`           | A log number, `fromT`, as a string | A position, `after`                     |
-| Where a page starts | Strictly after `after`        | At `fromT` itself                  | Strictly after `after`; with `entity`, strictly before `before`, newest first |
-| Cursor to send next | `next`                        | `nextT`                            | `next`; with `entity`, `nextBefore`     |
-| Up to date when     | There is no `next`, for a cursor from this database at or below the head | `nextT` equals `fromT`             | `next` is `null`, for a cursor from this database at or below the head |
-| Without a cursor    | Position 0, the beginning     | The end of the log                 | The latest `limit` commits              |
-| Values in changes   | Yes                           | No; read at the entry's position   | Yes                                     |
-| Page size           | 100 by default, at most 1,000 | 40                                 | 20 by default, at most 200              |
-| Longest wait        | 30,000 ms (ignored in memory) | 2,000 ms                           | 30,000 ms, and a waiting request returns at most one commit; `entity` and `summary` do not wait |
-| Filters             | None                          | None                               | `account`, `actor`, `entity`, `summary` |
+|                     | SDK `transactions`                                                       | Playground `feed`                  | Console `change_feed`                                                                           |
+| ------------------- | ------------------------------------------------------------------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Cursor              | A position, `after`                                                      | A log number, `fromT`, as a string | A position, `after`                                                                             |
+| Where a page starts | Strictly after `after`                                                   | At `fromT` itself                  | Strictly after `after`; with `entity`, strictly before `before`, newest first                   |
+| Cursor to send next | `next`                                                                   | `nextT`                            | `next`; with `entity`, `nextBefore`                                                             |
+| Up to date when     | There is no `next`, for a cursor from this database at or below the head | `nextT` equals `fromT`             | `next` is `null`, for a cursor from this database at or below the head                          |
+| Without a cursor    | Position 0, the beginning                                                | The end of the log                 | The latest `limit` commits                                                                      |
+| Values in changes   | Yes                                                                      | No; read at the entry's position   | Yes                                                                                             |
+| Page size           | 100 by default, at most 1,000                                            | 40                                 | 20 by default, at most 200                                                                      |
+| Longest wait        | 30,000 ms (ignored in memory)                                            | 2,000 ms                           | 30,000 ms, and a waiting request returns at most one commit; `entity` and `summary` do not wait |
+| Filters             | None                                                                     | None                               | `account`, `actor`, `entity`, `summary`                                                         |
 
 ## Known limits
 

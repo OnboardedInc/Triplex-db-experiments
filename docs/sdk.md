@@ -21,23 +21,23 @@ Triplex 0.1 is delivered as a source checkout. Use the packages from the workspa
 
 ## The Triples service
 
-| Method                                     | Returns                                           | Notes                                                                         |
-| ------------------------------------------ | ------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `transact(operations, meta?)`              | `{ txId, position, instant, triples, retracted }` | One commit for all operations. See [Saves and receipts](/saves-and-receipts). |
-| `assert(input)`, `assertBatch(inputs)`     | The stored facts                                  | One commit per call. An empty `assertBatch([])` returns `[]` without committing. |
-| `retract(id)`                              | Nothing                                           | One commit. Fails with `WriteError` if the ID is unknown or already withdrawn. |
-| `retractByPattern(pattern)`                | The number of facts withdrawn                     | At most one commit.                                                           |
-| `entity(id, basis?)`                       | The record's facts at the basis                   | [Subjects and facts](/concepts)                                               |
-| `entities(ids, basis?)`                    | One fact array per input ID, in input order       | An ID with no facts gets an empty array.                                      |
-| `reach(root, basis?)`                      | `{ triples, hops }`: the root's facts and the facts of every record reached through live `ref` values | One basis for the whole read. |
-| `history(id)`                              | Every stored row, including withdrawn ones        | [Corrections and retirements](/corrections-and-retirements)                   |
-| `transaction(txId)`                        | One journal entry, or `null`                      |                                                                               |
-| `transactionByCommand(commandId)`          | The journal entry for a command ID, or `null`     | [Saves and receipts](/saves-and-receipts)                                     |
-| `transactionsForEntity(id, request?)`      | A page of a record's saves, newest first          | [Journal and field history](/history)                                         |
-| `transactions(request?)`                   | A page of commits after a position                | [Change feed](/change-feed)                                                   |
-| `currentPosition()`                        | The latest position                               | [Positions and pinned reads](/pinned-reads)                                   |
-| `query(query, options?)`                   | One page of Datalog results, with `nextCursor` only when more rows remain | 100 rows by default, at most 1,000.                   |
-| `queryAll(query, options?)`                | All Datalog results                               | For trusted batch work.                                                       |
+| Method                                 | Returns                                                                                               | Notes                                                                            |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `transact(operations, meta?)`          | `{ txId, position, instant, triples, retracted }`                                                     | One commit for all operations. See [Saves and receipts](/saves-and-receipts).    |
+| `assert(input)`, `assertBatch(inputs)` | The stored facts                                                                                      | One commit per call. An empty `assertBatch([])` returns `[]` without committing. |
+| `retract(id)`                          | Nothing                                                                                               | One commit. Fails with `WriteError` if the ID is unknown or already withdrawn.   |
+| `retractByPattern(pattern)`            | The number of facts withdrawn                                                                         | At most one commit.                                                              |
+| `entity(id, basis?)`                   | The record's facts at the basis                                                                       | [Subjects and facts](/concepts)                                                  |
+| `entities(ids, basis?)`                | One fact array per input ID, in input order                                                           | An ID with no facts gets an empty array.                                         |
+| `reach(root, basis?)`                  | `{ triples, hops }`: the root's facts and the facts of every record reached through live `ref` values | One basis for the whole read.                                                    |
+| `history(id)`                          | Every stored row, including withdrawn ones                                                            | [Corrections and retirements](/corrections-and-retirements)                      |
+| `transaction(txId)`                    | One journal entry, or `null`                                                                          |                                                                                  |
+| `transactionByCommand(commandId)`      | The journal entry for a command ID, or `null`                                                         | [Saves and receipts](/saves-and-receipts)                                        |
+| `transactionsForEntity(id, request?)`  | A page of a record's saves, newest first                                                              | [Journal and field history](/history)                                            |
+| `transactions(request?)`               | A page of commits after a position                                                                    | [Change feed](/change-feed)                                                      |
+| `currentPosition()`                    | The latest position                                                                                   | [Positions and pinned reads](/pinned-reads)                                      |
+| `query(query, options?)`               | One page of Datalog results, with `nextCursor` only when more rows remain                             | 100 rows by default, at most 1,000.                                              |
+| `queryAll(query, options?)`            | All Datalog results                                                                                   | For trusted batch work.                                                          |
 
 A basis is `{ validAt?, recordedAt? }` in milliseconds since January 1, 1970 UTC. Both fields are explained in [Valid time and record time](/valid-time-and-record-time).
 
@@ -45,13 +45,13 @@ A basis is `{ validAt?, recordedAt? }` in milliseconds since January 1, 1970 UTC
 
 `ConfigStore.ConfigStore` from `@triplex-build/triplex/config` stores configuration versions, which are saved, unchangeable sets of configuration objects such as entity type definitions, and named references that point at them. A reference can have any name: the Console uses `test` and `live`, and the playground's Apply policy to account uses a reference named `playground-<account>`. The SDK calls a configuration version a snapshot, so a configuration version ID is `snapshot.id`.
 
-| Method                             | Returns                                                       | Notes                                                                                            |
-| ---------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Method                             | Returns                                                                         | Notes                                                                                                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `commit({ label, objects, ref? })` | The version as `snapshot`, the commit's `transaction` and the resulting `store` | Create version. With `ref`, the same commit points that name at the version. A commit with the same content as an existing version can return that version's ID. |
-| `setRef(name, snapshotId)`         | The version the name now points at                            | Publish version when `name` is `"live"`, or publish an earlier version again with an earlier ID. |
-| `resolveRef(name)`                 | The version the name points at, or `undefined`                |                                                                                                  |
-| `snapshotById(id)`                 | The version with that ID, or `undefined`                      |                                                                                                  |
-| `load()`                           | Every stored version, definition revision and name            | On the Datomic store in 0.1 this reads the whole configuration by entity type.                   |
+| `setRef(name, snapshotId)`         | The version the name now points at                                              | Publish version when `name` is `"live"`, or publish an earlier version again with an earlier ID.                                                                 |
+| `resolveRef(name)`                 | The version the name points at, or `undefined`                                  |                                                                                                                                                                  |
+| `snapshotById(id)`                 | The version with that ID, or `undefined`                                        |                                                                                                                                                                  |
+| `load()`                           | Every stored version, definition revision and name                              | On the Datomic store in 0.1 this reads the whole configuration by entity type.                                                                                   |
 
 [Entity types and versions](/entity-types-and-versions) explains the ideas, and [Manage entity types in code](/entity-types-in-code) and [Manage entity types at runtime](/entity-types-at-runtime) show each call with its output.
 

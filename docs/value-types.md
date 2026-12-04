@@ -571,17 +571,17 @@ Read the three lines in order. The save failed with `InvalidTripleError`. The er
 
 The message names the store that refused the value: `memory/kv` is the in-memory store the examples use, and the Datomic store that 0.1 runs on applies the same rules and names itself `datomic`. The message does not say which rule the value broke, so here are the rules by type. Read down the right-hand column for anything your own data might contain:
 
-| Type       | Refused                                                                                                                                     |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `string`   | Text over 1,048,576 bytes in UTF-8, text with a NUL character, text that is not well-formed Unicode such as half of an emoji                |
-| `number`   | `NaN`, infinity and negative zero                                                                                                           |
-| `integer`  | A JavaScript number, text not in the one standard form (leading zeros or a plus sign, such as `007`; `integer()` rewrites these for you), a value outside signed 64 bits |
-| `boolean`  | Anything other than `true` or `false`, including the text `"true"` and `null`                                                               |
-| `datetime` | An Invalid Date or any other value that is not finite, negative zero, a value outside a `Date`'s range                                      |
-| `ref`      | An empty ID, and the same limits as `string`                                                                                                |
+| Type       | Refused                                                                                                                                                                                                                                             |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `string`   | Text over 1,048,576 bytes in UTF-8, text with a NUL character, text that is not well-formed Unicode such as half of an emoji                                                                                                                        |
+| `number`   | `NaN`, infinity and negative zero                                                                                                                                                                                                                   |
+| `integer`  | A JavaScript number, text not in the one standard form (leading zeros or a plus sign, such as `007`; `integer()` rewrites these for you), a value outside signed 64 bits                                                                            |
+| `boolean`  | Anything other than `true` or `false`, including the text `"true"` and `null`                                                                                                                                                                       |
+| `datetime` | An Invalid Date or any other value that is not finite, negative zero, a value outside a `Date`'s range                                                                                                                                              |
+| `ref`      | An empty ID, and the same limits as `string`                                                                                                                                                                                                        |
 | `json`     | `undefined`, functions, symbols, `Date` and other class instances, `bigint`, cycles, `NaN`, infinity, negative zero, arrays with gaps, getters, properties that are not enumerable, keys or text the `string` rules refuse, nesting deeper than 128 |
-| `blob`     | A size that is negative, negative zero, not a whole number or above 9,007,199,254,740,991, a `filename` property set to `undefined`, text fields outside the `string` limits |
-| Any        | `null` in place of the value object (`json(null)` is a JSON value and is fine), a type name outside the eight, or extra properties on the value object |
+| `blob`     | A size that is negative, negative zero, not a whole number or above 9,007,199,254,740,991, a `filename` property set to `undefined`, text fields outside the `string` limits                                                                        |
+| Any        | `null` in place of the value object (`json(null)` is a JSON value and is fine), a type name outside the eight, or extra properties on the value object                                                                                              |
 
 ## Value types in the playground API and the Console
 

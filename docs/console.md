@@ -398,13 +398,13 @@ The Console uses **Create version** when you define an entity type. In **Configu
 
 Above every answer there is an answer line: **Position**, **Store**, **Round trip**, sometimes **Console**, and the number of requests. They are the reply fields from earlier, shown as labels. Hold the pointer over the request count to see each gateway route, the same list `.timing.calls` gave us:
 
-| Label        | Reply field          | What it measures                                             |
-| ------------ | -------------------- | ------------------------------------------------------------ |
+| Label        | Reply field          | What it measures                                                                                             |
+| ------------ | -------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Position     | `position`           | The reply's `position`: for most reads the state the answer was read from, for a write the commit's position |
-| Store        | `timing.serverMs`    | Time spent in the gateways, summed over the requests         |
-| Console      | `timing.consoleMs`   | Time the Console server spent working out the answer itself  |
-| Round trip   | `timing.roundTripMs` | Elapsed time on the machine running the Console server       |
-| _n_ requests | `timing.requests`    | How many gateway requests the answer took                    |
+| Store        | `timing.serverMs`    | Time spent in the gateways, summed over the requests                                                         |
+| Console      | `timing.consoleMs`   | Time the Console server spent working out the answer itself                                                  |
+| Round trip   | `timing.roundTripMs` | Elapsed time on the machine running the Console server                                                       |
+| _n_ requests | `timing.requests`    | How many gateway requests the answer took                                                                    |
 
 At the right end of the answer line is **Ask your assistant**. It opens two things: **Say this**, a sentence you could give an agent, and **It calls**, the exact tool name and input behind what is on screen, with **Copy sentence** and **Copy call** buttons. Copy the call and you can run the same read with `tool` in your terminal. This is the quickest way to turn something you found by clicking into a script or an agent instruction.
 

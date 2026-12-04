@@ -116,11 +116,11 @@ The two messages above are quoted from the gateway's source, because declaring n
 
 Here are the refusals from a declaration that you are most likely to meet. Each one is HTTP 409 and writes nothing. Three others are rarer: a list with a malformed or repeated attribute is refused with HTTP 400 `InvalidProtectedAttributes`, a database with no stored policy at all answers 409 `ProtectionPolicyUnknown`, and when the gateway cannot check its removal log it answers 503 `ErasureFrontierUnavailable`, which you can send again later.
 
-| Code                            | When you meet it                                                                      | What to do                                                         |
-| ------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `ProtectedScopeNeedsMigration`  | The database already holds a save.                                                    | Declare on a new database before its first save.                   |
-| `ProtectionPolicyMismatch`      | The list differs on a database-wide database, or the seal differs from the first one. | Send the original list and seal.                                   |
-| `ProtectedAttributeHoldsValues` | An attribute being added has held a value, live or withdrawn.                         | Protect a new attribute and move the values to it.                 |
+| Code                            | When you meet it                                                                                              | What to do                                                                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `ProtectedScopeNeedsMigration`  | The database already holds a save.                                                                            | Declare on a new database before its first save.                                                                   |
+| `ProtectionPolicyMismatch`      | The list differs on a database-wide database, or the seal differs from the first one.                         | Send the original list and seal.                                                                                   |
+| `ProtectedAttributeHoldsValues` | An attribute being added has held a value, live or withdrawn.                                                 | Protect a new attribute and move the values to it.                                                                 |
 | `ProtectionCatalogueNotReady`   | The database was created without the attribute catalogue, or the catalogue changed while the declaration ran. | Declare on a new database, which the 0.1 profile creates with one. In the second case, send the declaration again. |
 
 ## A save refused while a declaration is pending
@@ -201,11 +201,11 @@ What you give up is search by that value. You can still read a subject's protect
 
 A removal is one call: `DatomicClient.erase(db, commandId, selectors)`. A **selector** says which stored values to remove. There are three kinds, and this table shows what each one reaches:
 
-| Selector                  | What it removes                                                               |
-| ------------------------- | ----------------------------------------------------------------------------- |
-| `{ id }`                  | One assertion, by its assertion ID.                                           |
+| Selector                  | What it removes                                                                         |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| `{ id }`                  | One assertion, by its assertion ID.                                                     |
 | `{ entityId }`            | Every protected value ever saved on that exact entity ID, in every protected attribute. |
-| `{ entityId, attribute }` | Every value the subject has ever had in that one protected attribute.         |
+| `{ entityId, attribute }` | Every value the subject has ever had in that one protected attribute.                   |
 
 The words "ever had" matter, so it helps to look at a subject's whole history before choosing a selector. This program, run in the in-memory store, saves a name, an ID number and an address for our subject. Then it corrects a typo in the ID number and withdraws the address, and prints every row the subject's history holds. The host in this example would protect the ID number and the address, and the last column says so:
 

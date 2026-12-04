@@ -269,12 +269,12 @@ This one is refused, because the subject changed after the read. Nothing was sto
 
 The two errors call for opposite responses. This table is the rule to code into a retry loop. Read the middle column first: only the rows where the outcome is unknown are worth sending again unchanged.
 
-| Error                                                       | Was anything stored?       | What the retry loop does                                           |
-| ----------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------ |
+| Error                                                       | Was anything stored?       | What the retry loop does                                                                                                                                                                          |
+| ----------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `CommandAlreadyCommittedError`                              | Yes, by an earlier attempt | Stop. Read the first save and compare it with this change, as `saveOnceChecked` does. Return its receipt if it matches; if it does not, the ID was reused and this change needs a new command ID. |
-| `TransactionConflictError`                                  | No                         | Stop retrying. Read again and decide again.                        |
-| A `Timeout` or lost connection                              | Unknown                    | Send the same save with the same command ID.                       |
-| A `WriteError` that begins `Transaction outcome is unknown` | Unknown                    | The same as a timeout. This one comes only from the Datomic store. |
+| `TransactionConflictError`                                  | No                         | Stop retrying. Read again and decide again.                                                                                                                                                       |
+| A `Timeout` or lost connection                              | Unknown                    | Send the same save with the same command ID.                                                                                                                                                      |
+| A `WriteError` that begins `Transaction outcome is unknown` | Unknown                    | The same as a timeout. This one comes only from the Datomic store.                                                                                                                                |
 
 ## How long a command ID is kept
 
@@ -422,14 +422,14 @@ The message names the field. Replace the space with `-` or `:` and send it again
 
 Here is what each reply to a playground `save` means for a retry. Read the last column:
 
-| Reply                                               | What it means                                                                                         | What to do                                                                         |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| 200 with `duplicate: false`                         | This request made the save.                                                                           | Done.                                                                              |
-| 200 with `duplicate: true`                          | An earlier request with the same command ID and the same content made the save. This is its receipt.  | Done. Treat it as success.                                                         |
+| Reply                                               | What it means                                                                                                               | What to do                                                                         |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 200 with `duplicate: false`                         | This request made the save.                                                                                                 | Done.                                                                              |
+| 200 with `duplicate: true`                          | An earlier request with the same command ID and the same content made the save. This is its receipt.                        | Done. Treat it as success.                                                         |
 | 409 `CommandReused`                                 | The command ID belongs to a save for a different subject, with a different `expectedPosition`, or with different `changes`. | For a retry, resend the original request. For a new change, use a new `commandId`. |
-| 409 `StaleSave`                                     | Nothing was saved, because the subject changed after your read. The command ID was not stored either. | Read `current` again and decide again.                                             |
-| 400 `InvalidInput`                                  | Nothing was saved, because a field was refused.                                                       | Fix the field named in the message.                                                |
-| A timeout, a lost connection, or 500 `BackendError` | Unknown.                                                                                              | Resend the exact request to the same playground run.                               |
+| 409 `StaleSave`                                     | Nothing was saved, because the subject changed after your read. The command ID was not stored either.                       | Read `current` again and decide again.                                             |
+| 400 `InvalidInput`                                  | Nothing was saved, because a field was refused.                                                                             | Fix the field named in the message.                                                |
+| A timeout, a lost connection, or 500 `BackendError` | Unknown.                                                                                                                    | Resend the exact request to the same playground run.                               |
 
 ## Limits in 0.1
 
