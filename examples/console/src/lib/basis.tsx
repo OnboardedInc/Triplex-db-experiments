@@ -15,8 +15,16 @@ export type BasisState = { recorded: Recorded; valid: Valid };
 const LATEST: BasisState = { recorded: { mode: "latest" }, valid: { mode: "now" } };
 
 export function parseBasis(params: URLSearchParams): BasisState {
-  const r = params.get("recorded");
-  const v = params.get("valid");
+  // [DX-FIX1] Why: older tool replies used their input field names in URLs.
+  // Rejected: requiring callers to regenerate saved Console links.
+  const legacyInstant = (key: string) => {
+    const value = params.get(key);
+    if (!value || !/^\d+$/.test(value)) return value;
+    const date = new Date(Number(value));
+    return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+  };
+  const r = params.get("recorded") ?? params.get("position") ?? legacyInstant("recordedAt");
+  const v = params.get("valid") ?? legacyInstant("validAt");
   const recorded: Recorded =
     r && /^\d+$/.test(r)
       ? { mode: "position", position: Number(r) }
@@ -70,6 +78,9 @@ export function BasisProvider({ children }: { children: ReactNode }) {
           const next = new URLSearchParams(prev);
           next.delete("recorded");
           next.delete("valid");
+          next.delete("position");
+          next.delete("recordedAt");
+          next.delete("validAt");
           for (const [k, v] of Object.entries(basisParams(b))) next.set(k, v);
           return next;
         },

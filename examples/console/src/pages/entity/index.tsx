@@ -56,6 +56,7 @@ export function EntityPage() {
   const tab = search.get("tab") ?? "facts";
   const selected = search.get("e") ?? target?.entity ?? "";
   const attribute = search.get("attribute") ?? undefined;
+  const historyLimit = Number(search.get("limit"));
   const [sheet, setSheet] = useState<{ entity: string; attribute?: string } | null>(null);
   const set = (p: Record<string, string | undefined>) =>
     setSearch(
@@ -197,12 +198,17 @@ export function EntityPage() {
           )}
         </TabsContent>
         <TabsContent value="history" className="mt-4">
-          {read.facts.length ? (
+          {read.facts.length || attribute ? (
             <HistoryTab
               target={target}
               facts={read.facts}
               entity={selected}
               attribute={attribute}
+              limit={
+                Number.isInteger(historyLimit) && historyLimit >= 1 && historyLimit <= 2000
+                  ? historyLimit
+                  : 40
+              }
               onChange={(e, a) => set({ e, attribute: a || undefined })}
             />
           ) : (
@@ -210,15 +216,29 @@ export function EntityPage() {
           )}
         </TabsContent>
         <TabsContent value="time" className="mt-4">
-          {read.facts.length ? (
+          {read.facts.length || search.has("comparisonPosition") ? (
             <TimeTab
               target={target}
               facts={read.facts}
               entity={read.facts.some((f) => f.entity === selected) ? selected : target.entity}
               attribute={attribute}
               at={search.get("at") ?? undefined}
-              believed={search.get("believedPosition") ?? search.get("believed") ?? undefined}
-              onChange={(p) => set({ ...p, believedPosition: undefined })}
+              believed={
+                search.get("believedPosition") ??
+                search.get("believed") ??
+                (search.has("recordedAt") && basis.recorded.mode === "recordedAt"
+                  ? basis.recorded.at
+                  : undefined)
+              }
+              comparisonPosition={search.get("comparisonPosition") ?? undefined}
+              comparisonValid={search.get("comparisonValid") ?? undefined}
+              onChange={(p) =>
+                set(
+                  "believed" in p
+                    ? { ...p, believedPosition: undefined, recordedAt: undefined }
+                    : p,
+                )
+              }
             />
           ) : (
             <TableSkeleton />

@@ -90,6 +90,21 @@ test("OpenAPI and MCP list the same validated actions", async () => {
   assert.equal(minuteSaves(1439), 2364);
 });
 
+test("playground MCP advertises every writer and marks removal destructive", async () => {
+  const result = await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, () =>
+    assert.fail("Discovery must not invoke a tool"),
+  );
+  assert(result && "result" in result);
+  const { tools } = result.result as {
+    tools: { name: string; annotations: { readOnlyHint: boolean; destructiveHint: boolean } }[];
+  };
+  const writers = new Set(["save", "duplicate", "publish", "erase", "load"]);
+  for (const { name, annotations } of tools) {
+    assert.equal(annotations.readOnlyHint, !writers.has(name), name);
+    assert.equal(annotations.destructiveHint, name === "erase", name);
+  }
+});
+
 test("policy run polling accepts either ID spelling and reports both positions", async () => {
   const account = snapshotProfiles("small")[0]!;
   const subject = { accountId: account.id, subjectId: `acct/${account.id}/pl:00000001` };

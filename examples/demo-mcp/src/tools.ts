@@ -25,7 +25,15 @@ import {
   moveLive,
   VALUE_TYPES,
 } from "./releases.ts";
-import { caller, Demo, DemoError, entityKinds, stateFile, type Actor } from "./store.ts";
+import {
+  caller,
+  Demo,
+  DemoError,
+  entityKinds,
+  stateFile,
+  type Actor,
+  type ReadCut,
+} from "./store.ts";
 
 export type Group =
   | "The database"
@@ -63,6 +71,7 @@ export type Tool<S extends Shape = Shape> = {
   description: string;
   input: S;
   changes: boolean;
+  destructive?: true;
   run: (demo: Demo, input: z.infer<z.ZodObject<S>>) => Promise<object>;
   /** The console route that shows the same thing (path and query, no origin). */
   route: (input: z.infer<z.ZodObject<S>>, output: Record<string, unknown>) => string;
@@ -202,22 +211,21 @@ const questionCondition = z.object({
     .optional()
     .describe("For has: some (default), none, or a count comparison"),
 });
-const basisParams = (
-  b:
-    | {
-        validAt?: string | number | undefined;
-        recordedAt?: string | number | undefined;
-        position?: number | undefined;
-      }
-    | undefined,
-) =>
-  b
-    ? {
-        validAt: b.validAt as string | undefined,
-        recordedAt: b.recordedAt as string | undefined,
-        position: b.position,
-      }
-    : {};
+// [DX-FIX1] Why: links use the cut sent to the gateway, including the actual default valid instant.
+// Rejected: serializing the requested basis or substituting the database head for an explicit record time.
+function basisParams(out: Record<string, unknown>, key = "readBasis") {
+  const cut = out[key] as ReadCut | undefined;
+  if (cut)
+    return {
+      recorded:
+        cut.recordedAt === undefined
+          ? cut.recordedPosition
+          : new Date(cut.recordedAt).toISOString(),
+      valid: new Date(cut.validAt).toISOString(),
+    };
+  const holds = out["holdsFor"] as { position: number | null; validAt: string | null } | undefined;
+  return { recorded: holds?.position ?? undefined, valid: holds?.validAt ?? undefined };
+}
 const changeNote =
   " CHANGES THE DATABASE: a real, durable, synchronous commit through the write gateway. Refused unless the connection is a demo working copy.";
 
@@ -246,8 +254,8 @@ export const routes = {
   query: () => "/query",
   assistant: (toolName?: string) => `/assistant${toolName ? "#" + toolName : ""}`,
   // [DX-XQ8] The "Ask across subjects" page; ask carries the question so the link opens it filled in.
-  questions: (ask?: object) =>
-    `/questions${ask ? "?ask=" + encodeURIComponent(JSON.stringify(ask)) : ""}`,
+  questions: (ask: object, out: Record<string, unknown> = {}) =>
+    "/questions" + q({ ask: JSON.stringify(ask), ...basisParams(out) }),
 };
 
 /**
@@ -472,7 +480,7 @@ export const tools: Tool[] = [
     run: (d, a) => listEntities(d, a),
     route: (a, out) =>
       routes.types(a.type) +
-      q({ account: String(out["account"]), from: a.from, ...basisParams(a.basis) }),
+      q({ account: String(out["account"]), from: a.from, ...basisParams(out) }),
   }),
   tool({
     name: "read_entity",
@@ -492,10 +500,10 @@ export const tools: Tool[] = [
     },
     changes: false,
     run: (d, a) => readEntity(d, a),
-    route: (a) =>
-      routes.entity(a.entity, {
+    route: (a, out) =>
+      routes.entity(String(out["entity"]), {
         ...(a.asSubject ? { asSubject: 1 } : {}),
-        ...basisParams(a.basis),
+        ...basisParams(out),
       }),
   }),
   tool({
@@ -531,8 +539,8 @@ export const tools: Tool[] = [
       d.readSubject(a, a.attribute, a.basis ? await resolveBasis(d, a.basis) : undefined),
     route: (a, out) =>
       a.root
-        ? routes.entity(a.root, { asSubject: 1, ...basisParams(a.basis) })
-        : routes.subject(String(out["account"]), a.subject!, basisParams(a.basis)),
+        ? routes.entity(String(out["subjectId"]), { asSubject: 1, ...basisParams(out) })
+        : routes.subject(String(out["account"]), a.subject!, basisParams(out)),
   }),
   tool({
     name: "read_many_subjects",
@@ -540,13 +548,18 @@ export const tools: Tool[] = [
     group: "Subjects",
     sentences: ["Read subjects 50000 to 50015 of account-003 at one position."],
     description:
-      "Up to 16 subjects of one account read together at the identical position in one request (the read gateway's multi-root pull): facts and entities per subject.",
-    input: { account, subjects: z.array(z.number().int().min(0)).min(1).max(16) },
+      "Up to 16 subjects of one account read together at one basis in one request (the read gateway's multi-root pull): facts and entities per subject.",
+    input: { account, subjects: z.array(z.number().int().min(0)).min(1).max(16), basis },
     changes: false,
-    run: (d, a) => d.readManySubjects(a.account, a.subjects),
+    run: async (d, a) =>
+      d.readManySubjects(
+        a.account,
+        a.subjects,
+        a.basis ? (await resolveBasis(d, a.basis)).wire : undefined,
+      ),
     route: (a, out) =>
       routes.account(String(out["account"])) +
-      q({ subjects: a.subjects.join(","), position: out["position"] as number }),
+      q({ subjects: a.subjects.join(","), ...basisParams(out) }),
   }),
   tool({
     name: "read_subject_at",
@@ -579,15 +592,19 @@ export const tools: Tool[] = [
       return d.readSubjectAt(a, a.at, a.attribute, a.recordedAt, a.position);
     },
     route: (a, out) => {
+      const believed = basisParams(out, "believedBasis");
+      const current = basisParams(out);
       const extra = {
+        ...believed,
         tab: "time",
-        at: a.at,
+        at: believed.valid,
         attribute: a.attribute,
-        recordedAt: a.recordedAt,
-        believedPosition: a.position,
+        believed: believed.recorded,
+        comparisonPosition: current.recorded,
+        comparisonValid: current.valid,
       };
       return a.root
-        ? routes.entity(a.root, extra)
+        ? routes.entity(String(out["subjectId"]), { asSubject: 1, ...extra })
         : routes.subject(String(out["account"]), a.subject!, extra);
     },
   }),
@@ -601,6 +618,9 @@ export const tools: Tool[] = [
     input: {
       ...entityRef,
       attribute,
+      // [DX-FIX1] Why: replay history at the position named in its Console link.
+      // Rejected: preserving the link's label while reading history at head.
+      basis,
       limit: z
         .number()
         .int()
@@ -610,9 +630,20 @@ export const tools: Tool[] = [
         .describe("Rows to return, newest first kept; the total is always reported"),
     },
     changes: false,
-    run: (d, a) => d.fieldHistory(d.target(a as never), a.attribute, a.limit),
+    run: async (d, a) =>
+      d.fieldHistory(
+        d.target(a as never),
+        a.attribute,
+        a.limit,
+        a.basis ? (await resolveBasis(d, a.basis)).wire : undefined,
+      ),
     route: (a, out) =>
-      routes.entity(String(out["entity"]), { tab: "history", attribute: a.attribute }),
+      routes.entity(String(out["entity"]), {
+        tab: "history",
+        attribute: a.attribute,
+        ...basisParams(out),
+        limit: a.limit,
+      }),
   }),
   tool({
     name: "query",
@@ -621,6 +652,7 @@ export const tools: Tool[] = [
     sentences: ["Which tasks of subject 50000 are not complete?"],
     description:
       "Run a Triplex Datalog query (the public DatalogQuery JSON: find, where, and optionally aggregate, having, orderBy, limit, offset, rules) against one subject (default; pulled in one request, then evaluated by Triplex's in-memory engine, so joins, not, or, aggregates and recursive rules work), up to 16 subjects at one identical position, or the store directly (only when every where clause names a literal entity or compares values). Questions that would read every record are refused before anything is sent, with the reason. Exact integers are evaluated as numbers inside 53 bits." +
+      " A cursor continues the same query and source at the first page's basis. A mismatched or old-format cursor returns InvalidCursor. Start again without a cursor." +
       ' Example: {"query": {"find": ["?task"], "where": [["?p", ":placement/task", "?task"], ["not", ["?task", ":task/status", "complete"]]]}, "from": {"subject": {"account": "account-003", "subject": 50000}}}',
     input: {
       query: z
@@ -650,12 +682,12 @@ export const tools: Tool[] = [
       cursor: z
         .string()
         .optional()
-        .describe("The cursor of the previous page; the next page is read at the same position"),
+        .describe("Cursor from the previous page of the same query and source"),
       explain: z.boolean().default(false).describe("Include the plan"),
     },
     changes: false,
     run: (d, a) => runQuery(d, a as never),
-    route: () => routes.query(),
+    route: (_a, out) => routes.query() + q(basisParams(out)),
   }),
   tool({
     name: "save_facts",
@@ -833,6 +865,7 @@ export const tools: Tool[] = [
     route: (a, out) =>
       routes.entity(String((out["subject"] as { root: string }).root), {
         tab: "derivations",
+        ...basisParams(out),
         ...(a.compareToPosition !== undefined ? { compare: a.compareToPosition } : {}),
       }),
   }),
@@ -845,6 +878,7 @@ export const tools: Tool[] = [
       "Remove protected values for the playground's example subject and verify the result. For other subjects or connections, explains whether protected values can be removed.",
     input: { account, subject },
     changes: true,
+    destructive: true,
     run: (d, a) => d.removeOnRequest(a.account, a.subject),
     route: () => routes.about() + "?tab=limits",
   }),
@@ -871,7 +905,7 @@ export const tools: Tool[] = [
     },
     changes: false,
     run: (d, a) => listKinds(d, a),
-    route: (a) => routes.questions({ account: a.account }),
+    route: (_a, out) => routes.questions({ account: out["account"] }, out),
   }),
   tool({
     name: "describe_kind",
@@ -906,8 +940,11 @@ export const tools: Tool[] = [
     },
     changes: false,
     run: (d, a) => describeKind(d, a),
-    route: (a) =>
-      routes.questions({ account: a.account, kind: { prefix: a.prefix, shape: a.shape } }),
+    route: (a, out) =>
+      routes.questions(
+        { account: out["account"], kind: { prefix: a.prefix, shape: a.shape } },
+        out,
+      ),
   }),
   tool({
     name: "indexed_attributes",
@@ -980,8 +1017,11 @@ export const tools: Tool[] = [
     },
     changes: false,
     run: (d, a) => listIds(d, a),
-    route: (a) =>
-      routes.questions({ account: a.account, kind: { prefix: a.prefix, shape: a.shape } }),
+    route: (a, out) =>
+      routes.questions(
+        { account: out["account"], kind: { prefix: a.prefix, shape: a.shape } },
+        out,
+      ),
   }),
   tool({
     name: "ask_across_subjects",
@@ -1115,19 +1155,21 @@ export const tools: Tool[] = [
           }
         : out;
     },
-    route: (a) =>
-      routes.questions({
-        account: a.account,
-        kind: a.kind,
-        where: a.where,
-        anyOf: a.anyOf,
-        result: a.result,
-        order: a.order,
-        limit: a.result === "top" ? a.limit : undefined,
-        columns: a.columns,
-        of: a.of,
-        basis: a.basis,
-      }),
+    route: (a, out) =>
+      routes.questions(
+        {
+          account: out["account"],
+          kind: a.kind,
+          where: a.where,
+          anyOf: a.anyOf,
+          result: a.result,
+          order: a.order,
+          limit: a.result === "top" ? a.limit : undefined,
+          columns: a.columns,
+          of: a.of,
+        },
+        out,
+      ),
   }),
 ];
 
@@ -1136,7 +1178,7 @@ export const annotations = (t: Tool) =>
   t.changes
     ? ({
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: t.destructive === true,
         idempotentHint: false,
         openWorldHint: false,
       } as const)

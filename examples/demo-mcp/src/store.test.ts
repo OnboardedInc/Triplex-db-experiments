@@ -4,12 +4,112 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { ConfigStore } from "@triplex-build/triplex/config";
+import { Option } from "effect";
 import { releaseAttributeKey } from "../../shared/console-attributes.ts";
 import { DemoError } from "./errors.ts";
 import { adaptExample } from "./query.ts";
 import { configOf } from "./releases.ts";
 import { Demo, loadConnection, type Connection, type Target } from "./store.ts";
-import { errorOf, runTool } from "./tools.ts";
+import { catalogue, errorOf, runTool, tools } from "./tools.ts";
+
+test("Console advertises every writer and marks removal destructive", () => {
+  const writers = new Set([
+    "define_entity_type",
+    "move_live",
+    "create_entity",
+    "save_facts",
+    "correct_past_value",
+    "retire_fact",
+    "remove_on_request",
+  ]);
+  for (const tool of catalogue().tools) {
+    assert.equal(tool.changes, writers.has(tool.name), tool.name);
+    assert.equal(tool.annotations.readOnlyHint, !writers.has(tool.name), tool.name);
+    assert.equal(tool.annotations.destructiveHint, tool.name === "remove_on_request", tool.name);
+  }
+  assert.deepEqual(
+    tools.filter((tool) => tool.changes).map((tool) => tool.name),
+    [...writers],
+  );
+});
+
+test("query cursors continue at their original basis and refuse a different query or source", async () => {
+  const root = "acct/example/pl:00000001";
+  const validAt = Date.UTC(2020, 1, 11, 1, 2, 3);
+  let head = 7;
+  let reads = 0;
+  const demo = Object.assign(Object.create(Demo.prototype) as Demo, {
+    connection: { roster: [] },
+    measure: (work: () => Promise<unknown>) => work(),
+    head: async () => ({ position: head }),
+    validNow: () => validAt,
+    reader: {
+      readDemandWorld: async (_scope: string, entity: string, basis: unknown) => {
+        reads++;
+        assert.equal(entity, root);
+        assert.deepEqual(basis, { recordedPosition: 7, validAt });
+        return {
+          entities: 1,
+          triples: ["first", "second"].map((value) => ({
+            entityId: root,
+            attribute: ":subject/note",
+            value: { type: "string", value },
+            validFrom: 0,
+            validTo: Option.none(),
+            entityType: Option.none(),
+          })),
+        };
+      },
+    },
+  });
+  const input = {
+    query: {
+      find: ["?note"],
+      where: [["?subject", ":subject/note", "?note"]],
+      orderBy: [{ variable: "?note", direction: "asc" }],
+    },
+    from: { subject: { root } },
+    pageSize: 1,
+  };
+  const first = (await runTool("query", input, "console", demo)) as {
+    bindings: unknown[];
+    cursor: string;
+  };
+  assert.deepEqual(first.bindings, [{ "?note": "first" }]);
+  assert.ok(first.cursor);
+  head = 8;
+  const next = await runTool(
+    "query",
+    {
+      ...input,
+      query: { where: input.query.where, orderBy: input.query.orderBy, find: input.query.find },
+      cursor: first.cursor,
+    },
+    "console",
+    demo,
+  );
+  assert.deepEqual((next as { bindings: unknown[] }).bindings, [{ "?note": "second" }]);
+  assert.equal((next as { position: number }).position, 7);
+
+  const old = Buffer.from(JSON.stringify({ position: 7, validAt, offset: 1 })).toString(
+    "base64url",
+  );
+  for (const different of [
+    { ...input, cursor: old },
+    { ...input, cursor: first.cursor, from: { subject: { root: root + "-other" } } },
+    {
+      ...input,
+      cursor: first.cursor,
+      query: { ...input.query, where: [["?subject", ":subject/name", "?note"]] },
+    },
+  ]) {
+    await assert.rejects(
+      runTool("query", different, "console", demo),
+      (error) => errorOf(error).error.code === "InvalidCursor",
+    );
+  }
+  assert.equal(reads, 2);
+});
 
 test("version attribute names start with a letter after the slash", () => {
   assert.equal(releaseAttributeKey.test(":subject/note"), true);
