@@ -1555,3 +1555,13 @@ Orchestrator's reading: automatic policy evaluation (answers produced when facts
 > For protected fields in 0.1.1, the rule can't read from a protected field at all but it can read if the subject exists, right? In the future the I-9 would be a task not a field, right? You could look up if that I-9 exists and is set to completed because that would be protected. The I-9 tasks, like the Social Security number field, would be protected so you couldn't read on that essentially.
 >
 > For version 0.2 we should build in the "is a value present" one. That one would be added as well. I agree but that's for 0.2.
+
+## 2026-12-04 18:24 EST: time zones matter in policies; reads are "stored" and "evaluated" (verbatim)
+
+> The account's time zone absolutely does matter. With date times only you actually probably need date times with a time zone. The dates need to be time zone aware, each of them, because a customer might say, "In my time zone it has to be done by the 31st." How would you calculate it without knowing their time zone, right? If the U.S. government says you have until the 31st to complete this, you can't say, "Well actually, my time zone was set to UTC so it's still okay for me to complete it," right?
+>
+> Can we think more about the account's time zone and how time zones affect policies? I think we need to probably include them in the policies themselves too.
+>
+> You got the playback of my two kinds of read and yes I understand when they can be deferred. I guess instead of exact and predictive we can do stored versus evaluated, not evaluate now. It's just stored versus evaluated.
+>
+> What's the "two references in total" question? Can you explain it to me? I don't fully understand the "why" I didn't answer. Please help me understand it with examples and stuff, and the limitations, etc.
