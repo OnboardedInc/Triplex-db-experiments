@@ -1034,4 +1034,102 @@ test.describe("Console playground", () => {
     await expect(page.getByRole("heading", { name: "Current values" })).toBeVisible();
     await expect(page.locator("#position")).toHaveText(/^Position \d+$/);
   });
+
+  test("Changed since reads the new head on reopen and discards a closed dialog's reply", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(30_000);
+    const call = async (tool: string, data: object) => {
+      const response = await request.post(consoleUrl + "/api/tools/" + tool, {
+        headers: { origin: consoleUrl! },
+        data,
+      });
+      expect(response.ok(), await response.text()).toBeTruthy();
+      return response.json();
+    };
+    const baseline = await call("database_summary", {});
+    const after = baseline.position;
+    const isSummary = (input: { after?: number; summary?: boolean } | null) =>
+      input?.after === after && input.summary === true;
+
+    // [DX-CON4] Why: keep this browser inside the old cache window while real requests advance the head.
+    // Rejected: making the case depend on how fast the host finishes a save and reopens the dialog.
+    await page.clock.setFixedTime(Date.now());
+    await page.goto(consoleUrl + `/journal?after=${after}`);
+    const open = () => page.getByTestId("changed-since-open").click();
+    const dialog = page.getByRole("dialog");
+    const close = () => dialog.getByRole("button", { name: "Close", exact: true }).click();
+    const result = dialog.getByTestId("changed-since");
+    const reading = dialog.getByText(
+      `Reading the journal after position ${after.toLocaleString("en-US")}.`,
+    );
+    const readSummary = () =>
+      page.waitForResponse(
+        (r) => r.url().endsWith("/api/tools/change_feed") && isSummary(r.request().postDataJSON()),
+      );
+    const initial = readSummary();
+    await open();
+    expect(await (await initial).json()).toMatchObject({
+      after,
+      position: after,
+      database: { id: baseline.database.id },
+      subjectsChanged: 0,
+    });
+    await expect(result).toHaveText(/, 0 subjects changed\.$/);
+    await close();
+    await expect(dialog).toBeHidden();
+
+    const older = await holdToolReply(page, "**/api/tools/change_feed", isSummary);
+    try {
+      await open();
+      await expect(reading).toBeVisible();
+      await expect(result).toHaveCount(0);
+      await older.arrived;
+      const canceled = page.waitForEvent("requestfailed", {
+        predicate: (r) => r.url().endsWith("/api/tools/change_feed") && isSummary(r.postDataJSON()),
+      });
+      await close();
+      expect((await canceled).failure()?.errorText).toContain("ERR_ABORTED");
+      await expect(dialog).toBeHidden();
+
+      const entity = "acct/wide-2/pl:00000002";
+      const saved = await call("save_facts", {
+        entity,
+        changes: { ":subject/note": "Changed since reopen test" },
+      });
+      expect(saved.readbackMatches).toBe(true);
+      expect(saved.receipt.position).toBeGreaterThan(after);
+      expect(saved.database.id).toBe(baseline.database.id);
+
+      const fresh = await holdToolReply(page, "**/api/tools/change_feed", isSummary);
+      try {
+        const reply = readSummary();
+        await open();
+        await fresh.arrived;
+        await expect(reading).toBeVisible();
+        await expect(result).toHaveCount(0);
+        older.release();
+        await older.delivered;
+        await expect(reading).toBeVisible();
+        await expect(result).toHaveCount(0);
+
+        fresh.release();
+        const response = await reply;
+        expect(response.ok()).toBeTruthy();
+        expect(await response.json()).toMatchObject({
+          after,
+          position: saved.receipt.position,
+          database: { id: baseline.database.id },
+          subjectsChanged: 1,
+          subjects: [{ root: entity, lastPosition: saved.receipt.position }],
+        });
+        await expect(result).toHaveText(/, 1 subject changed\.$/);
+      } finally {
+        fresh.release();
+      }
+    } finally {
+      older.release();
+    }
+  });
 });

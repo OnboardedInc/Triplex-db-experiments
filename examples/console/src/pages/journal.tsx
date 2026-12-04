@@ -37,7 +37,7 @@ import {
 } from "@/components/console/states";
 import { useTool } from "@/hooks/use-tool";
 import { useReleaseLabels } from "@/lib/config";
-import { callTool } from "@/lib/api";
+import { callTool, type Answer } from "@/lib/api";
 import { accountDescription, useConnection, useTools } from "@/lib/catalogue";
 import { n, parseLoaderId, plural } from "@/lib/format";
 import type { Feed, FeedSummary } from "@/lib/types";
@@ -64,12 +64,6 @@ function ChangedSince({
 }) {
   const tools = useTools();
   const supported = tools.accepts("change_feed", "summary");
-  const summary = useTool<FeedSummary>(
-    "change_feed",
-    { after, summary: true },
-    { enabled: open && supported },
-  );
-  const state = summary.data;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
@@ -80,75 +74,105 @@ function ChangedSince({
             from the ordered journal.
           </DialogDescription>
         </DialogHeader>
-        {!supported ? (
-          <NotInCatalogue tool="change_feed with summary" what="Changed since" />
-        ) : summary.isPending ? (
-          <div className="flex items-center gap-2 text-sm">
-            <Spinner /> Reading the journal after position {n(after)}.
-          </div>
-        ) : summary.isError ? (
-          <ErrorAlert error={summary.error} onRetry={() => summary.refetch()} />
-        ) : state ? (
-          <div className="space-y-2">
-            <AnswerLine
-              answer={state}
-              call={{ name: "change_feed", input: { after, summary: true } }}
-              label="Head"
-              sentence={`Who changed since position ${n(after)}?`}
-            />
-            <p className="text-sm" data-testid="changed-since">
-              {n(state.transactionsRead)} transactions read in {plural(state.pages, "page")},{" "}
-              {plural(state.subjectsChanged, "subject")} changed.
-              {!state.complete &&
-                " Stopped after the page limit; ask again from the last position shown."}
-            </p>
-            <DataTable
-              dense
-              rowKey={(r) => r.subject}
-              data={state.subjects}
-              empty={`No transactions after position ${n(after)}.`}
-              columns={[
-                {
-                  accessorKey: "subject",
-                  header: "Subject",
-                  cell: (c) => {
-                    const to = subjectLink(c.row.original.root);
-                    return to ? (
-                      <Link className="hover:underline" to={to} onClick={() => onOpenChange(false)}>
-                        {c.row.original.subject}
-                      </Link>
-                    ) : (
-                      <span>{c.row.original.subject}</span>
-                    );
-                  },
-                },
-                {
-                  accessorKey: "transactions",
-                  header: "Transactions",
-                  cell: (c) => (
-                    <span className="tabular-nums">{n(c.row.original.transactions)}</span>
-                  ),
-                },
-                {
-                  accessorKey: "factsChanged",
-                  header: "Facts changed",
-                  cell: (c) => (
-                    <span className="tabular-nums">{n(c.row.original.factsChanged)}</span>
-                  ),
-                },
-                {
-                  accessorKey: "lastPosition",
-                  header: "Last position",
-                  cell: (c) => (
-                    <span className="tabular-nums">{n(c.row.original.lastPosition)}</span>
-                  ),
-                },
-              ]}
-            />
-          </div>
-        ) : null}
+        {open &&
+          (supported ? (
+            <ChangedSinceResult key={after} after={after} close={() => onOpenChange(false)} />
+          ) : (
+            <NotInCatalogue tool="change_feed with summary" what="Changed since" />
+          ))}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function ChangedSinceResult({ after, close }: { after: number; close: () => void }) {
+  const [result, setResult] = useState<{ answer: Answer<FeedSummary> } | { error: unknown }>();
+  const [attempt, setAttempt] = useState(0);
+  // [DX-CON4] Why: each open asks what changed up to the head at that read.
+  // Rejected: reusing a cached summary keyed only by the starting position.
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    void callTool<FeedSummary>("change_feed", { after, summary: true }, signal).then(
+      (answer) => {
+        if (!signal.aborted) setResult({ answer });
+      },
+      (error: unknown) => {
+        if (!signal.aborted) setResult({ error });
+      },
+    );
+    return () => controller.abort();
+  }, [after, attempt]);
+
+  if (!result)
+    return (
+      <div className="flex items-center gap-2 text-sm" role="status">
+        <Spinner /> Reading the journal after position {n(after)}.
+      </div>
+    );
+  if ("error" in result)
+    return (
+      <ErrorAlert
+        error={result.error}
+        onRetry={() => {
+          setResult(undefined);
+          setAttempt((value) => value + 1);
+        }}
+      />
+    );
+  const state = result.answer;
+  return (
+    <div className="space-y-2">
+      <AnswerLine
+        answer={state}
+        call={{ name: "change_feed", input: { after, summary: true } }}
+        label="Head"
+        sentence={`Who changed since position ${n(after)}?`}
+      />
+      <p className="text-sm" data-testid="changed-since">
+        {n(state.transactionsRead)} transactions read in {plural(state.pages, "page")},{" "}
+        {plural(state.subjectsChanged, "subject")} changed.
+        {!state.complete &&
+          " Stopped after the page limit; ask again from the last position shown."}
+      </p>
+      <DataTable
+        dense
+        rowKey={(r) => r.subject}
+        data={state.subjects}
+        empty={`No transactions after position ${n(after)}.`}
+        columns={[
+          {
+            accessorKey: "subject",
+            header: "Subject",
+            cell: (c) => {
+              const to = subjectLink(c.row.original.root);
+              return to ? (
+                <Link className="hover:underline" to={to} onClick={close}>
+                  {c.row.original.subject}
+                </Link>
+              ) : (
+                <span>{c.row.original.subject}</span>
+              );
+            },
+          },
+          {
+            accessorKey: "transactions",
+            header: "Transactions",
+            cell: (c) => <span className="tabular-nums">{n(c.row.original.transactions)}</span>,
+          },
+          {
+            accessorKey: "factsChanged",
+            header: "Facts changed",
+            cell: (c) => <span className="tabular-nums">{n(c.row.original.factsChanged)}</span>,
+          },
+          {
+            accessorKey: "lastPosition",
+            header: "Last position",
+            cell: (c) => <span className="tabular-nums">{n(c.row.original.lastPosition)}</span>,
+          },
+        ]}
+      />
+    </div>
   );
 }
 
