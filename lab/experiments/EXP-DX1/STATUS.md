@@ -8867,3 +8867,10 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Docs build broke on Docker format braces inside inline code; three commands moved to code blocks; 37 pages verified.
 - Lab: `exp/DX-INT1` and the docs branch at `c1470bc76`. Private repository `main` at `4a4c8f8` (docs only; tag v0.1.0 unchanged). Hosted docs redeployed; an unauthenticated request still gets 302.
 - Console builders DX-CON4 (polish, phase 1) and DX-CON5 (create tools) still running.
+
+## 2026-12-04 14:50 EST: Console polish, phase 1, merged
+
+- DX-CON4 reviewed FIT at the third recheck (`492dfa31d`); merged onto `exp/DX-INT1` as `e302b7ce2`; private repository `main` at `e7960bc` (tag v0.1.0 unchanged).
+- Found on the way: Query's Pin on a past read did not keep the exact moment read in v0.1.0; fixed on this line.
+- Exported full check failed once on a 5-second timeout in `rowText.test.ts` while a builder was running on the Mac; passed on an unchanged retry; packages identical to the release.
+- DX-CON5 (create tools) NOT FIT with seven findings; fix round running. DX-CON6 mock-ups round 4 delivered (80 screens, subject slide-over).
