@@ -12,7 +12,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { loadConnection, stateFile } from "./store.ts";
-import { byName, catalogue, errorOf, runTool, toJson } from "./tools.ts";
+import { byName, catalogue, currentDemo, errorOf, runTool, toJson } from "./tools.ts";
 
 let port = Number(process.argv[2] ?? 28580);
 if (
@@ -87,11 +87,13 @@ function send(res: ServerResponse, status: number, body: unknown) {
 }
 
 /** The connection in words. Endpoints (the local forward ports) are left out. */
-function connectionView() {
+async function connectionView() {
   const c = loadConnection();
   const { writeUrl: _w, readUrl: _r, playground, ...rest } = c;
+  const roster = playground ? (await currentDemo().roster()).accounts : c.roster;
   return {
     ...rest,
+    roster,
     ...(playground
       ? { playground: { validAt: playground.validAt, removalExample: playground.removalExample } }
       : {}),
@@ -101,7 +103,7 @@ function connectionView() {
       : c.kind === "1b"
         ? "The 1 billion record database (working copy)"
         : "Small database on this Mac (working copy)",
-    subjects: c.roster.reduce((n, r) => n + r.subjects, 0),
+    subjects: roster.reduce((n, r) => n + r.subjects, 0),
     recordTimeRange: {
       first: iso(Number(c.clocks?.["seedRecordedAt"] ?? NaN)),
       lastAtBringUp: iso(c.lastRecordedAtBringUp ?? Number(c.clocks?.["lastRecordedAt"] ?? NaN)),
@@ -163,7 +165,7 @@ const server = createServer(async (req, res) => {
       );
     if (req.method === "GET" && path === "/api/connection") {
       try {
-        return send(res, 200, connectionView());
+        return send(res, 200, await connectionView());
       } catch (error) {
         return send(res, 503, {
           error: {

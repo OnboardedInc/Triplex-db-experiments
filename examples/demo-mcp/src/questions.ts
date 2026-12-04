@@ -231,7 +231,7 @@ export function indexedAttributes(
   input: { account: string | number; kind?: Kind | undefined },
 ) {
   return demo.measure(async () => {
-    const account = checkAccount(demo, input.account);
+    const account = await checkAccount(demo, input.account);
     const d = await declaration(demo);
     const kind = input.kind ? checkKind(input.kind) : undefined;
     const seen = kind
@@ -333,9 +333,9 @@ export function kindLabel(kind: Kind): string {
   return kind.shape ? `${name} (${kind.shape})` : name;
 }
 
-function checkAccount(demo: Demo, account: string | number) {
+async function checkAccount(demo: Demo, account: string | number) {
   // Accounts come from the database's roster, so a picker offers every account and a typo is refused by name.
-  return demo.account(account).account;
+  return (await demo.account(account)).account;
 }
 
 function checkKind(kind: Kind): Kind {
@@ -380,7 +380,7 @@ export type ListIdsInput = {
  */
 export function listIds(demo: Demo, input: ListIdsInput) {
   return demo.measure(async () => {
-    const account = checkAccount(demo, input.account);
+    const account = await checkAccount(demo, input.account);
     const kind = checkKind({ prefix: input.prefix ?? "", shape: input.shape });
     const result = input.result ?? "ids";
     const ceilingMs = Math.min(Math.max(input.ceilingMs ?? 10_000, 100), 60_000);
@@ -460,7 +460,7 @@ export function listKinds(
   input: { account: string | number; basis?: Basis | undefined; ceilingMs?: number | undefined },
 ) {
   return demo.measure(async () => {
-    const account = checkAccount(demo, input.account);
+    const account = await checkAccount(demo, input.account);
     const base = `acct/${account}/`;
     const basis = await idListBasis(demo, input.basis);
     const perKindMs = Math.min(Math.max(input.ceilingMs ?? 3000, 100), 20_000);
@@ -600,7 +600,7 @@ export function describeKind(
   },
 ) {
   return demo.measure(async () => {
-    const account = checkAccount(demo, input.account);
+    const account = await checkAccount(demo, input.account);
     const kind = checkKind({ prefix: input.prefix, shape: input.shape });
     const sample = Math.min(Math.max(input.sample ?? 24, 1), 200);
     const basis = await resolveBasis(demo, input.basis ?? {});
@@ -946,7 +946,7 @@ const MAX_ROWS_TO_END = 5000;
  */
 export function askAcross(demo: Demo, input: AskInput) {
   return demo.measure(async () => {
-    const account = checkAccount(demo, input.account);
+    const account = await checkAccount(demo, input.account);
     const kind = checkKind(input.kind);
     const result = input.result ?? "list";
     const mode = input.mode ?? "fill";

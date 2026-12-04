@@ -303,7 +303,54 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
       await call("retire_fact", { entity: root, attribute: note }, (b) =>
         assert.equal(b.retiredFromCurrent, true),
       );
-      assert.equal(observed.size, 27);
+      // [DX-CON5] Why: exercise both new tools after the seeded checks and read back their live roster.
+      // Rejected: counting catalogue entries without making and verifying the commits.
+      const newAccount = "release-gate";
+      const createdAccount = await call(
+        "create_account",
+        { account: newAccount, name: "Release Gate" },
+        (b) => {
+          assert.equal(b.entity, `acct/${newAccount}/directory`);
+          assert.equal(b.receipt.position, b.position);
+          assert.equal(b.readbackMatches, true);
+          assert.equal(new URL(b.consoleUrl).pathname, `/accounts/${newAccount}`);
+        },
+      );
+      const subject = await call(
+        "create_subject",
+        { account: newAccount, name: "Field Coordinator", status: "Active" },
+        (b) => {
+          assert.equal(b.subject, 1);
+          assert.equal(b.subjectId, `acct/${newAccount}/pl:00000001`);
+          assert.equal(b.receipt.position, b.position);
+          assert(b.position > createdAccount.position);
+          assert.equal(b.readbackMatches, true);
+          assert.equal(new URL(b.consoleUrl).pathname, `/accounts/${newAccount}/subjects/1`);
+        },
+      );
+      const rosterResponse = await fetch(consoleUrl + "/api/connection");
+      assert.equal(rosterResponse.status, 200);
+      const roster = await rosterResponse.json();
+      assert.equal(roster.database, connection.database);
+      assert.equal(roster.roster.find((a) => a.account === newAccount)?.subjects, 1);
+      const apiResponse = await fetch(api + "/api/accounts", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      assert.equal(apiResponse.status, 200);
+      const apiRoster = await apiResponse.json();
+      assert(apiRoster.position >= subject.position);
+      assert.deepEqual(
+        apiRoster.records.find((a) => a.id === newAccount),
+        {
+          id: newAccount,
+          name: "Release Gate",
+          shape: "custom",
+          subjects: 1,
+        },
+      );
+      assert.equal(observed.size, 29);
       assert.deepEqual([...observed.keys()].sort(), catalogue.map((tool) => tool.name).sort());
     },
     async browser() {

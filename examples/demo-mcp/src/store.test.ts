@@ -14,9 +14,11 @@ import { byName, catalogue, errorOf, runTool, tools } from "./tools.ts";
 
 test("Console advertises every writer and marks removal destructive", () => {
   const writers = new Set([
+    "create_account",
     "define_entity_type",
     "move_live",
     "create_entity",
+    "create_subject",
     "save_facts",
     "correct_past_value",
     "retire_fact",
@@ -517,3 +519,316 @@ for (const attribute of [
     );
   });
 }
+
+// [DX-CON5] Why: exercise dispatch and commit construction against an isolated, versioned row fixture.
+// Rejected: testing only Zod (the storage domain and the time boundaries are checked later).
+function workingPlayground() {
+  const scope = '["triplex-scope-v1","test","test","console-unit",0]';
+  const validAt = Date.UTC(2020, 1, 11);
+  const url = "http://127.0.0.1:1";
+  const demo = new Demo({
+    version: "triplex-demo-connection/2",
+    kind: "toy",
+    playground: { validAt },
+    database: "s2-" + Buffer.from(scope).toString("base64url"),
+    scope,
+    writeUrl: url,
+    readUrl: url,
+    workingCopy: true,
+    recordsAtBringUp: 0,
+    headAtBringUp: 0,
+    physicalTAtBringUp: 0,
+    sealed: { head: 0, physicalT: 0, records: 0 },
+    roster: [],
+    clocks: null,
+    connectedAt: "",
+  });
+  type Row = Awaited<ReturnType<Demo["reader"]["rows"]>>[number];
+  const all: Row[] = [];
+  let position = 0;
+  let directoryReads = 0;
+  const rows: Demo["reader"]["rows"] = async (_db, raw) => {
+    const { entityIds, basis, history, pattern } = raw as {
+      entityIds: string[];
+      basis?: { recordedPosition?: number; validAt?: number };
+      history?: boolean;
+      pattern?: { attribute: string };
+    };
+    const p = basis?.recordedPosition ?? position;
+    const at = basis?.validAt;
+    return all.filter(
+      (r) =>
+        entityIds.includes(r.entity_id) &&
+        (!pattern || pattern.attribute === r.attribute) &&
+        r.recorded_position <= p &&
+        (history || r.retracted_position == null || r.retracted_position > p) &&
+        (at === undefined || (r.valid_from <= at && (r.valid_to == null || at < r.valid_to))),
+    );
+  };
+  const listIds: Demo["reader"]["listIds"] = async (db, request) => {
+    const p = request.basis?.recordedPosition ?? position;
+    if (request.account === "_system") directoryReads++;
+    const base = request.account === "_system" ? "_triplex/" : "acct/" + request.account + "/";
+    const prefix = base + (request.prefix ?? "");
+    const ids = [...new Set(all.filter((r) => r.recorded_position <= p).map((r) => r.entity_id))]
+      .filter(
+        (id) =>
+          id.startsWith(prefix) &&
+          (!request.after || id > request.after) &&
+          (!request.shape || /^pl:\d{8}$/.test(id.slice(base.length))),
+      )
+      .sort()
+      .slice(0, request.limit);
+    return {
+      database: db,
+      account: request.account,
+      position: p,
+      t: String(p),
+      head: position,
+      validAt: null,
+      trailingBy: 0,
+      result: request.result ?? "ids",
+      ids,
+      count: ids.length,
+      countExact: true,
+      examined: ids.length,
+      segmentsLoaded: 0,
+      scanMicros: 0,
+      stopped: "end",
+      next: null,
+    };
+  };
+  demo.reader.rows = demo.writer.rows = rows;
+  demo.reader.listIds = listIds;
+  demo.head = async () => ({ position, t: String(position) });
+  const transact = async (
+    ops: Parameters<Demo["transact"]>[0],
+    meta: Parameters<Demo["transact"]>[1],
+  ) => {
+    assert.equal(meta.actor, "proof");
+    assert(meta.commandId);
+    for (const check of meta.preconditions ?? []) {
+      assert.equal(check._tag, "EntityState");
+      if (check._tag !== "EntityState") continue;
+      const current = all.filter(
+        (r) => r.entity_id === check.entityId && r.retracted_position == null,
+      );
+      if (
+        current
+          .map((r) => r.id)
+          .sort()
+          .join() !== [...check.tripleIds].sort().join()
+      )
+        throw new DemoError("TransactionConflictError", "Entity changed");
+    }
+    const p = ++position;
+    for (const op of ops) {
+      if (op.op === "retract") {
+        const current = all.find((r) => r.id === op.id);
+        assert(current);
+        all.splice(all.indexOf(current), 1, { ...current, retracted_position: p, retracted_at: p });
+        continue;
+      }
+      assert.equal(op.op, "assert");
+      if (op.op !== "assert") continue;
+      const v = op.value;
+      all.push({
+        id: String(all.length).padStart(26, "0"),
+        entity_id: op.entityId,
+        entity_type: op.entityType ?? null,
+        attribute: op.attribute,
+        value_type: v.type,
+        value_string: ["string", "ref", "integer", "blob"].includes(v.type)
+          ? String(v.value)
+          : null,
+        value_number: v.type === "number" ? v.value : null,
+        value_boolean: v.type === "boolean" ? Number(v.value) : null,
+        value_datetime: v.type === "datetime" ? v.value : null,
+        value_json:
+          v.type === "json"
+            ? JSON.stringify(v.value)
+            : v.type === "blob"
+              ? JSON.stringify({
+                  mimeType: v.mimeType,
+                  size: v.size,
+                  ...(v.filename ? { filename: v.filename } : {}),
+                })
+              : null,
+        valid_from: op.validFrom ?? validAt,
+        valid_to: op.validTo ?? null,
+        recorded_at: p,
+        recorded_position: p,
+        retracted_at: null,
+        retracted_position: null,
+        tx_id: "tx-" + p,
+        created_by: null,
+        retract_tx_id: null,
+        schema_version: null,
+      });
+    }
+    return { txId: "tx-" + p, position: p, instant: p };
+  };
+  // The private commit path goes through the same gateway transaction as the public allocator.
+  demo.transact = transact as unknown as Demo["transact"];
+  const call = (name: string, input: object) =>
+    runTool(name, input, "proof", demo) as Promise<Record<string, any>>;
+  const refuses = (name: string, input: object, code: string) =>
+    assert.rejects(call(name, input), (error) => errorOf(error).error.code === code);
+  return { demo, all, call, refuses, validAt, directoryReads: () => directoryReads };
+}
+
+test("account and subject creation update the live directory and allocate distinct roots", async (t) => {
+  const { demo, call, refuses, directoryReads } = workingPlayground();
+  t.after(() => demo.close());
+  const account = "new-team";
+  for (const invalid of ["", "UPPER", "a/b", "-", "x".repeat(65)])
+    await refuses("create_account", { account: invalid, name: "Field Team" }, "InvalidInput");
+  await refuses("create_account", { account: "admin", name: "Field Team" }, "Reserved");
+  await refuses("create_account", { account, name: " " }, "InvalidValue");
+  await refuses("create_subject", { account, name: "One", status: "Active" }, "UnknownAccount");
+  const created = await call("create_account", { account, name: "Field Team" });
+  assert.equal(created["readbackMatches"], true);
+  assert.equal(created["position"], created["receipt"].position);
+  assert.equal(new URL(created["consoleUrl"]).pathname, "/accounts/" + account);
+  await refuses("create_account", { account, name: "Duplicate" }, "AlreadyExists");
+  assert.equal((await call("list_accounts", {}))["accounts"][0].subjects, 0);
+  await refuses("create_subject", { account, name: "One", status: "" }, "InvalidValue");
+  const results = await Promise.all(
+    ["One", "Two"].map((name) => call("create_subject", { account, name, status: "Active" })),
+  );
+  assert.deepEqual(results.map((r) => r["subject"]).sort(), [1, 2]);
+  for (const result of results) {
+    assert.equal(result["readbackMatches"], true);
+    assert.equal(result["account"], account);
+    assert.equal(
+      result["facts"].find((f: { attribute: string }) => f.attribute === ":subject/account").value,
+      `acct/${account}/directory`,
+    );
+    assert.equal(
+      new URL(result["consoleUrl"]).pathname,
+      `/accounts/${account}/subjects/${result["subject"]}`,
+    );
+    assert.equal((await demo.target({ entity: result["subjectId"] })).account, account);
+  }
+  const before = directoryReads();
+  await demo.withDirectory(async () => {
+    await Promise.all([demo.account(account), demo.account(account)]);
+    assert.equal(directoryReads(), before + 1);
+  });
+  assert.equal((await call("list_accounts", {}))["accounts"][0].subjects, 2);
+  await refuses(
+    "field_history",
+    { account, subject: 3, kind: "root", attribute: ":subject/name" },
+    "UnknownSubject",
+  );
+});
+
+test("all eight tagged value types round trip, and wrong values leave the record unchanged", async (t) => {
+  const { demo, call, refuses, all, validAt } = workingPlayground();
+  t.after(() => demo.close());
+  const account = "facts-team";
+  await call("create_account", { account, name: "Field Team" });
+  const { subjectId: entity } = await call("create_subject", {
+    account,
+    name: "One",
+    status: "Active",
+  });
+  const related = `acct/${account}/directory`;
+  const types = [
+    ["string", "ready", 1],
+    ["number", 1.25, "1.25"],
+    ["integer", "9223372036854775807", "9223372036854775808"],
+    ["boolean", false, 0],
+    ["datetime", validAt, 8.65e15],
+    ["ref", related, false],
+    ["json", { list: [null, 1, false] }, { list: [-0] }],
+    [
+      "blob",
+      { value: "file-digest", mimeType: "text/plain", size: 5, filename: "note.txt" },
+      { value: "file-digest", mimeType: "text/plain", size: -1 },
+    ],
+  ] as const;
+  for (const [type, good, bad] of types) {
+    const tagged = (v: unknown) =>
+      type === "blob" ? { type, ...(v as object) } : { type, value: v };
+    const attribute = ":example/" + type;
+    const before = all.length;
+    await refuses("save_facts", { entity, changes: { [attribute]: tagged(bad) } }, "InvalidValue");
+    assert.equal(all.length, before);
+    const result = await call("save_facts", { entity, changes: { [attribute]: tagged(good) } });
+    assert.equal(result["readbackMatches"], true, type);
+    assert.deepEqual(result["readback"][attribute], [type === "blob" ? tagged(good) : good]);
+  }
+  await refuses(
+    "save_facts",
+    { entity, changes: { ":example/ref": { type: "ref", value: related + "-missing" } } },
+    "UnknownReference",
+  );
+  for (const attribute of [":subject/account", ":subject/member"]) {
+    await refuses("save_facts", { entity, changes: { [attribute]: "other" } }, "InvalidAttribute");
+    await refuses("retire_fact", { entity, attribute }, "InvalidAttribute");
+  }
+});
+
+test("dated saves and retirement preserve both time axes and existing call shapes", async (t) => {
+  const { demo, call, refuses, all, validAt } = workingPlayground();
+  t.after(() => demo.close());
+  const account = "timeline-team";
+  await call("create_account", { account, name: "Field Team" });
+  const { subjectId: entity } = await call("create_subject", {
+    account,
+    name: "One",
+    status: "Active",
+  });
+  const attribute = ":example/timeline";
+  const timeline = { account, subject: 1, kind: "root" };
+  const save = (value: string, validFrom?: number) =>
+    call("save_facts", { ...timeline, changes: { [attribute]: value }, validFrom });
+  const read = async (position: number, validAt: number) =>
+    (
+      await demo.reader.rows(demo.db, {
+        entityIds: [entity],
+        basis: { recordedPosition: position, validAt },
+      })
+    )
+      .filter((row) => row.attribute === attribute)
+      .map((row) => row.value_string);
+  const past = await save("earlier", validAt - 4);
+  assert.equal(past["readbackMatches"], true);
+  const future = await save("future", validAt + 4);
+  assert.equal(future["readbackMatches"], true);
+  assert.deepEqual(await read(future["position"], validAt + 3), ["earlier"]);
+  assert.deepEqual(await read(future["position"], validAt + 4), ["future"]);
+  assert.deepEqual(await read(past["position"], validAt + 4), ["earlier"]);
+  const before = all.length;
+  await refuses(
+    "save_facts",
+    { entity, changes: { [attribute]: "overlap" }, validFrom: validAt - 1 },
+    "Conflict",
+  );
+  await refuses(
+    "save_facts",
+    { entity, changes: { [attribute]: "duplicate" }, validFrom: validAt + 4 },
+    "Conflict",
+  );
+  await refuses(
+    "save_facts",
+    { entity, changes: { [attribute]: "bad date" }, validFrom: validAt + 0.5 },
+    "InvalidInput",
+  );
+  assert.equal(all.length, before);
+  const closed = await call("retire_fact", { ...timeline, attribute, validTo: validAt - 2 });
+  assert.equal(closed["retiredFromCurrent"], true);
+  assert.deepEqual(await read(closed["position"], validAt - 3), ["earlier"]);
+  assert.deepEqual(await read(closed["position"], validAt - 2), []);
+  assert.deepEqual(await read(closed["position"], validAt + 4), ["future"]);
+  const defaultSave = await save("today");
+  assert.deepEqual(await read(defaultSave["position"], validAt), ["today"]);
+  assert.deepEqual(await read(defaultSave["position"], validAt + 4), ["future"]);
+  const laterClose = await call("retire_fact", { entity, attribute, validTo: validAt + 5 });
+  assert.deepEqual(await read(laterClose["position"], validAt + 4), ["future"]);
+  assert.deepEqual(await read(laterClose["position"], validAt + 5), []);
+  const defaultClose = await call("retire_fact", { entity, attribute });
+  assert.equal(defaultClose["retiredFromCurrent"], true);
+  await refuses("retire_fact", { entity, attribute }, "NothingToRetire");
+});

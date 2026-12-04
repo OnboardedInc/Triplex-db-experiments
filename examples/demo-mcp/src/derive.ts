@@ -209,7 +209,7 @@ export function evaluateDerivation(
         String((e as { message?: string }).message ?? e),
       );
     });
-    const s = demo.subjectOf(input);
+    const s = await demo.subjectOf(input);
     const b = await resolveBasis(demo, input.basis);
     const position = b.position ?? (await demo.head()).position;
     const spent = { ms: 0 };

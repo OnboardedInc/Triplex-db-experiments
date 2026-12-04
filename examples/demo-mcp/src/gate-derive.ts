@@ -45,7 +45,7 @@ let subject = Number(arg("--subject", "9"));
 let tool1 = await call("evaluate_derivation", { derivation, account, subject });
 while (!tool1["candidates"].length && subject + 1 < subjectCount)
   tool1 = await call("evaluate_derivation", { derivation, account, subject: ++subject });
-const root = demo.subjectIds(account, subject).root;
+const root = (await demo.subjectIds(account, subject)).root;
 
 // 1. The reference: the subject's facts read level by level by entity ID at one position, into a fresh copy.
 const position = tool1["position"] as number;

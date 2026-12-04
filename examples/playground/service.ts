@@ -26,6 +26,12 @@ import {
   withDatomicImportClock,
 } from "@triplex-build/triplex-datomic";
 import { Effect, Layer, ManagedRuntime, Scheduler } from "effect";
+import {
+  playgroundDirectories,
+  playgroundIdPage,
+  playgroundSubjectCount,
+  parseSubjectRoot,
+} from "../demo-mcp/src/store.ts";
 import { type Action, ActionError, type Payload, type Result } from "./actions.ts";
 import { attrs, currentAt, earlyAt, subjectAt, type Fixture, type Subject } from "./fixture.ts";
 import { observe, requestSamples } from "./timings.ts";
@@ -1010,14 +1016,26 @@ export class Playground {
     switch (action) {
       case "accounts": {
         const first = subjectId(this.fixture.accounts[0]!, 0);
-        return {
-          records: this.fixture.accounts.map(({ id, name, shape, count }) => ({
+        const position = await this.head();
+        const accounts = await playgroundDirectories(
+          this.reader,
+          this.db,
+          position,
+          this.fixture.currentAt,
+          [...this.accounts.keys()],
+        );
+        const records = [];
+        for (const { account: id, name } of accounts) {
+          records.push({
             id,
             name,
-            shape,
-            subjects: count,
-          })),
-          position: await this.head(),
+            shape: this.accounts.get(id)?.shape ?? "custom",
+            subjects: await playgroundSubjectCount(this.reader, this.db, position, id),
+          });
+        }
+        return {
+          records,
+          position,
           fixtureSha256: this.source.checksum,
           earlyPosition: this.earlyPosition,
           earlyAt: this.fixture.earlyAt,
@@ -1032,6 +1050,41 @@ export class Playground {
         };
       }
       case "subjects": {
+        const id = input.accountId!;
+        if (!this.accounts.has(id)) {
+          const position = await this.head();
+          const directory = await this.rows(`acct/${id}/directory`, position);
+          if (!directory.some((row) => row.attribute === ":account/name"))
+            throw new ActionError(404, "AccountNotFound", "Choose a playground account");
+          const offset = input.offset ?? 0;
+          const limit = input.limit ?? 100;
+          const subjects = [];
+          let cursor: string | undefined;
+          do {
+            const page = await playgroundIdPage(this.reader, this.db, position, {
+              account: id,
+              prefix: "pl:",
+              shape: "pl:{8 digits}",
+              limit: 1000,
+              ...(cursor === undefined ? {} : { cursor }),
+            });
+            subjects.push(...(page.ids ?? []));
+            cursor = page.next ?? undefined;
+          } while (cursor !== undefined && subjects.length <= offset + limit);
+          const records = [];
+          for (const subject of subjects.slice(offset, offset + limit)) {
+            const rows = await this.rows(subject, position);
+            records.push({
+              id: subject,
+              name: rows.find((r) => r.attribute === attrs.name)?.value_string ?? subject,
+            });
+          }
+          return {
+            records,
+            position,
+            nextOffset: subjects.length > offset + limit ? offset + limit : null,
+          };
+        }
         const account = this.account(input);
         const offset = input.offset ?? 0,
           limit = input.limit ?? 100;
@@ -1048,8 +1101,15 @@ export class Playground {
         };
       }
       case "current": {
-        const { subject } = this.subject(input);
         const position = await this.head();
+        const parsed = input.subjectId && parseSubjectRoot(input.subjectId);
+        if (parsed && parsed.account === input.accountId && !this.accounts.has(parsed.account)) {
+          const rows = await this.rows(input.subjectId!, position);
+          if (!rows.length)
+            throw new ActionError(404, "SubjectNotFound", "Choose a subject in this account");
+          return { records: fields(rows), position, validAt: this.fixture.currentAt };
+        }
+        const { subject } = this.subject(input);
         return {
           records: fields(await this.subjectRows(subject, position)),
           position,

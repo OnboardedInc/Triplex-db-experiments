@@ -35,7 +35,7 @@ const call = async (name: string, input: object) => {
     return { ok: false, value: { error: { code: (e as { code?: string }).code ?? (e as { _tag?: string })._tag, message: String((e as Error).message) } } as Record<string, any> };
   }
 };
-const ids = demo.subjectIds(account, subjectNo);
+const ids = await demo.subjectIds(account, subjectNo);
 const one = { subject: { account, subject: subjectNo } };
 
 // ---- 1. zero requests for a scan ----------------------------------------------------------------------------------
@@ -91,7 +91,8 @@ bare.close();
 // ---- 2. subject source equals store source for 20 anchored queries at one position ---------------------------------
 const pulled = await call("read_subject", { account, subject: subjectNo });
 const position = pulled.value["position"] as number;
-const entities = [...new Set((pulled.value["facts"] as { entity: string }[]).map((f) => f.entity))].map((e) => (e.startsWith("acct/") ? e : demo.account(account).namespace + e)).sort();
+const namespace = (await demo.account(account)).namespace;
+const entities = [...new Set((pulled.value["facts"] as { entity: string }[]).map((f) => f.entity))].map((e) => (e.startsWith("acct/") ? e : namespace + e)).sort();
 assert(entities.length >= 20, `subject has ${entities.length} entities`);
 const norm = (rows: Record<string, unknown>[]) => rows.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r).sort().map(([k, v]) => [k, String(v)])))).sort();
 let equal = 0;

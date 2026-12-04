@@ -17,7 +17,7 @@ import { Effect } from "effect";
 import { compile, snapshotFor, tagOf } from "./config.ts";
 import { DemoError } from "./errors.ts";
 import { configOf, kebab, setCreatedCounts } from "./releases.ts";
-import { currentActor, parseInstant, type Connection, type Demo } from "./store.ts";
+import { currentActor, displayText, parseInstant, type Connection, type Demo } from "./store.ts";
 
 export type Basis = {
   validAt?: string | number | undefined;
@@ -119,7 +119,7 @@ export const counterId = (account: string, type: string) => `acct/${account}/con
 export const entityIdFor = (account: string, type: string, n: number) =>
   `acct/${account}/${kebab(type)}:${pad8(n)}`;
 export function parseEntity(entity: string) {
-  const m = /^acct\/(account-\d{3})\/([a-z0-9-]+):(\d{8})$/.exec(entity);
+  const m = /^acct\/([A-Za-z0-9_-]{1,64})\/([a-z0-9-]+):(\d{8})$/.exec(entity);
   return m ? { account: m[1]!, prefix: m[2]!, number: Number(m[3]) } : undefined;
 }
 const reservedEntity = (e: string) =>
@@ -159,7 +159,8 @@ async function counter(demo: Demo, account: string, type: string) {
 /** Entities created per type and account: one request for the counters of every type in every account. */
 export async function createdCounts(demo: Demo, types: string[]) {
   if (!types.length) return {};
-  const accounts = demo.connection.roster.map((r) => r.account);
+  const accounts = (await demo.roster()).accounts.map((r) => r.account);
+  if (!accounts.length) return {};
   const ids = types.flatMap((t) => accounts.map((a) => counterId(a, t)));
   const rows = await demo.reader.rows(demo.db, {
     entityIds: ids,
@@ -284,20 +285,64 @@ export function createEntity(
     commandId?: string | undefined;
   },
 ) {
+  return createNumbered(demo, input);
+}
+
+export function createSubject(
+  demo: Demo,
+  input: { account: string | number; name: string; status: string },
+) {
+  demo.requirePlayground();
+  return createNumbered(demo, input);
+}
+
+// [DX-CON5] Why: subjects already use pl: roots without type tags or a published version.
+// Rejected: a second allocator or sending subject creation through the custom type codec.
+function createNumbered(
+  demo: Demo,
+  input: Parameters<typeof createEntity>[1] | Parameters<typeof createSubject>[1],
+) {
   demo.requireWorkingCopy();
   return demo.measure(async (): Promise<Record<string, unknown> & { position: number }> => {
-    const account = demo.account(input.account).account;
-    if (Object.keys(input.attributes).length > 20)
+    const account = (await demo.account(input.account)).account;
+    const custom = "type" in input ? input : undefined;
+    const subject = "name" in input ? input : undefined;
+    const type = custom?.type ?? "Subject";
+    if (custom && Object.keys(custom.attributes).length > 20)
       throw new DemoError("InvalidInput", "At most 20 attributes per save");
-    const { live, descriptor } = await liveType(demo, input.type);
-    const values = await decode(descriptor, input.attributes);
-    const references = await checkReferences(demo, descriptor, values as never);
+    const configuration = custom ? await liveType(demo, type) : undefined;
+    const values =
+      configuration && custom
+        ? await decode(configuration.descriptor, custom.attributes)
+        : undefined;
+    const references =
+      configuration && values
+        ? await checkReferences(demo, configuration.descriptor, values as never)
+        : [];
+    const validNow = subject ? demo.validNow() : Date.now();
     const validFrom =
-      input.validFrom === undefined ? Date.now() : parseInstant(input.validFrom, "validFrom");
-    const commandId = input.commandId ?? `console:create:${randomUUID()}`;
+      custom?.validFrom === undefined ? validNow : parseInstant(custom.validFrom, "validFrom");
+    const commandId = custom?.commandId ?? `console:create:${randomUUID()}`;
+    const facts = subject
+      ? ([
+          {
+            attribute: ":subject/name",
+            value: { type: "string", value: displayText(subject.name, "Name") },
+          },
+          {
+            attribute: ":subject/status",
+            value: { type: "string", value: displayText(subject.status, "Status") },
+          },
+          // The playground's shared working-copy client does not send a named account claim.
+          {
+            attribute: ":subject/account",
+            value: { type: "ref", value: `acct/${account}/directory` },
+          },
+        ] as const)
+      : [...values!].flatMap(([a, list]) => list.map((value) => ({ attribute: a.key, value })));
     // One process never races itself for a number: creates of one type in one account queue here. Another process's
     // create is caught by the counter precondition and retried (at most three times).
-    const key = counterId(account, input.type);
+    const key = counterId(account, type);
     const previous = queues.get(key) ?? Promise.resolve();
     let release!: () => void;
     const mine = new Promise<void>((ok) => (release = ok));
@@ -314,20 +359,21 @@ export function createEntity(
       let attempt = 0;
       for (;;) {
         attempt++;
-        const c = await counter(demo, account, input.type);
-        const number = c.next;
-        const entity = entityIdFor(account, input.type, number);
-        const ops: TransactOp[] = [];
-        for (const [a, list] of values)
-          for (const value of list)
-            ops.push({
-              op: "assert",
-              entityId: EntityId.make(entity),
-              entityType: input.type,
-              attribute: a.key,
-              value: value as never,
-              validFrom,
-            });
+        const c = await counter(demo, account, type);
+        const number = subject
+          ? await demo.nextSubjectNumber(account, c.next || undefined)
+          : c.next;
+        const entity = subject
+          ? `acct/${account}/pl:${pad8(number)}`
+          : entityIdFor(account, type, number);
+        const ops: TransactOp[] = facts.map(({ attribute, value }) => ({
+          op: "assert",
+          entityId: EntityId.make(entity),
+          ...(custom ? { entityType: type } : {}),
+          attribute,
+          value: value as never,
+          validFrom,
+        }));
         for (const r of c.rows.filter((x) => x.attribute === ":console/next"))
           ops.push({ op: "retract", id: TripleId.make(r.id) });
         ops.push({
@@ -340,7 +386,7 @@ export function createEntity(
           const result = await demo.transact(ops, {
             commandId,
             actor: currentActor(),
-            configSnapshot: live.id,
+            ...(configuration ? { configSnapshot: configuration.live.id } : {}),
             preconditions: [
               {
                 _tag: "EntityState",
@@ -350,12 +396,13 @@ export function createEntity(
               { _tag: "EntityState", entityId: EntityId.make(entity), tripleIds: [] },
             ],
           });
+          const readBasis = {
+            recordedPosition: result.position,
+            validAt: subject ? validFrom : Math.max(validFrom, Date.now()) + 1,
+          };
           const readRows = await demo.reader.rows(demo.db, {
             entityIds: [entity],
-            basis: {
-              recordedPosition: result.position,
-              validAt: Math.max(validFrom, Date.now()) + 1,
-            },
+            basis: readBasis,
             basisWaitMs: 2000,
           });
           const written = ops
@@ -372,11 +419,14 @@ export function createEntity(
             )
             .sort();
           return {
-            type: input.type,
+            type,
             account,
             entity,
             number,
-            release: { id: live.id, label: live.label },
+            ...(subject ? { subject: number, subjectId: entity } : {}),
+            ...(configuration
+              ? { release: { id: configuration.live.id, label: configuration.live.label } }
+              : {}),
             facts: readRows.map(factOf),
             references,
             receipt: {
@@ -389,7 +439,8 @@ export function createEntity(
             },
             readbackMatches:
               JSON.stringify(written) === JSON.stringify(back) &&
-              readRows.every((r) => r.entity_type === input.type),
+              readRows.every((r) => (custom ? r.entity_type === type : r.entity_type == null)),
+            ...(subject ? { readBasis } : {}),
             uniqueness: "not checked on this engine (gap G4)",
             position: result.position,
           };
@@ -425,7 +476,7 @@ export function listEntities(
   },
 ) {
   return demo.measure(async () => {
-    const account = demo.account(input.account).account;
+    const account = (await demo.account(input.account)).account;
     const { descriptor } = await liveType(demo, input.type);
     const c = await counter(demo, account, input.type);
     const from = Math.max(0, input.from ?? 0);

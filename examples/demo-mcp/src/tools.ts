@@ -10,6 +10,7 @@ import { evaluateDerivation } from "./derive.ts";
 import { runQuery } from "./query.ts";
 import {
   createEntity,
+  createSubject,
   listEntities,
   readEntity,
   recordTimeRangeError,
@@ -37,6 +38,7 @@ import {
   Demo,
   DemoError,
   entityKinds,
+  parseSubjectRoot,
   stateFile,
   type Actor,
   type ReadCut,
@@ -148,6 +150,16 @@ const entityRef = {
 };
 const scalar = z.union([z.string(), z.number(), z.boolean()]);
 const values = z.union([scalar, z.array(scalar).max(64)]);
+const taggedValue = z
+  .object({
+    type: z.string(),
+    value: z.json(),
+    mimeType: z.string().optional(),
+    size: z.number().optional(),
+    filename: z.string().optional(),
+  })
+  .strict();
+const writeDate = z.union([z.string(), z.number()]);
 const questionValue = z.union([
   z.string(),
   z.number(),
@@ -292,9 +304,20 @@ export const routes = {
  */
 export function rowRoute(d: Demo, id: string, position: number, validAtMs: number) {
   const at = { recorded: position, validAtMs };
-  const m = /^acct\/([^/]+)\/pl:(\d{8})$/.exec(id);
-  const known = m && d.connection.roster.some((r) => r.account === m[1]);
-  return known ? routes.subject(m![1]!, Number(m![2]), at) : routes.entity(id, at);
+  const root = parseSubjectRoot(id);
+  return root &&
+    (d.connection.playground || d.connection.roster.some((r) => r.account === root.account))
+    ? routes.subject(root.account, root.subject, at)
+    : routes.entity(id, at);
+}
+
+function savedRecordRoute(d: Demo, out: Record<string, unknown>, extra: Record<string, string>) {
+  const id = String(out["entity"]);
+  const at = basisParams(out);
+  const root = d.connection.playground && parseSubjectRoot(id);
+  return root
+    ? routes.subject(root.account, root.subject, { ...at, ...extra })
+    : routes.entity(id, { ...at, ...extra });
 }
 
 // ---- the catalogue ----------------------------------------------------------------------------------------------
@@ -338,11 +361,27 @@ export const tools: Tool[] = [
     group: "The database",
     sentences: ["List the accounts."],
     description:
-      "The accounts in the one database, each with its subject count and subject numbers, from the sealed roster that bring-up checked. Pass checkDirectories to also read each account's directory entity live (slower).",
+      "List accounts and subject counts. The playground reads live directory records and counts subject IDs. Other connections use the checked roster from bring-up. Pass checkDirectories to include a directory check.",
     input: { checkDirectories: z.boolean().default(false) },
     changes: false,
     run: (d, a) => d.listAccounts(a.checkDirectories),
     route: () => routes.home(),
+  }),
+  tool({
+    name: "create_account",
+    title: "Create an account",
+    group: "Changes",
+    sentences: ["Create account north-team with the name North Team in the playground."],
+    description:
+      'Create a playground account with a unique ID of 1 to 64 lowercase letters, digits or hyphens and a display name. Returns its directory ID, receipt and read-back. Example: {"account":"north-team","name":"North Team"}.' +
+      changeNote,
+    input: {
+      account: z.string().describe("New account ID, e.g. north-team"),
+      name: z.string().describe("Display name"),
+    },
+    changes: true,
+    run: (d, a) => d.createAccount(a.account, a.name),
+    route: (_a, out) => routes.account(String(out["account"])),
   }),
   tool({
     name: "list_entity_types",
@@ -468,7 +507,7 @@ export const tools: Tool[] = [
     group: "Entities",
     sentences: ["Add a review for subject 7 of account-003 with outcome pending."],
     description:
-      "Create one entity of a type you defined, in one of the ten accounts. Values are checked by the type (value type, required, cardinality; uniqueness is not enforced on this engine) with Triplex's EntityCodec, references must point at existing entities, and the entity gets the next number of its type in that account (acct/<account>/<type>:<8 digits>). One transaction writes its facts with the entity type set and the type's counter replaced, pinned to the published configuration version. Returns the entity, its number, the receipt and the read back." +
+      "Create one entity of a type you defined, in an existing account. Values are checked by the type (value type, required, cardinality; uniqueness is not enforced on this engine) with Triplex's EntityCodec, references must point at existing entities, and the entity gets the next number of its type in that account (acct/<account>/<type>:<8 digits>). One transaction writes its facts with the entity type set and the type's counter replaced, pinned to the published configuration version. Returns the entity, its number, the receipt and the read back." +
       changeNote,
     input: {
       type: z.string().describe("Entity type name, e.g. Review"),
@@ -489,6 +528,20 @@ export const tools: Tool[] = [
     changes: true,
     run: (d, a) => createEntity(d, a),
     route: (_a, out) => routes.entity(String(out["entity"])),
+  }),
+  tool({
+    name: "create_subject",
+    title: "Create a subject",
+    group: "Entities",
+    sentences: ["Create a subject named Field Coordinator with status Active in deep-1."],
+    description:
+      'Create the next numbered subject in an existing playground account. Saves its name, status and link to the account directory in one commit. Returns the subject ID, number, receipt and read-back. Example: {"account":"deep-1","name":"Field Coordinator","status":"Active"}.' +
+      changeNote,
+    input: { account, name: z.string(), status: z.string() },
+    changes: true,
+    run: (d, a) => createSubject(d, a),
+    route: (_a, out) =>
+      routes.subject(String(out["account"]), Number(out["subject"]), basisParams(out)),
   }),
   tool({
     name: "list_entities",
@@ -661,7 +714,7 @@ export const tools: Tool[] = [
     changes: false,
     run: async (d, a) =>
       d.fieldHistory(
-        d.target(a as never),
+        await d.target(a as never),
         a.attribute,
         a.limit,
         a.basis ? (await resolveBasis(d, a.basis)).wire : undefined,
@@ -727,22 +780,30 @@ export const tools: Tool[] = [
       "Set :task/field-0 on subject 7 of account-003 to reviewed.",
     ],
     description:
-      "Save new values for one entity from now on, guarded by the entity's exact current state; the earlier values stay true for the time before now. Give account, subject and the record selector (kind) for a loader-built subject's record with text values, or entity (for an entity of a type you defined, values are checked and typed by its type, and the write is pinned to the published configuration version). Returns the receipt (transaction, durable position, record time) and reads the values back at that position." +
+      'Save new values for one record from now or from validFrom. A value scheduled within one existing interval replaces its suffix. A new value in a gap ends at the next scheduled start, if any. To change a past value that already covers your date, use correct_past_value. Give an entity ID, or account, subject and kind. Untyped records accept plain text or a tagged value with type string, number, integer (signed 64-bit decimal text), boolean, datetime (epoch milliseconds or ISO date-time), ref (an existing entity ID), json or blob (hash in value, mimeType, size in bytes and optional filename). Typed records use the published configuration version. Returns the receipt and reads the facts back at the committed position and valid time. Playground example: {"entity":"acct/deep-1/pl:00000001","changes":{":crm/priority":{"type":"integer","value":"3"}}}.' +
       changeNote,
     input: {
       ...entityRef,
       changes: z
-        .record(z.string(), values)
+        .record(z.string(), z.union([values, taggedValue]))
         .describe('Attribute to new value (or values), e.g. {":review/outcome": "approved"}'),
+      validFrom: writeDate
+        .optional()
+        .describe("ISO date-time or epoch milliseconds. Defaults to now."),
     },
     changes: true,
     run: async (d, a) => {
-      const t = d.target(a as never);
+      const t = await d.target(a as never);
       if (Object.keys(a.changes).length > 20)
         throw new DemoError("InvalidInput", "At most 20 attributes per save");
-      return d.saveFacts(t, a.changes, await typingFor(d, t.entity, a.changes as never));
+      return d.saveFacts(
+        t,
+        a.changes,
+        await typingFor(d, t.entity, a.changes as never),
+        a.validFrom,
+      );
     },
-    route: (_a, out) => routes.entity(String(out["entity"]), { tab: "journal" }),
+    route: (_a, out, d) => savedRecordRoute(d, out, { tab: "facts" }),
   }),
   tool({
     name: "correct_past_value",
@@ -752,18 +813,18 @@ export const tools: Tool[] = [
       "We learned the outcome of review 12 of account-003 was approved from last Monday. Record that.",
     ],
     description:
-      "A valid-time correction: from a past date on, the attribute had a different value. One transaction retracts and asserts; nothing is erased. Shows both beliefs about that date: as recorded before the correction and as recorded after it. Give account, subject and the record selector (kind), or entity (typed by its type when it has one)." +
+      "Correct an existing value from a past date. Shows the value recorded before and after the correction at the same valid time. Give an entity ID, or account, subject and kind. Untyped records accept text or one tagged value in the same form as save_facts. Playground example: correct :subject/note on acct/deep-1/pl:00000001 as of 2020-01-07." +
       changeNote,
     input: {
       ...entityRef,
       attribute,
-      value: z.union([z.string(), z.number(), z.boolean()]),
+      value: z.union([scalar, taggedValue]),
       validFrom: z.string().describe("ISO date-time or epoch milliseconds in the past"),
     },
     changes: true,
     run: async (d, a) => {
-      const t = d.target(a as never);
-      const typed = await typingFor(d, t.entity, { [a.attribute]: a.value });
+      const t = await d.target(a as never);
+      const typed = await typingFor(d, t.entity, { [a.attribute]: a.value } as never);
       const value = typed?.values.get(a.attribute)?.[0];
       return d.correctPastValue(
         t,
@@ -788,17 +849,22 @@ export const tools: Tool[] = [
     group: "Changes",
     sentences: ["Retire :review/note on review 12 of account-003."],
     description:
-      "Stop a fact being current from now on: the live assertion is retracted and asserted again with its valid time ended now. It disappears from current reads; the time it was true stays in history and in earlier reads. Give account, subject and the record selector (kind), or entity." +
+      "End the values covering validTo (defaults to now). The end is exclusive and later scheduled values stay in place. Give an entity ID, or account, subject and kind. Playground example: retire :subject/note on acct/deep-1/pl:00000001 with validTo 2020-02-12." +
       changeNote,
-    input: { ...entityRef, attribute },
+    input: {
+      ...entityRef,
+      attribute,
+      validTo: writeDate
+        .optional()
+        .describe("Exclusive end, as an ISO date-time or epoch milliseconds"),
+    },
     changes: true,
     run: async (d, a) => {
-      const t = d.target(a as never);
+      const t = await d.target(a as never);
       const typed = await typingFor(d, t.entity, {});
-      return d.retireFact(t, a.attribute, typed?.configSnapshot);
+      return d.retireFact(t, a.attribute, typed?.configSnapshot, a.validTo);
     },
-    route: (a, out) =>
-      routes.entity(String(out["entity"]), { tab: "history", attribute: a.attribute }),
+    route: (a, out, d) => savedRecordRoute(d, out, { tab: "history", attribute: a.attribute }),
   }),
   tool({
     name: "change_feed",
@@ -1314,10 +1380,9 @@ export async function runTool(
     : undefined;
   if (unavailable) return { available: false, reason: unavailable };
   const input = z.object(t.input).parse(rawInput ?? {});
-  const out = (await caller.run({ actor }, () => t.run(demo, input as never))) as Record<
-    string,
-    unknown
-  >;
+  const out = (await caller.run({ actor }, () =>
+    demo.withDirectory(() => t.run(demo, input as never)),
+  )) as Record<string, unknown>;
   // Work the console did itself is counted apart from the store's time (DESIGN.md 7.3).
   if (typeof out["consoleMs"] === "number" && out["timing"]) {
     out["timing"] = { ...(out["timing"] as object), consoleMs: out["consoleMs"] };

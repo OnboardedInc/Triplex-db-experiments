@@ -375,7 +375,7 @@ export function runQuery(
     let pulled: Record<string, unknown>;
     let position: number;
     if ("subject" in input.from) {
-      const s = demo.subjectOf(input.from.subject);
+      const s = await demo.subjectOf(input.from.subject);
       const world = await demo.reader.readDemandWorld(demo.scope, s.root, b.wire);
       if (!world)
         throw new DemoError(
@@ -402,7 +402,9 @@ export function runQuery(
           "InvalidInput",
           "Several subjects are read at one exact position; give basis.position or leave the basis at latest",
         );
-      const roots = subjects.map((n) => demo.subjectIds(account, n).root);
+      const roots = (await Promise.all(subjects.map((n) => demo.subjectIds(account, n)))).map(
+        (s) => s.root,
+      );
       const found = await demo.reader.readHistoricalWorlds(demo.scope, roots, b.wire);
       if (!found)
         throw new DemoError("ReadDeclined", "The read gateway declined this batch; try again");
@@ -410,7 +412,7 @@ export function runQuery(
       position = found.position;
       pulled = {
         subjects: subjects.length,
-        account: demo.account(account).account,
+        account: (await demo.account(account)).account,
         facts: triples.length,
         entities: found.worlds.reduce((n, w) => n + w.entities, 0),
         identicalPosition: found.position,

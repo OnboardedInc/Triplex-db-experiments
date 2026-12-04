@@ -435,12 +435,10 @@ export class Stack {
         "TX2_LEAN_NATIVE_LOG=1",
         "-e",
         "TX2_LEAN_NATIVE_QUERY=1",
+        // [DX-CON5] Why: the API account list also counts subject IDs. Rejected: tying discovery to the Questions UI.
+        ...(role === "read" ? ["-e", "TX2_ID_LISTS=1"] : []),
         ...(this.#opts.consoleQuestions
-          ? [
-              "-e",
-              "TX2_CROSS_INDEX=1",
-              ...(role === "read" ? ["-e", "TX2_ID_LISTS=1", "-e", "TX2_SWEEP=1"] : []),
-            ]
+          ? ["-e", "TX2_CROSS_INDEX=1", ...(role === "read" ? ["-e", "TX2_SWEEP=1"] : [])]
           : []),
         ...(role === "read" && this.#opts.sweepShapes
           ? ["-e", `TX2_SWEEP_SHAPES=${this.#opts.sweepShapes}`]

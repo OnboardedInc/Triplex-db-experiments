@@ -170,7 +170,7 @@ async function subjects(offset: number) {
   );
   button("previous").disabled = page === 0;
   button("next").disabled = nextOffset == null;
-  await current();
+  if (select("subject").value) await current();
 }
 
 async function save(mode: "save" | "duplicate" | "stale") {
