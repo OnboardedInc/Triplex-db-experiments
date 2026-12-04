@@ -23,17 +23,19 @@ import {
   Capabilities,
   QueryExecutor,
   Runtime,
-  StorageAdapter,
   type TripleRow,
 } from "@triplex-build/triplex/runtime";
-import {
-  makeDatomicQueryExecutor,
-  makeDatomicStorageAdapter,
-  traceScheduler,
-} from "@triplex-build/triplex-datomic";
+import { makeDatomicQueryExecutor, traceScheduler } from "@triplex-build/triplex-datomic";
 import { Effect, Layer, ManagedRuntime, Scheduler } from "effect";
 import { DemoError } from "./errors.ts";
-import { isConflict, staleSave, type Demo, type WriteOptions } from "./store.ts";
+import {
+  atProtectedConsoleCut,
+  consoleStorage,
+  isConflict,
+  staleSave,
+  type Demo,
+  type WriteOptions,
+} from "./store.ts";
 import { configEntityTypes, type ConfigIds, type GuardedClient } from "./guard.ts";
 
 const S = ConfigStore.System;
@@ -80,6 +82,7 @@ const configWrite = new AsyncLocalStorage<{
 export class Config {
   readonly client: GuardedClient;
   readonly db: string;
+  private readonly scope: string;
   private readonly rt: Rt;
   private seen: Discovery | undefined;
   private known = {
@@ -100,12 +103,10 @@ export class Config {
   ) {
     this.client = client;
     this.db = db;
+    this.scope = scope;
     const definition = Runtime.define({
       name: "datomic",
-      storage: Layer.succeed(
-        StorageAdapter,
-        makeDatomicStorageAdapter(client, scope, { layout, serverRecordTime: true }),
-      ),
+      storage: consoleStorage(client, scope, { layout, serverRecordTime: true }),
       queries: Layer.succeed(QueryExecutor, makeDatomicQueryExecutor(client, scope)),
     });
     const triplex = definition.layer({ scope: scope as never, capabilities: Capabilities.none });
@@ -305,6 +306,7 @@ export class Config {
   ) {
     const commandId = write.commandId ?? `console:${label}:${randomUUID()}`;
     const preconditions: NonNullable<TransactionMeta["preconditions"]>[number][] = [];
+    let protectedWrite: { head: number; sequence: number } | undefined;
     if (write.expectedPosition !== undefined) {
       const expected = write.expectedPosition;
       const head = Number((await this.client.basis(this.db)).position.v);
@@ -333,19 +335,31 @@ export class Config {
           .join()
       )
         throw staleSave();
-      for (const entity of ids)
-        preconditions.push({
-          _tag: "EntityState",
-          entityId: EntityId.make(entity),
-          tripleIds: rows.filter((r) => r.entity_id === entity).map((r) => TripleId.make(r.id)),
-        });
+      const frontier = await this.client.erasureFrontier(this.db);
+      if (frontier.protected) protectedWrite = { head, sequence: frontier.seq };
+      else
+        for (const entity of ids)
+          preconditions.push({
+            _tag: "EntityState",
+            entityId: EntityId.make(entity),
+            tripleIds: rows.filter((r) => r.entity_id === entity).map((r) => TripleId.make(r.id)),
+          });
     }
     const context: NonNullable<ReturnType<typeof configWrite.getStore>> = {
       commandId,
       preconditions,
     };
     try {
-      const result = await configWrite.run(context, work);
+      const save = () => configWrite.run(context, work);
+      const result = protectedWrite
+        ? await atProtectedConsoleCut(
+            this.db,
+            this.scope,
+            protectedWrite.head,
+            protectedWrite.sequence,
+            save,
+          )
+        : await save();
       if (!context.transaction)
         throw new DemoError("Inconsistent", "No configuration receipt was acknowledged");
       return {

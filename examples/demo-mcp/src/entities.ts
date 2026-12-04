@@ -22,6 +22,7 @@ import {
   accountOfId,
   currentActor,
   displayText,
+  isConflict,
   parseInstant,
   parseValidInstant,
   receiptOf,
@@ -409,7 +410,7 @@ function createNumbered(
           (id) => !directory || id !== directoryId(account),
         );
         const referenceGuards = referenceIds.length
-          ? (await demo.entityStates(referenceIds, position)).guards
+          ? (await demo.entityStates(referenceIds, position, head)).guards
           : [];
         const number = subject
           ? await demo.nextSubjectNumber(account, c.next || undefined)
@@ -434,17 +435,21 @@ function createNumbered(
           value: { type: "integer", value: String(number + 1) } as never,
         });
         try {
-          const result = await demo.transact(ops, {
-            commandId,
-            actor: currentActor(),
-            ...(configuration ? { configSnapshot: configuration.live.id } : {}),
-            preconditions: [
-              ...c.guards,
-              ...(directory?.guards ?? []),
-              ...referenceGuards,
-              { _tag: "EntityState", entityId: EntityId.make(entity), tripleIds: [] },
-            ],
-          });
+          const result = await demo.guardedTransact(
+            ops,
+            {
+              commandId,
+              actor: currentActor(),
+              ...(configuration ? { configSnapshot: configuration.live.id } : {}),
+              preconditions: [
+                ...c.guards,
+                ...(directory?.guards ?? []),
+                ...referenceGuards,
+                { _tag: "EntityState", entityId: EntityId.make(entity), tripleIds: [] },
+              ],
+            },
+            head,
+          );
           const readBasis = {
             recordedPosition: result.position,
             validAt: subject ? validFrom : Math.max(validFrom, Date.now()) + 1,
@@ -493,15 +498,15 @@ function createNumbered(
           };
         } catch (error) {
           const tag = tagOf(error);
-          if (tag === "TransactionConflictError" && input.expectedPosition !== undefined)
-            throw staleSave();
-          if (tag === "TransactionConflictError" && attempt < 3) continue;
+          const conflict = isConflict(error);
+          if (conflict && input.expectedPosition !== undefined) throw staleSave();
+          if (conflict && attempt < 3) continue;
           if (tag === "CommandAlreadyCommittedError")
             throw new DemoError(
               "CommandAlreadyCommitted",
               `Command ${commandId} was already committed: ${String((error as { message?: string }).message ?? "")}`,
             );
-          if (tag === "TransactionConflictError")
+          if (conflict)
             throw new DemoError(
               "Conflict",
               "Another change reached this counter first three times. Try again.",

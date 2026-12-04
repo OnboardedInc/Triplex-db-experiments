@@ -14,6 +14,8 @@ import {
   EntityId,
   TripleId,
   Triples,
+  TransactionConflictError,
+  WriteError,
   integer,
   type TransactOp,
   type TransactionMeta,
@@ -38,6 +40,7 @@ import {
   makeDatomicStorageAdapter,
   acceptLoaderPositionRows,
   listIdsPage,
+  requireDatomicSourcePosition,
   withDatomicErasureSequence,
   ReadAtLeast,
   traceScheduler,
@@ -132,6 +135,50 @@ const round = (n: number) => Math.round(n * 100) / 100;
 const SEED_VALID_FROM = 1_700_000_000_000;
 
 type Store = ManagedRuntime.ManagedRuntime<Triples, never>;
+const protectedCut = new AsyncLocalStorage<{ scope: string; head: number }>();
+
+export function atProtectedConsoleCut<A>(
+  database: string,
+  scope: string,
+  head: number,
+  sequence: number,
+  work: () => A,
+): A {
+  return withDatomicErasureSequence(
+    sequence,
+    () => protectedCut.run({ scope, head }, work),
+    false,
+    database,
+  );
+}
+
+export function consoleStorage(
+  client: DatomicClient,
+  scope: string,
+  options: Parameters<typeof makeDatomicStorageAdapter>[2],
+) {
+  const adapter = makeDatomicStorageAdapter(client, scope, options);
+  return Layer.succeed(StorageAdapter, {
+    ...adapter,
+    withTransaction: (effect, options) => {
+      const cut = protectedCut.getStore();
+      if (cut?.scope !== scope) return adapter.withTransaction(effect, options);
+      // [DX-CON5] Why: seal the checked source before staging with the SDK's ID prefetch.
+      // Rejected: EntityState inside a sealed save (the peer refuses staged row previews).
+      const guard = requireDatomicSourcePosition(scope, cut.head).pipe(
+        Effect.mapError(
+          ({ message }) =>
+            new WriteError({ message, cause: new TransactionConflictError({ message }) }),
+        ),
+      );
+      return adapter.withTransaction(Effect.andThen(guard, effect), {
+        ...options,
+        replaySafe: false,
+      });
+    },
+  });
+}
+
 function store(
   client: DatomicClient,
   scope: DatabaseScope,
@@ -140,14 +187,11 @@ function store(
 ): Store {
   const definition = Runtime.define({
     name: "datomic",
-    storage: Layer.succeed(
-      StorageAdapter,
-      makeDatomicStorageAdapter(client, scope, {
-        layout,
-        serverRecordTime: true,
-        ...(readAtLeast ? { readAtLeast } : {}),
-      }),
-    ),
+    storage: consoleStorage(client, scope, {
+      layout,
+      serverRecordTime: true,
+      ...(readAtLeast ? { readAtLeast } : {}),
+    }),
     queries: Layer.succeed(
       QueryExecutor,
       makeDatomicQueryExecutor(client, scope, readAtLeast ? { readAtLeast } : {}),
@@ -357,7 +401,8 @@ export const isConflict = (error: unknown) =>
   [
     (error as { _tag?: string })?._tag,
     (error as { cause?: { _tag?: string } })?.cause?._tag,
-  ].includes("TransactionConflictError");
+  ].includes("TransactionConflictError") ||
+  (error as { reason?: string })?.reason === "serialization-conflict";
 export const staleSave = () =>
   new DemoError(
     "StaleSave",
@@ -464,6 +509,29 @@ export class Demo {
     return this.run(
       this.writeStore,
       Effect.flatMap(Triples, (s) => s.transact(ops, meta)),
+    );
+  }
+
+  async guardedTransact(
+    ops: TransactOp[],
+    meta: TransactionMeta,
+    head: number,
+    frontier?: Awaited<ReturnType<DatomicClient["erasureFrontier"]>>,
+  ) {
+    const removal = frontier ?? (await this.writer.erasureFrontier(this.db));
+    if (!removal.protected) return this.transact(ops, meta);
+    // The entity checks have already been evaluated at the pinned head. Sealed scopes use the
+    // SDK's whole-scope source guard to hold that head through commit and retain the live-ID tests.
+    return atProtectedConsoleCut(this.db, this.scope, head, removal.seq, () =>
+      this.transact(ops, {
+        ...meta,
+        preconditions: [
+          ...(meta.preconditions ?? []).filter((check) => check._tag === "TripleLive"),
+          ...ops.flatMap((op) =>
+            op.op === "retract" ? [{ _tag: "TripleLive" as const, id: op.id }] : [],
+          ),
+        ],
+      }),
     );
   }
 
@@ -757,10 +825,13 @@ export class Demo {
       const commandId = write.commandId ?? `demo:account:${randomUUID()}`;
       let result;
       try {
-        result = await registerPlaygroundAccount(this.transact.bind(this), account, name, at, {
-          commandId,
-          actor: currentActor(),
-        });
+        result = await registerPlaygroundAccount(
+          (ops, meta) => this.guardedTransact(ops, meta, head),
+          account,
+          name,
+          at,
+          { commandId, actor: currentActor() },
+        );
       } catch (error) {
         if (isConflict(error)) {
           if (write.expectedPosition !== undefined) throw staleSave();
@@ -1502,7 +1573,7 @@ export class Demo {
     // Rejected: checking the frontier after reading (removal could already have happened).
     const frontier = await this.writer.erasureFrontier(this.db);
     const { rows: live, guards } = await this.entityStates([entity], position, head);
-    return { position, live, guards, frontier };
+    return { position, head, live, guards, frontier };
   }
 
   lookupReceipt(commandId: string, declaredAccount?: string) {
@@ -1557,17 +1628,18 @@ export class Demo {
     configSnapshot?: string,
   ) {
     const commandId = write.commandId ?? `demo:${label}:${randomUUID()}`;
-    const save = () =>
-      this.transact(ops, {
-        commandId,
-        actor: currentActor(),
-        ...(configSnapshot ? { configSnapshot } : {}),
-        preconditions: state.guards,
-      });
     try {
-      const result = state.frontier.protected
-        ? await withDatomicErasureSequence(state.frontier.seq, save, false, this.db)
-        : await save();
+      const result = await this.guardedTransact(
+        ops,
+        {
+          commandId,
+          actor: currentActor(),
+          ...(configSnapshot ? { configSnapshot } : {}),
+          preconditions: state.guards,
+        },
+        state.head,
+        state.frontier,
+      );
       return receiptOf(result, commandId, configSnapshot);
     } catch (error) {
       if (isConflict(error) && write.expectedPosition !== undefined) throw staleSave();
@@ -1618,6 +1690,7 @@ export class Demo {
     account: string,
     entries: readonly (readonly [string, readonly TripleValueLike[]])[],
     position: number,
+    head: number,
     at: number,
     referenceTypes?: ReadonlyMap<string, string>,
     alreadyGuarded: readonly string[] = [],
@@ -1646,7 +1719,7 @@ export class Demo {
     const ids = [...new Set(references.map((r) => r.id))].filter(
       (id) => !alreadyGuarded.includes(id),
     );
-    return ids.length ? (await this.entityStates(ids, position)).guards : [];
+    return ids.length ? (await this.entityStates(ids, position, head)).guards : [];
   }
 
   private isLoaderReference(row: Row & { recorded_position: number }) {
@@ -1692,9 +1765,15 @@ export class Demo {
       const account = await this.checkWriteAccount(t.entity);
       const { position, live } = state;
       state.guards.push(
-        ...(await this.checkReferences(account, entries, position, at, typed?.referenceTypes, [
-          t.entity,
-        ])),
+        ...(await this.checkReferences(
+          account,
+          entries,
+          position,
+          state.head,
+          at,
+          typed?.referenceTypes,
+          [t.entity],
+        )),
       );
       const ops: TransactOp[] = [];
       for (const [attribute, values] of entries) {
@@ -1811,6 +1890,7 @@ export class Demo {
           account,
           [[attribute, [next]]],
           before,
+          state.head,
           from,
           typed?.referenceTypes,
           [t.entity],

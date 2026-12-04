@@ -97,6 +97,9 @@ async function runCases(file: string, api: string, out: string, head: string) {
     assert.deepEqual(subjects, [1, 2]);
     assert.equal(new Set(subjectRace.map((r) => r.reply?.receipt.txId)).size, 2);
     assert(subjectRace.every((r) => r.reply?.readbackMatches));
+    console.log(
+      "Independent Console processes committed one account and allocated distinct subjects",
+    );
     const sdkAccount = "sdk-proof";
     const registered = await registerPlaygroundAccount(
       demo.transact.bind(demo),
@@ -122,6 +125,9 @@ async function runCases(file: string, api: string, out: string, head: string) {
     const listed = (await response.json()) as Reply;
     assert(listed.position >= seeded.position);
     assert.deepEqual(listed.records, [{ id: seeded.subjectId, name: "Added Root" }]);
+    console.log(
+      "SDK registration and seeded-account subject enumeration read back at live positions",
+    );
 
     const scope = JSON.stringify([
       "triplex-scope-v1",
@@ -166,13 +172,14 @@ async function runCases(file: string, api: string, out: string, head: string) {
       assert.equal(segments.find((row) => row.valid_from === validAt - 2)?.valid_to, boundary);
       assert.equal(segments.find((row) => row.valid_from === boundary)?.valid_to, null);
 
-      const commit = protectedDemo.transact.bind(protectedDemo);
+      const commit = protectedDemo.writer.transact.bind(protectedDemo.writer);
       let erased;
-      protectedDemo.transact = async (ops, meta) => {
-        erased = await demo.writer.erase(db, "console-proof-removal", [
-          { entityId: entity, attribute },
-        ]);
-        return commit(ops, meta);
+      protectedDemo.writer.transact = async (name, input, onSent) => {
+        if (!erased)
+          erased = await demo.writer.erase(db, "console-proof-removal", [
+            { entityId: entity, attribute },
+          ]);
+        return commit(name, input, onSent);
       };
       let refusal: string | undefined;
       await assert.rejects(write("Refused replacement", boundary + 1), (error) => {
@@ -217,12 +224,6 @@ async function runCases(file: string, api: string, out: string, head: string) {
           2,
         ),
         { flag: "wx" },
-      );
-      console.log(
-        "Independent Console processes committed one account and allocated distinct subjects",
-      );
-      console.log(
-        "SDK registration and seeded-account subject enumeration read back at live positions",
       );
       console.log(
         "Protected interval split verified; removal refused a later commit carrying the earlier frontier",
