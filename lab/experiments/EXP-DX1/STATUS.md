@@ -8859,3 +8859,11 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Page renamed (docs branch `a271cfe6f`). Both pages rewritten (uncommitted): Measured results keeps all 603 numeric tokens, review found 18 wording findings, being applied; Troubleshooting grew from 47 to about 620 lines with each message tied to code, fact check running.
 - Owner asked for a study of what the Console and playground should become. Delivered privately (design report, mock-up, ten screenshots). Findings: the Console was built for the 1 billion record database and its examples and help text describe data the playground does not hold; the playground data has no correction, retirement or visible entity type, so the time screens show no difference on first open; the seeded version and policy run are invisible because the Console follows only the names test and live. Proposal in four phases; phase 1 is Console-only.
 - A session restart stopped the playground's host processes and two agents; all restarted or resumed; no finished work lost.
+
+## 2026-12-04 12:39 EST: docs after 0.1.0, two reference pages rewritten
+
+- Measured results and Troubleshooting rewritten in the guide's voice by an Opus writer, fact-checked by a Codex reviewer (39, then 11, then a final narrow check with 1 high and 6 partly fixed; all applied). Troubleshooting recommends one deleting command, the launcher's own stop, after matching the run independently of the owner file.
+- Getting started: two sentences about Ctrl+C corrected (cleanup is requested and can fail).
+- Docs build broke on Docker format braces inside inline code; three commands moved to code blocks; 37 pages verified.
+- Lab: `exp/DX-INT1` and the docs branch at `c1470bc76`. Private repository `main` at `4a4c8f8` (docs only; tag v0.1.0 unchanged). Hosted docs redeployed; an unauthenticated request still gets 302.
+- Console builders DX-CON4 (polish, phase 1) and DX-CON5 (create tools) still running.
