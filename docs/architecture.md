@@ -304,7 +304,7 @@ $ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Active"}],"res
 
 This capture examined 1,954 index entries and loaded zero segments from storage, because everything it needed was already cached. If you run it yourself you may see a segment load or two instead: the count depends on what the gateway happened to read before. On a database larger than the cache, more reads have to load segments, and that costs storage round trips. How much of the data your reads touch fits in the object cache is one of the things that sets read latency, along with CPU time and how many other reads run at once. The 0.1 profile gives the server's read gateway a 3,072 MiB object cache and the playground's 32 MiB. The p99 of cold first reads on the large test databases is reported under P7 in [Measured results and known limits](/current-state).
 
-A peer needs memory for three things: its copy of the memory index, its object cache, and its own work. That is the reason the gateways are sized the way they are in the [Release profile](/profile).
+A peer needs memory for three things: its copy of the memory index, its object cache, and its own work. That is the reason the gateways are sized the way they are in the [0.1 runtime settings](/profile).
 
 ### What Datomic does not provide
 
@@ -790,9 +790,9 @@ If the SDK cannot establish the outcome, it does not guess. It fails with a `Tra
 
 That table is about one process stopping. Losing a whole machine is a separate case. The failover arrangement chosen for 0.1 and the two options after it are in the [Roadmap](/roadmap), and the drill results are P9 in [Measured results and known limits](/current-state).
 
-### Release profile settings and measured limits
+### 0.1 runtime settings and measured limits
 
-Most mechanisms on this page are selected by a setting in the 0.1 profile. This table connects the ones we named to their settings. The full list, with the record behind each value, is the [Release profile](/profile).
+Most mechanisms on this page are selected by a setting in the 0.1 profile. This table connects the ones we named to their settings. The full list, with the record behind each value, is the [0.1 runtime settings](/profile).
 
 | Mechanism on this page                       | Setting in the 0.1 profile                           |
 | -------------------------------------------- | ---------------------------------------------------- |
