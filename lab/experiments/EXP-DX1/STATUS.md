@@ -8837,3 +8837,12 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Docs:** 296 findings of the independent fact check corrected (81 + 127 + 88; the reviewer was partly wrong twice); the measured results page now states the quiet-account read errors on the aged card (5,120 to 5,186 per headline cell).
 - **DX-FIX1** `7f309ba55` (from rc6): Console links replay the answer's position and exact valid time; every tool that writes is annotated as writing and removal as destructive; a question cursor is bound to its query, source and basis. Review: NOT FIT, NOT FIT, FIT. Accepted limits recorded in tool descriptions: the cursor is not signed; query and derivation links open the subject or list, not the query. Questions proof 2,593 of 2,593.
 - **Docs branch** `051157547` has the fixes merged; the last pass re-runs every link and cursor example on the final code, then the exported gates. Then: merge into the one branch, tag rc7, export to the private repo, hosted CI, tag 0.1.0, hand-over.
+
+## 2026-12-03 21:51 EST: v0.1.0 tagged; private repo updated; docs deployed; playground handed over
+
+- **`v0.1.0`** = `d0fd758b7` on `exp/DX-INT1` (rc7 `ede5b5e96` plus one README template line). `packages/` and `profiles/` identical to rc2.
+- **Private repo** updated and tagged `v0.1.0`; hosted CI on rc7 green for both workflows (Check 5 m 45 s, Playground clean clone 3 m 7 s); the 0.1.0 runs started 21:49 EST.
+- **Docs** (37 pages) deployed to the Pages project behind the existing sign-in; unauthenticated requests answer 302 to the login on the main and preview addresses.
+- **Playground** restarted from a clean clone of the final private repo on the default local ports (head 89, subject names); the earlier playground and the capture playground stopped.
+- **Announcement** drafted and reviewed against the owner's writing rules and the docs' facts; final text kept privately for the owner to send.
+- Left to do: confirm the 0.1.0 CI runs; lab VM back to 16 GiB (pool 19); memory and hand-over notes.
