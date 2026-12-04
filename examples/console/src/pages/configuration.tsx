@@ -40,7 +40,9 @@ const short = (id?: string | null) => (id ? id.slice(0, 15) + "..." : "none");
 function RefLine({ name, r }: { name: string; r: ReleaseRef | null }) {
   return (
     <span className="mr-6 inline-flex items-center gap-2">
-      <Badge variant={name === "live" ? "default" : "secondary"}>{name}</Badge>
+      <Badge variant={name === "live" || name === "Published" ? "default" : "secondary"}>
+        {name}
+      </Badge>
       {r ? (
         <>
           {r.label} <Mono className="text-muted-foreground">({short(r.id)})</Mono>
@@ -172,7 +174,7 @@ export function ConfigurationPage() {
           {q.data?.loaded?.id === c.row.original.id && <Badge variant="secondary">Loaded</Badge>}
           {c.row.original.refs.map((r) => (
             <Badge key={r} variant={r === "live" ? "default" : "secondary"}>
-              {r}
+              {playground ? (r === "live" ? "Published" : "Test version") : r}
             </Badge>
           ))}
         </span>
@@ -264,8 +266,8 @@ export function ConfigurationPage() {
                 <span className="text-muted-foreground mr-3">
                   {playground ? <Term term="publish">Published for new saves</Term> : "Refs"}
                 </span>
-                <RefLine name="live" r={q.data.refs.live} />
-                <RefLine name="test" r={q.data.refs.test} />
+                <RefLine name={playground ? "Published" : "live"} r={q.data.refs.live} />
+                <RefLine name={playground ? "Test version" : "test"} r={q.data.refs.test} />
               </div>
               {q.data.loaded && (
                 <p className="text-sm">

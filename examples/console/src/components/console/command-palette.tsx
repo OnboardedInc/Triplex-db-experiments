@@ -13,18 +13,11 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from "@/components/ui/command";
-import { useTool } from "@/hooks/use-tool";
 import { LATEST, useBasis } from "@/lib/basis";
-import {
-  accountDescription,
-  REGISTER_COMMAND,
-  useConnection,
-  useDefaults,
-  useTools,
-} from "@/lib/catalogue";
+import { accountDescription, REGISTER_COMMAND, useConnection, useDefaults } from "@/lib/catalogue";
 import { n } from "@/lib/format";
 import { beforeLastChange, loadLocal } from "@/lib/session";
-import type { ListTypes } from "@/lib/types";
+import { useTypes } from "@/lib/config";
 import { useSheets } from "./sheets-context";
 
 export const SAVED_KEY = "triplex-console:saved-questions";
@@ -47,12 +40,7 @@ export function CommandPalette({
     : playground
       ? "an account and subject number"
       : "account-003 5";
-  const tools = useTools();
-  const types = useTool<ListTypes>(
-    "list_entity_types",
-    {},
-    { enabled: tools.has("list_entity_types") && open },
-  );
+  const types = useTypes();
   const { basis, setBasis } = useBasis();
   const sheets = useSheets();
   const saved = open ? loadLocal<SavedQuestion[]>(SAVED_KEY, []) : [];

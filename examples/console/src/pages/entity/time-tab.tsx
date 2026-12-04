@@ -399,6 +399,11 @@ function ByEntity({
             {n(differs.length)} of {n(rows.length)}{" "}
             {rows.length === 1 ? "field differs" : "fields differ"} between the views.
           </p>
+          {d.connection?.playground && differs.length === 0 && (
+            <p className="text-muted-foreground text-xs">
+              These views show the same saved values for the selected dates.
+            </p>
+          )}
           {!correction && views[2]?.length === 0 && (
             <p className="text-muted-foreground text-xs">
               Nothing was recorded about this entity at that position or record time.

@@ -58,6 +58,6 @@ export const terms = {
   ],
   account: [
     "A group of subjects and records in the same database. Each account has its own IDs.",
-    "concepts",
+    "accounts",
   ],
 } as const;

@@ -78,8 +78,10 @@ test.describe("Console playground", () => {
     const field = page.getByTestId("history-attribute");
     await expect(field).not.toHaveText(":subject/account");
     await expect(page.getByText(/from [2-9] saves/)).toBeVisible();
-    await expect(page.locator(".recharts-xAxis").first()).toBeVisible();
-    await expect(page.locator(".recharts-xAxis").first()).not.toContainText("2026");
+    const chart = page.getByRole("application");
+    await expect(chart).toContainText("2020-01");
+    await expect(chart).toContainText("2020-02");
+    await expect(chart).not.toContainText("2026");
     const attribute = await field.innerText();
     await shot("subject-history");
     await page.getByRole("tab", { name: "Then and now" }).click();
@@ -178,8 +180,10 @@ test.describe("Console playground", () => {
       });
     }
     expect(results).toHaveLength(20);
+    const evidence = info.outputPath("assistant-read-examples.json");
+    await writeFile(evidence, JSON.stringify(results, null, 2));
     await info.attach("assistant-read-examples", {
-      body: JSON.stringify(results),
+      path: evidence,
       contentType: "application/json",
     });
     await page.goto(consoleUrl + "/assistant");
@@ -246,7 +250,7 @@ test.describe("Console playground", () => {
       });
       await page.goto(comparison.consoleUrl);
       const views = page.getByTestId("time-table");
-      await expect(views.getByText(/Believed at position 46/)).toBeVisible();
+      await expect(views.getByText(/As recorded at position 46/)).toBeVisible();
       await expect(views.getByText(oldValue, { exact: true })).toBeVisible();
 
       const history = await call("field_history", { ...subject, kind: "root", attribute, basis });

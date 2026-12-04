@@ -53,6 +53,7 @@ import { callTool, ToolError, type Answer, type Basis } from "@/lib/api";
 import { toBasis, useBasis, type BasisState } from "@/lib/basis";
 import { accountDescription, useConnection, useTools } from "@/lib/catalogue";
 import { subjectAttribute } from "../../../shared/console-attributes.ts";
+import { hasExampleAnswer } from "@/lib/playground-preset";
 import { ms, n } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -1362,6 +1363,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 
 /** The as-of and valid-time controls, bound to the console's one basis (the header's control shows the same). */
 function WhenControls() {
+  const playground = useConnection().data?.playground;
   const { basis, setBasis } = useBasis();
   const [position, setPosition] = useState(
     basis.recorded.mode === "position" ? String(basis.recorded.position) : "",
@@ -1381,7 +1383,9 @@ function WhenControls() {
   const mode = basis.recorded.mode;
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="when-controls">
-      <span className="text-muted-foreground w-14">As of</span>
+      <span className="text-muted-foreground w-14">
+        {playground ? <Term term="record time">As of</Term> : "As of"}
+      </span>
       <Select
         value={mode}
         onValueChange={(m) =>
@@ -1404,7 +1408,9 @@ function WhenControls() {
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="latest">Now (latest position)</SelectItem>
+          <SelectItem value="latest">
+            {playground ? "Latest position" : "Now (latest position)"}
+          </SelectItem>
           <SelectItem value="position">A past position</SelectItem>
           <SelectItem value="recordedAt">A past record time</SelectItem>
         </SelectContent>
@@ -1443,7 +1449,9 @@ function WhenControls() {
         />
       )}
       <Separator orientation="vertical" className="mx-1 h-5" />
-      <span className="text-muted-foreground">Valid at</span>
+      <span className="text-muted-foreground">
+        {playground ? <Term term="valid time">True on</Term> : "Valid at"}
+      </span>
       <Select
         value={basis.valid.mode}
         onValueChange={(m) =>
@@ -1452,7 +1460,13 @@ function WhenControls() {
             valid:
               m === "now"
                 ? { mode: "now" }
-                : { mode: "date", date: (validOn || new Date().toISOString().slice(0, 16)) + "Z" },
+                : {
+                    mode: "date",
+                    date:
+                      (validOn ||
+                        new Date(playground?.validAt ?? Date.now()).toISOString().slice(0, 16)) +
+                      "Z",
+                  },
           })
         }
       >
@@ -1460,7 +1474,9 @@ function WhenControls() {
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="now">Now</SelectItem>
+          <SelectItem value="now">
+            {playground ? day(new Date(playground.validAt).toISOString()) : "Now"}
+          </SelectItem>
           <SelectItem value="date">Another time</SelectItem>
         </SelectContent>
       </Select>
@@ -1790,8 +1806,7 @@ function ConnectedQuestionsPage() {
     ? probes.some((probe) => probe.isFetching)
       ? []
       : playgroundQuestions.filter((_, i) => {
-          const data = probes[i]?.data;
-          return Boolean(data && (data.rows?.length || data.count || data.groups?.length));
+          return hasExampleAnswer(probes[i]?.data);
         })
     : examplesFor(account || "account-003", connection.data?.subjectAttributeNamespace);
   const kindPrefixes = new Set(kindList.map((k) => k.prefix));
@@ -2649,6 +2664,11 @@ function ValueInputs({
   draft: Draft;
   onChange: (p: Partial<Draft>) => void;
 }) {
+  const connection = useConnection().data;
+  const sample = connection?.playground ? connection.roster[0] : undefined;
+  const sampleId = sample
+    ? `${sample.namespace}pl:${String(sample.firstSubject).padStart(8, "0")}`
+    : "acct/account-003/pl:00000007";
   const inputType = d.type === "date" ? "datetime-local" : "text";
   const one = (value: string, set: (v: string) => void, placeholder: string, testId: string) =>
     d.type === "boolean" ? (
@@ -2681,7 +2701,7 @@ function ValueInputs({
       return one(
         d.value,
         (v) => onChange({ value: v }),
-        d.type === "reference" ? "acct/account-003/pl:00000007" : "value",
+        d.type === "reference" ? sampleId : "value",
         "condition-value",
       );
     case "contains":

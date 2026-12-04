@@ -1,3 +1,4 @@
+import { useTypes } from "@/lib/config";
 import { Term } from "@/components/console/term";
 // [DX-CON1] The one sidebar (DESIGN.md 8.2): which database, Home, Data (entity types, accounts), Query, Journal,
 // Configuration, Ask your assistant, and About this database with the head position. Text labels, no icons.
@@ -26,7 +27,7 @@ import {
 import { useTool } from "@/hooks/use-tool";
 import { accountDescription, useConnection, useTools } from "@/lib/catalogue";
 import { n } from "@/lib/format";
-import type { ListTypes, Summary } from "@/lib/types";
+import type { Summary } from "@/lib/types";
 import { useNewType } from "./sheets-context";
 
 function Item({ to, children, end }: { to: string; children: React.ReactNode; end?: boolean }) {
@@ -49,11 +50,7 @@ export function AppSidebar() {
   const connection = useConnection();
   const tools = useTools();
   const summary = useTool<Summary>("database_summary", {}, { refetchInterval: 30_000 });
-  const types = useTool<ListTypes>(
-    "list_entity_types",
-    {},
-    { enabled: tools.has("list_entity_types") },
-  );
+  const types = useTypes();
   const { pathname } = useLocation();
   const [allAccounts, setAllAccounts] = useState(false);
   const openNewType = useNewType();

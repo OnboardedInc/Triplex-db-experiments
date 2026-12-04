@@ -1,3 +1,4 @@
+import { useTypes } from "@/lib/config";
 import { Term } from "@/components/console/term";
 // [DX-CON1] Home (DESIGN.md 8.3): what this database is, three ways in, the assistant, and the latest changes.
 import { useState } from "react";
@@ -28,7 +29,7 @@ import { PageTitle } from "@/components/console/layout";
 import { useTool } from "@/hooks/use-tool";
 import { accountDescription, useConnection, useDefaults, useTools } from "@/lib/catalogue";
 import { n, shortId, time, timeMs } from "@/lib/format";
-import type { Feed, ListTypes, Summary } from "@/lib/types";
+import type { Feed, Summary } from "@/lib/types";
 
 export function changesWords(tx: Feed["transactions"][number]) {
   const retracts = tx.changes.filter((c) => c.op === "retract").length;
@@ -55,11 +56,7 @@ export function HomePage() {
   const connection = useConnection();
   const tools = useTools();
   const summary = useTool<Summary>("database_summary", {});
-  const types = useTool<ListTypes>(
-    "list_entity_types",
-    {},
-    { enabled: tools.has("list_entity_types") },
-  );
+  const types = useTypes();
   const feed = useTool<Feed>("change_feed", { limit: 5 });
   const openNewType = useNewType();
   const defaults = useDefaults();

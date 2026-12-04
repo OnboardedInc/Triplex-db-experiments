@@ -28,7 +28,7 @@ import { SubjectsList } from "@/pages/account";
 import { ToolError } from "@/lib/api";
 import { recordedWords, toBasis, useBasis, validWords } from "@/lib/basis";
 import { accountDescription, useConnection, useDefaults, useTools } from "@/lib/catalogue";
-import { useTypes, valueTypeWords } from "@/lib/config";
+import { useTypes, useTypeInput, valueTypeWords } from "@/lib/config";
 import { n, shortId, time } from "@/lib/format";
 import type { AttributeDef, DescribeType, ListEntities } from "@/lib/types";
 
@@ -339,14 +339,14 @@ function SubjectEntities() {
 
 export function TypePage() {
   const { name = "" } = useParams();
-  const defaults = useDefaults();
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") ?? "entities";
+  const ref = useTypeInput();
   const tools = useTools();
   const sheets = useSheets();
   const d = useTool<DescribeType>(
     "describe_entity_type",
-    { name },
+    { name, ...ref },
     { enabled: tools.has("describe_entity_type") },
   );
   const types = useTypes();

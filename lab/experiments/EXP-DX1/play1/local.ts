@@ -335,7 +335,7 @@ export async function local(
         !options["server-startup"] &&
         !options["release-console"] &&
         !options["capture-hosted"]),
-    "Use --questions-proof with the dedicated portable DX-FIX1 slot",
+    "Use --questions-proof with a dedicated portable proof slot",
   );
   // [DX-BLD1] Why: run the published small fixture on the real CLI inside a private slot.
   // Rejected: an unreserved portable run on the lab daemon.

@@ -203,9 +203,11 @@ export function HistoryTab({
             call={history.call}
             recorded={pinned ? recordedWords(basis) : undefined}
             extra={
-              <span className="text-muted-foreground">
-                {n(history.data.entityHistoryRows)} rows of this entity's history read
-              </span>
+              !playground && (
+                <span className="text-muted-foreground">
+                  {n(history.data.entityHistoryRows)} rows of this entity's history read
+                </span>
+              )
             }
           />
           <p className="text-sm">

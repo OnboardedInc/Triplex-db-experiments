@@ -13,7 +13,7 @@ import { EmptyState, ErrorAlert } from "@/components/console/states";
 import { limits, type Limit } from "@/data/limits";
 import { useTool } from "@/hooks/use-tool";
 import { useConnection } from "@/lib/catalogue";
-import { n, time } from "@/lib/format";
+import { day, n, time } from "@/lib/format";
 import type { Summary } from "@/lib/types";
 
 type Measured = {
@@ -98,11 +98,15 @@ function Identity() {
                 <Skeleton className="h-5 w-20" />
               )}
             </Row>
-            <Row label="Record-time range">
-              {time(c.recordTimeRange?.first)} to {time(c.recordTimeRange?.lastAtBringUp)} at
-              {c.playground ? "load (UTC)." : "bring-up (UTC)."}{" "}
-              <span className="text-muted-foreground">{s?.recordTimeRange?.note}</span>
-            </Row>
+            {c.playground ? (
+              <Row label="Playground date">{day(c.playground.validAt)}</Row>
+            ) : (
+              <Row label="Record-time range">
+                {time(c.recordTimeRange?.first)} to {time(c.recordTimeRange?.lastAtBringUp)} at
+                {c.playground ? "load (UTC)." : "bring-up (UTC)."}{" "}
+                <span className="text-muted-foreground">{s?.recordTimeRange?.note}</span>
+              </Row>
+            )}
             {!c.playground && (
               <Row label="Working copy">
                 {c.workingCopy
@@ -288,12 +292,15 @@ function MeasuredResults() {
 }
 
 export function AboutPage() {
+  const playground = useConnection().data?.playground;
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") ?? "identity";
   return (
     <div className="mx-auto max-w-6xl">
       <PageTitle title="About this database">
-        What you are connected to, what is refused or slow, and what was measured.
+        {playground
+          ? "See what is loaded in your local playground and which requests it supports."
+          : "What you are connected to, what is refused or slow, and what was measured."}
       </PageTitle>
       <Tabs value={tab} onValueChange={(t) => setParams({ tab: t })}>
         <TabsList>
@@ -305,10 +312,21 @@ export function AboutPage() {
           <Identity />
         </TabsContent>
         <TabsContent value="limits" className="mt-4">
-          <Limits />
+          {playground ? (
+            <p className="text-muted-foreground text-sm">
+              A query can read up to 16 subjects at once. Questions across subjects can ask about
+              everyone in one account.
+            </p>
+          ) : (
+            <Limits />
+          )}
         </TabsContent>
         <TabsContent value="measured" className="mt-4">
-          <MeasuredResults />
+          {playground ? (
+            <EmptyState title="No performance results are recorded for this playground." />
+          ) : (
+            <MeasuredResults />
+          )}
         </TabsContent>
       </Tabs>
     </div>

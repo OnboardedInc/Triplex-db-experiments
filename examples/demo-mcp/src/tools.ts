@@ -358,9 +358,13 @@ export const tools: Tool[] = [
         .enum(["live", "test"])
         .default("live")
         .describe("Which ref's configuration version to read"),
+      includeLoaded: z
+        .boolean()
+        .optional()
+        .describe("Show the loaded playground version if no version has been published."),
     },
     changes: false,
-    run: (d, a) => listEntityTypes(d, a.ref),
+    run: (d, a) => listEntityTypes(d, a.ref, a.includeLoaded),
     route: () => routes.types(),
   }),
   tool({
@@ -373,9 +377,13 @@ export const tools: Tool[] = [
     input: {
       name: z.string().describe("Entity type name, PascalCase, e.g. Review"),
       ref: z.enum(["live", "test"]).default("live"),
+      includeLoaded: z
+        .boolean()
+        .optional()
+        .describe("Show the loaded playground version if no version has been published."),
     },
     changes: false,
-    run: (d, a) => describeEntityType(d, a.name, a.ref),
+    run: (d, a) => describeEntityType(d, a.name, a.ref, a.includeLoaded),
     route: (a) => routes.types(a.name) + "?tab=definition",
   }),
   tool({
@@ -1344,7 +1352,7 @@ export const toJson = (value: unknown) =>
   JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2);
 
 // [DX-CON4] Why: keep the wire schema and explain lab-specific examples in playground terms.
-function plainPlaygroundInputs(schema: unknown) {
+function plainPlaygroundInputs(schema: unknown, exampleId: string) {
   if (!schema || typeof schema !== "object") return;
   if ("description" in schema && typeof schema.description === "string") {
     schema.description = schema.description
@@ -1360,7 +1368,7 @@ function plainPlaygroundInputs(schema: unknown) {
         "Attribute name, e.g. :task/field-0, :placement/status, :review/outcome",
         "Field name, such as :subject/note.",
       )
-      .replace(/acct\/account-003\/(?:review:00000012|i9:00000000)/g, "acct/deep-1/pl:00000001")
+      .replace(/acct\/account-003\/(?:review:00000012|i9:00000000)/g, exampleId)
       .replace(":task/status", ":subject/status")
       .replace(
         /, e\.g\. \{":review\/outcome": "pending", ":review\/of": "acct\/account-003\/pl:00000007"\}/,
@@ -1369,7 +1377,7 @@ function plainPlaygroundInputs(schema: unknown) {
       .replace("the 'believed' view", "the earlier recorded view")
       .replace(/at the sealed head/g, "when the playground loaded");
   }
-  for (const value of Object.values(schema)) plainPlaygroundInputs(value);
+  for (const value of Object.values(schema)) plainPlaygroundInputs(value, exampleId);
 }
 
 /** The catalogue as the web app and the Assistant page read it. */
@@ -1385,7 +1393,11 @@ export function catalogue(unavailableTools?: Record<string, string>, connection?
         io: "input",
         unrepresentable: "any",
       });
-      if (example) plainPlaygroundInputs(inputSchema);
+      if (example)
+        plainPlaygroundInputs(
+          inputSchema,
+          String(examples["read_entity"]?.input["entity"] ?? "a subject ID"),
+        );
       return {
         name: t.name,
         title: t.title,

@@ -43,11 +43,12 @@ export function playgroundToolExamples(connection: Connection): Record<string, E
     list_entity_types: example(
       "Which entity types are defined here?",
       "Lists the entity types in the published version, or in the loaded version before publication.",
+      { includeLoaded: true },
     ),
     describe_entity_type: example(
       "What fields and rules does the Subject type define?",
       "Shows a type’s fields, rules and changes over time.",
-      { name: "Subject" },
+      { name: "Subject", includeLoaded: true },
     ),
     define_entity_type: example(
       "Create and publish a version with a Vehicle type that requires a text plate.",

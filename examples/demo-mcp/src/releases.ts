@@ -131,8 +131,10 @@ export const setCreatedCounts = (f: typeof createdCounts) => {
 };
 
 export const loadedSnapshot = (demo: Demo, store: Store) => {
-  const ref = demo.connection.playground?.policyRun?.ref;
-  return ref ? InMemoryConfigStore.resolveRef(store, ref) : undefined;
+  // [DX-CON4] Why: the account can run another policy after startup.
+  // Rejected: identifying the loaded version by the account's current ref target.
+  const id = demo.connection.playground?.policyRun?.versionId;
+  return id ? InMemoryConfigStore.snapshotById(store, id) : undefined;
 };
 
 const subjectNoteFor = (demo: Demo) =>
@@ -140,11 +142,13 @@ const subjectNoteFor = (demo: Demo) =>
     ? "No entity type is recorded on the example subjects’ facts. Browse those subjects by account and number."
     : subjectNote;
 
-export function listEntityTypes(demo: Demo, ref: "live" | "test" = "live") {
+export function listEntityTypes(demo: Demo, ref: "live" | "test" = "live", includeLoaded = false) {
   return demo.measure(async (): Promise<Record<string, unknown> & { position: number }> => {
     const config = configOf(demo);
     const { store, discovery } = await config.load();
-    const s = snapshotFor(store, ref) ?? (ref === "live" ? loadedSnapshot(demo, store) : undefined);
+    const s =
+      snapshotFor(store, ref) ??
+      (includeLoaded && ref === "live" ? loadedSnapshot(demo, store) : undefined);
     const types = s ? await describeTypes(store, s) : [];
     const counts = await createdCounts(
       demo,
@@ -177,10 +181,17 @@ export function listEntityTypes(demo: Demo, ref: "live" | "test" = "live") {
   });
 }
 
-export function describeEntityType(demo: Demo, name: string, ref: "live" | "test" = "live") {
+export function describeEntityType(
+  demo: Demo,
+  name: string,
+  ref: "live" | "test" = "live",
+  includeLoaded = false,
+) {
   return demo.measure(async (): Promise<Record<string, unknown> & { position: number }> => {
     const { store } = await configOf(demo).load();
-    const s = snapshotFor(store, ref) ?? (ref === "live" ? loadedSnapshot(demo, store) : undefined);
+    const s =
+      snapshotFor(store, ref) ??
+      (includeLoaded && ref === "live" ? loadedSnapshot(demo, store) : undefined);
     if (!s) throw new DemoError("NoRelease", `No configuration version on ${ref} yet`);
     const t = (await describeTypes(store, s)).find((x) => x.name === name);
     if (!t)

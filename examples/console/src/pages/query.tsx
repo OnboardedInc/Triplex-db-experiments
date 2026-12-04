@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   ChartContainer,
@@ -41,6 +40,7 @@ import { accountDescription, useConnection, useDefaults, useTools } from "@/lib/
 import { n, plural, shortId } from "@/lib/format";
 import { loadLocal, saveLocal } from "@/lib/session";
 import { adaptExample, examples, playgroundExamples, type Example } from "@/lib/examples";
+import { hasExampleAnswer } from "@/lib/playground-preset";
 import { cn } from "@/lib/utils";
 import { formatDatalog } from "@/lib/datalog-format";
 
@@ -106,7 +106,7 @@ export function QueryPage() {
     null,
   );
   const [tab, setTab] = useState("table");
-  const { slow, elapsed } = useSlow(running, 1000);
+  const { slow } = useSlow(running, 1000);
   const run1 = useSlow(running, 0);
 
   const sourceOf = (ex: Example): SourceKind =>
@@ -163,7 +163,7 @@ export function QueryPage() {
   const visibleExamples = playground
     ? checks.some((c) => c.isFetching)
       ? []
-      : candidates.filter((_, i) => checks[i]?.data?.bindings?.length)
+      : candidates.filter((_, i) => hasExampleAnswer(checks[i]?.data))
     : candidates;
   const reloadExample = (a: string, n: string) => {
     const ex = candidates.find((x) => x.name === selected);
@@ -588,9 +588,7 @@ export function QueryPage() {
                     {playground ? (
                       <>
                         <p className="text-sm" data-testid="query-row-count">
-                          {rows.length
-                            ? `${plural(rows.length, "row")} returned.`
-                            : "No rows match this query for the selected records and dates."}
+                          {rows.length ? `${plural(rows.length, "row")} returned.` : null}
                         </p>
                         <Details label="How this was answered">
                           <Timing answer={answer} />
@@ -634,7 +632,11 @@ export function QueryPage() {
                           data={rows}
                           pageSize={100}
                           dense
-                          empty="No bindings."
+                          empty={
+                            playground
+                              ? "No rows match this query for the selected records and dates."
+                              : "No bindings."
+                          }
                         />
                       </TabsContent>
                       <TabsContent value="chart" className="mt-3">
