@@ -600,6 +600,12 @@ function workingPlayground() {
   };
   demo.reader.rows = demo.writer.rows = rows;
   demo.reader.listIds = listIds;
+  demo.writer.basis = async () => ({
+    position: { t: "long", v: String(position) },
+    t: { t: "long", v: String(position) },
+    recordedAt: null,
+    schemaHash: "",
+  });
   demo.head = async () => ({ position, t: String(position) });
   const transact = async (
     ops: Parameters<Demo["transact"]>[0],
@@ -721,6 +727,16 @@ test("account and subject creation update the live directory and allocate distin
     { account, subject: 3, kind: "root", attribute: ":subject/name" },
     "UnknownSubject",
   );
+  const entity = `acct/${account}/directory`;
+  const renamed = await call("save_facts", {
+    entity,
+    changes: { ":account/name": "Renamed Team" },
+  });
+  assert.equal(renamed["readbackMatches"], true);
+  assert.equal((await call("list_accounts", {}))["accounts"][0].name, "Renamed Team");
+  await call("retire_fact", { entity, attribute: ":account/name" });
+  assert.deepEqual((await call("list_accounts", {}))["accounts"], []);
+  await refuses("create_account", { account, name: "Reused ID" }, "AlreadyExists");
 });
 
 test("all eight tagged value types round trip, and wrong values leave the record unchanged", async (t) => {
@@ -813,7 +829,7 @@ test("dated saves and retirement preserve both time axes and existing call shape
   );
   await refuses(
     "save_facts",
-    { entity, changes: { [attribute]: "bad date" }, validFrom: validAt + 0.5 },
+    { entity, changes: { [attribute]: "bad date" }, validFrom: 8.65e15 },
     "InvalidInput",
   );
   assert.equal(all.length, before);

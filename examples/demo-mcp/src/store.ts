@@ -161,6 +161,11 @@ type AccountDirectory = {
   firstSubject: number;
   name?: string;
 };
+type DirectoryCut = { accounts: readonly AccountDirectory[]; position: number; t: string };
+type RosterCut = {
+  accounts: readonly (AccountDirectory & { subjects: number })[];
+  position: number;
+};
 
 export const accountOfId = (entity: string) =>
   /^acct\/([A-Za-z0-9_-]{1,64})\//.exec(entity)?.[1] ?? null;
@@ -294,9 +299,17 @@ export function parseInstant(input: string | number, name: string): number {
 
 function writeInstant(input: string | number | undefined, fallback: number, name: string) {
   if (input === undefined) return fallback;
-  const at = parseInstant(input, name);
-  if (!Number.isSafeInteger(at) || at > 8.64e15)
-    throw new DemoError("InvalidInput", `${name} must be a whole epoch millisecond in date range`);
+  const at =
+    typeof input === "number"
+      ? input
+      : /^-?\d+(?:\.\d+)?$/.test(input)
+        ? Number(input)
+        : Date.parse(input);
+  if (!Number.isFinite(at) || Math.abs(at) > 8.64e15)
+    throw new DemoError(
+      "InvalidInput",
+      `${name} must be an ISO date or epoch milliseconds in date range`,
+    );
   return at;
 }
 
@@ -320,7 +333,8 @@ export class Demo {
   private readonly writeStore: Store;
   private readonly readStore: Store;
   private readonly directoryRequest = new AsyncLocalStorage<{
-    snapshot?: Promise<{ accounts: AccountDirectory[]; position: number }>;
+    snapshot?: Promise<DirectoryCut>;
+    roster?: Promise<RosterCut>;
   }>();
   /**
    * [DX-INT3] Read after this process's own writes: the position of the latest commit the write gateway acknowledged to
@@ -423,7 +437,10 @@ export class Demo {
 
   private directories() {
     const load = async () => {
-      const { position } = await this.head();
+      // [DX-CON5] Why: the Console and its MCP server can be separate processes.
+      // Rejected: a per-process receipt floor as the sole source of freshness for the roster.
+      const cut = await this.writer.basis(this.db, this.readFloor.request());
+      const position = Number(cut.position.v);
       const accounts = await playgroundDirectories(
         this.reader,
         this.db,
@@ -431,38 +448,49 @@ export class Demo {
         this.validNow(),
         this.connection.roster.map((r) => r.account),
       );
-      return { accounts, position };
+      return { accounts, position, t: String(cut.t.v) };
     };
     const request = this.directoryRequest.getStore();
     return request ? (request.snapshot ??= load()) : load();
   }
 
-  async roster() {
+  async roster(): Promise<RosterCut> {
     if (!this.connection.playground)
       return {
-        accounts: this.connection.roster as (AccountDirectory & { subjects: number })[],
+        accounts: this.connection.roster,
         position: (await this.head()).position,
       };
-    const { accounts, position } = await this.directories();
-    // The peer grants only a bounded number of ID scans. Keep one active per request.
-    const roster = [];
-    for (const account of accounts) {
-      const subjects = await playgroundSubjectCount(
-        this.reader,
-        this.db,
-        position,
-        account.account,
-      );
-      roster.push({ ...account, subjects });
-    }
-    return { accounts: roster, position };
+    const load = async () => {
+      const { accounts, position } = await this.directories();
+      // The peer grants only a bounded number of ID scans. Keep one active per request.
+      const roster = [];
+      for (const account of accounts) {
+        const subjects = await playgroundSubjectCount(
+          this.reader,
+          this.db,
+          position,
+          account.account,
+        );
+        roster.push({ ...account, subjects });
+      }
+      return { accounts: roster, position };
+    };
+    const request = this.directoryRequest.getStore();
+    return request ? (request.roster ??= load()) : load();
+  }
+
+  async accountDirectory() {
+    return this.connection.playground
+      ? (await this.directories()).accounts
+      : this.connection.roster;
   }
 
   async account(input: string | number) {
-    const playground = this.connection.playground;
-    const roster = playground ? (await this.directories()).accounts : this.connection.roster;
+    const roster = await this.accountDirectory();
     const found =
-      (playground && typeof input === "string" && roster.find((r) => r.account === input)) ||
+      (this.connection.playground &&
+        typeof input === "string" &&
+        roster.find((r) => r.account === input)) ||
       (typeof input === "number" || /^\d+$/.test(input)
         ? roster[Number(input) - 1]
         : roster.find((r) => r.account === input));
@@ -596,8 +624,15 @@ export class Demo {
         );
       const name = displayText(displayName, "Name");
       const entity = directoryId(account);
-      const { live } = await this.liveRows(entity);
-      if (live.length) throw new DemoError("AlreadyExists", `Account ${account} already exists`);
+      const entry = directoryEntryId(account);
+      const exists = async () =>
+        (
+          await this.writer.rows(this.db, {
+            entityIds: [entity, entry],
+            history: true,
+          })
+        ).length > 0;
+      if (await exists()) throw new DemoError("AlreadyExists", `Account ${account} already exists`);
       const at = this.validNow();
       const expected = { type: "string", value: name };
       let receipt;
@@ -606,32 +641,33 @@ export class Demo {
           entity,
           [
             assertValue(entity, directoryAttribute, expected, at),
-            assertValue(
-              directoryEntryId(account),
-              ":playground/directory",
-              { type: "ref", value: entity },
-              at,
-            ),
+            assertValue(entry, ":playground/directory", { type: "ref", value: entity }, at),
           ],
           [],
           "account",
+          undefined,
+          [entry],
         );
       } catch (error) {
-        if (
-          (error as { _tag?: string })._tag === "TransactionConflictError" &&
-          (await this.liveRows(entity)).live.some((row) => row.attribute === directoryAttribute)
-        )
+        if ((error as { _tag?: string })._tag === "TransactionConflictError" && (await exists()))
           throw new DemoError("AlreadyExists", `Account ${account} already exists`);
         throw error;
       }
-      const readback = await this.readBack(entity, [directoryAttribute], receipt.position, at);
+      const { readback, types } = await this.readBack(
+        entity,
+        [directoryAttribute],
+        receipt.position,
+        at,
+      );
       return {
         account,
         name,
         entity,
         receipt,
         readback,
-        readbackMatches: JSON.stringify(readback[directoryAttribute]) === JSON.stringify([name]),
+        readbackMatches:
+          isDeepStrictEqual(types[directoryAttribute], ["string"]) &&
+          isDeepStrictEqual(readback[directoryAttribute], [name]),
         position: receipt.position,
       };
     });
@@ -663,8 +699,8 @@ export class Demo {
 
   summary() {
     return this.measure(async () => {
-      const { position, t } = await this.head();
       const c = this.connection;
+      const { position, t } = c.playground ? await this.directories() : await this.head();
       const roster = c.playground ? (await this.roster()).accounts : c.roster;
       const subjects = roster.reduce((n, r) => n + r.subjects, 0);
       return {
@@ -1318,6 +1354,7 @@ export class Demo {
     liveIds: string[],
     label: string,
     configSnapshot?: string,
+    alsoAbsent: readonly string[] = [],
   ) {
     const commandId = `demo:${label}:${randomUUID()}`;
     const result = await this.transact(ops, {
@@ -1330,6 +1367,11 @@ export class Demo {
           entityId: EntityId.make(entity),
           tripleIds: liveIds.map((id) => TripleId.make(id)),
         },
+        ...alsoAbsent.map((id) => ({
+          _tag: "EntityState" as const,
+          entityId: EntityId.make(id),
+          tripleIds: [],
+        })),
       ],
     });
     return {
@@ -1343,13 +1385,7 @@ export class Demo {
   }
 
   private validateTarget(t: Target, attribute: string) {
-    if (
-      !attributePattern.test(attribute) ||
-      isReservedAttribute(attribute) ||
-      (this.connection.playground &&
-        attribute === directoryAttribute &&
-        t.entity === directoryId(t.account ?? ""))
-    )
+    if (!attributePattern.test(attribute) || isReservedAttribute(attribute))
       throw new DemoError(
         "InvalidAttribute",
         "Use a plain attribute such as :task/field-0 or :review/outcome",
@@ -1482,14 +1518,18 @@ export class Demo {
         "save",
         typed?.configSnapshot,
       );
-      const readback = await this.readBack(
+      const { readback, types } = await this.readBack(
         t.entity,
         entries.map(([a]) => a),
         receipt.position,
         at,
       );
-      const exact = entries.every(([a, vs]) =>
-        isDeepStrictEqual(readback[a], vs.map(plainWritten)),
+      const exact = entries.every(
+        ([a, vs]) =>
+          isDeepStrictEqual(
+            types[a],
+            vs.map((v) => v.type),
+          ) && isDeepStrictEqual(readback[a], vs.map(plainWritten)),
       );
       return {
         ...this.where(t),
@@ -1600,7 +1640,11 @@ export class Demo {
           [`as recorded after the correction (position ${receipt.position}), value on ${iso(probe)}`]:
             pick(newBelief),
         },
-        readbackMatches: isDeepStrictEqual(pick(newBelief), [plainWritten(next)]),
+        readbackMatches:
+          isDeepStrictEqual(
+            newBelief.filter((row) => row.attribute === attribute).map((row) => row.value_type),
+            [next.type],
+          ) && isDeepStrictEqual(pick(newBelief), [plainWritten(next)]),
         position: receipt.position,
       };
     });
@@ -1638,7 +1682,7 @@ export class Demo {
         "retire",
         configSnapshot,
       );
-      const readback = await this.readBack(t.entity, [attribute], receipt.position, at);
+      const { readback } = await this.readBack(t.entity, [attribute], receipt.position, at);
       return {
         ...this.where(t),
         attribute,
@@ -1759,9 +1803,13 @@ export class Demo {
       basis: { recordedPosition: position, validAt },
       basisWaitMs: 2000,
     });
-    return Object.fromEntries(
-      attributes.map((a) => [a, rows.filter((r) => r.attribute === a).map(readValue)]),
-    ) as Record<string, unknown[]>;
+    const matching = attributes.map(
+      (a) => [a, rows.filter((r) => r.entity_id === entity && r.attribute === a)] as const,
+    );
+    return {
+      readback: Object.fromEntries(matching.map(([a, facts]) => [a, facts.map(readValue)])),
+      types: Object.fromEntries(matching.map(([a, facts]) => [a, facts.map((r) => r.value_type)])),
+    };
   }
 }
 

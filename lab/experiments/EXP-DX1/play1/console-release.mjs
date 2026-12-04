@@ -306,31 +306,33 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
       // [DX-CON5] Why: exercise both new tools after the seeded checks and read back their live roster.
       // Rejected: counting catalogue entries without making and verifying the commits.
       const newAccount = "release-gate";
-      const createdAccount = await call(
-        "create_account",
-        { account: newAccount, name: "Release Gate" },
-        (b) => {
+      const createdAccount = /** @type {{position:number,entity:string}} */ (
+        await call("create_account", { account: newAccount, name: "Release Gate" }, (b) => {
           assert.equal(b.entity, `acct/${newAccount}/directory`);
           assert.equal(b.receipt.position, b.position);
           assert.equal(b.readbackMatches, true);
           assert.equal(new URL(b.consoleUrl).pathname, `/accounts/${newAccount}`);
-        },
+        })
       );
-      const subject = await call(
-        "create_subject",
-        { account: newAccount, name: "Field Coordinator", status: "Active" },
-        (b) => {
-          assert.equal(b.subject, 1);
-          assert.equal(b.subjectId, `acct/${newAccount}/pl:00000001`);
-          assert.equal(b.receipt.position, b.position);
-          assert(b.position > createdAccount.position);
-          assert.equal(b.readbackMatches, true);
-          assert.equal(new URL(b.consoleUrl).pathname, `/accounts/${newAccount}/subjects/1`);
-        },
+      const subject = /** @type {{position:number,subjectId:string}} */ (
+        await call(
+          "create_subject",
+          { account: newAccount, name: "Field Coordinator", status: "Active" },
+          (b) => {
+            assert.equal(b.subject, 1);
+            assert.equal(b.subjectId, `acct/${newAccount}/pl:00000001`);
+            assert.equal(b.receipt.position, b.position);
+            assert(b.position > createdAccount.position);
+            assert.equal(b.readbackMatches, true);
+            assert.equal(new URL(b.consoleUrl).pathname, `/accounts/${newAccount}/subjects/1`);
+          },
+        )
       );
       const rosterResponse = await fetch(consoleUrl + "/api/connection");
       assert.equal(rosterResponse.status, 200);
-      const roster = await rosterResponse.json();
+      const roster = /** @type {{database:string,roster:{account:string,subjects:number}[]}} */ (
+        await rosterResponse.json()
+      );
       assert.equal(roster.database, connection.database);
       assert.equal(roster.roster.find((a) => a.account === newAccount)?.subjects, 1);
       const apiResponse = await fetch(api + "/api/accounts", {
@@ -339,7 +341,10 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
         body: "{}",
       });
       assert.equal(apiResponse.status, 200);
-      const apiRoster = await apiResponse.json();
+      const apiRoster =
+        /** @type {{position:number,records:{id:string,name:string,subjects:number}[]}} */ (
+          await apiResponse.json()
+        );
       assert(apiRoster.position >= subject.position);
       assert.deepEqual(
         apiRoster.records.find((a) => a.id === newAccount),
@@ -349,6 +354,99 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
           shape: "custom",
           subjects: 1,
         },
+      );
+      /** @param {string} name @param {object} input */
+      const exercise = async (name, input) => {
+        const response = await fetch(consoleUrl + "/api/tools/" + name, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: consoleUrl },
+          body: JSON.stringify(input),
+          signal: AbortSignal.timeout(30_000),
+        });
+        return { status: response.status, body: /** @type {any} */ (await response.json()) };
+      };
+      const simultaneous = await Promise.all(
+        ["First", "Second"].map((name) =>
+          exercise("create_subject", { account: newAccount, name, status: "Active" }),
+        ),
+      );
+      assert.deepEqual(simultaneous.map(({ body }) => body.subject).sort(), [2, 3]);
+      for (const { status, body } of simultaneous) {
+        assert.equal(status, 200);
+        assert.equal(body.database.id, connection.database);
+        assert.equal(body.receipt.position, body.position);
+        assert(body.position > subject.position && body.readbackMatches);
+      }
+      const validFrom = connection.playground.validAt + 2;
+      const changes = {
+        ":example/text": { type: "string", value: "scheduled" },
+        ":example/number": { type: "number", value: 1.25 },
+        ":example/integer": { type: "integer", value: "9223372036854775807" },
+        ":example/boolean": { type: "boolean", value: false },
+        ":example/datetime": { type: "datetime", value: validFrom },
+        ":example/reference": { type: "ref", value: createdAccount.entity },
+        ":example/json": { type: "json", value: { entries: [null, 1, false] } },
+        ":example/file": {
+          type: "blob",
+          value: "fixture-digest",
+          mimeType: "text/plain",
+          size: 4,
+          filename: "note.txt",
+        },
+      };
+      const entity = subject.subjectId;
+      const scheduled = await exercise("save_facts", { entity, changes, validFrom });
+      assert.equal(scheduled.status, 200, JSON.stringify(scheduled.body.error));
+      assert.equal(scheduled.body.database.id, connection.database);
+      assert.equal(scheduled.body.readbackMatches, true, JSON.stringify(scheduled.body.readback));
+      assert.deepEqual(scheduled.body.readBasis, {
+        recordedPosition: scheduled.body.position,
+        validAt: validFrom,
+      });
+      for (const [attribute, value] of Object.entries(changes))
+        assert.deepEqual(scheduled.body.readback[attribute], [
+          value.type === "blob" ? value : value.value,
+        ]);
+      const attribute = ":example/file";
+      const validTo = validFrom + 1;
+      const retired = await exercise("retire_fact", { entity, attribute, validTo });
+      assert.equal(retired.status, 200, JSON.stringify(retired.body.error));
+      assert.equal(retired.body.database.id, connection.database);
+      assert(retired.body.position > scheduled.body.position);
+      assert.deepEqual(retired.body.readBasis, {
+        recordedPosition: retired.body.position,
+        validAt: validTo,
+      });
+      assert.equal(retired.body.retiredFromCurrent, true);
+      const prefix = await exercise("read_entity", {
+        entity,
+        basis: { position: retired.body.position, validAt: validFrom },
+      });
+      assert.equal(prefix.status, 200);
+      assert.equal(prefix.body.database.id, connection.database);
+      assert.equal(prefix.body.position, retired.body.position);
+      assert.equal(
+        prefix.body.facts.find(
+          (/** @type {{attribute:string,type:string}} */ fact) => fact.attribute === attribute,
+        )?.type,
+        "blob",
+      );
+      await writeFile(
+        join(out, "create-tools.json"),
+        JSON.stringify(
+          {
+            head,
+            database: connection.database,
+            subject,
+            roster: apiRoster.records,
+            simultaneous,
+            scheduled: { input: { entity, changes, validFrom }, ...scheduled },
+            retired: { input: { entity, attribute, validTo }, ...retired },
+            prefix,
+          },
+          null,
+          2,
+        ),
       );
       assert.equal(observed.size, 29);
       assert.deepEqual([...observed.keys()].sort(), catalogue.map((tool) => tool.name).sort());

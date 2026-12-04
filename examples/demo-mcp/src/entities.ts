@@ -17,7 +17,14 @@ import { Effect } from "effect";
 import { compile, snapshotFor, tagOf } from "./config.ts";
 import { DemoError } from "./errors.ts";
 import { configOf, kebab, setCreatedCounts } from "./releases.ts";
-import { currentActor, displayText, parseInstant, type Connection, type Demo } from "./store.ts";
+import {
+  accountOfId,
+  currentActor,
+  displayText,
+  parseInstant,
+  type Connection,
+  type Demo,
+} from "./store.ts";
 
 export type Basis = {
   validAt?: string | number | undefined;
@@ -159,7 +166,7 @@ async function counter(demo: Demo, account: string, type: string) {
 /** Entities created per type and account: one request for the counters of every type in every account. */
 export async function createdCounts(demo: Demo, types: string[]) {
   if (!types.length) return {};
-  const accounts = (await demo.roster()).accounts.map((r) => r.account);
+  const accounts = (await demo.accountDirectory()).map((r) => r.account);
   if (!accounts.length) return {};
   const ids = types.flatMap((t) => accounts.map((a) => counterId(a, t)));
   const rows = await demo.reader.rows(demo.db, {
@@ -410,12 +417,12 @@ function createNumbered(
               (o): o is Extract<TransactOp, { op: "assert" }> =>
                 o.op === "assert" && o.entityId === entity,
             )
-            .map((o) => `${o.attribute}=${JSON.stringify(o.value.value)}`)
+            .map((o) => `${o.attribute}=${o.value.type}:${JSON.stringify(o.value.value)}`)
             .sort();
           const back = readRows
             .map(
               (r) =>
-                `${r.attribute}=${JSON.stringify(r.value_type === "integer" ? rowValue(r) : r.value_type === "datetime" ? r.value_datetime : rowValue(r))}`,
+                `${r.attribute}=${r.value_type}:${JSON.stringify(r.value_type === "datetime" ? r.value_datetime : rowValue(r))}`,
             )
             .sort();
           return {
@@ -567,7 +574,7 @@ export function readEntity(
             kindFromId: parsed?.prefix ?? null,
             note: "This record came from the bulk import, which did not tag records with a type; its ID prefix identifies the record family, such as task, profile or file.",
           }),
-      account: parsed?.account ?? null,
+      account: accountOfId(entity),
       number: parsed?.number ?? null,
       factCount: rows.length,
       facts: rows.map(factOf).sort((x, y) => x.attribute.localeCompare(y.attribute)),
