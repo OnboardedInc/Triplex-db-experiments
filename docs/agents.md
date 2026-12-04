@@ -96,7 +96,7 @@ Each row is one way for a client to reach the gateway. The first two go through 
 
 5. Find the note in `facts` in the Console's JSON text reply. Keep the returned `position`.
    Open `consoleUrl` to see the subject in the Console at the cut the tool read. In this example
-   the link contains `recorded=89` and sets `valid` to midnight UTC on February 11, 2020.
+   the link contains `recorded=89` and `validAtMs=1581379200000`, which is midnight UTC on February 11, 2020.
 
 ## A save through playground MCP and receipt recovery
 

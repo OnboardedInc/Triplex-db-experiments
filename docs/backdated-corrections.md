@@ -414,10 +414,10 @@ The `tool` function cannot run `correct_past_value`. A tool that changes data ru
 }
 ```
 
-Subject 1 has one status fact covering February 3, so the tool withdraws it, puts it back ending on February 3, and adds `Active` up to where that fact ended, the same three operations we wrote by hand for the rate. Its reply carries the stretch it corrected and two reads of one millisecond after the stretch starts, one at the position before the correction and one at the position after it. Here is that part of the reply:
+Subject 1 has one status fact covering February 3, so the tool withdraws it, puts it back ending on February 3, and adds `Active` up to where that fact ended, the same three operations we wrote by hand for the rate. Its reply carries the interval it corrected and two reads of one millisecond after the interval starts, one at the position before the correction and one at the position after it. The `consoleUrl` reopens both reads for the field at those positions and the exact valid instant.
 
 ```text
-{"correctedFrom":"2020-02-03T00:00:00.000Z","correctedUntil":"2020-02-10T00:00:00.000Z","position":90,"beliefs":{"as recorded before the correction (position 89), value on 2020-02-03T00:00:00.001Z":["Review"],"as recorded after the correction (position 90), value on 2020-02-03T00:00:00.001Z":["Active"]}}
+{"correctedFrom":"2020-02-03T00:00:00.000Z","correctedUntil":"2020-02-10T00:00:00.000Z","position":90,"beliefs":{"as recorded before the correction (position 89), value on 2020-02-03T00:00:00.001Z":["Review"],"as recorded after the correction (position 90), value on 2020-02-03T00:00:00.001Z":["Active"]},"consoleUrl":"http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?recorded=89&validAtMs=1580688000001&tab=time&atMs=1580688000001&believed=89&comparisonPosition=90&asSubject=0&attribute=%3Asubject%2Fstatus"}
 ```
 
 The correction ends on February 10, where the `Review` fact it replaced ended, so the `Active` fact that starts on February 10 is left alone. Now ask about February 5 again, and this time give the "on file" view the position from before the correction, 89:

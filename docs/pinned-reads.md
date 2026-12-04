@@ -292,9 +292,9 @@ $ api current "$S" | jq -c '{position, validAt}'
 {"position":89,"validAt":1581379200000}
 ```
 
-Not every reply gives you both. A Console tool read with no basis reports its position but describes its valid time only as "valid now", and a `read_subject` read by `recordedAt` reports the latest position, not the cut its facts came from. When a reply does not give you both values, pass an explicit position and valid time in the read and keep the ones you passed.
+The Console's `read_subject` reply gives the exact cut in `readBasis`. Keep its `recordedPosition` and `validAt` to repeat a read at a position. When you read by record time, keep `readBasis.recordedAt` and `readBasis.validAt`. The top-level `position` for that reply reports the head.
 
-Store those two next to whatever your application decided from the read. To repeat the read later, send them to the playground's `earlier` action. It reads the subject at the `position` and `validAt` you give it, with `validAt` in milliseconds, and compares the result with the current values in the same reply:
+Store the position and valid time next to whatever your application decided from a position-based read. To repeat it later, send them to the playground's `earlier` action. It reads the subject at the `position` and `validAt` you give it, with `validAt` in milliseconds, and compares the result with the current values in the same reply:
 
 ```console
 $ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":89,"validAt":1581379200000}' \

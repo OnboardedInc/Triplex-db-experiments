@@ -39,7 +39,7 @@ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-05T00:00:0
 # this curl replays the same tool call with the Origin header the Console's own page sends. Expect position 90.
 toolw() { curl --silent -H 'Content-Type: application/json' -H 'Origin: http://127.0.0.1:4187' -d "$2" "http://127.0.0.1:4187/api/tools/$1"; }
 toolw correct_past_value '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status","value":"Active","validFrom":"2020-02-03T00:00:00Z"}' \
-  | jq -c '{correctedFrom, correctedUntil, position, beliefs}'
+  | jq -c '{correctedFrom, correctedUntil, position, beliefs, consoleUrl}'
 
 # NEEDS-WRITABLE: section "Backdated corrections in the Console", February 5 again after the correction,
 # with the "on file" view at position 89. Run after the correction above.

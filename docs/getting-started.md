@@ -503,7 +503,7 @@ The tool's reply also carries a link to the same subject at the position and val
 
 ```console
 $ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status"}' | jq -r '.consoleUrl'
-http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1&recorded=89&valid=2020-02-11T00%3A00%3A00.000Z
+http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1&recorded=89&validAtMs=1581379200000
 ```
 
 Open it in your browser to see our subject's facts laid out as a page.

@@ -190,10 +190,10 @@ Every tool's reply is that tool's own answer plus the same few fields added by t
 
 ```console
 $ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' | jq -c 'keys'
-["account","consoleUrl","database","entities","factCount","facts","position","subject","subjectId","timing"]
+["account","consoleUrl","database","entities","factCount","facts","position","readBasis","subject","subjectId","timing"]
 ```
 
-`facts`, `subjectId` and the counts are the answer. `position`, `timing`, `database` and `consoleUrl` are on the answers of the tools that ran; a refusal carries only `error`, as you saw on [Error codes](/error-codes), and a tool that is not available on a connection answers with `available: false` and a reason instead. `position` you already know from [Positions and pinned reads](/pinned-reads). For a read pinned to a position it is that position, for a read of the latest state it is the head the answer was read at, and for a tool that writes it is the position of its commit. Two tools report it differently. A read pinned by `recordedAt` reports the head in `position` and describes the state it actually read in `basis`, and the removal example reports the account database's head in `position` and the removal itself in `removalPosition`. So before you store a `position` to repeat a read, check that it is the one the read used. The other three fields go further than the local API does. The API's `timings` has durations, any of which can be `null`, and a `traceId`; `timing` also lists each request the Console sent, and the API has nothing like `database` or `consoleUrl`.
+`facts`, `subjectId` and the counts are the answer. Successful reads like this one report `position`, `timing` and `database`, with `consoleUrl` when there is a link to open. A refusal carries only `error`, as you saw on [Error codes](/error-codes), and a tool that is not available on a connection answers with `available: false` and a reason instead. `position` you already know from [Positions and pinned reads](/pinned-reads). For a read pinned to a position it is that position, for a read of the latest state it is the head the answer was read at, and for a tool that writes it is the position of its commit. Two tools report it differently. A read pinned by `recordedAt` reports the head in `position` and gives the exact read times in `readBasis`, and the removal example reports the account database's head in `position` and the removal itself in `removalPosition`. So before you store a `position` to repeat a read, check that it is the one the read used. The API's `timings` has durations, any of which can be `null`, and a `traceId`. Console `timing` also lists each request the Console sent.
 
 `timing` shows how many requests the tool sent to the gateways and which ones. Read a whole subject and list them:
 
@@ -227,14 +227,14 @@ The last field, `consoleUrl`, opens the same subject at the cut the tool read. N
 
 ```console
 $ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' | jq -r '.consoleUrl'
-http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1&recorded=89&valid=2020-02-11T00%3A00%3A00.000Z
+http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1&recorded=89&validAtMs=1581379200000
 ```
 
 Name it by account and number and the link follows that form.
 
 ```console
 $ tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note"}' | jq -r '.consoleUrl'
-http://127.0.0.1:4187/accounts/deep-1/subjects/1?recorded=89&valid=2020-02-11T00%3A00%3A00.000Z
+http://127.0.0.1:4187/accounts/deep-1/subjects/1?recorded=89&validAtMs=1581379200000
 ```
 
 Both links open the same subject at position 89 and midnight UTC on February 11, 2020. The tool included both times even though we asked for the latest state. You can also request that position explicitly by passing `basis.position`, as on [Positions and pinned reads](/pinned-reads).
@@ -242,24 +242,26 @@ Both links open the same subject at position 89 and midnight UTC on February 11,
 ```console
 $ tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note","basis":{"position":89}}' \
     | jq -c '{position, consoleUrl}'
-{"position":89,"consoleUrl":"http://127.0.0.1:4187/accounts/deep-1/subjects/1?recorded=89&valid=2020-02-11T00%3A00%3A00.000Z"}
+{"position":89,"consoleUrl":"http://127.0.0.1:4187/accounts/deep-1/subjects/1?recorded=89&validAtMs=1581379200000"}
 ```
 
-The link again puts the position in `recorded` and the valid instant in `valid`. If you read by `basis.recordedAt`, `recorded` contains that ISO record time. Change the position to read an older note.
+The link puts the position in `recorded` and the valid instant in `validAtMs`. If you read by `basis.recordedAt`, the link uses `recordedAtMs` for the record time. Both time parameters use epoch milliseconds and preserve fractional milliseconds. Change the position to read an older note.
 
 ```console
 $ tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note","basis":{"position":46}}' \
     | jq -c '{position, value: .facts[0].value, consoleUrl}'
-{"position":46,"value":"Log-0sbyl5n","consoleUrl":"http://127.0.0.1:4187/accounts/deep-1/subjects/1?recorded=46&valid=2020-02-11T00%3A00%3A00.000Z"}
+{"position":46,"value":"Log-0sbyl5n","consoleUrl":"http://127.0.0.1:4187/accounts/deep-1/subjects/1?recorded=46&validAtMs=1581379200000"}
 ```
 
 Open that link and the browser shows `Log-0sbyl5n` at position 46 and the same valid instant. At position 89 the note is `Log-11a2vw8`. When an agent reports what it found, ask it to include `consoleUrl` so you can reopen the state it read.
+
+`consoleUrl` can be absent when `read_subject_at` returns a comparison whose earlier record time is below the connection's supported range. The reply still includes the comparison and both read cuts.
 
 `read_many_subjects` reads the selected subjects together and includes their numbers, recorded cut and valid instant in the link. It opens those subjects on the account page. Each subject's link keeps the same cut.
 
 ```console
 $ tool read_many_subjects '{"account":"deep-1","subjects":[1,2,3]}' | jq -r '.consoleUrl'
-http://127.0.0.1:4187/accounts/deep-1?subjects=1%2C2%2C3&recorded=89&valid=2020-02-11T00%3A00%3A00.000Z
+http://127.0.0.1:4187/accounts/deep-1?subjects=1%2C2%2C3&recorded=89&validAtMs=1581379200000
 ```
 
 ## Input checks

@@ -522,11 +522,11 @@ That is HTTP status 400 with code `InvalidInput`, and the message ends with the 
 
 ### The same views in the Console
 
-Both Console tools on this page return a `consoleUrl`. The `field_history` link opens the History tab with the field, read cut and row limit from the request and reply. The `change_feed` link opens the entity's Journal tab.
+Both Console tools on this page return a `consoleUrl`. The `field_history` link opens the History tab with the field, read cut and row limit from the request and reply. History shows every valid interval for the field at that recorded cut. The `change_feed` link opens the entity's Journal tab.
 
 ```console
 $ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/note"}' | jq -r '.consoleUrl'
-http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?tab=history&attribute=%3Asubject%2Fnote&recorded=89&valid=2020-02-11T00%3A00%3A00.000Z&limit=40
+http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?tab=history&attribute=%3Asubject%2Fnote&recorded=89&validAtMs=1581379200000&limit=40
 $ tool change_feed '{"entity":"acct/deep-1/pl:00000001","limit":1}' | jq -r '.consoleUrl'
 http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?tab=journal
 ```

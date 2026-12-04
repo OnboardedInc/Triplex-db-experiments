@@ -196,7 +196,7 @@ Each column is a list, because an attribute can hold more than one value at once
 
 ```console
 $ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"limit":1' | jq -r '.rows[0].consoleLink'
-http://127.0.0.1:4187/accounts/deep-1/subjects/2?recorded=89&valid=2020-02-11T00%3A00%3A00.000Z
+http://127.0.0.1:4187/accounts/deep-1/subjects/2?recorded=89&validAtMs=1581379200000
 ```
 
 When you want numbers instead of rows, `count` gives one number and `countByValue` counts the subjects for each value of the attribute you name in `of`:

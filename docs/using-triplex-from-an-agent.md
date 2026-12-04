@@ -213,7 +213,7 @@ The reply carries a link to the same subject at the cut the tool read. The comma
 
 ```console
 $ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status"}' | jq -c '{position, consolePath: (.consoleUrl | sub("^https?://[^/]+"; ""))}'
-{"position":89,"consolePath":"/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1&recorded=89&valid=2020-02-11T00%3A00%3A00.000Z"}
+{"position":89,"consolePath":"/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1&recorded=89&validAtMs=1581379200000"}
 ```
 
 An agent that includes `consoleUrl` in its report gives you a page to open, so you can look at the subject yourself instead of reading the agent's summary of it.
@@ -371,7 +371,7 @@ Six then and ten now reads as if four more subjects went into `Review`. The coun
 ```console
 $ mcp_tool ask_across_subjects '{"account":"deep-1","kind":{"prefix":"pl:","shape":"pl:{8 digits}"},"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"basis":{"position":76,"validAt":"2020-02-03T00:00:00Z"}}' \
     | jq -c '{position: .holdsFor.position, ids: [.rows[].id | ltrimstr("acct/deep-1/")], firstPath: (.rows[0].consoleLink | sub("^https?://[^/]+"; ""))}'
-{"position":76,"ids":["pl:00000001","pl:00000004","pl:00000007","pl:00000010","pl:00000013","pl:00000016"],"firstPath":"/accounts/deep-1/subjects/1?recorded=76&valid=2020-02-03T00%3A00%3A00.000Z"}
+{"position":76,"ids":["pl:00000001","pl:00000004","pl:00000007","pl:00000010","pl:00000013","pl:00000016"],"firstPath":"/accounts/deep-1/subjects/1?recorded=76&validAtMs=1580688000000"}
 ```
 
 Compare this list with the ten from `query`. No subject is on both. The six that were in `Review` on February 3 have all left it, and the ten in `Review` now all entered it after that date. That is a finding worth putting in the note, and the agent could only make it because both lists were read from stated positions. Open the path under your Console's address to see subject 1 at position 76 and February 3.
