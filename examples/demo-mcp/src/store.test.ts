@@ -29,6 +29,11 @@ test("Console advertises every writer and marks removal destructive", () => {
     assert.equal(tool.changes, writers.has(tool.name), tool.name);
     assert.equal(tool.annotations.readOnlyHint, !writers.has(tool.name), tool.name);
     assert.equal(
+      Object.hasOwn(tool.inputSchema.properties!, "expectedPosition"),
+      writers.has(tool.name),
+      tool.name,
+    );
+    assert.equal(
       tool.annotations.destructiveHint,
       ["save_facts", "correct_past_value", "retire_fact", "remove_on_request"].includes(tool.name),
       tool.name,

@@ -850,6 +850,7 @@ export class Demo {
         },
         compatibility: c.loaderPositionRows ? compatibilityNote : null,
         workingCopy: c.workingCopy,
+        ...(c.playground?.removalExample ? { removalExample: c.playground.removalExample } : {}),
         workingCopyMadeAt: c.workingCopyMadeAt ?? null,
         serverReadyAt: c.readyAt ?? null,
         memory: c.memory ?? null,

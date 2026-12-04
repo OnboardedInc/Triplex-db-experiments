@@ -533,7 +533,7 @@ export const tools: Tool[] = [
     group: "Entities",
     sentences: ["Add a review for subject 7 of account-003 with outcome pending."],
     description:
-      "Create one entity of a type you defined, in an existing account. Values are checked by the type (value type, required, cardinality; uniqueness is not enforced on this engine) with Triplex's EntityCodec, references must point at existing entities, and the entity gets the next number of its type in that account (acct/<account>/<type>:<8 digits>). One transaction writes its facts with the entity type set and the type's counter replaced, pinned to the published configuration version. Returns the entity, its number, the receipt and the read back." +
+      "Create one entity of a type you defined, in an existing account. Values are checked by the type (value type, required, cardinality; uniqueness is not enforced on this engine) with Triplex's EntityCodec. References must point at records in the same account at the write cut. The entity gets the next number of its type in that account (acct/<account>/<type>:<8 digits>). One transaction writes its facts with the entity type set and the type's counter replaced, pinned to the published configuration version. Returns the entity, its number, the receipt and separate verification." +
       changeNote,
     input: {
       ...writeOptions,
@@ -1019,7 +1019,7 @@ export const tools: Tool[] = [
       account,
       subject,
       expectedPosition: writeOptions.expectedPosition.describe(
-        "Position in the separate protected example, reported by the playground's accounts action.",
+        "Position in the separate protected example, reported by database_summary.",
       ),
     },
     changes: true,

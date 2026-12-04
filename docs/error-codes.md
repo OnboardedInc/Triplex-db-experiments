@@ -529,11 +529,11 @@ The API's `save` requires a command ID. Eight of the nine Console write tools le
 ```console
 $ curl --silent http://127.0.0.1:4187/api/catalogue \
     | jq -c '.tools[] | select(.changes) | {name, commandId: (.inputSchema.properties | has("commandId"))}'
+{"name":"create_account","commandId":true}
 {"name":"define_entity_type","commandId":true}
 {"name":"move_live","commandId":true}
-{"name":"create_account","commandId":true}
-{"name":"create_subject","commandId":true}
 {"name":"create_entity","commandId":true}
+{"name":"create_subject","commandId":true}
 {"name":"save_facts","commandId":true}
 {"name":"correct_past_value","commandId":true}
 {"name":"retire_fact","commandId":true}

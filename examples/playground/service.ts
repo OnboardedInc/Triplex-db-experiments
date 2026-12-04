@@ -1074,7 +1074,6 @@ export class Playground {
           removalExample: this.removalExample && {
             accountId: this.removalExample.accountId,
             subjectId: this.removalExample.subjectId,
-            position: this.removalExample.position,
             attribute: removalAttribute,
           },
         };

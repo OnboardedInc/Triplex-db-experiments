@@ -57,7 +57,7 @@ When a Claude Code session starts in this checkout, it runs `node examples/playg
   <rect x="410" y="20" width="230" height="260" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
   <text x="525" y="92" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">One catalogue</text>
   <text x="525" y="122" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">29 tools</text>
-  <text x="525" y="146" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">20 read, 7 change data</text>
+  <text x="525" y="146" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">20 read, 9 change data</text>
   <text x="525" y="176" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">same input schemas</text>
   <text x="525" y="200" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">same successful replies</text>
   <text x="525" y="224" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">own error envelopes</text>
