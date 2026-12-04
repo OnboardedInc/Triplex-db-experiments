@@ -15,6 +15,7 @@ import { AnswerLine } from "@/components/console/answer-line";
 import { DataTable, Mono } from "@/components/console/data-table";
 import { EmptyState, ErrorAlert, Slow, TableSkeleton } from "@/components/console/states";
 import { useTool } from "@/hooks/use-tool";
+import { recordedWords, toBasis, useBasis } from "@/lib/basis";
 import { useTools } from "@/lib/catalogue";
 import { day, n, plural, shortId, time } from "@/lib/format";
 import type { Fact, FieldHistory, HistoryRow } from "@/lib/types";
@@ -30,15 +31,19 @@ export function HistoryTab({
   facts,
   entity,
   attribute,
+  limit,
   onChange,
 }: {
   target: Target;
   facts: Fact[];
   entity: string;
   attribute: string | undefined;
+  limit: number;
   onChange: (entity: string, attribute: string) => void;
 }) {
   const tools = useTools();
+  const { basis } = useBasis();
+  const pinned = tools.accepts("field_history", "basis");
   const byEntity = tools.accepts("field_history", "entity");
   const ns = target.account ? `acct/${target.account}/` : "";
   const sub = target.subject !== undefined ? `${ns}` : "";
@@ -50,22 +55,30 @@ export function HistoryTab({
           [`${sub}i9:${String(target.subject).padStart(8, "0")}`]: "task",
         }
       : {};
-  const entities = [...new Set(facts.map((f) => f.entity))]
+  const entities = [...new Set([entity, ...facts.map((f) => f.entity)])]
     .filter((e) => byEntity || kinds[e])
     .sort();
   const chosenEntity = entities.includes(entity) ? entity : (entities[0] ?? entity);
   const attributes = [
-    ...new Set(facts.filter((f) => f.entity === chosenEntity).map((f) => f.attribute)),
+    ...new Set([
+      ...facts.filter((f) => f.entity === chosenEntity).map((f) => f.attribute),
+      ...(attribute && chosenEntity === entity ? [attribute] : []),
+    ]),
   ].sort();
   const chosenAttribute = attribute && attributes.includes(attribute) ? attribute : attributes[0];
   const input = byEntity
-    ? { entity: chosenEntity, attribute: chosenAttribute, limit: 40 }
+    ? {
+        entity: chosenEntity,
+        attribute: chosenAttribute,
+        limit,
+        basis: pinned ? toBasis(basis) : undefined,
+      }
     : {
         account: target.account,
         subject: target.subject,
         kind: kinds[chosenEntity],
         attribute: chosenAttribute,
-        limit: 40,
+        limit,
       };
   const history = useTool<FieldHistory>("field_history", input, {
     enabled: Boolean(chosenAttribute) && (byEntity || Boolean(kinds[chosenEntity])),
@@ -126,7 +139,7 @@ export function HistoryTab({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm">Entity</span>
-        <Select value={chosenEntity} onValueChange={(e) => onChange(e, attribute ?? "")}>
+        <Select value={chosenEntity} onValueChange={(e) => onChange(e, "")}>
           <SelectTrigger className="h-8 w-72 font-mono text-xs">
             <SelectValue />
           </SelectTrigger>
@@ -173,6 +186,7 @@ export function HistoryTab({
           <AnswerLine
             answer={history.data}
             call={history.call}
+            recorded={pinned ? recordedWords(basis) : undefined}
             extra={
               <span className="text-muted-foreground">
                 {n(history.data.entityHistoryRows)} rows of this entity's history read

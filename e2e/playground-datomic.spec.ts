@@ -40,7 +40,10 @@ test.describe("Console playground", () => {
   const consoleUrl = process.env["PLAYGROUND_CONSOLE_TEST_URL"];
   test.skip(!consoleUrl, "Run the pool-admitted playground Console gate");
 
-  test("numbered subjects use the connected account's root", async ({ page }) => {
+  test("numbered subjects use the connected account's root and preserve tool link bases", async ({
+    page,
+    request,
+  }) => {
     const read = page.waitForResponse((response) =>
       response.url().endsWith("/api/tools/read_entity"),
     );
@@ -53,6 +56,63 @@ test.describe("Console playground", () => {
     });
     await expect(page.getByRole("heading", { name: "Subject 1 of deep-1" })).toBeVisible();
     await expect(page.getByText(":subject/name", { exact: true })).toBeVisible();
+
+    await test.step("Open a historical subject, comparison and field history from tool replies", async () => {
+      const call = async (tool: string, data: object) => {
+        const reply = await request.post(consoleUrl + "/api/tools/" + tool, {
+          headers: { origin: consoleUrl! },
+          data,
+        });
+        expect(reply.ok(), await reply.text()).toBeTruthy();
+        return reply.json();
+      };
+      const subject = { account: "deep-1", subject: 1 };
+      const attribute = ":subject/note";
+      const basis = { position: 46, validAt: "2020-01-06T00:00:00.000Z" };
+      const pinned = await call("read_subject", { ...subject, attribute, basis });
+      const latest = await call("read_subject", {
+        ...subject,
+        attribute,
+        basis: { validAt: basis.validAt },
+      });
+      const oldValue = "Log-0sbyl5n";
+      expect(pinned.facts[0].value).toBe(oldValue);
+      expect(latest.facts[0].value).not.toBe(oldValue);
+      await page.goto(pinned.consoleUrl);
+      await expect(page.getByText(oldValue, { exact: true })).toBeVisible();
+      await expect(
+        page.getByText("Recorded at position 46", { exact: true }).first(),
+      ).toBeVisible();
+
+      const comparison = await call("read_subject_at", {
+        ...subject,
+        attribute,
+        at: basis.validAt,
+        position: basis.position,
+      });
+      await page.goto(comparison.consoleUrl);
+      const views = page.getByTestId("time-table");
+      await expect(views.getByText(/Believed at position 46/)).toBeVisible();
+      await expect(views.getByText(oldValue, { exact: true })).toBeVisible();
+
+      const history = await call("field_history", { ...subject, kind: "root", attribute, basis });
+      await page.goto(history.consoleUrl);
+      await expect(page.getByText(oldValue, { exact: true })).toBeVisible();
+      await expect(
+        page.getByText("Recorded at position 46", { exact: true }).first(),
+      ).toBeVisible();
+      await expect(page.getByText("Earlier release-line note", { exact: true })).toHaveCount(0);
+
+      const batch = await call("read_many_subjects", {
+        account: subject.account,
+        subjects: [1, 2],
+        basis,
+      });
+      await page.goto(batch.consoleUrl);
+      await expect(page.getByRole("row")).toHaveCount(3);
+      await page.getByRole("link", { name: "acct/deep-1/pl:00000001" }).click();
+      await expect(page.getByText(oldValue, { exact: true })).toBeVisible();
+    });
   });
 
   test("numbered subjects retain the legacy root returned by the lookup", async ({ page }) => {

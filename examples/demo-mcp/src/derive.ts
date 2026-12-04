@@ -265,6 +265,7 @@ export function evaluateDerivation(
       nextTemporalBoundary: iso(evaluation.nextTemporalBoundary),
       ...(reconcile ? { reconcile } : {}),
       basis: b.words,
+      readBasis: b.wire,
       note: "Evaluated in the console with Triplex's Derivation.evaluate over this subject's facts; nothing is materialized (Materialization and dependencyState scan on this engine).",
       consoleMs: Math.round(consoleMs * 100) / 100,
       position,

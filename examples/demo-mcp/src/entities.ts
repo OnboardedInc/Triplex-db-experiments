@@ -448,6 +448,7 @@ export function listEntities(
       }),
       page: { from, count: ids.length, of: c.next },
       basis: b.words,
+      readBasis: b.wire,
       note: "Listed by entity number. This engine has no index by entity type (gap G2).",
       position: b.position ?? (await demo.head()).position,
     };
@@ -513,6 +514,7 @@ export function readEntity(
       facts: rows.map(factOf).sort((x, y) => x.attribute.localeCompare(y.attribute)),
       ...(input.asSubject ? { subject: reach } : {}),
       basis: b.words,
+      readBasis: b.wire,
       position: b.position ?? (await demo.head()).position,
     };
   });

@@ -48,7 +48,12 @@ const changes: Schema = {
 };
 const save = object({ ...subject, commandId, expectedPosition: position, changes });
 
-type Definition = { title: string; description: string; schema: Schema };
+type Definition = {
+  title: string;
+  description: string;
+  schema: Schema;
+  effect?: "write" | "remove";
+};
 export const actions = {
   accounts: {
     title: "Accounts",
@@ -93,18 +98,21 @@ export const actions = {
     ),
   },
   save: {
+    effect: "write",
     title: "Save fields",
     description:
       "Atomically edit a subject at the observed position. Resend the exact request with the same commandId to recover the receipt.",
     schema: save,
   },
   duplicate: {
+    effect: "write",
     title: "Replay same save",
     description:
       "Submit the same save request twice and return both receipts. The second request reuses the first transaction.",
     schema: save,
   },
   publish: {
+    effect: "write",
     title: "Apply policy to account",
     description:
       "Select a policy for the account and store one answer per subject. Every answer in a policy run is calculated from the facts at the policy activation position (activationPosition), including answers stored later. Each stored batch has its own write position. Poll the release tool using policyRunId to follow answer writes. Publishing a configuration version only selects it for new saves and calculates nothing.",
@@ -131,6 +139,7 @@ export const actions = {
     },
   },
   erase: {
+    effect: "remove",
     title: "Remove the protected example",
     description:
       "Remove the invented protected value listed in accounts.removalExample and read its marker at the original cut.",
@@ -143,6 +152,7 @@ export const actions = {
     schema: object({ query: text(8000), position }, ["query"]),
   },
   load: {
+    effect: "write",
     title: "Run laptop load",
     description:
       "Run a bounded read/write exercise and return observed p50 and p99. Saves target a dedicated synthetic subject.",

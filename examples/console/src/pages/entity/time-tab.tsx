@@ -104,6 +104,8 @@ export function TimeTab(props: {
   attribute?: string;
   at?: string;
   believed?: string;
+  comparisonPosition?: string;
+  comparisonValid?: string;
   onChange: (p: Record<string, string | undefined>) => void;
 }) {
   const tools = useTools();
@@ -122,9 +124,12 @@ function useDefaults(
 ) {
   const connection = useConnection().data;
   const attributes = [
-    ...new Set(facts.filter((f) => f.entity === entity).map((f) => f.attribute)),
+    ...new Set([
+      ...facts.filter((f) => f.entity === entity).map((f) => f.attribute),
+      ...(attribute ? [attribute] : []),
+    ]),
   ].sort();
-  const chosen = attribute && attributes.includes(attribute) ? attribute : attributes[0];
+  const chosen = attribute ?? attributes[0];
   // Default "believed at": just before the entity's latest change, so a correction shows the earlier belief.
   const positions = facts
     .filter((f) => f.entity === entity)
@@ -132,7 +137,13 @@ function useDefaults(
   const latest = positions.length ? Math.max(...positions) : 0;
   const fallback = latest > 0 ? latest - 1 : (beforeLastChange() ?? connection?.sealed?.head);
   const believedText = believed ?? (fallback !== undefined ? String(fallback) : "");
-  const date = at?.slice(0, 10) ?? new Date().toISOString().slice(0, 10);
+  // [DX-FIX1] Why: a tool link can identify a valid instant within a day.
+  // Rejected: changing an exact timestamp to the date control's default noon.
+  const preciseAt = at && /^\d+$/.test(at) ? Number(at) : at;
+  const linkedAt = preciseAt === undefined ? NaN : new Date(preciseAt).getTime();
+  const date = (Number.isFinite(linkedAt) ? new Date(linkedAt) : new Date())
+    .toISOString()
+    .slice(0, 10);
   const position = /^\d+$/.test(believedText) ? Number(believedText) : undefined;
   const recordedAt =
     position === undefined && believedText && !Number.isNaN(Date.parse(believedText))
@@ -146,7 +157,10 @@ function useDefaults(
     date,
     position,
     recordedAt,
-    validAt: new Date(date + "T12:00:00Z").toISOString(),
+    validAt:
+      at && !/^\d{4}-\d{2}-\d{2}$/.test(at) && Number.isFinite(linkedAt)
+        ? new Date(linkedAt).toISOString()
+        : new Date(date + "T12:00:00Z").toISOString(),
   };
 }
 
@@ -156,6 +170,8 @@ function ByEntity({
   attribute,
   at,
   believed,
+  comparisonPosition,
+  comparisonValid,
   onChange,
 }: Parameters<typeof TimeTab>[0]) {
   const d = useDefaults(facts, entity, attribute, at, believed);
@@ -167,9 +183,17 @@ function ByEntity({
         ? { recordedAt: d.recordedAt }
         : {}),
   };
+  const position =
+    comparisonPosition && /^\d+$/.test(comparisonPosition) ? Number(comparisonPosition) : undefined;
   const calls = [
-    { name: "read_entity", input: { entity } },
-    { name: "read_entity", input: { entity, basis: { validAt: d.validAt } } },
+    {
+      name: "read_entity",
+      input: {
+        entity,
+        basis: position === undefined ? undefined : { position, validAt: comparisonValid },
+      },
+    },
+    { name: "read_entity", input: { entity, basis: { position, validAt: d.validAt } } },
     { name: "read_entity", input: { entity, basis: believedBasis } },
   ];
   const results = useQueries({
