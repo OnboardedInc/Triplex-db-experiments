@@ -8831,3 +8831,9 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Three product defects found by the reviewers**, being fixed on `exp/DX-FIX1-fact-check-defects` from rc6: Console links from tools open the latest view instead of the pinned one; the playground's MCP server annotates removal as read-only; a question cursor from one query is accepted by another.
 - **Docs fixes:** three writers (one per reviewer's report) correct every finding in the page's voice; passages that depend on the three product fixes are marked for a recheck.
 - Mac disk: 28 GiB free after clearing the lab VM's build cache and old images and removing finished worktrees.
+
+## 2026-12-03 21:28 EST: fact-check corrections in; three product fixes reviewed FIT; last docs pass running
+
+- **Docs:** 296 findings of the independent fact check corrected (81 + 127 + 88; the reviewer was partly wrong twice); the measured results page now states the quiet-account read errors on the aged card (5,120 to 5,186 per headline cell).
+- **DX-FIX1** `7f309ba55` (from rc6): Console links replay the answer's position and exact valid time; every tool that writes is annotated as writing and removal as destructive; a question cursor is bound to its query, source and basis. Review: NOT FIT, NOT FIT, FIT. Accepted limits recorded in tool descriptions: the cursor is not signed; query and derivation links open the subject or list, not the query. Questions proof 2,593 of 2,593.
+- **Docs branch** `051157547` has the fixes merged; the last pass re-runs every link and cursor example on the final code, then the exported gates. Then: merge into the one branch, tag rc7, export to the private repo, hosted CI, tag 0.1.0, hand-over.
