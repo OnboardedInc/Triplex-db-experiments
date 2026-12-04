@@ -1393,3 +1393,14 @@ Decisions in it: the noun is "version" (not "release"); the verb for making a ve
 ## 2026-12-03 (about 17:47 EST): Sam, verbatim
 
 "does "apply policy to account" just mean to see what happens if you did it? or like change the data in the database kind of apply? explain taht more"
+
+## 2026-12-04 (after the hand-over message): Sam, verbatim
+
+"1. docs are ok for now.
+2. yes do it
+3. yes do it.
+4. link me the announcment again
+5. no, keep our naming, no need to ask
+6. we already have one I think because i've put other things behind oauth from wrangler, like the compliance.build website"
+
+(1 the docs' voice; 2 rewrite Troubleshooting and Measured results in the guide's voice; 3 rename the page "Release profile" to "0.1 runtime settings"; 5 the eight naming questions are not sent to Ben; 6 Google sign-in for the docs: he believes an OAuth client already exists.)
