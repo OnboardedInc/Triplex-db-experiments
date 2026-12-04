@@ -653,11 +653,15 @@ export class Demo {
             "Inconsistent",
             "The subject count and range disagree at the requested cut",
           );
+        const recordsPerSubject = this.connection.roster.find(
+          (r) => r.account === account.account,
+        )?.recordsPerSubject;
         roster.push({
           ...account,
           subjects,
           firstSubject: endpoints[0] ?? 1,
           lastSubject: endpoints[1] ?? null,
+          ...(recordsPerSubject === undefined ? {} : { recordsPerSubject }),
         });
       }
       return { accounts: roster, position };

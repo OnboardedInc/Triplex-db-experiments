@@ -73,7 +73,9 @@ test.describe("Console playground", () => {
   }, info) => {
     const shot = (name: string) => page.screenshot({ path: info.outputPath(name + ".png") });
     await page.goto(consoleUrl!);
-    await expect(page.getByText(/192 subjects across 5 accounts/)).toBeVisible();
+    // [DX-CON5] Why: the combined live gate adds three subjects in a fresh account before Chromium.
+    // Rejected: keeping the seed-only headline after those subjects are durably saved.
+    await expect(page.getByText(/195 subjects across 6 accounts/)).toBeVisible();
     await expect(page.getByTestId("record-clock-note")).toHaveText(
       "Record time shows the UTC timestamp stored with each save.",
     );
