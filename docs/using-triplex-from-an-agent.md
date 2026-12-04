@@ -73,8 +73,6 @@ When a Claude Code session starts in this checkout, it runs `node examples/playg
 
 The agent is the top box. Its calls reach the same catalogue that the Console page and your `tool` function use, so a tool behaves the same way for the agent as it did for you on the earlier pages, and a successful call returns the same fields. A refused call is wrapped differently over MCP than over HTTP, as [MCP calls from the shell](#mcp-calls-from-the-shell) shows. Over MCP, ordinary saves carry the actor `assistant`. Configuration writes carry `triplex/config-store`, and removal uses a receipt from its own database. The dashed arrow shows curl without an Origin header, which can only read.
 
-An MCP client that uses Streamable HTTP can connect to `http://127.0.0.1:4187/mcp` on the same machine. Both transports list the same 29 names, descriptions, input schemas and annotations as the Console's HTTP catalogue.
-
 ### The write warning in each description
 
 When Claude Code connects, it asks the server for its tools and reads each one's name, description and input schema. You saw on [Console and MCP tools](/console#read-only-marks) that the nine tools that change data are marked as not read-only. Eight descriptions repeat the write warning in words. The protected removal tool describes its effect directly. This is the end of the description of `save_facts`, as the agent reads it:
@@ -520,7 +518,7 @@ These are the limits you are most likely to run into when an agent works on the 
 
 | Limit                                                                                                        | What to do                                                                                                                                                                            |
 | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The Console's MCP server is local to the machine running the playground.                                     | Register stdio from that checkout, as above, or connect a Streamable HTTP client to the Console's loopback `/mcp` endpoint.                                                           |
+| The Console's MCP server runs over stdio only, from the checkout that started the playground.                | Register it from that checkout, as above. Another machine cannot connect to it.                                                                                                       |
 | The nine write tools accept `expectedPosition`, and eight accept `commandId`.                                | Pass the position from the read your write relies on. A changed record returns `StaleSave`. Use the command ID to look up a lost receipt. The protected example uses a fixed command. |
 | The Console writes at most 20 fields in one `save_facts` call.                                               | Use plain text or tagged values on an untyped record. For typed records, match the published type. The local API’s `save` action uses a separate, smaller set of editable fields.     |
 | `save_facts` defaults to the playground’s present, February 11, 2020.                                        | Pass `validFrom` for a different cut. Use `correct_past_value` to replace an existing past value.                                                                                     |

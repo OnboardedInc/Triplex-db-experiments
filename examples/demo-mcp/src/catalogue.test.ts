@@ -9,7 +9,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { checkCatalogueParity } from "./catalogue-parity.ts";
 
 test(
-  "all 29 playground tools have field-by-field parity across the three listings",
+  "HTTP and MCP stdio list the same 29 tools and the Console HTTP listener refuses MCP",
   { timeout: 25_000 },
   async (t) => {
     const directory = await mkdtemp(join(tmpdir(), "triplex-catalogue-"));
@@ -63,7 +63,7 @@ test(
       observed.httpCatalogue.find(({ name }) => name === "change_feed")?.exampleInput,
       { account: "catalogue-example", after: 0, limit: 5 },
     );
-    const otherOrigin = await fetch(new URL("/mcp", host), {
+    const otherOrigin = await fetch(new URL("/api/tools/database_summary", host), {
       method: "POST",
       headers: { origin: "http://example.com" },
     });

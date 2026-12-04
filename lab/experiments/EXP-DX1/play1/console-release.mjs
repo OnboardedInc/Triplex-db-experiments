@@ -23,7 +23,7 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
   const connection = JSON.parse(texts[0]);
   assert.equal(texts[1].stdout.trim(), head);
   assert.equal(connection.playground.actionUrl, api);
-  // [DX-CON5] Why: compare fresh listings from all three transports on this reserved playground.
+  // [DX-CON5] Why: compare fresh HTTP and stdio listings and check the Console's HTTP routing on this reserved playground.
   // Rejected: using saved catalogue outputs or checking only tool names.
   const parity = await run(
     process.execPath,

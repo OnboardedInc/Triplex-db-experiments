@@ -159,7 +159,6 @@
     "examples/demo-mcp/src/guard.ts",
     "examples/demo-mcp/src/history-default.ts",
     "examples/demo-mcp/src/playground-examples.ts",
-    "examples/demo-mcp/src/mcp-server.ts",
     "examples/demo-mcp/src/mcp.ts",
     "examples/demo-mcp/src/page.ts",
     "examples/demo-mcp/src/playground-accounts.ts",

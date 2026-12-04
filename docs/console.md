@@ -421,7 +421,7 @@ A change in the browser is a real commit to your playground. The head moves past
 The playground runs two MCP servers, and it helps to know which is which before you connect an agent:
 
 <svg role="img" viewBox="0 0 760 250" style="max-width:100%;height:auto" xmlns="http://www.w3.org/2000/svg">
-  <title>An agent can connect to the playground API's 13 actions or the Console's 29 tools over HTTP or stdio. Both use the same Datomic database.</title>
+  <title>An agent can connect to the playground API's MCP server, with 13 actions over HTTP or stdio, and to the Console's MCP process, with 29 tools over stdio; both use the same Datomic database</title>
   <defs>
     <marker id="con-arrow-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--vp-c-text-2)"/></marker>
   </defs>
@@ -433,9 +433,9 @@ The playground runs two MCP servers, and it helps to know which is which before 
   <text x="430" y="61" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">13 actions: current, save, ...</text>
   <text x="430" y="83" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">over HTTP at /mcp, or stdio</text>
   <rect x="290" y="150" width="280" height="84" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-brand-1);stroke-width:2"/>
-  <text x="430" y="174" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">Console, port 4187</text>
+  <text x="430" y="174" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">Console MCP process</text>
   <text x="430" y="196" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">29 tools: read_subject, query, ...</text>
-  <text x="430" y="218" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">over HTTP at /mcp, or stdio</text>
+  <text x="430" y="218" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">stdio only, started as console-mcp</text>
   <rect x="620" y="95" width="120" height="60" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
   <text x="680" y="120" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">Datomic</text>
   <text x="680" y="140" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">one database</text>
@@ -445,7 +445,7 @@ The playground runs two MCP servers, and it helps to know which is which before 
   <line x1="570" y1="190" x2="616" y2="138" style="stroke:var(--vp-c-text-2);stroke-width:1.5" marker-end="url(#con-arrow-2)"/>
 </svg>
 
-The top box is the local API you call with `api`, offered as MCP. The bottom box is the Console's catalogue, served by the Console over HTTP or by a process the agent starts for stdio. Both end at the same database, so an agent can be given both and will see the same data through each. For most work the Console's 29 tools are the better set: they read many subjects at one position, ask questions across subjects, filter the change feed by actor, and every answer carries a link you can open. The API's actions are the ones to give an agent when it should save with a command ID it chooses, so that resending a save after a lost reply is safe, as with the local API's `save`. The Feature guide [Using Triplex from an agent](/using-triplex-from-an-agent) follows one agent session from registration to checking its changes; this section covers the two servers it connects to.
+The top box is the local API you call with `api`, offered as MCP. The bottom box is the Console's catalogue, run in a process that the agent starts for itself. Both end at the same database, so an agent can be given both and will see the same data through each. For most work the Console's 29 tools are the better set: they read many subjects at one position, ask questions across subjects, filter the change feed by actor, and every answer carries a link you can open. The API's actions are the ones to give an agent when it should save with a command ID it chooses, so that resending a save after a lost reply is safe, as with the local API's `save`. The Feature guide [Using Triplex from an agent](/using-triplex-from-an-agent) follows one agent session from registration to checking its changes; this section covers the two servers it connects to.
 
 ### The API's MCP server
 
@@ -510,7 +510,7 @@ Two lines in, two lines out, matched by `id`. This is the whole exchange an agen
 
 ### The Console's MCP server
 
-The Console serves MCP over Streamable HTTP at `http://127.0.0.1:4187/mcp`. It also offers stdio from a separate process. When the playground starts, it prints a command that registers the stdio server with Claude Code. Run it from the checkout root:
+The Console's MCP server is a separate process, and it speaks stdio only. When the playground starts, it prints a command that registers the server with Claude Code. Run it from the checkout root:
 
 ```sh
 claude mcp add --scope local triplex-playground-console -- node "$PWD/examples/playground/cli.ts" console-mcp
@@ -525,11 +525,11 @@ Error: Run pnpm playground start first
 
 Start the playground in that checkout and the same registration works without any change. Another MCP client takes the same command: `node` as the program and `examples/playground/cli.ts console-mcp` as its arguments, run from the checkout root.
 
-Both MCP transports list the 29 tools from [The tool catalogue](#the-tool-catalogue), with the same names, titles, descriptions, input schemas and annotations as `/api/catalogue`. MCP calls behave like the Console's JSON tool calls, with three differences:
+The agent then sees the same 29 names, titles, descriptions, input schemas and annotations as [The tool catalogue](#the-tool-catalogue), because both listings use one definition. Calls behave the same way too, with three differences:
 
 - **A reply is text.** Each result has one text item holding the tool's JSON, the same text that `tool` prints. Unlike the API's server, there is no `structuredContent`, so an agent that wants fields has to parse the text.
 - **A wrong type is refused before the tool runs, in plain words.** A refusal from inside a tool, such as `UnknownSubject`, sets `isError` to `true` and its text is the same `{"error": ...}` object you get with curl. A value of the wrong type is different: the MCP library checks the input against the schema before the tool sees it, and the text is a sentence that starts `MCP error -32602: Input validation error`, not JSON. An agent that parses every refusal as JSON has to allow for both.
-- **The nine changing tools work.** Local MCP clients can write to the working copy. The HTTP listener checks any browser Origin header it receives. Ordinary record changes use `assistant`, which is what the `change_feed` calls in [Actors](#actors) look for. Configuration changes use `triplex/config-store`, and removal returns a receipt from its own database.
+- **The nine changing tools work.** No browser is involved, so there is no origin to check. Ordinary record changes use `assistant`, which is what the `change_feed` calls in [Actors](#actors) look for. Configuration changes use `triplex/config-store`, and removal returns a receipt from its own database.
 
 ### Read-only marks
 

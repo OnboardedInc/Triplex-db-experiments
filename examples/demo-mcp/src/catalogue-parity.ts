@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 
 const writers = [
@@ -25,9 +24,28 @@ export async function checkCatalogueParity(
   stdioTransport: StdioClientTransport,
   database?: string,
 ) {
-  const response = await fetch(new URL("/api/catalogue", consoleUrl), {
-    signal: AbortSignal.timeout(15_000),
+  const request = (path: string, init?: RequestInit) =>
+    fetch(new URL(path, consoleUrl), { signal: AbortSignal.timeout(15_000), ...init });
+  // [DX-CON5] Why: check the Console's own listener for both stdio-only MCP and its REST write rule.
+  // Rejected: probing the separate playground API, which has its own MCP actions over HTTP.
+  const mcpRoute = await request("/mcp", {
+    method: "POST",
+    headers: { accept: "application/json, text/event-stream", "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
   });
+  assert.equal(mcpRoute.status, 405);
+  const mcpBody = await mcpRoute.json();
+  assert.deepEqual(mcpBody, { error: { code: "MethodNotAllowed", message: "POST" } });
+  const write = await request("/api/tools/save_facts", { method: "POST" });
+  assert.equal(write.status, 403);
+  const writeBody = await write.json();
+  assert.deepEqual(writeBody, {
+    error: {
+      code: "OriginRequired",
+      message: "A tool that changes data runs only from the console's own page (Origin header)",
+    },
+  });
+  const response = await request("/api/catalogue");
   assert.equal(response.status, 200);
   const catalogue = (
     (await response.json()) as {
@@ -61,42 +79,38 @@ export async function checkCatalogueParity(
     assert.equal(tool.annotations?.readOnlyHint, !tool.changes, tool.name);
 
   const clientInfo = { name: "triplex-catalogue-check", version: "0.1.0" };
-  const http = new Client(clientInfo);
   const stdio = new Client(clientInfo);
   const timeout = { timeout: 15_000 };
   try {
-    await http.connect(new StreamableHTTPClientTransport(new URL("/mcp", consoleUrl)), timeout);
     await stdio.connect(stdioTransport, timeout);
-    const first = await http.listTools(undefined, timeout);
-    const second = await stdio.listTools(undefined, timeout);
-    for (const [surface, result] of [
-      ["MCP HTTP", first],
-      ["MCP stdio", second],
-    ] as const) {
-      assert.equal(result.nextCursor, undefined, surface);
-      assert.deepEqual(
-        result.tools.map((tool) => tool.name).sort(),
-        catalogue.map((tool) => tool.name).sort(),
-        surface,
-      );
-      for (const tool of catalogue) {
-        const listed = result.tools.find(({ name }) => name === tool.name)!;
-        for (const field of ["name", "title", "description", "inputSchema", "annotations"] as const)
-          assert.deepEqual(listed[field], tool[field], `${surface}: ${tool.name}.${field}`);
-      }
+    const listing = await stdio.listTools(undefined, timeout);
+    assert.equal(listing.nextCursor, undefined);
+    assert.deepEqual(
+      listing.tools.map((tool) => tool.name).sort(),
+      catalogue.map((tool) => tool.name).sort(),
+    );
+    for (const tool of catalogue) {
+      const listed = listing.tools.find(({ name }) => name === tool.name)!;
+      for (const field of ["name", "title", "description", "inputSchema", "annotations"] as const)
+        assert.deepEqual(listed[field], tool[field], `${tool.name}.${field}`);
     }
     if (database !== undefined) {
-      for (const client of [http, stdio]) {
-        const result = await client.callTool({ name: "database_summary" }, undefined, timeout);
-        assert.notEqual(result["isError"], true);
-        const [content] = result["content"] as { type: string; text: string }[];
-        assert.equal(content?.type, "text");
-        assert.equal(JSON.parse(content!.text).database.id, database);
-      }
+      const result = await stdio.callTool({ name: "database_summary" }, undefined, timeout);
+      assert.notEqual(result["isError"], true);
+      const [content] = result["content"] as { type: string; text: string }[];
+      assert.equal(content?.type, "text");
+      assert.equal(JSON.parse(content!.text).database.id, database);
     }
-    return { httpCatalogue: catalogue, mcpHttp: first.tools, mcpStdio: second.tools };
+    return {
+      httpCatalogue: catalogue,
+      mcpStdio: listing.tools,
+      httpBoundary: {
+        mcpPost: { status: mcpRoute.status, body: mcpBody },
+        restWriteWithoutOrigin: { status: write.status, body: writeBody },
+      },
+    };
   } finally {
-    await Promise.all([http.close(), stdio.close()]);
+    await stdio.close();
   }
 }
 
