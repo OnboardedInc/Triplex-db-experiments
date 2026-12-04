@@ -512,17 +512,17 @@ The Console server also lists its tools. Ask how many there are, and which of th
 
 ```console
 $ curl --silent http://127.0.0.1:4187/api/catalogue | jq -c '{tools: (.tools | length), changing: [.tools[] | select(.changes) | .name]}'
-{"tools":27,"changing":["define_entity_type","move_live","create_entity","save_facts","correct_past_value","retire_fact","remove_on_request"]}
+{"tools":29,"changing":["create_account","define_entity_type","move_live","create_entity","create_subject","save_facts","correct_past_value","retire_fact","remove_on_request"]}
 ```
 
-Twenty of the 27 tools only read. The other seven change data, and the Console's HTTP endpoint requires an allowed `Origin` header for those tools. From the terminal you get a refusal before the tool looks at its input:
+Twenty of the 29 tools only read. The other nine change data, and the Console's HTTP endpoint requires an allowed `Origin` header for those tools. From the terminal you get a refusal before the tool looks at its input:
 
 ```console
 $ tool save_facts '{}' | jq -c '.error'
 {"code":"OriginRequired","message":"A tool that changes data runs only from the console's own page (Origin header)"}
 ```
 
-A browser adds an `Origin` header that names the page a request came from. The curl command above sends no `Origin` header, so the Console server refuses with HTTP status 403. An AI agent connected to the Console over MCP gets all 27 tools, changing ones included, and [Console and MCP tools](/console) sets that up.
+A browser adds an `Origin` header that names the page a request came from. The curl command above sends no `Origin` header, so the Console server refuses with HTTP status 403. An AI agent connected to the Console over MCP gets all 29 tools, changing ones included, and [Console and MCP tools](/console) sets that up.
 
 One more difference matters once you use both. Ask each one for subject 17, which `deep-1` does not have:
 

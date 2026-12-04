@@ -482,6 +482,27 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
         { flag: "wx" },
       );
       if (browser.error) throw browser.error;
+      const review = await run(
+        process.execPath,
+        [
+          "lab/verify/DX-CON5R/console-live.ts",
+          "check",
+          join(checkout, ".runtime/playground/console.json"),
+          api,
+          join(out, "review-cases.json"),
+          head,
+        ],
+        { cwd: checkout, timeout: 120_000 },
+      ).then(
+        (output) => ({ output, error: undefined }),
+        (error) => ({ output: error, error }),
+      );
+      await writeFile(
+        join(out, "review-cases.log"),
+        (review.output.stdout ?? "") + (review.output.stderr ?? ""),
+        { flag: "wx" },
+      );
+      if (review.error) throw review.error;
     },
   };
 }

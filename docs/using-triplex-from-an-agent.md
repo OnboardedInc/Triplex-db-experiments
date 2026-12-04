@@ -4,7 +4,7 @@ description: Connect Claude Code to the Console's MCP server and follow one sess
 
 # Using Triplex from an agent
 
-If you want an AI agent to work with an ordinary database, you usually have two choices. You can give it a SQL connection, and then nothing stops it from running an `UPDATE` that overwrites the wrong rows, and once it does, the old values are gone. Or you can write an API layer for it first: endpoints, input checks, and a log of what it changed. Triplex 0.1 comes with that layer. The Console's 27 tools are also served as an MCP server, so an agent such as Claude Code can read a subject, read the history of a field, read what the store said on an earlier date, ask a question across subjects and save a change, with no code of yours in between.
+If you want an AI agent to work with an ordinary database, you usually have two choices. You can give it a SQL connection, and then nothing stops it from running an `UPDATE` that overwrites the wrong rows, and once it does, the old values are gone. Or you can write an API layer for it first: endpoints, input checks, and a log of what it changed. Triplex 0.1 comes with that layer. The Console's 29 tools are also served as an MCP server, so an agent such as Claude Code can read a subject, read the history of a field, read what the store said on an earlier date, ask a question across subjects and save a change, with no code of yours in between.
 
 On this page we connect Claude Code to the playground and follow one complete session, one tool call at a time, with the reply the agent gets for each. Along the way you will see four things that make the store a safe place for an agent to work. Every answer names the position it was read at, so you can repeat it later and get the same answer. The write tools refuse the fields the store keeps for itself before anything is committed. Every save comes back with a receipt and a read of what was saved. And every change the agent makes is recorded with the agent as its author, so you can audit it without asking the agent what it did.
 
@@ -41,7 +41,7 @@ claude mcp add --scope local triplex-playground-console -- node "$PWD/examples/p
 When a Claude Code session starts in this checkout, it runs `node examples/playground/cli.ts console-mcp` and talks to that process over its standard input and output. [The Console's MCP server](/console#the-console-s-mcp-server) explains how the process finds the playground, and what it prints when it cannot. This drawing shows where the agent's calls go:
 
 <svg role="img" viewBox="0 0 880 300" style="max-width:100%;height:auto" xmlns="http://www.w3.org/2000/svg">
-  <title>Claude Code over MCP, the Console page over HTTP and curl over HTTP all call the same catalogue of 27 Console tools, which reads and writes the playground's Datomic database through its two gateways; changes from Claude Code are recorded as assistant, changes from the page as console, and curl can only read</title>
+  <title>Claude Code over MCP, the Console page over HTTP and curl over HTTP all call the same catalogue of 29 Console tools, which reads and writes the playground's Datomic database through its two gateways; changes from Claude Code are recorded as assistant, changes from the page as console, and curl can only read</title>
   <defs>
     <marker id="agent-arrow-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--vp-c-text-2)"/></marker>
   </defs>
@@ -56,7 +56,7 @@ When a Claude Code session starts in this checkout, it runs `node examples/playg
   <text x="26" y="260" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">HTTP with no origin: reads only</text>
   <rect x="410" y="20" width="230" height="260" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
   <text x="525" y="92" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">One catalogue</text>
-  <text x="525" y="122" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">27 tools</text>
+  <text x="525" y="122" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">29 tools</text>
   <text x="525" y="146" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">20 read, 7 change data</text>
   <text x="525" y="176" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">same input schemas</text>
   <text x="525" y="200" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">same successful replies</text>
@@ -75,7 +75,7 @@ The agent is the top box. Its calls reach the same catalogue that the Console pa
 
 ### The write warning in each description
 
-When Claude Code connects, it asks the server for its tools and reads each one's name, description and input schema. You saw on [Console and MCP tools](/console#read-only-marks) that the seven tools that change data are marked as not read-only. Their descriptions say it in words as well. This is the end of the description of `save_facts`, as the agent reads it:
+When Claude Code connects, it asks the server for its tools and reads each one's name, description and input schema. You saw on [Console and MCP tools](/console#read-only-marks) that the nine tools that change data are marked as not read-only. Their descriptions say it in words as well. This is the end of the description of `save_facts`, as the agent reads it:
 
 ```console
 $ curl --silent http://127.0.0.1:4187/api/catalogue \
@@ -95,7 +95,7 @@ Six of the seven say it in words, so the warning reaches the agent even through 
 
 ### Permission rules for the twenty read tools
 
-In an interactive Claude Code session with the default permission behaviour, Claude Code asks you before it calls a tool from an MCP server, unless you have allowed that tool. Other permission modes, other allow, ask and deny rules, and hooks all change that, so check the session's mode and rules before you rely on being asked. With the default behaviour, a good setting for the playground is to allow the twenty tools that only read, so the agent can investigate without asking, and to keep being asked about the seven that write. Claude Code names an MCP tool `mcp__<server>__<tool>`, and the catalogue gives you the names of the read tools:
+In an interactive Claude Code session with the default permission behaviour, Claude Code asks you before it calls a tool from an MCP server, unless you have allowed that tool. Other permission modes, other allow, ask and deny rules, and hooks all change that, so check the session's mode and rules before you rely on being asked. With the default behaviour, a good setting for the playground is to allow the twenty tools that only read, so the agent can investigate without asking, and to keep being asked about the nine that write. Claude Code names an MCP tool `mcp__<server>__<tool>`, and the catalogue gives you the names of the read tools:
 
 ```console
 $ curl --silent http://127.0.0.1:4187/api/catalogue \
@@ -116,7 +116,7 @@ Put that list under `permissions.allow` in the local Claude Code settings for th
 }
 ```
 
-You might wonder why we list twenty names instead of allowing the server as a whole. A rule with only the server's name, `mcp__triplex-playground-console`, allows all 27 tools. With the twenty names and the default behaviour, every call in the session below runs without a prompt until the agent wants to save, and then Claude Code asks you.
+You might wonder why we list twenty names instead of allowing the server as a whole. A rule with only the server's name, `mcp__triplex-playground-console`, allows all 29 tools. With the twenty names and the default behaviour, every call in the session below runs without a prompt until the agent wants to save, and then Claude Code asks you.
 
 ## MCP calls from the shell
 
@@ -165,7 +165,7 @@ $ mcp_tool database_summary '{}' | jq -c '{kind, accounts, subjects, head, worki
 {"kind":"the playground database (working copy)","accounts":5,"subjects":192,"head":89,"workingCopy":true}
 ```
 
-Five accounts and 192 subjects, as on the [Introduction](/getting-started). Two fields matter for the agent. `head` is the position of the latest save, 89, so the agent knows which state of the database its next answers will come from. `workingCopy` is `true`, which means this connection accepts the seven write tools. On a connection that is not a working copy, every one of them is refused with `NotAWorkingCopy`, so an agent connected to such a database can read it but never change it.
+Five accounts and 192 subjects, as on the [Introduction](/getting-started). Two fields matter for the agent. `head` is the position of the latest save, 89, so the agent knows which state of the database its next answers will come from. `workingCopy` is `true`, which means this connection accepts the nine write tools. On a connection that is not a working copy, every one of them is refused with `NotAWorkingCopy`, so an agent connected to such a database can read it but never change it.
 
 ### Finding the subject
 

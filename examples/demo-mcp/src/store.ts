@@ -28,6 +28,7 @@ import {
   Runtime,
   StorageAdapter,
   decodeValueColumns,
+  decodeReadValueColumns,
   invalidValue,
   ValueDomains,
 } from "@triplex-build/triplex/runtime";
@@ -37,6 +38,7 @@ import {
   makeDatomicStorageAdapter,
   acceptLoaderPositionRows,
   listIdsPage,
+  withDatomicErasureSequence,
   ReadAtLeast,
   traceScheduler,
   type DatomicRequestSample,
@@ -44,6 +46,16 @@ import {
 } from "@triplex-build/triplex-datomic";
 import { Effect, Layer, ManagedRuntime, Scheduler } from "effect";
 import { subjectAttribute } from "../../shared/console-attributes.ts";
+import {
+  directoryAttribute,
+  directoryId,
+  directoryEntryId,
+  directoryEntry,
+  discoveryAccount,
+  registerPlaygroundAccount,
+  reservedPlaygroundAccount,
+  validPlaygroundAccount,
+} from "./playground-accounts.ts";
 import { DemoError } from "./errors.ts";
 import { GuardedClient } from "./guard.ts";
 
@@ -148,14 +160,6 @@ const compatibilityNote =
   "The bulk loader that built this database wrote one field of each save's journal (the position row) in a non-standard form; the demo reads it with a named compatibility rule (acceptLoaderPositionRows), off in the product's default reader.";
 const pad8 = (n: number) => String(n).padStart(8, "0");
 const maxSubjectNumber = 99_999_999;
-const accountIdPattern = /^[a-z0-9-]{1,64}$/;
-const reservedAccounts = new Set(["system", "triplex", "console", "admin", "all"]);
-const directoryAttribute = ":account/name";
-const directoryId = (account: string) => `acct/${account}/directory`;
-const discoveryAccount = "triplex";
-const directoryEntry = "console/account/";
-const directoryEntryId = (account: string) =>
-  `acct/${discoveryAccount}/${directoryEntry}${account}`;
 const subjectPrefix = { prefix: "pl:", shape: "pl:{8 digits}" } as const;
 type AccountDirectory = {
   account: string;
@@ -165,7 +169,7 @@ type AccountDirectory = {
 };
 type DirectoryCut = { accounts: readonly AccountDirectory[]; position: number; t: string };
 type RosterCut = {
-  accounts: readonly (AccountDirectory & { subjects: number })[];
+  accounts: readonly (AccountDirectory & { subjects: number; lastSubject?: number | null })[];
   position: number;
 };
 
@@ -203,7 +207,8 @@ export async function playgroundDirectories(
   validAt: number,
   startingAccounts: readonly string[],
 ): Promise<AccountDirectory[]> {
-  const accounts = new Set(startingAccounts);
+  const seed = startingAccounts.filter((a) => !reservedPlaygroundAccount(a));
+  const accounts = new Set(seed);
   let cursor: string | undefined;
   do {
     const page = await playgroundIdPage(reader, db, position, {
@@ -214,15 +219,16 @@ export async function playgroundDirectories(
     });
     for (const entry of page.ids ?? []) {
       const account = entry.slice(directoryEntryId("").length);
-      if (entry.startsWith(directoryEntryId("")) && accountIdPattern.test(account))
+      if (
+        entry.startsWith(directoryEntryId("")) &&
+        validPlaygroundAccount(account) &&
+        !reservedPlaygroundAccount(account)
+      )
         accounts.add(account);
     }
     cursor = page.next ?? undefined;
   } while (cursor !== undefined);
-  const ordered = [
-    ...startingAccounts,
-    ...[...accounts].filter((a) => !startingAccounts.includes(a)).sort(),
-  ];
+  const ordered = [...seed, ...[...accounts].filter((a) => !seed.includes(a)).sort()];
   const result: AccountDirectory[] = [];
   for (let offset = 0; offset < ordered.length; offset += 100) {
     const batch = ordered.slice(offset, offset + 100);
@@ -300,12 +306,29 @@ export function parseInstant(input: string | number, name: string): number {
 }
 
 export function parseValidInstant(input: string | number, name: string) {
-  const at =
-    typeof input === "number"
-      ? input
-      : /^-?\d+(?:\.\d+)?$/.test(input)
-        ? Number(input)
-        : Date.parse(input);
+  const numeric = typeof input === "number" || /^[+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(input);
+  if (!numeric && typeof input === "string") {
+    const parts =
+      /^(\d{4}|[+-]\d{6})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2}))?$/.exec(
+        input,
+      );
+    if (!parts || /[1-9]/.test(parts[7]?.slice(3) ?? ""))
+      throw new DemoError(
+        "InvalidInput",
+        `${name} needs an ISO date or zoned date-time. Use numeric milliseconds for sub-millisecond precision.`,
+      );
+    const calendar = new Date(0);
+    calendar.setUTCFullYear(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
+    if (
+      calendar.getUTCMonth() !== Number(parts[2]) - 1 ||
+      calendar.getUTCDate() !== Number(parts[3]) ||
+      Number(parts[4] ?? 0) > 23 ||
+      Number(parts[5] ?? 0) > 59 ||
+      Number(parts[6] ?? 0) > 59
+    )
+      throw new DemoError("InvalidInput", `${name} is outside the calendar range`);
+  }
+  const at = numeric ? Number(input) : Date.parse(String(input));
   if (!Number.isFinite(at) || Math.abs(at) > 8.64e15)
     throw new DemoError(
       "InvalidInput",
@@ -323,6 +346,53 @@ export function displayText(value: string, field: string) {
   )
     throw new DemoError("InvalidValue", `${field} must be text of 1 to 500 characters`);
   return text;
+}
+
+export type WriteOptions = {
+  expectedPosition?: number | undefined;
+  commandId?: string | undefined;
+};
+
+export const isConflict = (error: unknown) =>
+  [
+    (error as { _tag?: string })?._tag,
+    (error as { cause?: { _tag?: string } })?.cause?._tag,
+  ].includes("TransactionConflictError");
+export const staleSave = () =>
+  new DemoError(
+    "StaleSave",
+    "The record changed after expectedPosition. Read it again before saving.",
+  );
+
+export function receiptOf(
+  result: { txId: unknown; position: number; instant: number },
+  commandId: string,
+  configSnapshot?: string,
+) {
+  return {
+    commandId,
+    txId: result.txId,
+    position: result.position,
+    recordedAt: iso(result.instant),
+    actor: currentActor(),
+    ...(configSnapshot ? { configSnapshot } : {}),
+  };
+}
+
+// [DX-CON5] Why: read-back observes a committed cut and can fail separately.
+// Rejected: surfacing a failed post-commit read as if the write had been refused.
+export async function verifyReadback<T extends { readbackMatches: boolean }>(
+  work: () => Promise<T>,
+) {
+  try {
+    const result = await work();
+    return {
+      ...result,
+      verification: { status: result.readbackMatches ? "verified" : "mismatch" },
+    };
+  } catch {
+    return { readbackMatches: false, verification: { status: "unavailable" } };
+  }
 }
 
 export class Demo {
@@ -472,7 +542,37 @@ export class Demo {
           position,
           account.account,
         );
-        roster.push({ ...account, subjects });
+        const endpoints = [];
+        if (subjects)
+          for (const order of ["asc", "desc"] as const) {
+            let cursor: string | undefined;
+            do {
+              const page = await playgroundIdPage(this.reader, this.db, position, {
+                ...subjectPrefix,
+                account: account.account,
+                limit: 1,
+                order,
+                ...(cursor === undefined ? {} : { cursor }),
+              });
+              const found = page.ids?.[0] && parseSubjectRoot(page.ids[0]);
+              if (found) {
+                endpoints.push(found.subject);
+                break;
+              }
+              cursor = page.next ?? undefined;
+            } while (cursor !== undefined);
+          }
+        if (subjects && endpoints.length !== 2)
+          throw new DemoError(
+            "Inconsistent",
+            "The subject count and range disagree at the requested cut",
+          );
+        roster.push({
+          ...account,
+          subjects,
+          firstSubject: endpoints[0] ?? 1,
+          lastSubject: endpoints[1] ?? null,
+        });
       }
       return { accounts: roster, position };
     };
@@ -488,17 +588,20 @@ export class Demo {
 
   async account(input: string | number) {
     const roster = await this.accountDirectory();
+    if (typeof input === "string" && reservedPlaygroundAccount(input))
+      throw new DemoError("Reserved", "This account ID is reserved");
+    // [DX-CON5] Why: retiring a seed directory must leave its ordinal vacant.
+    // Rejected: indexing the filtered live roster, which can move an existing selector.
+    const ordinal = typeof input === "number" || /^\d+$/.test(input);
+    const seed = ordinal ? this.connection.roster[Number(input) - 1]?.account : undefined;
     const found =
-      (this.connection.playground &&
-        typeof input === "string" &&
-        roster.find((r) => r.account === input)) ||
-      (typeof input === "number" || /^\d+$/.test(input)
-        ? roster[Number(input) - 1]
-        : roster.find((r) => r.account === input));
+      (this.connection.playground && typeof input === "string"
+        ? roster.find((r) => r.account === input)
+        : undefined) ?? roster.find((r) => r.account === (ordinal ? seed : input));
     if (!found)
       throw new DemoError(
         "UnknownAccount",
-        `Choose one of ${roster.map((r) => r.account).join(", ")} (or 1 to ${roster.length})`,
+        `Choose one of ${roster.map((r) => r.account).join(", ")} (${this.connection.playground ? "numeric ordinals select seeded accounts only" : `or 1 to ${roster.length}`})`,
       );
     return found;
   }
@@ -508,7 +611,7 @@ export class Demo {
     const seeded = this.connection.roster.find((r) => r.account === account.account);
     if (
       !Number.isSafeInteger(subjectNumber) ||
-      subjectNumber < account.firstSubject ||
+      subjectNumber < (this.connection.playground ? 1 : account.firstSubject) ||
       subjectNumber > maxSubjectNumber ||
       (!this.connection.playground &&
         (!seeded || subjectNumber >= seeded.firstSubject + seeded.subjects))
@@ -613,63 +716,79 @@ export class Demo {
       throw new DemoError("Unavailable", "This tool is available in the playground");
   }
 
-  createAccount(account: string, displayName: string) {
+  createAccount(account: string, displayName: string, write: WriteOptions = {}) {
     this.requirePlayground();
     return this.measure(async () => {
-      if (reservedAccounts.has(account))
+      if (reservedPlaygroundAccount(account))
         throw new DemoError("Reserved", "Choose a different account ID");
-      if (!accountIdPattern.test(account) || !/[a-z0-9]/.test(account))
+      if (!validPlaygroundAccount(account))
         throw new DemoError(
           "InvalidInput",
-          "Use 1 to 64 lowercase letters, digits or hyphens for the account ID",
+          "Use 1 to 64 lowercase letters, digits or hyphens, including a letter",
         );
       const name = displayText(displayName, "Name");
       const entity = directoryId(account);
       const entry = directoryEntryId(account);
-      const exists = async () =>
-        (
-          await this.writer.rows(this.db, {
-            entityIds: [entity, entry],
-            history: true,
-          })
-        ).length > 0;
-      if (await exists()) throw new DemoError("AlreadyExists", `Account ${account} already exists`);
+      const { position, head } = await this.writeCut(write.expectedPosition);
+      const existing = await this.writer.rows(this.db, {
+        entityIds: [entity, entry],
+        history: true,
+      });
+      if (existing.length) {
+        if (
+          write.expectedPosition !== undefined &&
+          existing.every((r) => r.recorded_position > position)
+        )
+          throw staleSave();
+        throw new DemoError("AlreadyExists", `Account ${account} already exists`);
+      }
+      let cursor: string | undefined;
+      do {
+        const page = await playgroundIdPage(this.reader, this.db, head, {
+          account,
+          limit: 1,
+          ...(cursor === undefined ? {} : { cursor }),
+        });
+        if (page.ids?.length)
+          throw new DemoError("AlreadyExists", "This account ID already has records");
+        cursor = page.next ?? undefined;
+      } while (cursor !== undefined);
       const at = this.validNow();
-      const expected = { type: "string", value: name };
-      let receipt;
+      const commandId = write.commandId ?? `demo:account:${randomUUID()}`;
+      let result;
       try {
-        receipt = await this.commit(
-          entity,
-          [
-            assertValue(entity, directoryAttribute, expected, at),
-            assertValue(entry, ":playground/directory", { type: "ref", value: entity }, at),
-          ],
-          [],
-          "account",
-          undefined,
-          [entry],
-        );
+        result = await registerPlaygroundAccount(this.transact.bind(this), account, name, at, {
+          commandId,
+          actor: currentActor(),
+        });
       } catch (error) {
-        if ((error as { _tag?: string })._tag === "TransactionConflictError" && (await exists()))
+        if (isConflict(error)) {
+          if (write.expectedPosition !== undefined) throw staleSave();
           throw new DemoError("AlreadyExists", `Account ${account} already exists`);
+        }
         throw error;
       }
-      const { readback, types } = await this.readBack(
-        entity,
-        [directoryAttribute],
-        receipt.position,
-        at,
-      );
+      const receipt = receiptOf(result, commandId);
       return {
         account,
         name,
         entity,
         receipt,
-        readback,
-        readbackMatches:
-          isDeepStrictEqual(types[directoryAttribute], ["string"]) &&
-          isDeepStrictEqual(readback[directoryAttribute], [name]),
         position: receipt.position,
+        ...(await verifyReadback(async () => {
+          const { readback, types } = await this.readBack(
+            entity,
+            [directoryAttribute],
+            receipt.position,
+            at,
+          );
+          return {
+            readback,
+            readbackMatches:
+              isDeepStrictEqual(types[directoryAttribute], ["string"]) &&
+              isDeepStrictEqual(readback[directoryAttribute], [name]),
+          };
+        })),
       };
     });
   }
@@ -755,7 +874,7 @@ export class Demo {
           source: "live account directory records and subject IDs",
           accounts: accounts.map((r) => ({
             ...r,
-            subjectNumbers: r.subjects ? `1 to ${r.subjects}` : "",
+            subjectNumbers: r.subjects ? `${r.firstSubject} to ${r.lastSubject}` : "",
             ...(checkDirectories ? { directoryFound: true } : {}),
           })),
           position,
@@ -1340,49 +1459,109 @@ export class Demo {
     return { entity: e.entity, account: e.account, subjectNumber: e.subjectNumber, kind: e.kind };
   }
 
-  private async liveRows(entity: string) {
-    const { position } = await this.head();
-    const live = await this.writer.rows(this.db, {
-      entityIds: [entity],
-      basis: { recordedPosition: position },
+  async writeCut(expectedPosition?: number) {
+    const cut = await this.writer.basis(this.db, this.readFloor.request());
+    const head = Number(cut.position.v);
+    if (
+      expectedPosition !== undefined &&
+      (!Number.isSafeInteger(expectedPosition) || expectedPosition < 0 || expectedPosition > head)
+    )
+      throw new DemoError(
+        "InvalidInput",
+        "expectedPosition must name a committed position at or before the head",
+      );
+    return { head, position: expectedPosition ?? head };
+  }
+
+  async entityStates(ids: readonly string[], position: number, head = position) {
+    const read = (recordedPosition: number) =>
+      this.writer.rows(this.db, {
+        entityIds: [...ids],
+        basis: { recordedPosition },
+      });
+    const rows = await read(position);
+    if (position !== head) {
+      const current = await read(head);
+      const sorted = (list: typeof rows) => list.map((r) => r.id).sort();
+      if (!isDeepStrictEqual(sorted(rows), sorted(current))) throw staleSave();
+    }
+    return {
+      rows,
+      guards: ids.map((id) => ({
+        _tag: "EntityState" as const,
+        entityId: EntityId.make(id),
+        tripleIds: rows.filter((r) => r.entity_id === id).map((r) => TripleId.make(r.id)),
+      })),
+    };
+  }
+
+  private async liveRows(entity: string, write: WriteOptions) {
+    const { position, head } = await this.writeCut(write.expectedPosition);
+    // [DX-CON5] Why: retained segments use the frontier observed before reading their bytes.
+    // Rejected: checking the frontier after reading (removal could already have happened).
+    const frontier = await this.writer.erasureFrontier(this.db);
+    const { rows: live, guards } = await this.entityStates([entity], position, head);
+    return { position, live, guards, frontier };
+  }
+
+  lookupReceipt(commandId: string, declaredAccount?: string) {
+    return this.measure(async () => {
+      if (declaredAccount !== undefined) await this.account(declaredAccount);
+      const tx = await this.run(
+        this.writeStore,
+        Effect.flatMap(Triples, (s) => s.transactionByCommand(commandId)),
+      );
+      const accounts = new Set(
+        tx?.changes
+          .map((c) => accountOfId(c.entityId))
+          .filter((a): a is string => a !== null && !reservedPlaygroundAccount(a)),
+      );
+      const found =
+        tx &&
+        (declaredAccount === undefined
+          ? accounts.size <= 1
+          : accounts.size === 1 && accounts.has(declaredAccount));
+      return {
+        found: Boolean(found),
+        receipt: found
+          ? {
+              commandId,
+              txId: tx.txId,
+              position: tx.position,
+              recordedAt: iso(tx.instant),
+              actor: tx.actor ?? null,
+              configSnapshot: tx.configSnapshot ?? null,
+            }
+          : null,
+        position: found ? tx.position : (await this.head()).position,
+      };
     });
-    return { position, live };
   }
 
   private async commit(
-    entity: string,
     ops: TransactOp[],
-    liveIds: string[],
+    state: Awaited<ReturnType<Demo["liveRows"]>>,
     label: string,
+    write: WriteOptions,
     configSnapshot?: string,
-    alsoAbsent: readonly string[] = [],
   ) {
-    const commandId = `demo:${label}:${randomUUID()}`;
-    const result = await this.transact(ops, {
-      commandId,
-      actor: currentActor(),
-      ...(configSnapshot ? { configSnapshot } : {}),
-      preconditions: [
-        {
-          _tag: "EntityState",
-          entityId: EntityId.make(entity),
-          tripleIds: liveIds.map((id) => TripleId.make(id)),
-        },
-        ...alsoAbsent.map((id) => ({
-          _tag: "EntityState" as const,
-          entityId: EntityId.make(id),
-          tripleIds: [],
-        })),
-      ],
-    });
-    return {
-      commandId,
-      txId: result.txId,
-      position: result.position,
-      recordedAt: iso(result.instant),
-      actor: currentActor(),
-      ...(configSnapshot ? { configSnapshot } : {}),
-    };
+    const commandId = write.commandId ?? `demo:${label}:${randomUUID()}`;
+    const save = () =>
+      this.transact(ops, {
+        commandId,
+        actor: currentActor(),
+        ...(configSnapshot ? { configSnapshot } : {}),
+        preconditions: state.guards,
+      });
+    try {
+      const result = state.frontier.protected
+        ? await withDatomicErasureSequence(state.frontier.seq, save, false, this.db)
+        : await save();
+      return receiptOf(result, commandId, configSnapshot);
+    } catch (error) {
+      if (isConflict(error) && write.expectedPosition !== undefined) throw staleSave();
+      throw error;
+    }
   }
 
   private validateTarget(t: Target, attribute: string) {
@@ -1392,31 +1571,71 @@ export class Demo {
         "Use a plain attribute such as :task/field-0 or :review/outcome",
       );
     if (
+      (t.account !== null && reservedPlaygroundAccount(t.account)) ||
       t.entity.startsWith("_triplex/") ||
       t.entity.startsWith("_tx/") ||
       /\/console\//.test(t.entity)
     )
       throw new DemoError("Reserved", `${t.entity} is a reserved entity`);
   }
-  private async checkReferences(values: readonly TripleValueLike[], position: number, at: number) {
-    const ids = [...new Set(values.filter((v) => v.type === "ref").map((v) => String(v.value)))];
-    if (!ids.length) return;
-    if (
-      ids.some(
-        (id) => id.startsWith("_triplex/") || id.startsWith("_tx/") || id.includes("/console/"),
-      )
-    )
-      throw new DemoError("Reserved", "A reference cannot target a reserved record");
+  async checkWriteAccount(entity: string) {
+    const account = accountOfId(entity);
+    if (!account || reservedPlaygroundAccount(account) || entity.includes("/console/"))
+      throw new DemoError("Reserved", "Writes must name a record in an ordinary account");
+    await this.account(account);
+    return account;
+  }
+
+  async referenceRows(account: string, ids: readonly string[], position: number, at: number) {
+    if (!ids.length) return [];
+    if (ids.some((id) => accountOfId(id) !== account || id.includes("/console/")))
+      throw new DemoError(
+        "AccountMismatch",
+        "References must target ordinary records in the same account",
+      );
     const rows = await this.writer.rows(this.db, {
-      entityIds: ids,
+      entityIds: [...new Set(ids)],
       basis: { recordedPosition: position, validAt: at },
     });
     const missing = ids.find((id) => !rows.some((row) => row.entity_id === id));
     if (missing)
-      throw new DemoError(
-        "UnknownReference",
-        `${missing} has no facts at the requested valid time`,
-      );
+      throw new DemoError("UnknownReference", `${missing} has no facts at the requested cut`);
+    return rows;
+  }
+
+  private async checkReferences(
+    account: string,
+    entries: readonly (readonly [string, readonly TripleValueLike[]])[],
+    position: number,
+    at: number,
+    referenceTypes?: ReadonlyMap<string, string>,
+    alreadyGuarded: readonly string[] = [],
+  ) {
+    const references = entries.flatMap(([attribute, values]) =>
+      values
+        .filter((v) => v.type === "ref")
+        .map((v) => ({ id: String(v.value), type: referenceTypes?.get(attribute) })),
+    );
+    const rows = await this.referenceRows(
+      account,
+      references.map((r) => r.id),
+      position,
+      at,
+    );
+    for (const r of references)
+      if (
+        r.type &&
+        r.type !== "Subject" &&
+        !rows.some((row) => row.entity_id === r.id && row.entity_type === r.type)
+      )
+        throw new DemoError(
+          "ReferenceTargetMismatch",
+          `${r.id} is not a ${r.type} at the requested cut`,
+        );
+    const ids = [...new Set(references.map((r) => r.id))].filter(
+      (id) => !alreadyGuarded.includes(id),
+    );
+    return ids.length ? (await this.entityStates(ids, position)).guards : [];
   }
 
   private isLoaderReference(row: Row & { recorded_position: number }) {
@@ -1443,8 +1662,10 @@ export class Demo {
       values: ReadonlyMap<string, readonly TripleValueLike[]>;
       configSnapshot: string;
       entityType: string;
+      referenceTypes?: ReadonlyMap<string, string>;
     },
     validFrom?: string | number,
+    write: WriteOptions = {},
   ) {
     this.requireWorkingCopy();
     return this.measure(async () => {
@@ -1456,13 +1677,14 @@ export class Demo {
       for (const [a] of entries) this.validateTarget(t, a);
       const now = this.validNow();
       const at = validFrom === undefined ? now : parseValidInstant(validFrom, "validFrom");
-      const { position, live } = await this.liveRows(t.entity);
-      if (!typed)
-        await this.checkReferences(
-          entries.flatMap(([, values]) => values),
-          position,
-          at,
-        );
+      const state = await this.liveRows(t.entity, write);
+      const account = await this.checkWriteAccount(t.entity);
+      const { position, live } = state;
+      state.guards.push(
+        ...(await this.checkReferences(account, entries, position, at, typed?.referenceTypes, [
+          t.entity,
+        ])),
+      );
       const ops: TransactOp[] = [];
       for (const [attribute, values] of entries) {
         const history = live.filter((r) => r.attribute === attribute);
@@ -1476,17 +1698,22 @@ export class Demo {
         );
         // [DX-CON5] Why: explicit saves can fill gaps or schedule successors. Rejected:
         // silently rewriting earlier beliefs or choosing between incompatible assertion windows.
+        if (validFrom !== undefined && at < now && prior.length)
+          throw new DemoError(
+            "Conflict",
+            `${attribute} already covers that past instant. Use correct_past_value.`,
+          );
+        if (validFrom !== undefined && at > now && prior.some((r) => r.valid_from === at))
+          throw new DemoError(
+            "Conflict",
+            `${attribute} already has a value scheduled at that instant.`,
+          );
         if (
-          (validFrom !== undefined && at < now && prior.length) ||
-          (validFrom !== undefined && at > now && prior.some((r) => r.valid_from === at)) ||
           prior.some((r) => (r.valid_to ?? undefined) !== end) ||
           (!typed && prior.length > 1) ||
           (prior.length && next < (end ?? Infinity))
         )
-          throw new DemoError(
-            "Conflict",
-            `${attribute} overlaps an existing valid-time interval. Use correct_past_value for a past correction.`,
-          );
+          throw new DemoError("Conflict", `${attribute} has overlapping valid-time intervals.`);
         for (const r of prior) {
           if (
             !typed &&
@@ -1512,33 +1739,29 @@ export class Demo {
             ),
           );
       }
-      const receipt = await this.commit(
-        t.entity,
-        ops,
-        live.map((r) => r.id),
-        "save",
-        typed?.configSnapshot,
-      );
-      const { readback, types } = await this.readBack(
-        t.entity,
-        entries.map(([a]) => a),
-        receipt.position,
-        at,
-      );
-      const exact = entries.every(
-        ([a, vs]) =>
-          isDeepStrictEqual(
-            types[a],
-            vs.map((v) => v.type),
-          ) && isDeepStrictEqual(readback[a], vs.map(plainWritten)),
-      );
+      const receipt = await this.commit(ops, state, "save", write, typed?.configSnapshot);
+      const verified = await verifyReadback(async () => {
+        const { readback, types } = await this.readBack(
+          t.entity,
+          entries.map(([a]) => a),
+          receipt.position,
+          at,
+        );
+        const exact = entries.every(
+          ([a, vs]) =>
+            isDeepStrictEqual(
+              types[a],
+              vs.map((v) => v.type),
+            ) && isDeepStrictEqual(readback[a], vs.map(plainWritten)),
+        );
+        return { readback, readbackMatches: exact };
+      });
       return {
         ...this.where(t),
         validFrom: iso(at),
         readBasis: { recordedPosition: receipt.position, validAt: at },
         receipt,
-        readback,
-        readbackMatches: exact,
+        ...verified,
         position: receipt.position,
       };
     });
@@ -1550,7 +1773,13 @@ export class Demo {
     attribute: string,
     value: unknown,
     validFrom: string | number,
-    typed?: { value: TripleValueLike; configSnapshot: string; entityType: string },
+    typed?: {
+      value: TripleValueLike;
+      configSnapshot: string;
+      entityType: string;
+      referenceTypes?: ReadonlyMap<string, string> | undefined;
+    },
+    write: WriteOptions = {},
   ) {
     this.requireWorkingCopy();
     return this.measure(async () => {
@@ -1563,8 +1792,19 @@ export class Demo {
           "InvalidInput",
           "A correction starts in the past; use save_facts for now",
         );
-      const { position: before, live } = await this.liveRows(t.entity);
-      if (!typed) await this.checkReferences([next], before, from);
+      const state = await this.liveRows(t.entity, write);
+      const account = await this.checkWriteAccount(t.entity);
+      const { position: before, live } = state;
+      state.guards.push(
+        ...(await this.checkReferences(
+          account,
+          [[attribute, [next]]],
+          before,
+          from,
+          typed?.referenceTypes,
+          [t.entity],
+        )),
+      );
       const prior = live.filter(
         (r) =>
           r.attribute === attribute &&
@@ -1602,31 +1842,40 @@ export class Demo {
           typed?.entityType ?? prior[0]!.entity_type ?? undefined,
         ),
       );
-      const receipt = await this.commit(
-        t.entity,
-        ops,
-        live.map((r) => r.id),
-        "correct",
-        typed?.configSnapshot,
-      );
+      const receipt = await this.commit(ops, state, "correct", write, typed?.configSnapshot);
       const probe = end !== undefined && end <= from + 1 ? from : from + 1;
       // [DX-FIX1] Why: the link replays the two cuts used by these readbacks.
       // Rejected: deriving the earlier position or using the correction's start time in the browser.
       const believedBasis = { recordedPosition: before, validAt: probe };
       const readBasis = { recordedPosition: receipt.position, validAt: probe };
-      const [oldBelief, newBelief] = await Promise.all([
-        this.reader.rows(this.db, {
-          entityIds: [t.entity],
-          basis: believedBasis,
-        }),
-        this.reader.rows(this.db, {
-          entityIds: [t.entity],
-          basis: readBasis,
-          basisWaitMs: 2000,
-        }),
-      ]);
-      const pick = (rows: typeof oldBelief) =>
-        rows.filter((r) => r.attribute === attribute).map(readValue);
+      const verified = await verifyReadback(async () => {
+        const [oldBelief, newBelief] = await Promise.all([
+          this.reader.rows(this.db, {
+            entityIds: [t.entity],
+            basis: believedBasis,
+          }),
+          this.reader.rows(this.db, {
+            entityIds: [t.entity],
+            basis: readBasis,
+            basisWaitMs: 2000,
+          }),
+        ]);
+        const pick = (rows: typeof oldBelief) =>
+          rows.filter((r) => r.attribute === attribute).map(readValue);
+        return {
+          beliefs: {
+            [`as recorded before the correction (position ${before}), value on ${iso(probe)}`]:
+              pick(oldBelief),
+            [`as recorded after the correction (position ${receipt.position}), value on ${iso(probe)}`]:
+              pick(newBelief),
+          },
+          readbackMatches:
+            isDeepStrictEqual(
+              newBelief.filter((row) => row.attribute === attribute).map((row) => row.value_type),
+              [next.type],
+            ) && isDeepStrictEqual(pick(newBelief), [plainWritten(next)]),
+        };
+      });
       return {
         ...this.where(t),
         attribute,
@@ -1635,29 +1884,27 @@ export class Demo {
         receipt,
         believedBasis,
         readBasis,
-        beliefs: {
-          [`as recorded before the correction (position ${before}), value on ${iso(probe)}`]:
-            pick(oldBelief),
-          [`as recorded after the correction (position ${receipt.position}), value on ${iso(probe)}`]:
-            pick(newBelief),
-        },
-        readbackMatches:
-          isDeepStrictEqual(
-            newBelief.filter((row) => row.attribute === attribute).map((row) => row.value_type),
-            [next.type],
-          ) && isDeepStrictEqual(pick(newBelief), [plainWritten(next)]),
+        ...verified,
         position: receipt.position,
       };
     });
   }
 
   /** Retire a fact from now on: it stops being current, the time it was true stays in history. */
-  retireFact(t: Target, attribute: string, configSnapshot?: string, validTo?: string | number) {
+  retireFact(
+    t: Target,
+    attribute: string,
+    configSnapshot?: string,
+    validTo?: string | number,
+    write: WriteOptions = {},
+  ) {
     this.requireWorkingCopy();
     return this.measure(async () => {
       this.validateTarget(t, attribute);
       const at = validTo === undefined ? this.validNow() : parseValidInstant(validTo, "validTo");
-      const { live } = await this.liveRows(t.entity);
+      const state = await this.liveRows(t.entity, write);
+      await this.checkWriteAccount(t.entity);
+      const { live } = state;
       const current = live.filter(
         (r) =>
           r.attribute === attribute &&
@@ -1676,33 +1923,35 @@ export class Demo {
         ops.push({ op: "retract", id: TripleId.make(r.id) });
         if (r.valid_from < at) ops.push(assertSame(t.entity, attribute, r, r.valid_from, at));
       }
-      const receipt = await this.commit(
-        t.entity,
-        ops,
-        live.map((r) => r.id),
-        "retire",
-        configSnapshot,
-      );
-      const { readback } = await this.readBack(t.entity, [attribute], receipt.position, at);
+      const receipt = await this.commit(ops, state, "retire", write, configSnapshot);
+      const verified = await verifyReadback(async () => {
+        const { readback } = await this.readBack(t.entity, [attribute], receipt.position, at);
+        const currentAfter = readback[attribute] ?? [];
+        return {
+          currentAfter,
+          retiredFromCurrent: !currentAfter.length,
+          readbackMatches: !currentAfter.length,
+        };
+      });
       return {
         ...this.where(t),
         attribute,
         retiredFrom: iso(at),
         readBasis: { recordedPosition: receipt.position, validAt: at },
         receipt,
-        currentAfter: readback[attribute] ?? [],
-        retiredFromCurrent: !readback[attribute]?.length,
+        ...verified,
         position: receipt.position,
       };
     });
   }
 
   /** Removal on request needs the scope to have been declared protected before its first save. */
-  removeOnRequest(accountInput: string | number, subjectNumber: number) {
+  removeOnRequest(accountInput: string | number, subjectNumber: number, write: WriteOptions = {}) {
     this.requireWorkingCopy();
     return this.measure(async () => {
       const p = await this.subjectIds(accountInput, subjectNumber);
-      const { position } = await this.head();
+      const { position, head } = await this.writeCut(write.expectedPosition);
+      if (write.expectedPosition !== undefined) await this.entityStates([p.root], position, head);
       const playground = this.connection.playground;
       if (playground) {
         const example = playground.removalExample;
@@ -1753,29 +2002,32 @@ export class Demo {
           answer.ok !== true ||
           !receipt?.txId ||
           !Number.isSafeInteger(receipt.position) ||
-          receipt.position !== answer.position ||
-          typeof answer.originalPosition !== "number" ||
-          !Number.isSafeInteger(answer.originalPosition) ||
-          answer.originalPosition >= receipt.position ||
-          marker?.entityId !== p.root ||
-          marker.attribute !== ":playground/removal-example" ||
-          marker.value?.type !== "erased" ||
-          marker.value.erasureTxId !== receipt.txId ||
-          marker.value.erasedAt !== receipt.erasedAt
+          receipt.position !== answer.position
         )
           throw new DemoError(
             "RemovalUnavailable",
-            answer.error?.message ?? "The playground did not verify the removal.",
+            answer.error?.message ?? "No removal receipt was acknowledged.",
           );
+        const verified =
+          typeof answer.originalPosition === "number" &&
+          Number.isSafeInteger(answer.originalPosition) &&
+          answer.originalPosition < receipt.position &&
+          marker?.entityId === p.root &&
+          marker.attribute === ":playground/removal-example" &&
+          marker.value?.type === "erased" &&
+          marker.value.erasureTxId === receipt.txId &&
+          marker.value.erasedAt === receipt.erasedAt;
         return {
           ...result,
           done: true,
-          message:
-            "Removal complete. The playground verified the erased marker at the original position.",
+          message: verified
+            ? "Removal complete. The playground verified the erased marker at the original position."
+            : "Removal committed. The marker could not be verified.",
+          verification: { status: verified ? "verified" : "unavailable" },
           receipt,
           removalPosition: answer.position,
           originalPosition: answer.originalPosition,
-          marker,
+          ...(verified ? { marker } : {}),
         };
       }
       const frontier = await this.reader.erasureFrontier(this.db);
@@ -1862,9 +2114,14 @@ function untypedValue(input: unknown): TripleValue[] {
       if (input.type === "integer" && typeof input.value === "string")
         value = { ...input, value: integer(input.value).value };
       if (input.type === "datetime" && typeof input.value === "string")
-        value = { ...input, value: Date.parse(input.value) };
-    } catch {
-      throw new DemoError("InvalidValue", "Use decimal text in the signed 64-bit integer range");
+        value = { ...input, value: parseValidInstant(input.value, "datetime") };
+    } catch (error) {
+      throw new DemoError(
+        "InvalidValue",
+        error instanceof DemoError
+          ? error.message
+          : "Use decimal text in the signed 64-bit integer range",
+      );
     }
   }
   if (invalidValue(value, ValueDomains.datomic))
@@ -1896,6 +2153,8 @@ function readValue(r: Row): unknown {
       return r.value_datetime;
     case "json":
       return r.value_json === null ? null : JSON.parse(r.value_json);
+    case "erased":
+      return decodeReadValueColumns(r, ValueDomains.datomic);
     case "blob":
       return decodeValueColumns(r, ValueDomains.datomic);
     case "number":

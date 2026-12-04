@@ -15,7 +15,7 @@ export type BasisState = { recorded: Recorded; valid: Valid };
 const LATEST: BasisState = { recorded: { mode: "latest" }, valid: { mode: "now" } };
 
 export function urlMilliseconds(text: string | null): number | undefined {
-  if (!text || !/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(text)) return;
+  if (!text || !/^[+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(text)) return;
   const ms = Number(text);
   return Number.isFinite(new Date(ms).getTime()) ? ms : undefined;
 }

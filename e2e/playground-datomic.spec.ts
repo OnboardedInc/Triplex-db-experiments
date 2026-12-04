@@ -175,6 +175,30 @@ test.describe("Console playground", () => {
       expect((await describe).request().postDataJSON().basis).toEqual({ position, validAt });
     });
 
+    await test.step("Open saved links at exact signed fractional valid cuts", async () => {
+      for (const validFrom of [-1.25, 1.25]) {
+        const attribute = validFrom < 0 ? ":browser/negative-cut" : ":browser/positive-cut";
+        const value = String(validFrom);
+        const result = await call("save_facts", {
+          entity: "acct/release-gate/pl:00000001",
+          validFrom,
+          changes: { [attribute]: value },
+        });
+        expect(new URL(result.consoleUrl).searchParams.get("validAtMs")).toBe(value);
+        const loaded = page.waitForResponse(
+          (r) =>
+            r.url().endsWith("/api/tools/read_entity") &&
+            r.request().postDataJSON().basis?.position === result.position,
+        );
+        await page.goto(result.consoleUrl);
+        const at = await loaded;
+        expect(at.request().postDataJSON().basis.validAt).toBe(validFrom);
+        expect((await at.json()).facts).toEqual(
+          expect.arrayContaining([expect.objectContaining({ attribute, value })]),
+        );
+      }
+    });
+
     await test.step("Replay a correction on a reachable record after a later correction", async () => {
       const subject = { account: "deep-1", subject: 2 };
       // The small fixture's root references its directory. Its separately stored tasks have no root edge.
@@ -422,8 +446,10 @@ test.describe("Console playground", () => {
     await row("Browser Alpha").getByTestId("move-live").click();
     await expect(page.getByRole("alertdialog")).toContainText(again + "?");
     const moved = page.waitForResponse((r) => r.url().endsWith("/api/tools/move_live"));
+    const refreshed = page.waitForResponse((r) => r.url().endsWith("/api/connection"));
     await page.getByTestId("confirm-move").click();
     expect(await (await moved).json()).toMatchObject({ after: { id: a.release.id } });
+    expect((await refreshed).ok()).toBeTruthy();
     await expect(row("Browser Current").getByTestId("move-live")).toHaveText(again);
     await expect(row("Browser Draft").getByTestId("move-live")).toHaveText("Publish version");
     await expect(row("Browser Alpha").getByTestId("move-live")).toHaveCount(0);

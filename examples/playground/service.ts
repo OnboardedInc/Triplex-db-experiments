@@ -32,11 +32,16 @@ import {
   playgroundSubjectCount,
   parseSubjectRoot,
 } from "../demo-mcp/src/store.ts";
+import {
+  directoryId,
+  playgroundInternalAccount,
+  reservedPlaygroundAccount,
+} from "../demo-mcp/src/playground-accounts.ts";
 import { type Action, ActionError, type Payload, type Result } from "./actions.ts";
 import { attrs, currentAt, earlyAt, subjectAt, type Fixture, type Subject } from "./fixture.ts";
 import { observe, requestSamples } from "./timings.ts";
 import { hash } from "./stack.ts";
-import { subjectId, subjectName, type Profile, type SeedEntity } from "./model.ts";
+import { subjectId, type Profile, type SeedEntity } from "./model.ts";
 import type { Frame, Manifest } from "./bundle.ts";
 import {
   snapshotProfiles,
@@ -99,7 +104,7 @@ export type Source =
 const removalAttribute = ":playground/removal-example";
 // [DX-BLD1] Why: playground bookkeeping uses regular writes and has no roster entry.
 // Rejected: the reserved _triplex namespace and IDs the gateway cannot index by account.
-const playgroundInternal = "acct/playground-internal/";
+const playgroundInternal = `acct/${playgroundInternalAccount}/`;
 const checkpointId = playgroundInternal + "snapshot:00000001";
 const removalValue = "Invented playground value";
 
@@ -425,25 +430,30 @@ export class Playground {
     const receipt = await this.writer.erase(example.db, "playground:remove-example", [
       { id: example.assertionId },
     ]);
-    const rows = await this.removalRows(example.db, example.subjectId, example.position);
-    const row = rows.find((row) => row.id === example.assertionId);
-    const marker =
-      row?.value_type === "erased" && row.value_json ? JSON.parse(row.value_json) : null;
-    if (
-      receipt.identities.length !== 1 ||
-      receipt.identities[0]?.assertionId !== example.assertionId ||
-      row?.value_string !== null ||
-      marker?.type !== "erased" ||
-      marker.erasureTxId !== receipt.txId ||
-      marker.erasedAt !== receipt.erasedAt
-    )
-      throw new Error("The protected example's readback did not match its removal receipt");
-    return {
-      position: receipt.position,
-      receipt,
-      originalPosition: example.position,
-      records: [{ entityId: example.subjectId, attribute: removalAttribute, value: marker }],
-    };
+    const out = { position: receipt.position, receipt, originalPosition: example.position };
+    try {
+      const rows = await this.removalRows(example.db, example.subjectId, example.position);
+      const row = rows.find((row) => row.id === example.assertionId);
+      const marker =
+        row?.value_type === "erased" && row.value_json ? JSON.parse(row.value_json) : null;
+      if (
+        receipt.identities.length === 1 &&
+        receipt.identities[0]?.assertionId === example.assertionId &&
+        row?.value_string === null &&
+        marker?.type === "erased" &&
+        marker.erasureTxId === receipt.txId &&
+        marker.erasedAt === receipt.erasedAt
+      ) {
+        return {
+          ...out,
+          verification: { status: "verified" },
+          records: [{ entityId: example.subjectId, attribute: removalAttribute, value: marker }],
+        };
+      }
+      return { ...out, verification: { status: "mismatch" } };
+    } catch {
+      return { ...out, verification: { status: "unavailable" } };
+    }
   }
 
   private async seedBundle(
@@ -1050,71 +1060,72 @@ export class Playground {
         };
       }
       case "subjects": {
-        const id = input.accountId!;
-        if (!this.accounts.has(id)) {
-          const position = await this.head();
-          const directory = await this.rows(`acct/${id}/directory`, position);
-          if (!directory.some((row) => row.attribute === ":account/name"))
-            throw new ActionError(404, "AccountNotFound", "Choose a playground account");
-          const offset = input.offset ?? 0;
-          const limit = input.limit ?? 100;
-          const subjects = [];
-          let cursor: string | undefined;
-          do {
-            const page = await playgroundIdPage(this.reader, this.db, position, {
-              account: id,
-              prefix: "pl:",
-              shape: "pl:{8 digits}",
-              limit: 1000,
-              ...(cursor === undefined ? {} : { cursor }),
-            });
-            subjects.push(...(page.ids ?? []));
-            cursor = page.next ?? undefined;
-          } while (cursor !== undefined && subjects.length <= offset + limit);
-          const records = [];
-          for (const subject of subjects.slice(offset, offset + limit)) {
-            const rows = await this.rows(subject, position);
-            records.push({
-              id: subject,
-              name: rows.find((r) => r.attribute === attrs.name)?.value_string ?? subject,
-            });
-          }
-          return {
-            records,
-            position,
-            nextOffset: subjects.length > offset + limit ? offset + limit : null,
-          };
-        }
-        const account = this.account(input);
-        const offset = input.offset ?? 0,
-          limit = input.limit ?? 100;
+        const account = input.accountId!;
+        const position = await this.head();
+        if (
+          reservedPlaygroundAccount(account) ||
+          !(await this.rows(directoryId(account), position)).some(
+            (row) => row.attribute === ":account/name" && row.value_type === "string",
+          )
+        )
+          throw new ActionError(404, "AccountNotFound", "Choose a playground account");
+        const offset = input.offset ?? 0;
+        const limit = input.limit ?? 100;
+        const subjects = [];
+        let cursor: string | undefined;
+        do {
+          const page = await playgroundIdPage(this.reader, this.db, position, {
+            account,
+            prefix: "pl:",
+            shape: "pl:{8 digits}",
+            limit: 1000,
+            ...(cursor === undefined ? {} : { cursor }),
+          });
+          subjects.push(...(page.ids ?? []));
+          cursor = page.next ?? undefined;
+        } while (cursor !== undefined && subjects.length <= offset + limit);
+        const ids = subjects.slice(offset, offset + limit);
+        const names = ids.length
+          ? await this.reader.rows(this.db, {
+              entityIds: ids,
+              pattern: { attribute: attrs.name },
+              basis: { recordedPosition: position, validAt: this.fixture.currentAt },
+              basisWaitMs: 2000,
+            })
+          : [];
         return {
-          records: Array.from(
-            { length: Math.max(0, Math.min(limit, account.count - offset)) },
-            (_, i) => ({
-              id: subjectId(account, offset + i),
-              name: subjectName(account, offset + i),
-            }),
-          ),
-          position: await this.head(),
-          nextOffset: offset + limit < account.count ? offset + limit : null,
+          records: ids.map((id) => ({
+            id,
+            name:
+              names.find((row) => row.entity_id === id && row.attribute === attrs.name)
+                ?.value_string ?? id,
+          })),
+          position,
+          nextOffset: subjects.length > offset + limit ? offset + limit : null,
         };
       }
       case "current": {
         const position = await this.head();
         const parsed = input.subjectId && parseSubjectRoot(input.subjectId);
-        if (parsed && parsed.account === input.accountId && !this.accounts.has(parsed.account)) {
-          const rows = await this.rows(input.subjectId!, position);
-          if (!rows.length)
-            throw new ActionError(404, "SubjectNotFound", "Choose a subject in this account");
-          return { records: fields(rows), position, validAt: this.fixture.currentAt };
+        if (
+          !parsed ||
+          parsed.account !== input.accountId ||
+          reservedPlaygroundAccount(parsed.account)
+        )
+          throw new ActionError(404, "SubjectNotFound", "Choose a subject in this account");
+        const seeded = this.accounts.get(parsed.account);
+        if (seeded && parsed.subject >= 1 && parsed.subject <= seeded.count) {
+          const { subject } = this.subject(input);
+          return {
+            records: fields(await this.subjectRows(subject, position)),
+            position,
+            validAt: this.fixture.currentAt,
+          };
         }
-        const { subject } = this.subject(input);
-        return {
-          records: fields(await this.subjectRows(subject, position)),
-          position,
-          validAt: this.fixture.currentAt,
-        };
+        const rows = await this.rows(input.subjectId!, position);
+        if (!rows.length)
+          throw new ActionError(404, "SubjectNotFound", "Choose a subject in this account");
+        return { records: fields(rows), position, validAt: this.fixture.currentAt };
       }
       case "earlier": {
         const { subject } = this.subject(input);

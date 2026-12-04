@@ -157,6 +157,7 @@
     "examples/demo-mcp/src/guard.ts",
     "examples/demo-mcp/src/mcp.ts",
     "examples/demo-mcp/src/page.ts",
+    "examples/demo-mcp/src/playground-accounts.ts",
     "examples/demo-mcp/src/query.ts",
     "examples/demo-mcp/src/questions.ts",
     "examples/demo-mcp/src/releases.ts",

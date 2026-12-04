@@ -3,6 +3,7 @@
 // config nodes in an immutable, content-addressed release; `test` and `live` are refs; rollback moves a ref.
 // [DX-LBL1] Why: the Console creates versions with ConfigStore.commit and publishes them with setRef.
 // Rejected: calling the ref change policy application (it does not calculate answers).
+import type { WriteOptions } from "./store.ts";
 import {
   Attribute,
   type ConfigNode,
@@ -246,7 +247,7 @@ export function defineEntityType(
     attributes: AttributeInput[];
     label?: string | undefined;
     moveLive?: boolean | undefined;
-  },
+  } & WriteOptions,
 ) {
   demo.requireWorkingCopy();
   return demo.measure(async () => {
@@ -267,7 +268,7 @@ async function defineOnce(
     attributes: AttributeInput[];
     label?: string | undefined;
     moveLive?: boolean | undefined;
-  },
+  } & WriteOptions,
 ): Promise<Record<string, unknown> & { position: number }> {
   {
     const { name } = input;
@@ -343,7 +344,13 @@ async function defineOnce(
     const label = input.label?.trim() || `${kebab(name)}-${(base?.seq ?? 0) + 1}`;
     if (label.length > 80)
       throw new DemoError("InvalidInput", "A version label has at most 80 characters");
-    const committed = await config.commit(label, objects, snapshotFor(store, "test")?.id ?? null);
+    const committed = await config.commit(
+      label,
+      objects,
+      snapshotFor(store, "test")?.id ?? null,
+      input,
+      input.moveLive !== false,
+    );
     const after = committed.store;
     const changes = base ? InMemoryConfigStore.changesBetween(after, base, committed.snapshot) : [];
     const objectsSummary = base
@@ -358,28 +365,33 @@ async function defineOnce(
           unchanged: objects.length - changes.filter((c) => c._tag !== "ObjectRemoved").length,
         }
       : { added: objects.map((n) => `${n.kind} ${n.key}`), changed: [], removed: [], unchanged: 0 };
-    const receipt = {
-      txId: committed.transaction.txId,
-      position: committed.transaction.position,
-      recordedAt: new Date(committed.transaction.instant).toISOString(),
-      actor: "triplex/config-store",
-    };
+    const receipt = committed.receipt;
     let liveReceipt: Awaited<ReturnType<Config["moveLive"]>>["receipt"] | null = null;
-    if (input.moveLive !== false)
-      liveReceipt = (await config.moveLive(committed.snapshot.id)).receipt;
-    const { store: now } = await config.load();
+    let publishError: string | undefined;
+    if (input.moveLive !== false) {
+      try {
+        liveReceipt = (
+          await config.moveLive(committed.snapshot.id, {
+            expectedPosition: input.expectedPosition,
+          })
+        ).receipt;
+      } catch (error) {
+        publishError = error instanceof DemoError ? error.code : "Unavailable";
+      }
+    }
     return {
       type: name,
       release: releaseOf(committed.snapshot),
       basedOn: releaseOf(base),
       objects: objectsSummary,
       refs: {
-        test: releaseOf(snapshotFor(now, "test")),
-        live: releaseOf(snapshotFor(now, "live")),
+        test: releaseOf(committed.snapshot),
+        live: releaseOf(liveReceipt ? committed.snapshot : live),
         liveBefore: releaseOf(live),
       },
       receipt,
       liveReceipt,
+      ...(publishError ? { publishError } : {}),
       note:
         "One transaction created the version and updated test. " +
         (liveReceipt
@@ -454,10 +466,14 @@ export function listReleases(
   });
 }
 
-export function moveLive(demo: Demo, snapshotId: string) {
+export function moveLive(demo: Demo, snapshotId: string, write: WriteOptions = {}) {
   demo.requireWorkingCopy();
   return demo.measure(async (): Promise<Record<string, unknown> & { position: number }> => {
     const config = configOf(demo);
+    if (write.expectedPosition !== undefined) {
+      const { position, head } = await demo.writeCut(write.expectedPosition);
+      await demo.entityStates([ConfigStore.entityId.ref("live")], position, head);
+    }
     const { store } = await config.load();
     const target = InMemoryConfigStore.snapshotById(store, snapshotId);
     if (!target)
@@ -465,7 +481,7 @@ export function moveLive(demo: Demo, snapshotId: string) {
     const before = snapshotFor(store, "live");
     if (before?.id === target.id)
       throw new DemoError("AlreadyLive", `${target.label} is already the published version`);
-    const { receipt } = await config.moveLive(target.id);
+    const { receipt } = await config.moveLive(target.id, write);
     return {
       receipt,
       before: releaseOf(before),

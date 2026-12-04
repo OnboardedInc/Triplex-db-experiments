@@ -6,6 +6,7 @@ import test from "node:test";
 import { ConfigStore } from "@triplex-build/triplex/config";
 import { Option } from "effect";
 import { releaseAttributeKey } from "../../shared/console-attributes.ts";
+import { registerPlaygroundAccount } from "./playground-accounts.ts";
 import { DemoError } from "./errors.ts";
 import { adaptExample } from "./query.ts";
 import { configOf } from "./releases.ts";
@@ -27,7 +28,11 @@ test("Console advertises every writer and marks removal destructive", () => {
   for (const tool of catalogue().tools) {
     assert.equal(tool.changes, writers.has(tool.name), tool.name);
     assert.equal(tool.annotations.readOnlyHint, !writers.has(tool.name), tool.name);
-    assert.equal(tool.annotations.destructiveHint, tool.name === "remove_on_request", tool.name);
+    assert.equal(
+      tool.annotations.destructiveHint,
+      ["save_facts", "correct_past_value", "retire_fact", "remove_on_request"].includes(tool.name),
+      tool.name,
+    );
   }
   assert.deepEqual(
     tools.filter((tool) => tool.changes).map((tool) => tool.name),
@@ -577,7 +582,7 @@ function workingPlayground() {
           (!request.after || id > request.after) &&
           (!request.shape || /^pl:\d{8}$/.test(id.slice(base.length))),
       )
-      .sort()
+      .sort((a, b) => (request.order === "desc" ? b.localeCompare(a) : a.localeCompare(b)))
       .slice(0, request.limit);
     return {
       database: db,
@@ -599,6 +604,12 @@ function workingPlayground() {
     };
   };
   demo.reader.rows = demo.writer.rows = rows;
+  demo.writer.erasureFrontier = async () => ({
+    database: demo.db,
+    protected: false,
+    seq: 0,
+    erased: {},
+  });
   demo.reader.listIds = listIds;
   demo.writer.basis = async () => ({
     position: { t: "long", v: String(position) },
@@ -853,10 +864,10 @@ test("dated saves and retirement preserve both time axes and existing call shape
     validFrom: "1969-12-31",
   });
   const cut = new URL(early["consoleUrl"]).searchParams;
-  assert.equal(cut.get("valid"), "1969-12-31T00:00:00.000Z");
+  assert.equal(Number(cut.get("validAtMs")), Date.parse("1969-12-31T00:00:00.000Z"));
   const linked = await call("read_entity", {
     entity,
-    basis: { position: early["position"], validAt: cut.get("valid") },
+    basis: { position: early["position"], validAt: Number(cut.get("validAtMs")) },
   });
   assert(
     linked["facts"].some(
@@ -864,4 +875,142 @@ test("dated saves and retirement preserve both time axes and existing call shape
         fact.attribute === ":example/early" && fact.value === "Before the epoch",
     ),
   );
+});
+
+test("SDK registration and ordinal resolution use the same ordinary account rules", async (t) => {
+  const { demo, call, refuses, validAt } = workingPlayground();
+  t.after(() => demo.close());
+  for (const id of ["seed-one", "seed-two", "sdk-team"]) {
+    await registerPlaygroundAccount(demo.transact.bind(demo), id, id, validAt, {
+      commandId: "register-" + id,
+      actor: "proof",
+    });
+  }
+  demo.connection.roster.push(
+    { account: "seed-one", namespace: "acct/seed-one/", firstSubject: 1, subjects: 0 },
+    { account: "seed-two", namespace: "acct/seed-two/", firstSubject: 1, subjects: 0 },
+  );
+  assert.deepEqual(
+    (await call("list_accounts", {}))["accounts"].map((r: { account: string }) => r.account),
+    ["seed-one", "seed-two", "sdk-team"],
+  );
+  await call("retire_fact", { entity: "acct/seed-one/directory", attribute: ":account/name" });
+  await assert.rejects(demo.account(1), (e) => errorOf(e).error.code === "UnknownAccount");
+  assert.equal((await demo.account(2)).account, "seed-two");
+  assert.equal((await demo.account("2")).account, "seed-two");
+  await assert.rejects(demo.account(3), (e) => errorOf(e).error.code === "UnknownAccount");
+  await refuses("create_account", { account: "playground-internal", name: "Internal" }, "Reserved");
+  await refuses(
+    "create_subject",
+    { account: "playground-internal", name: "Internal", status: "Active" },
+    "Reserved",
+  );
+  await refuses(
+    "save_facts",
+    { entity: "acct/playground-internal/load:00000001", changes: { ":example/note": "blocked" } },
+    "Reserved",
+  );
+  assert.throws(() =>
+    registerPlaygroundAccount(
+      demo.transact.bind(demo),
+      "playground-internal",
+      "Internal",
+      validAt,
+      {},
+    ),
+  );
+});
+
+test("references are confined to the record account and the requested cut", async (t) => {
+  const { demo, call, refuses, validAt, all } = workingPlayground();
+  t.after(() => demo.close());
+  await call("create_account", { account: "north-team", name: "North" });
+  await call("create_account", { account: "south-team", name: "South" });
+  const { subjectId: entity } = await call("create_subject", {
+    account: "north-team",
+    name: "Root",
+    status: "Active",
+  });
+  const size = all.length;
+  await refuses(
+    "save_facts",
+    {
+      entity,
+      changes: { ":example/related": { type: "ref", value: "acct/south-team/directory" } },
+    },
+    "AccountMismatch",
+  );
+  await refuses(
+    "save_facts",
+    {
+      entity,
+      validFrom: validAt - 1,
+      changes: { ":example/related": { type: "ref", value: "acct/north-team/directory" } },
+    },
+    "UnknownReference",
+  );
+  assert.equal(all.length, size);
+});
+
+test("fact writes compare the caller's position and keep receipts on failed reads", async (t) => {
+  const { demo, call, refuses, all } = workingPlayground();
+  t.after(() => demo.close());
+  const { entity, position } = await call("create_account", {
+    account: "stale-team",
+    name: "Field Team",
+  });
+  const attribute = ":example/note";
+  const first = await call("save_facts", {
+    entity,
+    changes: { [attribute]: "first" },
+    expectedPosition: position,
+  });
+  const size = all.length;
+  for (const [tool, input] of [
+    ["save_facts", { changes: { [attribute]: "stale" } }],
+    ["retire_fact", { attribute }],
+    ["correct_past_value", { attribute, value: "stale", validFrom: "2020-01-01" }],
+  ] as const)
+    await refuses(tool, { ...input, entity, expectedPosition: position }, "StaleSave");
+  assert.equal(all.length, size);
+  // Keep directory resolution available to the write path while the committed cut read fails.
+  const reader = demo.writer.rows.bind(demo.writer);
+  demo.reader.rows = async (db, args) =>
+    args["pattern"] ? reader(db, args) : Promise.reject(new Error("Post-commit read failed"));
+  const saved = await call("save_facts", {
+    entity,
+    changes: { [attribute]: "second" },
+    expectedPosition: first["position"],
+    commandId: "receipt-proof",
+  });
+  assert.equal(saved["receipt"].commandId, "receipt-proof");
+  assert(saved["receipt"].position > first["position"]);
+  assert.deepEqual(saved["verification"], { status: "unavailable" });
+});
+
+test("field history keeps the erased marker instead of exposing an underlying value", async (t) => {
+  const { demo, call, all } = workingPlayground();
+  t.after(() => demo.close());
+  const { entity } = await call("create_account", { account: "history-team", name: "History" });
+  const attribute = ":example/protected";
+  await call("save_facts", { entity, changes: { [attribute]: "Example value" } });
+  const index = all.findIndex((r) => r.attribute === attribute);
+  const marker = {
+    type: "erased",
+    valueType: "string",
+    erasedAt: 10,
+    erasureTxId: "proof-removal",
+  };
+  all[index] = {
+    ...all[index]!,
+    value_type: "erased",
+    value_string: null,
+    value_json: JSON.stringify(marker),
+  };
+  const history = await call("field_history", { entity, attribute });
+  assert.deepEqual(
+    history["rows"].map((r: { value: unknown }) => r.value),
+    [marker],
+  );
+  assert(!JSON.stringify(history["rows"]).includes("Example value"));
 });

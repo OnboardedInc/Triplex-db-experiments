@@ -44,8 +44,10 @@ export function AccountPage() {
         actions={
           r && (
             <span className="text-muted-foreground text-sm tabular-nums">
-              {n(r.subjects)} subjects, numbers {r.firstSubject} to{" "}
-              {n(r.firstSubject + r.subjects - 1)}
+              {n(r.subjects)} subjects
+              {r.subjects
+                ? `, numbers ${n(r.firstSubject)} to ${n(r.lastSubject ?? r.firstSubject + r.subjects - 1)}`
+                : ""}
             </span>
           )
         }
@@ -120,7 +122,7 @@ export function SubjectsList({
   const connection = useConnection();
   const r = connection.data?.roster.find((x) => x.account === account);
   const first = r?.firstSubject ?? 0;
-  const last = r ? r.firstSubject + r.subjects - 1 : 0;
+  const last = r ? (r.lastSubject ?? r.firstSubject + r.subjects - 1) : 0;
   const from = Math.max(first, Number(fromParam ?? first) || first);
   const [go, setGo] = useState("");
   const [refusal, setRefusal] = useState<string | null>(null);

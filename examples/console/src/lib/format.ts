@@ -31,7 +31,7 @@ export const plural = (count: number, one: string, many = one + "s") =>
 /** Short form of an entity ID: drop the account namespace when it is given. */
 export function shortId(id: string, namespace?: string) {
   if (namespace && id.startsWith(namespace)) return id.slice(namespace.length);
-  return id.replace(/^acct\/account-\d+\//, "");
+  return id.replace(/^acct\/[A-Za-z0-9_-]{1,64}\//, "");
 }
 
 /** The kind of a loader-built entity, read from its ID (loader facts carry no entity type). */
@@ -58,7 +58,7 @@ export function kindOf(id: string): string {
 export function parseLoaderId(
   id: string,
 ): { account: string; subject: number; local: string } | null {
-  const m = /^acct\/(account-\d+)\/(?:pl|wk|i9|sec|doc|page):(\d{8})/.exec(id);
+  const m = /^acct\/([A-Za-z0-9_-]{1,64})\/(?:pl|wk|i9|sec|doc|page):(\d{8})/.exec(id);
   return m
     ? { account: m[1]!, subject: Number(m[2]), local: id.slice(`acct/${m[1]}/`.length) }
     : null;

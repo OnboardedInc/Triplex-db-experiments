@@ -95,12 +95,12 @@ const tool = <S extends Shape>(t: Tool<S>) => t as unknown as Tool;
 
 const account = z
   .union([z.string(), z.number().int()])
-  .describe('Account key such as "account-001", or its number 1 to 10');
+  .describe("Account ID, such as deep-1. Numeric ordinals select seeded accounts only.");
 const subject = z
   .number()
   .int()
   .min(0)
-  .describe("Subject number in the account (0 to its subject count - 1)");
+  .describe("Existing subject number. Playground IDs start at 1 and may have gaps.");
 const kind = z
   .enum(entityKinds as [string, ...string[]])
   .default("task")
@@ -159,6 +159,20 @@ const taggedValue = z
     filename: z.string().optional(),
   })
   .strict();
+const writeOptions = {
+  expectedPosition: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("Position from the earlier read. Refuses StaleSave if the record has changed."),
+  commandId: z
+    .string()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe("Caller-chosen ID for receipt lookup with change_feed."),
+};
 const writeDate = z.union([z.string(), z.number()]);
 const questionValue = z.union([
   z.string(),
@@ -250,9 +264,7 @@ function basisParams(
     return {
       recorded: cut.recordedPosition,
       recordedAtMs: cut.recordedAt,
-      ...(cut.validAt < 0
-        ? { valid: new Date(cut.validAt).toISOString() }
-        : { validAtMs: cut.validAt }),
+      validAtMs: cut.validAt,
     };
   const holds = out["holdsFor"] as
     | { position: number | null; validAt: string | null; validAtMs?: number }
@@ -387,11 +399,12 @@ export const tools: Tool[] = [
       'Create a playground account with a unique ID of 1 to 64 lowercase letters, digits or hyphens and a display name. Returns its directory ID, receipt and read-back. Example: {"account":"north-team","name":"North Team"}.' +
       changeNote,
     input: {
+      ...writeOptions,
       account: z.string().describe("New account ID, e.g. north-team"),
       name: z.string().describe("Display name"),
     },
     changes: true,
-    run: (d, a) => d.createAccount(a.account, a.name),
+    run: (d, a) => d.createAccount(a.account, a.name, a),
     route: (_a, out) => routes.account(String(out["account"])),
   }),
   tool({
@@ -435,6 +448,7 @@ export const tools: Tool[] = [
       "Create an immutable configuration version with a new or changed entity type. Triplex's ConfigStore.commit writes one node per attribute and one entity-schema node with its generated constraints in a single transaction. The test ref selects the new version. The version is also published for new saves unless moveLive is false. An existing attribute keeps its value type (in Triplex the attribute owns its type)." +
       changeNote,
     input: {
+      ...writeOptions,
       name: z.string().describe("PascalCase type name, e.g. Review"),
       attributes: z
         .array(
@@ -498,17 +512,18 @@ export const tools: Tool[] = [
       "Publish a configuration version for new typed saves (Triplex's ConfigStore.setRef). To roll back, publish an earlier version again. Publishing calculates nothing. Pass the version ID as versionId or use the existing snapshotId spelling." +
       changeNote,
     input: {
+      ...writeOptions,
       versionId: z.string().optional().describe("Version ID from list_releases (preferred)"),
       snapshotId: z.string().optional().describe("Version ID (compatibility alias)"),
     },
     changes: true,
-    run: (d, { versionId, snapshotId }) => {
+    run: (d, { versionId, snapshotId, ...write }) => {
       // [DX-LBL1] Why: both spellings select the same configuration version. Rejected: letting either field silently override a conflicting ID.
       const id = versionId ?? snapshotId;
       if (id === undefined) throw new DemoError("InvalidInput", "Give a version ID (versionId)");
       if (versionId !== undefined && snapshotId !== undefined && versionId !== snapshotId)
         throw new DemoError("InvalidInput", "versionId and snapshotId must match");
-      return moveLive(d, id);
+      return moveLive(d, id, write);
     },
     route: () => routes.configuration(),
   }),
@@ -521,6 +536,7 @@ export const tools: Tool[] = [
       "Create one entity of a type you defined, in an existing account. Values are checked by the type (value type, required, cardinality; uniqueness is not enforced on this engine) with Triplex's EntityCodec, references must point at existing entities, and the entity gets the next number of its type in that account (acct/<account>/<type>:<8 digits>). One transaction writes its facts with the entity type set and the type's counter replaced, pinned to the published configuration version. Returns the entity, its number, the receipt and the read back." +
       changeNote,
     input: {
+      ...writeOptions,
       type: z.string().describe("Entity type name, e.g. Review"),
       account,
       attributes: z
@@ -529,12 +545,6 @@ export const tools: Tool[] = [
           'Attribute to value or values, e.g. {":review/outcome": "pending", ":review/of": "acct/account-003/pl:00000007"}',
         ),
       validFrom: z.string().optional().describe("ISO date-time or epoch milliseconds; default now"),
-      commandId: z
-        .string()
-        .min(1)
-        .max(200)
-        .optional()
-        .describe("Idempotency key; repeating it returns CommandAlreadyCommitted"),
     },
     changes: true,
     run: (d, a) => createEntity(d, a),
@@ -548,7 +558,7 @@ export const tools: Tool[] = [
     description:
       'Create the next numbered subject in an existing playground account. Saves its name, status and link to the account directory in one commit. Returns the subject ID, number, receipt and read-back. Example: {"account":"deep-1","name":"Field Coordinator","status":"Active"}.' +
       changeNote,
-    input: { account, name: z.string(), status: z.string() },
+    input: { ...writeOptions, account, name: z.string(), status: z.string() },
     changes: true,
     run: (d, a) => createSubject(d, a),
     route: (_a, out) =>
@@ -791,9 +801,10 @@ export const tools: Tool[] = [
       "Set :task/field-0 on subject 7 of account-003 to reviewed.",
     ],
     description:
-      'Save new values for one record from now or from validFrom. A value scheduled within one existing interval replaces its suffix. A new value in a gap ends at the next scheduled start, if any. To change a past value that already covers your date, use correct_past_value. Give an entity ID, or account, subject and kind. Untyped records accept plain text or a tagged value with type string, number, integer (signed 64-bit decimal text), boolean, datetime (epoch milliseconds or ISO date-time), ref (an existing entity ID), json or blob (hash in value, mimeType, size in bytes and optional filename). Typed records use the published configuration version. Returns the receipt and reads the facts back at the committed position and valid time. Playground example: {"entity":"acct/deep-1/pl:00000001","changes":{":crm/priority":{"type":"integer","value":"3"}}}.' +
+      'Save new values for one record from now or from validFrom. A value scheduled within one existing interval replaces its suffix. A new value in a gap ends at the next scheduled start, if any. To change a past value that already covers your date, use correct_past_value. Give an entity ID, or account, subject and kind. Untyped records accept plain text or a tagged value with type string, number, integer (signed 64-bit decimal text), boolean, datetime (epoch milliseconds or ISO date-time), ref (an existing entity ID in the same account at the write cut), json or blob (hash in value, mimeType, size in bytes and optional filename). Typed records use the published configuration version. Returns the receipt and separate verification at the committed cut. Pass expectedPosition to guard your read and commandId to look up the receipt later. Playground example: {"entity":"acct/deep-1/pl:00000001","changes":{":crm/priority":{"type":"integer","value":"3"}}}.' +
       changeNote,
     input: {
+      ...writeOptions,
       ...entityRef,
       changes: z
         .record(z.string(), z.union([values, taggedValue]))
@@ -803,8 +814,10 @@ export const tools: Tool[] = [
         .describe("ISO date-time or epoch milliseconds. Defaults to now."),
     },
     changes: true,
+    destructive: true,
     run: async (d, a) => {
       const t = await d.target(a as never);
+      await d.checkWriteAccount(t.entity);
       if (Object.keys(a.changes).length > 20)
         throw new DemoError("InvalidInput", "At most 20 attributes per save");
       return d.saveFacts(
@@ -812,6 +825,7 @@ export const tools: Tool[] = [
         a.changes,
         await typingFor(d, t.entity, a.changes as never),
         a.validFrom,
+        a,
       );
     },
     route: (_a, out, d) => savedRecordRoute(d, out, { tab: "facts" }),
@@ -827,14 +841,17 @@ export const tools: Tool[] = [
       "Correct an existing value from a past date. Shows the value recorded before and after the correction at the same valid time. Give an entity ID, or account, subject and kind. Untyped records accept text or one tagged value in the same form as save_facts. Playground example: correct :subject/note on acct/deep-1/pl:00000001 as of 2020-01-07." +
       changeNote,
     input: {
+      ...writeOptions,
       ...entityRef,
       attribute,
       value: z.union([scalar, taggedValue]),
-      validFrom: z.string().describe("ISO date-time or epoch milliseconds in the past"),
+      validFrom: writeDate.describe("ISO date-time or epoch milliseconds in the past"),
     },
     changes: true,
+    destructive: true,
     run: async (d, a) => {
       const t = await d.target(a as never);
+      await d.checkWriteAccount(t.entity);
       const typed = await typingFor(d, t.entity, { [a.attribute]: a.value } as never);
       const value = typed?.values.get(a.attribute)?.[0];
       return d.correctPastValue(
@@ -843,8 +860,14 @@ export const tools: Tool[] = [
         a.value,
         a.validFrom,
         typed && value
-          ? { value, configSnapshot: typed.configSnapshot, entityType: typed.entityType }
+          ? {
+              value,
+              configSnapshot: typed.configSnapshot,
+              entityType: typed.entityType,
+              referenceTypes: typed.referenceTypes,
+            }
           : undefined,
+        a,
       );
     },
     route: (a, out) =>
@@ -863,6 +886,7 @@ export const tools: Tool[] = [
       "End the values covering validTo (defaults to now). The end is exclusive and later scheduled values stay in place. Give an entity ID, or account, subject and kind. Playground example: retire :subject/note on acct/deep-1/pl:00000001 with validTo 2020-02-12." +
       changeNote,
     input: {
+      ...writeOptions,
       ...entityRef,
       attribute,
       validTo: writeDate
@@ -870,10 +894,12 @@ export const tools: Tool[] = [
         .describe("Exclusive end, as an ISO date-time or epoch milliseconds"),
     },
     changes: true,
+    destructive: true,
     run: async (d, a) => {
       const t = await d.target(a as never);
+      await d.checkWriteAccount(t.entity);
       const typed = await typingFor(d, t.entity, {});
-      return d.retireFact(t, a.attribute, typed?.configSnapshot, a.validTo);
+      return d.retireFact(t, a.attribute, typed?.configSnapshot, a.validTo, a);
     },
     route: (a, out, d) => savedRecordRoute(d, out, { tab: "history", attribute: a.attribute }),
   }),
@@ -888,6 +914,7 @@ export const tools: Tool[] = [
     description:
       "The committed transactions after a position, in order, with every change (assert or retract, entity, attribute, value, valid time), the actor, the command ID and the configuration version that governed the write. Optionally one account's changes or one actor's. Pass the returned next as after to continue; waitMs long-polls for new transactions. With entity, that entity's transactions newest first. With summary, who changed since after: the subjects changed with transaction and fact counts and how many transactions were read (at most 10 pages of 1,000).",
     input: {
+      commandId: writeOptions.commandId.describe("Look up a durable Console receipt by command ID"),
       after: z
         .number()
         .int()
@@ -927,7 +954,13 @@ export const tools: Tool[] = [
         .describe("Long poll: wait up to this long for a transaction after after"),
     },
     changes: false,
-    run: (d, a) => d.changeFeed(a),
+    run: async (d, a) =>
+      a.commandId === undefined
+        ? d.changeFeed(a)
+        : d.lookupReceipt(
+            a.commandId,
+            a.account === undefined ? undefined : (await d.account(a.account)).account,
+          ),
     route: (a, out) =>
       a.entity
         ? routes.entity(a.entity, { tab: "journal" })
@@ -982,10 +1015,10 @@ export const tools: Tool[] = [
     sentences: ["Remove subject 0's protected values."],
     description:
       "Remove protected values for the playground's example subject and verify the result. For other subjects or connections, explains whether protected values can be removed.",
-    input: { account, subject },
+    input: { account, subject, expectedPosition: writeOptions.expectedPosition },
     changes: true,
     destructive: true,
-    run: (d, a) => d.removeOnRequest(a.account, a.subject),
+    run: (d, a) => d.removeOnRequest(a.account, a.subject, a),
     route: () => routes.about() + "?tab=limits",
   }),
   // ---- [DX-XQ8] questions across subjects (the read gateway's ID list and slow exact routes) ------------------------

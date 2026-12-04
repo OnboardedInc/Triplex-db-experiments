@@ -4,13 +4,20 @@ import { useQuery } from "@tanstack/react-query";
 import { callTool, getCatalogue, getConnection, type CatalogueTool } from "./api";
 
 export function useCatalogue() {
-  return useQuery({ queryKey: ["catalogue"], queryFn: getCatalogue, staleTime: 30_000, retry: 1 });
+  return useQuery({
+    queryKey: ["catalogue"],
+    queryFn: getCatalogue,
+    staleTime: 0,
+    refetchOnWindowFocus: "always",
+    retry: 1,
+  });
 }
 export function useConnection() {
   return useQuery({
     queryKey: ["connection"],
     queryFn: getConnection,
-    staleTime: 30_000,
+    staleTime: 0,
+    refetchOnWindowFocus: "always",
     retry: 0,
   });
 }

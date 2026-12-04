@@ -8,7 +8,9 @@
 // Why: the stock load() scans every entity five times (hours at 1 billion records, no budget, a read permit held).
 // The IDs are rebuilt from the database whenever a ref moves, so a restart or another process loses nothing.
 // Rejected: the playground's IDs in process memory (lost on restart; wrong after another process commits).
-import { Triples } from "@triplex-build/triplex";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
+import { EntityId, TripleId, Triples, type TransactionMeta } from "@triplex-build/triplex";
 import {
   Attribute,
   ConfigNode,
@@ -31,6 +33,7 @@ import {
 } from "@triplex-build/triplex-datomic";
 import { Effect, Layer, ManagedRuntime, Scheduler } from "effect";
 import { DemoError } from "./errors.ts";
+import { isConflict, staleSave, type Demo, type WriteOptions } from "./store.ts";
 import { configEntityTypes, type ConfigIds, type GuardedClient } from "./guard.ts";
 
 const S = ConfigStore.System;
@@ -68,6 +71,12 @@ export type Discovery = {
 export const tagOf = (error: unknown): string | undefined =>
   (error as { _tag?: string })?._tag ?? (error as { cause?: { _tag?: string } })?.cause?._tag;
 
+const configWrite = new AsyncLocalStorage<{
+  commandId: string;
+  preconditions: NonNullable<TransactionMeta["preconditions"]>;
+  transaction?: Awaited<ReturnType<Demo["transact"]>>;
+}>();
+
 export class Config {
   readonly client: GuardedClient;
   readonly db: string;
@@ -100,8 +109,33 @@ export class Config {
       queries: Layer.succeed(QueryExecutor, makeDatomicQueryExecutor(client, scope)),
     });
     const triplex = definition.layer({ scope: scope as never, capabilities: Capabilities.none });
+    // [DX-CON5] Why: bind the caller's ref state and capture the SDK acknowledgement.
+    // Rejected: a post-commit ref read (it can fail or identify a later publisher).
+    const guarded = Layer.effect(
+      Triples,
+      Effect.map(Triples, (service) => ({
+        ...service,
+        transact: (ops, meta) => {
+          const write = configWrite.getStore();
+          if (!write) return service.transact(ops, meta);
+          return service
+            .transact(ops, {
+              ...meta,
+              commandId: write.commandId,
+              preconditions: [...(meta?.preconditions ?? []), ...write.preconditions],
+            })
+            .pipe(
+              Effect.tap((transaction) =>
+                Effect.sync(() => {
+                  write.transaction = transaction;
+                }),
+              ),
+            );
+        },
+      })),
+    ).pipe(Layer.provide(triplex));
     this.rt = ManagedRuntime.make(
-      Layer.merge(triplex, ConfigStore.layer.pipe(Layer.provide(triplex))),
+      Layer.merge(triplex, ConfigStore.layer.pipe(Layer.provide(guarded))),
     ) as Rt;
   }
 
@@ -263,73 +297,138 @@ export class Config {
     });
   }
 
-  /** Record a release with Triplex's stock commit; it always moves `test`. Retries once after another process's commit. */
-  commit(label: string, objects: readonly ConfigNode.ConfigNode[], basedOn?: string | null) {
-    return this.exclusive(() => this.commitNow(label, objects, basedOn));
-  }
-  private async commitNow(
+  private async write<A>(
     label: string,
-    objects: readonly ConfigNode.ConfigNode[],
-    basedOn?: string | null,
+    refs: readonly ("live" | "test")[],
+    write: WriteOptions,
+    work: () => Promise<A>,
   ) {
-    for (let attempt = 0; ; attempt++) {
-      const d = await this.discoverNow(attempt > 0);
-      // The object set was built from the release test pointed to; if another process committed since, that set would
-      // drop its objects, so the caller rebuilds instead.
-      if (
-        basedOn !== undefined &&
-        (d.refs.test ?? null) !== (basedOn === null ? null : id.snapshot(basedOn))
-      )
+    const commandId = write.commandId ?? `console:${label}:${randomUUID()}`;
+    const preconditions: NonNullable<TransactionMeta["preconditions"]>[number][] = [];
+    if (write.expectedPosition !== undefined) {
+      const expected = write.expectedPosition;
+      const head = Number((await this.client.basis(this.db)).position.v);
+      if (!Number.isSafeInteger(expected) || expected < 0 || expected > head)
         throw new DemoError(
-          "ConfigurationMoved",
-          "Another version was created. Read the types again and retry.",
+          "InvalidInput",
+          "expectedPosition must name a committed position at or before the head",
         );
-      try {
-        const result = await this.run(
-          Effect.flatMap(ConfigStore.ConfigStore, (s) => s.commit({ label, objects, ref: "test" })),
-        );
-        await this.discoverNow();
-        return result;
-      } catch (error) {
-        const tag = tagOf(error);
-        if (
-          attempt === 0 &&
-          (tag === "CorruptConfigStoreError" || tag === "TransactionConflictError")
-        )
-          continue;
-        throw error;
-      }
+      const ids = refs.map((ref) => id.ref(ref));
+      const rows = await this.client.rows(this.db, {
+        entityIds: ids,
+        basis: { recordedPosition: expected },
+      });
+      const current = await this.client.rows(this.db, {
+        entityIds: ids,
+        basis: { recordedPosition: head },
+      });
+      if (
+        rows
+          .map((r) => r.id)
+          .sort()
+          .join() !==
+        current
+          .map((r) => r.id)
+          .sort()
+          .join()
+      )
+        throw staleSave();
+      for (const entity of ids)
+        preconditions.push({
+          _tag: "EntityState",
+          entityId: EntityId.make(entity),
+          tripleIds: rows.filter((r) => r.entity_id === entity).map((r) => TripleId.make(r.id)),
+        });
+    }
+    const context: NonNullable<ReturnType<typeof configWrite.getStore>> = {
+      commandId,
+      preconditions,
+    };
+    try {
+      const result = await configWrite.run(context, work);
+      if (!context.transaction)
+        throw new DemoError("Inconsistent", "No configuration receipt was acknowledged");
+      return {
+        result,
+        receipt: {
+          commandId,
+          txId: context.transaction.txId,
+          position: context.transaction.position,
+          recordedAt: new Date(context.transaction.instant).toISOString(),
+          actor: "triplex/config-store",
+        },
+      };
+    } catch (error) {
+      if (write.expectedPosition !== undefined && isConflict(error)) throw staleSave();
+      throw error;
     }
   }
 
-  /** Move `live` (compare-and-retract on the ref fact, Triplex's setRef). */
-  moveLive(snapshotId: string) {
-    return this.exclusive(() => this.moveLiveNow(snapshotId));
-  }
-  private async moveLiveNow(snapshotId: string) {
-    for (let attempt = 0; ; attempt++) {
-      await this.discoverNow(attempt > 0);
-      try {
-        const snapshot = await this.run(
-          Effect.flatMap(ConfigStore.ConfigStore, (s) => s.setRef("live", snapshotId as never)),
-        );
-        await this.discoverNow();
-        // setRef returns the snapshot only; the receipt is read back from the ref's own target fact.
-        const row = one(await this.read([id.ref("live")]), id.ref("live"), S.attribute.target)!;
-        return {
-          snapshot,
-          receipt: {
-            txId: row.tx_id,
-            position: row.recorded_position,
-            recordedAt: new Date(row.recorded_at).toISOString(),
-            actor: "triplex/config-store",
-          },
-        };
-      } catch (error) {
-        if (attempt === 0 && tagOf(error) === "TransactionConflictError") continue;
-        throw error;
+  /** Commit a version and move test. */
+  commit(
+    label: string,
+    objects: readonly ConfigNode.ConfigNode[],
+    basedOn?: string | null,
+    write: WriteOptions = {},
+    publish = false,
+  ) {
+    return this.exclusive(async () => {
+      for (let attempt = 0; ; attempt++) {
+        const d = await this.discoverNow(attempt > 0);
+        if (
+          basedOn !== undefined &&
+          (d.refs.test ?? null) !== (basedOn === null ? null : id.snapshot(basedOn))
+        )
+          throw write.expectedPosition === undefined
+            ? new DemoError(
+                "ConfigurationMoved",
+                "Another version was created. Read the types again and retry.",
+              )
+            : staleSave();
+        try {
+          const { result, receipt } = await this.write(
+            "version",
+            publish ? ["test", "live"] : ["test"],
+            write,
+            () =>
+              this.run(
+                Effect.flatMap(ConfigStore.ConfigStore, (s) =>
+                  s.commit({ label, objects, ref: "test" }),
+                ),
+              ),
+          );
+          return { ...result, receipt };
+        } catch (error) {
+          if (
+            attempt === 0 &&
+            write.expectedPosition === undefined &&
+            (tagOf(error) === "CorruptConfigStoreError" || isConflict(error))
+          )
+            continue;
+          throw error;
+        }
       }
-    }
+    });
+  }
+
+  /** Publish live and return the transaction captured on acknowledgement. */
+  moveLive(snapshotId: string, write: WriteOptions = {}) {
+    return this.exclusive(async () => {
+      for (let attempt = 0; ; attempt++) {
+        await this.discoverNow(attempt > 0);
+        try {
+          const { result: snapshot, receipt } = await this.write("publish", ["live"], write, () =>
+            this.run(
+              Effect.flatMap(ConfigStore.ConfigStore, (s) => s.setRef("live", snapshotId as never)),
+            ),
+          );
+          return { snapshot, receipt };
+        } catch (error) {
+          if (attempt === 0 && write.expectedPosition === undefined && isConflict(error)) continue;
+          throw error;
+        }
+      }
+    });
   }
 }
 

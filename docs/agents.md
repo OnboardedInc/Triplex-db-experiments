@@ -73,7 +73,7 @@ Each row is one way for a client to reach the gateway. The first two go through 
 ## Tool discovery and a read of a subject's note
 
 1. List the tools with `tools/list`. The input schema in the reply lists the fields that each
-   tool accepts. The live playground returned 13 actions and the Console returned 27 tools.
+   tool accepts. The playground catalogue lists 13 actions. The current Console catalogue lists 29 tools.
    On both servers, tools that change data carry `readOnlyHint: false`. The playground's
    `erase` and the Console's `remove_on_request` also carry `destructiveHint: true` because
    they remove protected values. Every other tool carries `destructiveHint: false`.

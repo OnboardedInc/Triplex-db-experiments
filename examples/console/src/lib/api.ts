@@ -84,7 +84,13 @@ export type Connection = {
   recordsAtBringUp: number;
   headAtBringUp: number;
   sealed: { head: number; physicalT?: number; records: number };
-  roster: { account: string; namespace: string; firstSubject: number; subjects: number }[];
+  roster: {
+    account: string;
+    namespace: string;
+    firstSubject: number;
+    lastSubject?: number | null;
+    subjects: number;
+  }[];
   subjects?: number;
   recordTimeRange?: { first: string | null; lastAtBringUp: string | null };
   pinnedReads?: { shortcut?: boolean; cutLookup?: boolean } | null;

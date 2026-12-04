@@ -15,6 +15,7 @@ import { EntityCodec, type Descriptors } from "@triplex-build/triplex/entity";
 import type { TripleRow } from "@triplex-build/triplex/runtime";
 import { Effect } from "effect";
 import { compile, snapshotFor, tagOf } from "./config.ts";
+import { directoryAttribute, directoryId } from "./playground-accounts.ts";
 import { DemoError } from "./errors.ts";
 import { configOf, kebab, setCreatedCounts } from "./releases.ts";
 import {
@@ -23,6 +24,10 @@ import {
   displayText,
   parseInstant,
   parseValidInstant,
+  receiptOf,
+  staleSave,
+  verifyReadback,
+  type WriteOptions,
   type Connection,
   type Demo,
 } from "./store.ts";
@@ -131,8 +136,6 @@ export function parseEntity(entity: string) {
   const m = /^acct\/([A-Za-z0-9_-]{1,64})\/([a-z0-9-]+):(\d{8})$/.exec(entity);
   return m ? { account: m[1]!, prefix: m[2]!, number: Number(m[3]) } : undefined;
 }
-const reservedEntity = (e: string) =>
-  e.startsWith("_triplex/") || /\/console\//.test(e) || e.startsWith("_tx/");
 
 async function liveType(demo: Demo, typeName: string) {
   const { store } = await configOf(demo).load();
@@ -159,12 +162,19 @@ async function liveType(demo: Demo, typeName: string) {
   return { live, descriptor, store };
 }
 
-async function counter(demo: Demo, account: string, type: string) {
+async function counter(
+  demo: Demo,
+  account: string,
+  type: string,
+  position?: number,
+  head?: number,
+) {
   const id = counterId(account, type);
-  const rows = await demo.writer.rows(demo.db, { entityIds: [id] });
+  const cut = position ?? (await demo.writeCut()).position;
+  const { rows, guards } = await demo.entityStates([id], cut, head);
   const live = rows.filter((r) => r.attribute === ":console/next");
   const next = live.length ? Number(rowValue(live[0]!)) : 0;
-  return { id, rows, next };
+  return { id, rows, next, guards };
 }
 
 /** Entities created per type and account: one request for the counters of every type in every account. */
@@ -241,45 +251,48 @@ async function decode(
   return decoded;
 }
 
+function referenceType(a: Descriptors.AttributeDescriptor) {
+  const type = a.type as { kind?: string; item?: { kind?: string } };
+  return type.kind ?? type.item?.kind ?? "";
+}
+
 async function checkReferences(
   demo: Demo,
-  _descriptor: Descriptors.EntityDescriptor,
+  account: string,
+  position: number,
+  at: number,
   values: ReadonlyMap<Descriptors.AttributeDescriptor, readonly { type: string; value: unknown }[]>,
 ) {
-  const targets: { attribute: string; entity: string; type: string }[] = [];
-  for (const [a, list] of values)
-    for (const v of list)
-      if (v.type === "ref")
-        targets.push({
-          attribute: a.key,
-          entity: String(v.value),
-          type:
-            (a.type as { kind?: string; item?: { kind?: string } }).kind ??
-            (a.type as { item?: { kind?: string } }).item?.kind ??
-            "",
-        });
-  if (!targets.length) return [];
-  for (const t of targets)
-    if (reservedEntity(t.entity))
-      throw new DemoError("Reserved", `${t.attribute}: ${t.entity} is a reserved entity`);
-  const rows = await demo.writer.rows(demo.db, {
-    entityIds: [...new Set(targets.map((t) => t.entity))],
-  });
+  const targets = [...values].flatMap(([a, list]) =>
+    list
+      .filter((v) => v.type === "ref")
+      .map((v) => ({
+        attribute: a.key,
+        entity: String(v.value),
+        type: referenceType(a),
+      })),
+  );
+  const rows = await demo.referenceRows(
+    account,
+    targets.map((r) => r.entity),
+    position,
+    at,
+  );
   return targets.map((t) => {
-    const own = rows.filter((r) => r.entity_id === t.entity);
-    if (!own.length)
-      throw new DemoError("UnknownReference", `${t.attribute}: ${t.entity} has no current facts`);
-    if (t.type !== "Subject" && !own.some((r) => r.entity_type === t.type))
+    if (
+      t.type !== "Subject" &&
+      !rows.some((r) => r.entity_id === t.entity && r.entity_type === t.type)
+    )
       throw new DemoError(
         "ReferenceTargetMismatch",
-        `${t.attribute}: ${t.entity} is not a current ${t.type}`,
+        `${t.entity} is not a ${t.type} at the requested cut`,
       );
     return {
       ...t,
       checked:
         t.type === "Subject"
-          ? "exists (it came from the bulk import, which did not tag it with a type, so that it is a Subject is not checked)"
-          : `holds current ${t.type} facts`,
+          ? "exists at the requested cut"
+          : `holds ${t.type} facts at the requested cut`,
     };
   });
 }
@@ -293,15 +306,14 @@ export function createEntity(
     account: string | number;
     attributes: Record<string, Raw | Raw[]>;
     validFrom?: string | number | undefined;
-    commandId?: string | undefined;
-  },
+  } & WriteOptions,
 ) {
   return createNumbered(demo, input);
 }
 
 export function createSubject(
   demo: Demo,
-  input: { account: string | number; name: string; status: string },
+  input: { account: string | number; name: string; status: string } & WriteOptions,
 ) {
   demo.requirePlayground();
   return createNumbered(demo, input);
@@ -326,14 +338,14 @@ function createNumbered(
       configuration && custom
         ? await decode(configuration.descriptor, custom.attributes)
         : undefined;
-    const references =
-      configuration && values
-        ? await checkReferences(demo, configuration.descriptor, values as never)
-        : [];
-    const validNow = subject ? demo.validNow() : Date.now();
+    const validNow = demo.validNow();
     const validFrom =
-      custom?.validFrom === undefined ? validNow : parseInstant(custom.validFrom, "validFrom");
-    const commandId = custom?.commandId ?? `console:create:${randomUUID()}`;
+      custom?.validFrom === undefined
+        ? subject
+          ? validNow
+          : Date.now()
+        : parseValidInstant(custom.validFrom, "validFrom");
+    const commandId = input.commandId ?? `console:create:${randomUUID()}`;
     const facts = subject
       ? ([
           {
@@ -370,7 +382,35 @@ function createNumbered(
       let attempt = 0;
       for (;;) {
         attempt++;
-        const c = await counter(demo, account, type);
+        const { position, head } = await demo.writeCut(input.expectedPosition);
+        const c = await counter(demo, account, type, position, head);
+        const directory = demo.connection.playground
+          ? await demo.entityStates([directoryId(account)], position, head)
+          : undefined;
+        if (
+          directory &&
+          !directory.rows.some(
+            (row) =>
+              row.attribute === directoryAttribute &&
+              row.value_type === "string" &&
+              row.valid_from <= validNow &&
+              (row.valid_to === null || validNow < row.valid_to),
+          )
+        )
+          throw new DemoError(
+            "UnknownAccount",
+            "This account has no directory at the requested cut",
+          );
+        const references =
+          configuration && values
+            ? await checkReferences(demo, account, position, validFrom, values as never)
+            : [];
+        const referenceIds = [...new Set(references.map((r) => r.entity))].filter(
+          (id) => !directory || id !== directoryId(account),
+        );
+        const referenceGuards = referenceIds.length
+          ? (await demo.entityStates(referenceIds, position)).guards
+          : [];
         const number = subject
           ? await demo.nextSubjectNumber(account, c.next || undefined)
           : c.next;
@@ -399,11 +439,9 @@ function createNumbered(
             actor: currentActor(),
             ...(configuration ? { configSnapshot: configuration.live.id } : {}),
             preconditions: [
-              {
-                _tag: "EntityState",
-                entityId: EntityId.make(c.id),
-                tripleIds: c.rows.map((r) => TripleId.make(r.id)),
-              },
+              ...c.guards,
+              ...(directory?.guards ?? []),
+              ...referenceGuards,
               { _tag: "EntityState", entityId: EntityId.make(entity), tripleIds: [] },
             ],
           });
@@ -411,24 +449,32 @@ function createNumbered(
             recordedPosition: result.position,
             validAt: subject ? validFrom : Math.max(validFrom, Date.now()) + 1,
           };
-          const readRows = await demo.reader.rows(demo.db, {
-            entityIds: [entity],
-            basis: readBasis,
-            basisWaitMs: 2000,
+          const verified = await verifyReadback(async () => {
+            const readRows = await demo.reader.rows(demo.db, {
+              entityIds: [entity],
+              basis: readBasis,
+              basisWaitMs: 2000,
+            });
+            const written = ops
+              .filter(
+                (o): o is Extract<TransactOp, { op: "assert" }> =>
+                  o.op === "assert" && o.entityId === entity,
+              )
+              .map((o) => `${o.attribute}=${o.value.type}:${JSON.stringify(o.value.value)}`)
+              .sort();
+            const back = readRows
+              .map(
+                (r) =>
+                  `${r.attribute}=${r.value_type}:${JSON.stringify(r.value_type === "datetime" ? r.value_datetime : rowValue(r))}`,
+              )
+              .sort();
+            return {
+              facts: readRows.map(factOf),
+              readbackMatches:
+                JSON.stringify(written) === JSON.stringify(back) &&
+                readRows.every((r) => (custom ? r.entity_type === type : r.entity_type == null)),
+            };
           });
-          const written = ops
-            .filter(
-              (o): o is Extract<TransactOp, { op: "assert" }> =>
-                o.op === "assert" && o.entityId === entity,
-            )
-            .map((o) => `${o.attribute}=${o.value.type}:${JSON.stringify(o.value.value)}`)
-            .sort();
-          const back = readRows
-            .map(
-              (r) =>
-                `${r.attribute}=${r.value_type}:${JSON.stringify(r.value_type === "datetime" ? r.value_datetime : rowValue(r))}`,
-            )
-            .sort();
           return {
             type,
             account,
@@ -438,25 +484,17 @@ function createNumbered(
             ...(configuration
               ? { release: { id: configuration.live.id, label: configuration.live.label } }
               : {}),
-            facts: readRows.map(factOf),
+            ...verified,
             references,
-            receipt: {
-              commandId,
-              txId: result.txId,
-              position: result.position,
-              recordedAt: iso(result.instant),
-              actor: currentActor(),
-              attempts: attempt,
-            },
-            readbackMatches:
-              JSON.stringify(written) === JSON.stringify(back) &&
-              readRows.every((r) => (custom ? r.entity_type === type : r.entity_type == null)),
+            receipt: { ...receiptOf(result, commandId, configuration?.live.id), attempts: attempt },
             ...(subject ? { readBasis } : {}),
             uniqueness: "not checked on this engine (gap G4)",
             position: result.position,
           };
         } catch (error) {
           const tag = tagOf(error);
+          if (tag === "TransactionConflictError" && input.expectedPosition !== undefined)
+            throw staleSave();
           if (tag === "TransactionConflictError" && attempt < 3) continue;
           if (tag === "CommandAlreadyCommittedError")
             throw new DemoError(
@@ -604,6 +642,7 @@ export async function typingFor(
       values: Map<string, readonly { type: string; value: unknown }[]>;
       configSnapshot: string;
       entityType: string;
+      referenceTypes?: ReadonlyMap<string, string>;
     }
   | undefined
 > {
@@ -620,8 +659,12 @@ export async function typingFor(
       .map((a) => ({ ...a, required: false })),
   };
   const decoded = await decode(partial, changes);
-  await checkReferences(demo, partial, decoded as never);
   const values = new Map<string, readonly { type: string; value: unknown }[]>();
   for (const [a, list] of decoded) values.set(a.key, list as never);
-  return { values, configSnapshot: live.id, entityType };
+  return {
+    values,
+    configSnapshot: live.id,
+    entityType,
+    referenceTypes: new Map(partial.attributes.map((a) => [a.key, referenceType(a)])),
+  };
 }

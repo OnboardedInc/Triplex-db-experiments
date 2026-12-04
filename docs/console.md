@@ -1,5 +1,5 @@
 ---
-description: The Console's 27 tools, how to call them from curl, the browser and an agent over MCP, what every reply carries, and which calls are refused.
+description: The Console's 29 tools, how to call them from curl, the browser and an agent over MCP, what every reply carries, and which calls are refused.
 ---
 
 # Console and MCP tools
@@ -10,10 +10,10 @@ Most database consoles are a separate program from the database's API: the butto
 
 ## Tools and the three ways to call them
 
-A **tool** is one named operation, such as `read_subject`, that takes a JSON object as input and returns a JSON object. The Console has 27 of them. There are three ways to reach them:
+A **tool** is one named operation, such as `read_subject`, that takes a JSON object as input and returns a JSON object. The Console has 29 of them. There are three ways to reach them:
 
 <svg role="img" viewBox="0 0 760 320" style="max-width:100%;height:auto" xmlns="http://www.w3.org/2000/svg">
-  <title>The Console page and your terminal call the Console's HTTP server on port 4187, an agent starts its own MCP process, and both processes run the same 27 tools, which read and write through the Datomic gateways</title>
+  <title>The Console page and your terminal call the Console's HTTP server on port 4187, an agent starts its own MCP process, and both processes run the same 29 tools, which read and write through the Datomic gateways</title>
   <defs>
     <marker id="con-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--vp-c-text-2)"/></marker>
   </defs>
@@ -33,7 +33,7 @@ A **tool** is one named operation, such as `read_subject`, that takes a JSON obj
   <text x="405" y="89" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">POST /api/tools/&lt;name&gt;</text>
   <text x="405" y="110" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">writes only from its own page</text>
   <rect x="280" y="150" width="250" height="56" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-brand-1);stroke-width:2"/>
-  <text x="405" y="173" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">27 tools, one catalogue</text>
+  <text x="405" y="173" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">29 tools, one catalogue</text>
   <text x="405" y="193" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">the same code in both</text>
   <rect x="280" y="232" width="250" height="64" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
   <text x="405" y="257" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">MCP process over stdio</text>
@@ -49,7 +49,7 @@ A **tool** is one named operation, such as `read_subject`, that takes a JSON obj
   <line x1="530" y1="178" x2="586" y2="178" style="stroke:var(--vp-c-text-2);stroke-width:1.5" marker-end="url(#con-arrow)"/>
 </svg>
 
-Follow the arrows into the middle box. The browser page and your terminal both send `POST /api/tools/<name>` to the Console's HTTP server on port 4187. An agent does not use that port. It starts a process of its own and talks to it over the Model Context Protocol (MCP), the protocol AI agents use to list tools and call them. The two processes load the same tool code, so all three paths end at the same 27 tools, and only the tools reach the gateways. The one difference is written in the top box: the HTTP server runs a tool that changes data only when the request comes from the Console's own page. That is why your terminal reads only. We go through that rule in [Tools that change data](#tools-that-change-data).
+Follow the arrows into the middle box. The browser page and your terminal both send `POST /api/tools/<name>` to the Console's HTTP server on port 4187. An agent does not use that port. It starts a process of its own and talks to it over the Model Context Protocol (MCP), the protocol AI agents use to list tools and call them. The two processes load the same tool code, so all three paths end at the same 29 tools, and only the tools reach the gateways. The one difference is written in the top box: the HTTP server runs a tool that changes data only when the request comes from the Console's own page. That is why your terminal reads only. We go through that rule in [Tools that change data](#tools-that-change-data).
 
 Which way you pick depends on what you are doing:
 
@@ -65,10 +65,10 @@ You never have to guess what tools exist. The Console publishes a catalogue at `
 
 ```console
 $ curl --silent http://127.0.0.1:4187/api/catalogue | jq -c '{tools: (.tools | length), groups}'
-{"tools":27,"groups":["The database","Types","Entities","Subjects","Time","Questions","Across subjects","Changes","The feed","Derivations","Removal"]}
+{"tools":29,"groups":["The database","Types","Entities","Subjects","Time","Questions","Across subjects","Changes","The feed","Derivations","Removal"]}
 ```
 
-Twenty-seven tools in eleven groups, and most group names match a page of this guide. Narrow it to one group:
+Twenty-nine tools in eleven groups, and most group names match a page of this guide. Narrow it to one group:
 
 ```console
 $ curl --silent http://127.0.0.1:4187/api/catalogue | jq -c '[.tools[] | select(.group == "Time") | .name]'
@@ -79,10 +79,12 @@ Those are the two tools behind [Valid time and record time](/valid-time-and-reco
 
 ```console
 $ curl --silent http://127.0.0.1:4187/api/catalogue | jq -c '[.tools[] | select(.changes) | .name]'
-["define_entity_type","move_live","create_entity","save_facts","correct_past_value","retire_fact","remove_on_request"]
+["create_account","define_entity_type","move_live","create_entity","create_subject","save_facts","correct_past_value","retire_fact","remove_on_request"]
 ```
 
-Seven tools write. The other twenty only read, so you can call them as often as you like without changing anything. Two of the writing tools keep older names: `define_entity_type` creates a configuration version, and `move_live` publishes one, as [Manage entity types at runtime](/entity-types-at-runtime#in-the-console) shows.
+Nine tools write. The other twenty only read, so you can call them as often as you like without changing anything. Two of the writing tools keep older names: `define_entity_type` creates a configuration version, and `move_live` publishes one, as [Manage entity types at runtime](/entity-types-at-runtime#in-the-console) shows.
+
+Use `create_account` with an account ID and a name to add a playground account. Then call `create_subject` with the account ID, a name and a status. Both return a receipt and a link. The subject's number is allocated by the store, and the account's subject list updates after the save.
 
 The catalogue also lists the inputs each tool takes, as a JSON Schema in `inputSchema`. When you are not sure what a tool accepts, ask for its field names:
 
@@ -219,7 +221,7 @@ $ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/not
 {"label":"Playground (working copy)","workingCopy":true}
 ```
 
-The same Console code can be pointed at other databases, so a pasted answer always says where it came from. `workingCopy` is `true` on the playground, and it is the reason any tool may write here at all. On a connection that is not a working copy, the seven tools that change data refuse with `NotAWorkingCopy`.
+The same Console code can be pointed at other databases, so a pasted answer always says where it came from. `workingCopy` is `true` on the playground, and it is the reason any tool may write here at all. On a connection that is not a working copy, the nine tools that change data refuse with `NotAWorkingCopy`.
 
 ## Console links
 
@@ -366,7 +368,7 @@ Nothing has changed since position 89. Note the head before an agent session, ru
 Before you use the writing tools, know three things about them. They come from the tools' code; showing their output here would mean changing the playground:
 
 - **Each change is guarded by the record's current state.** `save_facts` reads the record's current facts and commits only if none of them changed in between. If another save got there first, the commit is refused and you read again, as with the precondition on [Saves and receipts](/saves-and-receipts).
-- **`save_facts`, `correct_past_value` and `retire_fact` make a new command ID on every call.** The Console generates a fresh ID, such as `demo:save:` followed by a random UUID, so calling `save_facts` twice saves twice. If a reply is lost, read the record's journal with `change_feed` and its `entity` field before you send the change again. Finding the change settles it; not finding it does not, while the first call could still arrive. `create_entity` is the one write tool that takes a `commandId` of your own, and a repeat is refused with `CommandAlreadyCommitted`, as [Error codes](/error-codes#saves-through-the-console-tools) shows. `define_entity_type` and `move_live` save configuration commits without a command ID, and `remove_on_request` runs the playground's removal example under its own fixed command ID. The local API's `save` also lets you choose the command ID, so resending it is safe.
+- **Keep the position and command ID with a write.** Pass the read's position as `expectedPosition` to refuse a changed record with `StaleSave`. Most Console writes also take your `commandId`. If the reply gets lost, call `change_feed` with that ID to look up the receipt. An acknowledged receipt still comes back if the separate read-back fails. Its `verification.status` says whether the read matched. The playground's removal example uses its own fixed command ID.
 - **The reply checks itself.** `save_facts` returns the receipt (`txId`, `position`, `recordedAt`, `actor` and the command ID), then reads the values back at the receipt's position and returns them as `readback`, with `readbackMatches` set to `true` when they are what was sent. An agent can confirm its own save from the reply, without a second call.
 
 On the playground's subjects, `save_facts` takes text values of 1 to 500 characters, and refuses an empty or longer value with `InvalidValue`. It takes at most 20 attributes per call. It also refuses the store's own attributes, such as names that start with `:db/` or `:triplex`, with `InvalidAttribute`.
@@ -419,7 +421,7 @@ A change in the browser is a real commit to your playground. The head moves past
 The playground runs two MCP servers, and it helps to know which is which before you connect an agent:
 
 <svg role="img" viewBox="0 0 760 250" style="max-width:100%;height:auto" xmlns="http://www.w3.org/2000/svg">
-  <title>An agent can connect to the playground API's MCP server, with 13 actions over HTTP or stdio, and to the Console's MCP process, with 27 tools over stdio; both use the same Datomic database</title>
+  <title>An agent can connect to the playground API's MCP server, with 13 actions over HTTP or stdio, and to the Console's MCP process, with 29 tools over stdio; both use the same Datomic database</title>
   <defs>
     <marker id="con-arrow-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--vp-c-text-2)"/></marker>
   </defs>
@@ -432,7 +434,7 @@ The playground runs two MCP servers, and it helps to know which is which before 
   <text x="430" y="83" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">over HTTP at /mcp, or stdio</text>
   <rect x="290" y="150" width="280" height="84" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-brand-1);stroke-width:2"/>
   <text x="430" y="174" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">Console MCP process</text>
-  <text x="430" y="196" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">27 tools: read_subject, query, ...</text>
+  <text x="430" y="196" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">29 tools: read_subject, query, ...</text>
   <text x="430" y="218" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">stdio only, started as console-mcp</text>
   <rect x="620" y="95" width="120" height="60" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
   <text x="680" y="120" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">Datomic</text>
@@ -443,7 +445,7 @@ The playground runs two MCP servers, and it helps to know which is which before 
   <line x1="570" y1="190" x2="616" y2="138" style="stroke:var(--vp-c-text-2);stroke-width:1.5" marker-end="url(#con-arrow-2)"/>
 </svg>
 
-The top box is the local API you call with `api`, offered as MCP. The bottom box is the Console's catalogue, run in a process that the agent starts for itself. Both end at the same database, so an agent can be given both and will see the same data through each. For most work the Console's 27 tools are the better set: they read many subjects at one position, ask questions across subjects, filter the change feed by actor, and every answer carries a link you can open. The API's actions are the ones to give an agent when it should save with a command ID it chooses, so that resending a save after a lost reply is safe, as with the local API's `save`. The Feature guide [Using Triplex from an agent](/using-triplex-from-an-agent) follows one agent session from registration to checking its changes; this section covers the two servers it connects to.
+The top box is the local API you call with `api`, offered as MCP. The bottom box is the Console's catalogue, run in a process that the agent starts for itself. Both end at the same database, so an agent can be given both and will see the same data through each. For most work the Console's 29 tools are the better set: they read many subjects at one position, ask questions across subjects, filter the change feed by actor, and every answer carries a link you can open. The API's actions are the ones to give an agent when it should save with a command ID it chooses, so that resending a save after a lost reply is safe, as with the local API's `save`. The Feature guide [Using Triplex from an agent](/using-triplex-from-an-agent) follows one agent session from registration to checking its changes; this section covers the two servers it connects to.
 
 ### The API's MCP server
 
@@ -523,21 +525,21 @@ Error: Run pnpm playground start first
 
 Start the playground in that checkout and the same registration works without any change. Another MCP client takes the same command: `node` as the program and `examples/playground/cli.ts console-mcp` as its arguments, run from the checkout root.
 
-The agent then sees the 27 tools from [The tool catalogue](#the-tool-catalogue): the same names, titles, descriptions and input schemas, because the MCP process and the HTTP server are built from one list. Calls behave the same way too, with three differences:
+The agent then sees the 29 tools from [The tool catalogue](#the-tool-catalogue): the same names, titles, descriptions and input schemas, because the MCP process and the HTTP server are built from one list. Calls behave the same way too, with three differences:
 
 - **A reply is text.** Each result has one text item holding the tool's JSON, the same text that `tool` prints. Unlike the API's server, there is no `structuredContent`, so an agent that wants fields has to parse the text.
 - **A wrong type is refused before the tool runs, in plain words.** A refusal from inside a tool, such as `UnknownSubject`, sets `isError` to `true` and its text is the same `{"error": ...}` object you get with curl. A value of the wrong type is different: the MCP library checks the input against the schema before the tool sees it, and the text is a sentence that starts `MCP error -32602: Input validation error`, not JSON. An agent that parses every refusal as JSON has to allow for both.
-- **The seven changing tools work.** No browser is involved, so there is no origin to check. Every change the agent makes is recorded with the actor `assistant`, which is what the `change_feed` calls in [Actors](#actors) look for.
+- **The nine changing tools work.** No browser is involved, so there is no origin to check. Every change the agent makes is recorded with the actor `assistant`, which is what the `change_feed` calls in [Actors](#actors) look for.
 
 ### Read-only marks
 
-Each tool in a `tools/list` reply carries annotations. A tool that only reads has `readOnlyHint: true`, and a tool that can write has `readOnlyHint: false`. On the Console only `remove_on_request` has `destructiveHint: true`.
+Each tool in a `tools/list` reply carries annotations. A tool that only reads has `readOnlyHint: true`, and a tool that can write has `readOnlyHint: false`. The Console marks `save_facts`, `correct_past_value`, `retire_fact` and `remove_on_request` with `destructiveHint: true` because each can remove a visible value.
 
 ```console
 $ curl --silent http://127.0.0.1:4187/api/catalogue \
     | jq -c '.tools[] | select(.name == "read_subject" or .name == "save_facts" or .name == "remove_on_request") | {name, readOnlyHint: .annotations.readOnlyHint, destructiveHint: .annotations.destructiveHint}'
 {"name":"read_subject","readOnlyHint":true,"destructiveHint":false}
-{"name":"save_facts","readOnlyHint":false,"destructiveHint":false}
+{"name":"save_facts","readOnlyHint":false,"destructiveHint":true}
 {"name":"remove_on_request","readOnlyHint":false,"destructiveHint":true}
 ```
 

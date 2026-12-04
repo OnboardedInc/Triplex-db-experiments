@@ -57,7 +57,12 @@ export function useToolMutation<T = Record<string, unknown>>(name: string) {
   const client = useQueryClient();
   const mutation = useMutation<Answer<T>, Error, Record<string, unknown>>({
     mutationFn: (input) => callTool<T>(name, clean(input)),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ["tool"] }),
+    onSuccess: () => {
+      // [DX-CON5] Why: accounts and counts are read by the connection query too.
+      // Rejected: refreshing only individual tool reads.
+      void client.invalidateQueries({ queryKey: ["tool"] });
+      void client.invalidateQueries({ queryKey: ["connection"] });
+    },
   });
   const { slow, elapsed } = useSlow(mutation.isPending);
   return { ...mutation, slow, elapsed };

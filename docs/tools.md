@@ -11,8 +11,8 @@ their input schemas, such as the fields required by `current`.
 | -------------------------- | ----------------- | -------------------- | ----------------------------------------------- |
 | Playground, all 13 actions | Local JSON API    | `GET /openapi.json`  | `POST /api/<action>` on the playground address  |
 | Playground, all 13 actions | MCP HTTP or stdio | `tools/list`         | `tools/call`, such as `current`                 |
-| Console, all 27 tools      | Console HTTP      | `GET /api/catalogue` | `POST /api/tools/<name>` on the Console address |
-| Console, all 27 tools      | Console MCP stdio | `tools/list`         | `tools/call`, such as `read_subject`            |
+| Console, all 29 tools      | Console HTTP      | `GET /api/catalogue` | `POST /api/tools/<name>` on the Console address |
+| Console, all 29 tools      | Console MCP stdio | `tools/list`         | `tools/call`, such as `read_subject`            |
 
 The Console HTTP server requires its own page's origin for tools that change facts. An origin
 combines the scheme, host and port in the printed Console address. The MCP and stdio connections are
@@ -199,7 +199,7 @@ The Journal screen is described in [Console and MCP tools](/console).
 | `retire_fact`        | Entity and `attribute`.                                                                                                                                                         | Ends the field's current valid interval and returns the change receipt. A field with no current value gives `NothingToRetire`.                                                                                                                                                                                                                                                                                                                         |
 | `remove_on_request`  | Account `deep-1`, subject `1`.                                                                                                                                                  | Removes the separate protected example. `done: true` confirms the marker was verified at the original position.                                                                                                                                                                                                                                                                                                                                        |
 
-The lab run called all 13 playground actions and all 27 Console tools. The two catalogues
+The original v0.1.0 lab run called all 13 playground actions and the 27 Console tools available at that time. The two catalogues
 returned the same tool names across their respective HTTP and stdio connections. The example
 calls cover the tools and their listed results on this fixture. Some of the alternative
 refusals in the tables depend on inputs or database states outside these examples.

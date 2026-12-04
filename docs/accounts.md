@@ -359,50 +359,20 @@ That is also 404. `AccountNotFound` means the account does not exist. `SubjectNo
 
 ```console
 $ tool list_kinds '{"account":"nope"}' | jq -c '.error'
-{"code":"UnknownAccount","message":"Choose one of deep-1, wide-2, small-3, small-4, small-5 (or 1 to 5)"}
+{"code":"UnknownAccount","message":"Choose one of deep-1, wide-2, small-3, small-4, small-5 (numeric ordinals select seeded accounts only)"}
 $ tool read_subject '{"account":"deep-1","subject":0}' | jq -c '.error'
-{"code":"UnknownSubject","message":"deep-1 has subjects 1 to 16"}
+{"code":"UnknownSubject","message":"deep-1 does not have subject 0"}
 ```
 
-Subjects are numbered from 1, the same as the digits in their IDs, and the message tells you the valid range.
+Subjects are numbered from 1, the same as the digits in their IDs, and the message names the missing subject.
 
-So far it looks as if the store keeps a list of accounts and checks every request against it. It does not. Ask `list_accounts` where its list comes from:
+The Console reads the playground roster from the account directories. The initial five directories come from the fixture. Later accounts appear when their directory and discovery entry are saved together. The Console counts the numbered subject IDs at the same recorded position. A subject number identifies that subject even when there are gaps in the list.
 
-```console
-$ tool list_accounts '{}' | jq -r '.source'
-the sealed roster checked at bring-up (pass checkDirectories to read each account's directory entity live)
-```
+To add an account, call `create_account` with an ID such as `north-team` and a display name. Then call `create_subject` with the account ID, a name and a status. The receipt tells you where the save landed. `list_accounts` and the local API's `accounts` action include the new account as soon as they read that position. The Console keeps the fixture's numeric ordinals bound to the original five accounts. Use the ID to select an account you add.
 
-The roster is the playground's own list of the five accounts it generated. The API and the Console check requests that name an account and a subject number against it before they reach the store. The Console also takes a raw record ID, and that request does not go through the roster at all. Give `read_subject` a raw ID with `root`, in an account nobody created:
+The playground keeps bookkeeping under the reserved ID `playground-internal`. Ordinary account tools refuse that ID, and it never appears in the roster. The SDK can write an entity whose ID contains an account prefix without creating a directory. When writing a directory from a script in this repository, use `registerPlaygroundAccount` with your Triplex transaction function so that the directory and discovery entry share one commit.
 
-```console
-$ tool read_subject '{"root":"acct/nope/pl:00000001"}' | jq -c '{subjectId, factCount}'
-{"subjectId":"acct/nope/pl:00000001","factCount":0}
-```
-
-No error. The store read the ID, found no facts, and returned an empty answer, the same as for any ID nobody has saved. The playground itself relies on this. Remember the bottom row of the grid, position 89:
-
-```console
-$ tool change_feed '{"after":88,"limit":1}' | jq -c '.transactions[] | {position, actor, entities: ([.changes[].entity] | unique)}'
-{"position":89,"actor":"playground-seed","entities":["acct/playground-internal/load:00000001"]}
-$ tool list_kinds '{"account":"playground-internal"}' | jq -c '.error'
-{"code":"UnknownAccount","message":"Choose one of deep-1, wide-2, small-3, small-4, small-5 (or 1 to 5)"}
-```
-
-The playground keeps its bookkeeping record in an account called `playground-internal`, the store committed it at position 89, and the Console refuses that account because it is not in the roster. The store accepted a save to an account that exists nowhere except in the ID.
-
-That also answers how you create an account: no call does it. An account exists in the store from the first save whose IDs start with its prefix, which is all `playground-internal` has. The directory record is the playground's own convention for naming an account, and `list_accounts` can check its roster against the store by reading each account's directory record at the current position:
-
-```console
-$ tool list_accounts '{"checkDirectories":true}' | jq -c '.accounts[] | {account, namespace, directoryFound}'
-{"account":"deep-1","namespace":"acct/deep-1/","directoryFound":true}
-{"account":"wide-2","namespace":"acct/wide-2/","directoryFound":true}
-{"account":"small-3","namespace":"acct/small-3/","directoryFound":true}
-{"account":"small-4","namespace":"acct/small-4/","directoryFound":true}
-{"account":"small-5","namespace":"acct/small-5/","directoryFound":true}
-```
-
-All five roster accounts have their directory record, and `playground-internal` does not appear, because the roster is where the list starts. If your application needs a list of accounts, keep it as records of your own, such as one directory record per account, and have your application check requests against it the way the playground checks its roster.
+Console writes resolve the target's account, and a reference must point to a record in that account at the write's cut. The account rules the SDK applies by itself depend on the scope and the gateway configuration.
 
 ## What the SDK checks
 
