@@ -1539,3 +1539,7 @@ Orchestrator's reading: automatic policy evaluation (answers produced when facts
 ## 2026-12-04 17:52 EST: which repository (verbatim)
 
 > And so did you publish this all onto the new repo by the way? Which repo is this in, like the tagged version 0.1.0?
+
+## 2026-12-04 17:54 EST: build it; work moves to the triplex-db repository; the experiments repository will be deleted (verbatim)
+
+> Yeah I want everything to be built. What the agents should build and review should be on Triplex DB. I'm going to delete the Triplex DB experiments. I want to get rid of that entirely. I just want to use the Triplex DB repository so have it run off of Triplex DB. Triplex DB experiments: I'm literally going to go and delete the repo at some point.
