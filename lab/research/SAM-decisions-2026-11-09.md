@@ -1565,3 +1565,9 @@ Orchestrator's reading: automatic policy evaluation (answers produced when facts
 > You got the playback of my two kinds of read and yes I understand when they can be deferred. I guess instead of exact and predictive we can do stored versus evaluated, not evaluate now. It's just stored versus evaluated.
 >
 > What's the "two references in total" question? Can you explain it to me? I don't fully understand the "why" I didn't answer. Please help me understand it with examples and stuff, and the limitations, etc.
+
+## 2026-12-04 18:39 EST: research dates and zones before committing; no enforced limit on references (verbatim)
+
+> Before we commit to this date/time zone thing, can you do some research and just make sure that we're not missing best practices here or whatever, about how we should be doing it? I think we should figure that out before I commit to anything around date, time, and zones. How do other databases do this and stuff like that?
+>
+> I think there should be no limit for version 0.1.1 on the number of steps away. That's just part of good database design. We shouldn't restrict them. Maybe we put a default limit of 5 hops or something but you can overwrite that or something. I don't know. I don't think we should enforce it though. I think they should just make a better database design.
