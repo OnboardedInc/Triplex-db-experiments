@@ -1470,3 +1470,7 @@ Orchestrator's reading: no fixed starter type; every entity type in the playgrou
 > Also I don't want the evaluator in the playground code. This needs to be part of the database itself.
 
 Orchestrator's reading: automatic policy evaluation (answers produced when facts or policies change) and policy-based refusal of a save are features of the store itself, not of the playground or the Console's tool layer. This is new work in the store's packages, so the rule used for today's Console work ("packages and profile stay byte-identical to 0.1.0") does not apply to it.
+
+## 2026-12-04 17:13 EST: brainstorm first (verbatim)
+
+> I want to brainstorm this here before you send it over to Codex. Please help me a little bit here.
