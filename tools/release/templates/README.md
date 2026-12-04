@@ -38,7 +38,7 @@ Start with the [playground guide](docs/getting-started.md). The [docs home](docs
 
 - Pinned reads at 256 readers missed the throughput target at both database sizes.
 - Current subject reads missed the 25 ms p99 target in the measured runs.
-- Publish exceeded the live save latency target in the fresh test.
+- Apply policy to account exceeded the live save latency target in the fresh test.
 - Recovery from older feed cursors in the one-billion-record database still needs a test.
 - The store reads protected values by subject or assertion ID on supported routes. Lookup by value is unavailable.
 
