@@ -23,6 +23,18 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
   const connection = JSON.parse(texts[0]);
   assert.equal(texts[1].stdout.trim(), head);
   assert.equal(connection.playground.actionUrl, api);
+  // [DX-CON5] Why: compare fresh listings from all three transports on this reserved playground.
+  // Rejected: using saved catalogue outputs or checking only tool names.
+  const parity = await run(
+    process.execPath,
+    ["examples/demo-mcp/src/catalogue-parity.ts", consoleUrl, connection.database],
+    { cwd: checkout, timeout: 60_000 },
+  );
+  await writeFile(
+    join(out, "console-catalogue-parity.json"),
+    JSON.stringify({ head, ...JSON.parse(parity.stdout) }, null, 2) + "\n",
+    { flag: "wx" },
+  );
   const catalogueResponse = await fetch(consoleUrl + "/api/catalogue");
   assert.equal(catalogueResponse.status, 200);
   /** @type {{name:string, unavailable?:string, exampleInput?:Record<string, unknown>}[]} */

@@ -39,6 +39,7 @@ import {
   Demo,
   DemoError,
   entityKinds,
+  loadConnection,
   parseSubjectRoot,
   stateFile,
   type Actor,
@@ -1546,4 +1547,15 @@ export function catalogue(unavailableTools?: Record<string, string>, connection?
       };
     }),
   };
+}
+
+/** The local Console catalogue, including the examples for its current connection. */
+export function connectedCatalogue() {
+  let connection: Connection | undefined;
+  try {
+    connection = loadConnection();
+  } catch {
+    // Tool discovery also works before the Console is connected.
+  }
+  return catalogue(connection?.unavailableTools, connection);
 }

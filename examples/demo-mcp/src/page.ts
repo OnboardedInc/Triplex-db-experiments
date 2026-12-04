@@ -4,15 +4,18 @@
 //   GET  /api/catalogue       every tool: name, title, group, sentences, description, changes, annotations, input schema
 //   GET  /api/connection      what this server is connected to, from the private connection file (no endpoints)
 //   POST /api/tools/:name     run one tool; body is its input; answer is the tool's JSON (or { error } with 400)
+//   /mcp                      the same tools over Streamable HTTP
 // Usage: node src/page.ts [PORT=28580]
-// Why: the app is a client of the catalogue, like the assistant. A changing request needs the console's own Origin,
-// as Triplex's dashboard server requires (packages/dashboard/src/server-security.ts), and the Host must be loopback.
+// Why: the app is a client of the catalogue, like the assistant. A browser tool write needs the console's own Origin,
+// as Triplex's dashboard server requires (packages/dashboard/src/server-security.ts). Both APIs use loopback Host checks.
 // Rejected: a framework (one file of node:http is enough) and CORS headers (the app is served from this origin).
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize } from "node:path";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { consoleMcpServer } from "./mcp-server.ts";
 import { loadConnection, stateFile } from "./store.ts";
-import { byName, catalogue, currentDemo, errorOf, runTool, toJson } from "./tools.ts";
+import { byName, connectedCatalogue, currentDemo, errorOf, runTool, toJson } from "./tools.ts";
 
 let port = Number(process.argv[2] ?? 28580);
 if (
@@ -131,6 +134,20 @@ async function readBody(req: IncomingMessage) {
   return text ? JSON.parse(text) : {};
 }
 
+async function handleMcp(req: IncomingMessage, res: ServerResponse) {
+  const body = req.method === "POST" ? await readBody(req) : undefined;
+  // [DX-CON5] Why: the Console's tools need no session state.
+  // Rejected: keeping an MCP session registry for independent local tool calls.
+  const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
+  const mcp = consoleMcpServer();
+  try {
+    await mcp.connect(transport);
+    await transport.handleRequest(req, res, body);
+  } finally {
+    await mcp.close();
+  }
+}
+
 function serveStatic(req: IncomingMessage, res: ServerResponse) {
   const path = decodeURIComponent((req.url ?? "/").split("?")[0]!);
   if (existsSync(join(dist, "index.html"))) {
@@ -164,10 +181,9 @@ const server = createServer(async (req, res) => {
         error: { code: "OriginRefused", message: "Requests come only from the console's own page" },
       });
     const path = (req.url ?? "/").split("?")[0]!;
-    if (req.method === "GET" && path === "/api/catalogue") {
-      const connection = managedPlayground ? loadConnection() : undefined;
-      return send(res, 200, catalogue(connection?.unavailableTools, connection));
-    }
+    if (path === "/mcp") return await handleMcp(req, res);
+    if (req.method === "GET" && path === "/api/catalogue")
+      return send(res, 200, connectedCatalogue());
     if (req.method === "GET" && path === "/api/connection") {
       try {
         return send(res, 200, await connectionView());
