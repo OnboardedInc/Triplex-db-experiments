@@ -68,6 +68,11 @@ test(
       headers: { origin: "http://example.com" },
     });
     assert.equal(otherOrigin.status, 403);
-    assert.equal((await otherOrigin.json()).error.code, "OriginRefused");
+    assert.deepEqual(await otherOrigin.json(), {
+      error: {
+        code: "OriginRefused",
+        message: "Requests come only from the console's own page",
+      },
+    });
   },
 );
