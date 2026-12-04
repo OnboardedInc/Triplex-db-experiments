@@ -139,7 +139,7 @@ export function SubjectsList({
   const subjects = useTool<FindSubjects>(
     "find_subjects",
     { account, from, count },
-    { enabled: Boolean(r) && count > 0, keepPrevious: true },
+    { enabled: Boolean(r) && count > 0 },
   );
 
   if (connection.data?.playground && r?.subjects === 0)

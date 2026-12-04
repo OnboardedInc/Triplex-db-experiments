@@ -35,33 +35,37 @@ export function AnswerLine({
   label = "Position",
   sentence,
   hideTiming,
+  hidePosition,
 }: {
   answer: Envelope | undefined;
   call?: ToolCall;
-  recorded?: string;
+  recorded?: ReactNode;
   valid?: string;
   extra?: ReactNode;
   label?: string;
   sentence?: string;
   hideTiming?: boolean;
+  hidePosition?: boolean;
 }) {
   const playground = useConnection().data?.playground;
   if (!answer) return null;
   const t = answer.timing;
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-xs" data-testid="answer-line">
-      <Part
-        tip={
-          playground ? undefined : "The exact commit position this answer was read or written at."
-        }
-      >
-        {playground ? (
-          <Term term={label === "Head" ? "latest position" : "position"}>{label}</Term>
-        ) : (
-          label
-        )}{" "}
-        {n(answer.position)}
-      </Part>
+      {!hidePosition && (
+        <Part
+          tip={
+            playground ? undefined : "The exact commit position this answer was read or written at."
+          }
+        >
+          {playground ? (
+            <Term term={label === "Head" ? "latest position" : "position"}>{label}</Term>
+          ) : (
+            label
+          )}{" "}
+          {n(answer.position)}
+        </Part>
+      )}
       {recorded && <Part>{recorded}</Part>}
       {valid && <Part>{valid}</Part>}
       {!playground && !hideTiming && (

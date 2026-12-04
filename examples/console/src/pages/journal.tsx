@@ -37,7 +37,7 @@ import {
 } from "@/components/console/states";
 import { useTool } from "@/hooks/use-tool";
 import { useReleaseLabels } from "@/lib/config";
-import { callTool, type Answer } from "@/lib/api";
+import { callTool } from "@/lib/api";
 import { accountDescription, useConnection, useTools } from "@/lib/catalogue";
 import { n, parseLoaderId, plural } from "@/lib/format";
 import type { Feed, FeedSummary } from "@/lib/types";
@@ -63,26 +63,13 @@ function ChangedSince({
   after: number;
 }) {
   const tools = useTools();
-  const [state, setState] = useState<Answer<FeedSummary> | null>(null);
-  const [running, setRunning] = useState(false);
-  const [error, setError] = useState<unknown>(null);
   const supported = tools.accepts("change_feed", "summary");
-  const run = async () => {
-    setRunning(true);
-    setError(null);
-    setState(null);
-    try {
-      setState(await callTool<FeedSummary>("change_feed", { after, summary: true }));
-    } catch (e) {
-      setError(e);
-    } finally {
-      setRunning(false);
-    }
-  };
-  useEffect(() => {
-    if (open && supported) void run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, after, supported]);
+  const summary = useTool<FeedSummary>(
+    "change_feed",
+    { after, summary: true },
+    { enabled: open && supported },
+  );
+  const state = summary.data;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
@@ -95,12 +82,12 @@ function ChangedSince({
         </DialogHeader>
         {!supported ? (
           <NotInCatalogue tool="change_feed with summary" what="Changed since" />
-        ) : running ? (
+        ) : summary.isPending ? (
           <div className="flex items-center gap-2 text-sm">
             <Spinner /> Reading the journal after position {n(after)}.
           </div>
-        ) : error ? (
-          <ErrorAlert error={error} onRetry={run} />
+        ) : summary.isError ? (
+          <ErrorAlert error={summary.error} onRetry={() => summary.refetch()} />
         ) : state ? (
           <div className="space-y-2">
             <AnswerLine
@@ -194,7 +181,6 @@ export function JournalPage() {
     },
     {
       refetchInterval: isLive && !longPoll && tools.isSuccess ? LIVE_MS : false,
-      keepPrevious: true,
     },
   );
   const head = q.data?.position;
@@ -225,7 +211,7 @@ export function JournalPage() {
       ctrl.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLive, longPoll, head]);
+  }, [isLive, longPoll, head, account, actor]);
   const set = (p: Record<string, string | undefined>) =>
     setParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -234,6 +220,10 @@ export function JournalPage() {
       return next;
     });
   const labels = useReleaseLabels();
+  const noSubjects = Boolean(
+    connection?.playground &&
+    connection.roster.some((r) => r.account === account && r.subjects === 0),
+  );
   const all = q.data?.transactions ?? [];
   const actors = [...new Set(all.map((t) => t.actor ?? unlabelled))].sort();
   const txs = all.filter((t) => actor === ALL || (t.actor ?? unlabelled) === actor);
@@ -295,7 +285,7 @@ export function JournalPage() {
           {connection?.playground ? <Term term="account">Account</Term> : "Account"}
         </span>
         <Select value={account} onValueChange={(v) => set({ account: v })}>
-          <SelectTrigger className="h-8 w-40">
+          <SelectTrigger className="h-8 w-40" data-testid="journal-account">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -367,9 +357,11 @@ export function JournalPage() {
           {shown.length === 0 ? (
             <EmptyState
               title={
-                after !== undefined
-                  ? `No transactions after position ${n(after)}.`
-                  : "No transactions."
+                noSubjects
+                  ? "This account has no subjects."
+                  : after !== undefined
+                    ? `No transactions after position ${n(after)}.`
+                    : "No transactions."
               }
             />
           ) : (
@@ -389,7 +381,7 @@ export function JournalPage() {
             </div>
           )}
           <RecordClockNote
-            playground={Boolean(connection?.playground)}
+            playground={connection && Boolean(connection.playground)}
             first={connection?.recordTimeRange?.first}
             last={connection?.recordTimeRange?.lastAtBringUp}
           />

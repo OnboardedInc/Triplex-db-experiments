@@ -274,6 +274,7 @@ export function EntityPage() {
           {(read.facts.length || search.has("comparisonPosition")) &&
           !(automaticTime && changed.isFetching) ? (
             <TimeTab
+              key={selected}
               target={target}
               facts={read.facts}
               entity={read.facts.some((f) => f.entity === selected) ? selected : target.entity}

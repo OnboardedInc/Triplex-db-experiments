@@ -2,9 +2,33 @@ import { fork } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 test.skip(!process.env["PLAYGROUND_TEST_URL"], "Run the pool-admitted Datomic playground gate");
+
+async function holdToolReply(page: Page, path: string, when: (input: any) => boolean = () => true) {
+  const arrived = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const delivered = Promise.withResolvers<void>();
+  let held = false;
+  await page.route(path, async (route) => {
+    if (held || !when(route.request().postDataJSON())) return route.fallback();
+    held = true;
+    const response = await route.fetch();
+    arrived.resolve();
+    await release.promise;
+    try {
+      await route.fulfill({ response });
+    } finally {
+      delivered.resolve();
+    }
+  });
+  return {
+    arrived: arrived.promise,
+    release: () => release.resolve(),
+    delivered: delivered.promise,
+  };
+}
 
 test("read, compare, update, replay and apply policy in the Datomic playground", async ({
   page,
@@ -268,6 +292,7 @@ test.describe("Console playground", () => {
   test("an empty account clears subject controls and leaves named records available", async ({
     page,
   }) => {
+    test.setTimeout(30_000);
     const account = "empty-example";
     const roster = { account, namespace: "acct/empty-example/", firstSubject: 1, subjects: 0 };
     await page.route("**/api/connection", async (route) => {
@@ -301,8 +326,35 @@ test.describe("Console playground", () => {
     await expect(page.getByText("numbers 1 to 0")).toHaveCount(0);
     await page.goto(consoleUrl + "/query");
     await expect(page.getByPlaceholder("subject", { exact: true })).toHaveValue("1");
-    await page.getByTestId("query-account").click();
-    await page.getByRole("option", { name: /empty-example/ }).click();
+    const queryAccount = async (name: string) => {
+      await page.getByTestId("query-account").click();
+      await page.getByRole("option", { name: new RegExp(name) }).click();
+    };
+    const query = page.getByTestId("run-query");
+    const status = page.getByTestId("query-preset").filter({ hasText: "This subject’s status" });
+    await expect(status).toBeVisible();
+    await status.click();
+    await query.click();
+    await expect(page.getByTestId("query-row-count")).toHaveText("1 row returned.");
+    await queryAccount(account);
+    await expect(page.getByTestId("query-row-count")).toHaveCount(0);
+    await expect(page.getByTestId("query-result")).toContainText("This account has no subjects.");
+    await queryAccount("deep-1");
+    const delayedQuery = await holdToolReply(
+      page,
+      "**/api/tools/query",
+      (input) => input.pageSize === 1000,
+    );
+    try {
+      await query.click();
+      await delayedQuery.arrived;
+      await queryAccount(account);
+      await expect(page.getByTestId("query-result")).toContainText("This account has no subjects.");
+    } finally {
+      delayedQuery.release();
+    }
+    await delayedQuery.delivered;
+    await expect(page.getByTestId("query-row-count")).toHaveCount(0);
     await expect(page.getByText("This account has no subjects.").first()).toBeVisible();
     await expect(page.getByPlaceholder("subject", { exact: true })).toBeDisabled();
     await expect(page.getByPlaceholder("subject", { exact: true })).toHaveValue("");
@@ -311,12 +363,164 @@ test.describe("Console playground", () => {
     await page.getByPlaceholder(/acct\/empty-example/).fill("acct/empty-example/review:00000000");
     await expect(page.getByTestId("run-query")).toBeEnabled();
 
+    const delayedQuestion = await holdToolReply(
+      page,
+      "**/api/tools/ask_across_subjects",
+      (input) => input.mode === "page" && input.account === "deep-1",
+    );
     await page.goto(consoleUrl + "/questions");
-    await page.getByTestId("account-picker").click();
-    await page.getByRole("option", { name: /empty-example/ }).click();
+    try {
+      await page.getByTestId("example-subjects").click();
+      await delayedQuestion.arrived;
+      await page.getByTestId("account-picker").click();
+      await page.getByRole("option", { name: /empty-example/ }).click();
+      await expect(page.getByTestId("question-empty")).toHaveText("This account has no subjects.");
+    } finally {
+      delayedQuestion.release();
+    }
+    await delayedQuestion.delivered;
     await expect(page.getByTestId("question-empty")).toHaveText("This account has no subjects.");
     await expect(page.getByTestId("examples").getByRole("button")).toHaveCount(0);
     await expect(page.getByTestId("ask")).toBeDisabled();
+  });
+
+  test("pinning a historical Query preserves its exact recorded and valid instants", async ({
+    page,
+  }) => {
+    test.setTimeout(30_000);
+    const recordedAt = Date.UTC(2020, 0, 10) + 123.25;
+    const validAt = Date.UTC(2020, 1, 11) + 456.5;
+    const cut = { recordedAt, validAt };
+    await page.goto(consoleUrl + `/query?recordedAtMs=${recordedAt}&validAtMs=${validAt}`);
+    await page.getByTestId("query-preset").filter({ hasText: "This subject’s note" }).click();
+    const run = async () => {
+      const pending = page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/api/tools/query") && r.request().postDataJSON()?.pageSize === 1000,
+      );
+      await page.getByTestId("run-query").click();
+      const response = await pending;
+      expect(response.ok()).toBeTruthy();
+      expect(response.request().postDataJSON().basis).toEqual(cut);
+      const answer = await response.json();
+      expect(answer.readBasis).toEqual(cut);
+      expect(answer.bindings).toHaveLength(1);
+      return answer;
+    };
+    const historical = await run();
+    const footer = page.getByTestId("answer-line");
+    await expect(footer).toContainText("Recorded at 2020-01-10 00:00:00.12325 UTC");
+    await expect(footer).toContainText("Valid at 2020-02-11 00:00:00.4565 UTC");
+    await expect(footer).not.toContainText(/position/i);
+    await page.getByText("How this was answered", { exact: true }).click();
+    await expect(page.getByTestId("query-result")).toContainText(
+      `as recorded at ${recordedAt} milliseconds since epoch`,
+    );
+    await page.getByTestId("basis-control").click();
+    await page.getByRole("button", { name: "Back to latest" }).click();
+    await expect(footer).toContainText("Recorded at 2020-01-10 00:00:00.12325 UTC");
+    await page.getByRole("button", { name: "Pin this basis" }).click();
+    await expect
+      .poll(() => Object.fromEntries(new URL(page.url()).searchParams))
+      .toMatchObject({ recordedAtMs: String(recordedAt), validAtMs: String(validAt) });
+    const pinned = await run();
+    expect(pinned.database.id).toBe(historical.database.id);
+    expect(pinned.bindings).toEqual(historical.bindings);
+    await expect(page.getByTestId("query-result")).toContainText(historical.bindings[0]["?note"]);
+  });
+
+  test("History, Both time axes and Journal stay on the latest selection after delayed replies", async ({
+    page,
+  }) => {
+    test.setTimeout(30_000);
+    await page.goto(consoleUrl + "/accounts/deep-1/subjects/2?tab=history");
+    const history = page.getByTestId("history-attribute");
+    await expect(page.getByText(/from [2-9] saves/)).toBeVisible();
+    const delayedHistory = await holdToolReply(
+      page,
+      "**/api/tools/field_history",
+      (input) => input.attribute === ":subject/status",
+    );
+    try {
+      await history.click();
+      await page.getByRole("option", { name: ":subject/status", exact: true }).click();
+      await delayedHistory.arrived;
+      await expect(page.getByText(/from [2-9] saves/)).toHaveCount(0);
+      await history.click();
+      await page.getByRole("option", { name: ":subject/name", exact: true }).click();
+      await expect(page.getByText(/1 row of :subject\/name, from 1 save/)).toBeVisible();
+    } finally {
+      delayedHistory.release();
+    }
+    await delayedHistory.delivered;
+    await expect(page.getByText(/1 row of :subject\/name, from 1 save/)).toBeVisible();
+
+    await page.getByRole("tab", { name: "Both time axes" }).click();
+    const table = page.getByTestId("time-table");
+    await expect(table).toBeVisible();
+    const delayedCut = await holdToolReply(
+      page,
+      "**/api/tools/read_entity",
+      (input) => input.basis?.validAt === "2020-01-08T12:00:00.000Z",
+    );
+    try {
+      await page.getByTestId("time-date").fill("2020-01-08");
+      await delayedCut.arrived;
+      await expect(table).toHaveCount(0);
+      await page.getByTestId("time-date").fill("2020-01-09");
+      await expect(table).toContainText("True on 9 Jan, as known now");
+    } finally {
+      delayedCut.release();
+    }
+    await delayedCut.delivered;
+    await expect(table).toContainText("True on 9 Jan, as known now");
+    await expect(table).not.toContainText("True on 8 Jan");
+
+    await page.goto(consoleUrl + "/journal?after=1");
+    const picker = page.getByTestId("journal-account");
+    await expect(page.getByRole("button", { name: "Position", exact: true })).toBeVisible();
+    const delayedJournal = await holdToolReply(
+      page,
+      "**/api/tools/change_feed",
+      (input) => input.account === "deep-1",
+    );
+    try {
+      await picker.click();
+      await page.getByRole("option", { name: /^deep-1/ }).click();
+      await delayedJournal.arrived;
+      await expect(page.getByRole("button", { name: "Position", exact: true })).toHaveCount(0);
+      await picker.click();
+      await page.getByRole("option", { name: /^wide-2/ }).click();
+      await expect(page.getByText(/the transactions that changed wide-2/)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Position", exact: true })).toBeVisible();
+    } finally {
+      delayedJournal.release();
+    }
+    await delayedJournal.delivered;
+    await expect(page.getByText(/the transactions that changed wide-2/)).toBeVisible();
+    await expect(page.getByRole("table")).not.toContainText("acct/deep-1/");
+  });
+
+  test("Home and Journal wait for the connection type before describing the clock", async ({
+    page,
+  }) => {
+    test.setTimeout(30_000);
+    for (const path of ["/", "/journal"]) {
+      const discovery = await holdToolReply(page, "**/api/connection");
+      try {
+        await page.goto(consoleUrl + path);
+        await discovery.arrived;
+        await expect(page.getByTestId("answer-line").first()).toBeVisible();
+        await expect(page.getByTestId("record-clock-note")).toHaveCount(0);
+      } finally {
+        discovery.release();
+      }
+      await discovery.delivered;
+      await expect(page.getByTestId("record-clock-note")).toHaveText(
+        "Record time shows the UTC timestamp stored with each save.",
+      );
+      await page.unroute("**/api/connection");
+    }
   });
 
   test("a field saved once has one save and the unchanged comparison keeps its facts", async ({

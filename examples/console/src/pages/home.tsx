@@ -331,7 +331,7 @@ export function HomePage() {
           </div>
         )}
         <RecordClockNote
-          playground={Boolean(playground)}
+          playground={connection.data && Boolean(playground)}
           first={s?.recordTimeRange?.first}
           last={s?.recordTimeRange?.lastAtBringUp}
         />

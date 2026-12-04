@@ -262,7 +262,7 @@ function ByEntity({
   const results = useQueries({
     queries: calls.map((c) => ({
       queryKey: ["tool", c.name, c.input],
-      queryFn: () => callTool<ReadEntity>(c.name, c.input),
+      queryFn: ({ signal }) => callTool<ReadEntity>(c.name, c.input, signal),
       retry: false,
     })),
   }) as {

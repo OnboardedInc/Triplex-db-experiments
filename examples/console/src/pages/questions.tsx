@@ -768,16 +768,18 @@ function useRunner() {
   const [run, setRun] = useState<Run | null>(null);
   const abort = useRef<AbortController | null>(null);
   const live = useRef<Run | null>(null);
-  const set = (r: Run) => {
-    live.current = r;
-    setRun({ ...r });
-  };
-
   /** Ask (fresh) or continue (more rows, or after a stop) until `wantRows` rows, the end, a stop or a refusal. */
   async function go(question: Question, opts: { fresh: boolean; wantRows?: number }) {
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
+    const set = (r: Run) => {
+      // [DX-CON4] Why: only the current run can publish rows or its final state.
+      // Rejected: an old run's abort handler restoring its rows after the account changes.
+      if (abort.current !== controller) return;
+      live.current = r;
+      setRun({ ...r });
+    };
     let r: Run =
       opts.fresh || !live.current
         ? {
@@ -828,6 +830,7 @@ function useRunner() {
         };
         let a: Answer<AskAnswer> | undefined;
         for (let attempt = 1; !a; attempt++) {
+          controller.signal.throwIfAborted();
           try {
             a = await callTool<AskAnswer>("ask_across_subjects", input, controller.signal);
           } catch (error) {
@@ -847,6 +850,7 @@ function useRunner() {
             await new Promise((ok) => setTimeout(ok, wait));
           }
         }
+        controller.signal.throwIfAborted();
         if (!a) throw new Error("No answer");
         r = { ...r, busy: undefined };
         if (a.route.restarted)
@@ -907,10 +911,17 @@ function useRunner() {
   const stop = () => abort.current?.abort();
   const clear = () => {
     abort.current?.abort();
+    abort.current = null;
     live.current = null;
     setRun(null);
   };
-  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(
+    () => () => {
+      abort.current?.abort();
+      abort.current = null;
+    },
+    [],
+  );
   return { run, go, stop, clear };
 }
 
@@ -1216,7 +1227,7 @@ function IndexedAttributes({
   const a = useTool<IndexedAnswer>(
     "indexed_attributes",
     { account, ...(kind ? { kind } : {}) },
-    { enabled: Boolean(account) && tools.has("indexed_attributes"), keepPrevious: true },
+    { enabled: Boolean(account) && tools.has("indexed_attributes") },
   );
   const [show, setShow] = useState(false);
   if (!tools.has("indexed_attributes")) return null;
@@ -1660,7 +1671,7 @@ function ConnectedQuestionsPage() {
   const kinds = useTool<KindsAnswer>(
     "list_kinds",
     { account, basis: listBasis(basis) },
-    { enabled: Boolean(account) && tools.has("list_kinds"), keepPrevious: true },
+    { enabled: Boolean(account) && tools.has("list_kinds") },
   );
   const noSubjects = Boolean(
     playground && roster.find((r) => r.account === account)?.subjects === 0,
@@ -1683,7 +1694,7 @@ function ConnectedQuestionsPage() {
   const described = useTool<DescribeAnswer>(
     "describe_kind",
     { account, prefix, ...(shape ? { shape } : {}), basis: toBasis(basis), sample: 50 },
-    { enabled: Boolean(account && kindKey) && tools.has("describe_kind"), keepPrevious: true },
+    { enabled: Boolean(account && kindKey) && tools.has("describe_kind") },
   );
   const attributes = described.data?.attributes ?? [];
   const filterable = attributes.filter((a) => a.filterable);
@@ -1998,6 +2009,14 @@ function ConnectedQuestionsPage() {
                   value={account}
                   onValueChange={(a) => {
                     clear();
+                    setParams(
+                      (p) => {
+                        const next = new URLSearchParams(p);
+                        next.delete("ask");
+                        return next;
+                      },
+                      { replace: true },
+                    );
                     setAccount(a);
                     setKindKey("");
                     setDrafts([]);
@@ -3002,7 +3021,6 @@ function HasEditor({
     },
     {
       enabled: Boolean(account && d.related.prefix) && tools.has("describe_kind"),
-      keepPrevious: true,
     },
   );
   const attrs = described.data?.attributes ?? [];

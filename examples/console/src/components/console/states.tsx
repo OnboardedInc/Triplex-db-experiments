@@ -176,8 +176,9 @@ export function RecordClockNote({
   last?: string | null;
   playground?: boolean;
 }) {
-  // [DX-CON4] Why: the seeded saves carry their example UTC dates.
-  // Rejected: describing the historical import clock or treating seed dates as wall time.
+  // [DX-CON4] Why: only a known connection determines the clock description.
+  // Rejected: showing the imported database's note while the playground connects.
+  if (playground === undefined) return null;
   if (playground)
     return (
       <p className="text-muted-foreground text-xs" data-testid="record-clock-note">

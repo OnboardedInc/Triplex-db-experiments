@@ -1,7 +1,7 @@
 // [DX-CON1] Query (DESIGN.md 4, 8.9): Triplex Datalog as Triplex documents it, against one subject, up to 16 subjects at
 // one position, or the store. Refusals are shown with their reason; the basis control applies; Pin this position.
 import { useQueries } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -29,15 +29,23 @@ import { Details, Timing } from "@/components/console/details";
 import { PageTitle } from "@/components/console/layout";
 import { AnswerLine } from "@/components/console/answer-line";
 import { AskAssistant } from "@/components/console/ask-assistant";
+import { Term } from "@/components/console/term";
 import { CodeEditor, JsonView } from "@/components/console/code";
 import { SAVED_KEY, type SavedQuestion } from "@/components/console/command-palette";
 import { DataTable, Mono } from "@/components/console/data-table";
 import { ErrorAlert, NotInCatalogue, Refused, Slow } from "@/components/console/states";
 import { useSlow } from "@/hooks/use-tool";
 import { callTool, ToolError, type Answer } from "@/lib/api";
-import { recordedWords, toBasis, useBasis, validWords } from "@/lib/basis";
+import {
+  recordedWords,
+  resolvedBasis,
+  toBasis,
+  useBasis,
+  validWords,
+  type ReadBasis,
+} from "@/lib/basis";
 import { accountDescription, useConnection, useDefaults, useTools } from "@/lib/catalogue";
-import { n, plural, shortId, time } from "@/lib/format";
+import { n, plural, shortId } from "@/lib/format";
 import { loadLocal, saveLocal } from "@/lib/session";
 import { adaptExample, examples, playgroundExamples, type Example } from "@/lib/examples";
 import { PresetStatus } from "@/components/console/preset-status";
@@ -47,7 +55,7 @@ import { formatDatalog } from "@/lib/datalog-format";
 
 type SourceKind = "subject" | "subjects" | "store";
 type QueryAnswer = {
-  readBasis?: { validAt: number };
+  readBasis?: ReadBasis;
   columns?: (string | { name: string; note?: string })[];
   summary?: string;
   answeredBy?: string;
@@ -108,6 +116,20 @@ export function QueryPage() {
     null,
   );
   const [tab, setTab] = useState("table");
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  const readCut = answer?.readBasis && resolvedBasis(answer.readBasis);
+  const pin = readCut?.pin;
+  // [DX-CON4] Why: changing the source discards the last result and invalidates its request immediately.
+  // Rejected: relying on fetch cancellation alone to keep late replies out of the result pane.
+  const clearResult = () => {
+    request.current?.abort();
+    request.current = null;
+    setAnswer(null);
+    setError(null);
+    setLastCall(null);
+    setRunning(false);
+  };
   const { slow } = useSlow(running, 1000);
   const run1 = useSlow(running, 0);
 
@@ -152,8 +174,7 @@ export function QueryPage() {
     setText(formatDatalog(moved.query));
     setSource(sourceOf(ex));
     setNote(moved.note);
-    setAnswer(null);
-    setError(null);
+    clearResult();
     if (typeof moved.from === "object" && moved.from.subjects) {
       const list = moved.from.subjects.subjects;
       setSubjectsText(`${list[0]}-${list.at(-1)}`);
@@ -227,7 +248,7 @@ export function QueryPage() {
           : numberedSource;
 
   const run = async () => {
-    if (!canRun) return;
+    if (!canRun || request.current) return;
     let query: unknown;
     try {
       query = JSON.parse(text);
@@ -256,18 +277,24 @@ export function QueryPage() {
       explain: source === "store" ? true : undefined,
     };
     const clean = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
+    const controller = new AbortController();
+    request.current = controller;
+    setAnswer(null);
     setLastCall({ name: "query", input: clean });
     setRunning(true);
     setError(null);
     try {
-      const a = await callTool<QueryAnswer>("query", clean);
+      const a = await callTool<QueryAnswer>("query", clean, controller.signal);
+      if (request.current !== controller || controller.signal.aborted) return;
       setAnswer(a);
       setTab((t) => (t === "plan" && !a.plan ? "table" : t));
     } catch (e) {
-      setError(e);
-      setAnswer(null);
+      if (request.current === controller && !controller.signal.aborted) setError(e);
     } finally {
-      setRunning(false);
+      if (request.current === controller && !controller.signal.aborted) {
+        request.current = null;
+        setRunning(false);
+      }
     }
   };
 
@@ -404,6 +431,8 @@ export function QueryPage() {
                       selected === "saved:" + q.name && "bg-muted font-medium",
                     )}
                     onClick={() => {
+                      clearResult();
+                      setEntity("");
                       setSelected("saved:" + q.name);
                       setText(q.query);
                       setNote(q.note ?? "");
@@ -438,7 +467,13 @@ export function QueryPage() {
                 )}
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm">From</span>
-                  <Select value={source} onValueChange={(s) => setSource(s as SourceKind)}>
+                  <Select
+                    value={source}
+                    onValueChange={(s) => {
+                      clearResult();
+                      setSource(s as SourceKind);
+                    }}
+                  >
                     <SelectTrigger className="h-8 w-40" data-testid="query-source">
                       <SelectValue />
                     </SelectTrigger>
@@ -452,6 +487,8 @@ export function QueryPage() {
                     <Select
                       value={account}
                       onValueChange={(a) => {
+                        clearResult();
+                        if (playground) setEntity("");
                         const info = defaults.of(a);
                         const n =
                           playground && info?.subjects === 0
@@ -494,6 +531,7 @@ export function QueryPage() {
                         className="h-8 w-24 tabular-nums"
                         value={subject}
                         onChange={(e) => {
+                          clearResult();
                           const n = e.target.value.replace(/[^\d]/g, "");
                           setSubject(n);
                           setEntity("");
@@ -506,7 +544,10 @@ export function QueryPage() {
                       <Input
                         className="h-8 w-64 font-mono text-xs"
                         value={entity}
-                        onChange={(e) => setEntity(e.target.value.trim())}
+                        onChange={(e) => {
+                          clearResult();
+                          setEntity(e.target.value.trim());
+                        }}
                         placeholder={`acct/${account || "account"}/review:00000000`}
                       />
                     </>
@@ -515,7 +556,10 @@ export function QueryPage() {
                     <Input
                       className="h-8 w-40"
                       value={subjectsText}
-                      onChange={(e) => setSubjectsText(e.target.value)}
+                      onChange={(e) => {
+                        clearResult();
+                        setSubjectsText(e.target.value);
+                      }}
                       disabled={noSubjects}
                       placeholder="0-15 or 1,2,3"
                     />
@@ -611,34 +655,34 @@ export function QueryPage() {
                   <>
                     <AnswerLine
                       answer={answer}
+                      hidePosition
                       hideTiming={Boolean(playground)}
                       recorded={
-                        playground
-                          ? `Recorded at position ${n(answer.position)}`
-                          : recordedWords(basis)
+                        playground && pin && readCut.recorded ? (
+                          <Term
+                            term={pin.recorded.mode === "position" ? "position" : "record time"}
+                          >
+                            {readCut.recorded}
+                          </Term>
+                        ) : (
+                          readCut?.recorded
+                        )
                       }
-                      valid={
-                        playground
-                          ? answer.readBasis
-                            ? `Valid at ${time(answer.readBasis.validAt)} UTC`
-                            : undefined
-                          : validWords(basis)
-                      }
+                      valid={readCut?.valid}
                       extra={
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-6 text-xs"
-                          onClick={() =>
-                            setBasis({
-                              ...basis,
-                              recorded: { mode: "position", position: answer.position },
-                            })
-                          }
-                          data-testid="pin"
-                        >
-                          Pin this position
-                        </Button>
+                        pin && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-6 text-xs"
+                            onClick={() => setBasis(pin)}
+                            data-testid="pin"
+                          >
+                            {pin.recorded.mode === "position"
+                              ? "Pin this position"
+                              : "Pin this basis"}
+                          </Button>
+                        )
                       }
                     />
                     {playground ? (
@@ -663,7 +707,7 @@ export function QueryPage() {
                           {answer.summary ??
                             answer.answeredBy ??
                             (answer.pulled?.facts !== undefined
-                              ? `${plural(answer.pulled.facts, "fact")} in ${plural(answer.pulled.entities ?? 0, "entity", "entities")} pulled at position ${n(answer.position)}, then evaluated in the console.`
+                              ? `${plural(answer.pulled.facts, "fact")} in ${plural(answer.pulled.entities ?? 0, "entity", "entities")} pulled and evaluated in the console.`
                               : "Answered by the store.")}{" "}
                           {answer.total !== undefined && answer.total > rows.length
                             ? `${n(rows.length)} of ${plural(answer.total, "binding")}.`
