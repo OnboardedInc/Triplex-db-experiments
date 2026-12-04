@@ -309,7 +309,7 @@ export function parseValidInstant(input: string | number, name: string) {
   const numeric = typeof input === "number" || /^[+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(input);
   if (!numeric && typeof input === "string") {
     const parts =
-      /^(\d{4}|[+-]\d{6})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2}))?$/.exec(
+      /^(\d{4}|[+-]\d{6})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?:[:](\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2}))?$/.exec(
         input,
       );
     if (!parts || /[1-9]/.test(parts[7]?.slice(3) ?? ""))
