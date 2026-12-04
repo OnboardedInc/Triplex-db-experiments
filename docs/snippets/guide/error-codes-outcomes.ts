@@ -7,7 +7,7 @@ import {
   WriteError,
   string,
 } from "@triplex-build/triplex";
-import { Effect } from "effect";
+import { Data, Effect } from "effect";
 
 const subject = EntityId.make("acct/deep-1/pl:00000001");
 const note = (text: string) =>
@@ -63,26 +63,29 @@ const session = Effect.gen(function* () {
   // #endregion unknown
 
   // #region recipe
-  // Save once, even when the reply is lost: look the command ID up before sending again.
+  class CommandReused extends Data.TaggedError("CommandReused")<{ readonly commandId: string }> {}
+
+  // Save once, even when the reply is lost: look the command ID up before sending again,
+  // and accept what you find only if it records this same change.
   const saveOnce = (
     text: string,
     commandId: string,
-    firstTry = store.transact([note(text)], { commandId }),
+    firstTry = store.transact([note(text)], { commandId, correlationId: text }),
   ) =>
     firstTry.pipe(
       Effect.map((receipt) => ({ position: receipt.position, how: "saved" })),
-      Effect.catch((error) => {
-        const outcome = outcomeOf(error);
-        if (outcome === "refused") return Effect.fail(error);
-        return Effect.flatMap(store.transactionByCommand(commandId), (found) =>
-          found
-            ? Effect.succeed({ position: found.position, how: "found the earlier save" })
-            : Effect.map(store.transact([note(text)], { commandId }), (receipt) => ({
-                position: receipt.position,
-                how: "sent again",
-              })),
-        );
-      }),
+      Effect.catch((error) =>
+        Effect.gen(function* () {
+          if (outcomeOf(error) === "refused") return yield* Effect.fail(error);
+          const found = yield* store.transactionByCommand(commandId);
+          if (!found) {
+            const receipt = yield* store.transact([note(text)], { commandId, correlationId: text });
+            return { position: receipt.position, how: "sent again" };
+          }
+          if (found.correlationId !== text) return yield* new CommandReused({ commandId });
+          return { position: found.position, how: "found the earlier save" };
+        }),
+      ),
     );
   // #endregion recipe
 
@@ -92,7 +95,7 @@ const session = Effect.gen(function* () {
 
   // The save committed, then the reply was lost.
   const committedThenLost = store
-    .transact([note("Form checked")], { commandId: "note-0003" })
+    .transact([note("Form checked")], { commandId: "note-0003", correlationId: "Form checked" })
     .pipe(Effect.andThen(Effect.fail(unknown("note-0003"))));
   console.log(yield* saveOnce("Form checked", "note-0003", committedThenLost));
   console.log("position:", yield* store.currentPosition());
@@ -101,6 +104,10 @@ const session = Effect.gen(function* () {
   const lostBeforeCommit = Effect.fail(unknown("note-0004"));
   console.log(yield* saveOnce("Form filed", "note-0004", lostBeforeCommit));
   console.log("position:", yield* store.currentPosition());
+
+  // A different change sent by mistake with a command ID that is already used.
+  const reused = yield* Effect.flip(saveOnce("Form rejected", "note-0003"));
+  console.log(reused._tag, "position:", yield* store.currentPosition());
   // #endregion recipe-runs
 
   // #region by-reason

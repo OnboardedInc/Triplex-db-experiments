@@ -45,7 +45,7 @@ An entry also lists exactly what the save changed. Look inside the newest one:
 ]
 ```
 
-The third save added `Log-3` and withdrew `Log-2`. That is the whole edit, the value before and the value after, in one entry. A retract change carries the full value it withdrew, so you never need a second read to find out what was there.
+The third save added `Log-3` and withdrew `Log-2`. That is the whole edit, the value before and the value after, in one entry. A retract change carries the full value it withdrew, so you do not need a second read to find out what was there. The one exception is a protected value removed on request: from then on, the journal shows a removal marker in its place, in old entries as well as new ones.
 
 You might want to go one step further back and ask who set `Log-2` in the first place. Each retract change records the ID of the save that asserted the value, in `assertionTxId`. Match it against the journal:
 
@@ -55,7 +55,7 @@ You might want to go one step further back and ask who set `Log-2` in the first 
 { withdrawn: 'Log-2', writtenBy: 'note-2', withdrawnBy: 'note-3' }
 ```
 
-`Log-2` was written by `note-2` and withdrawn by `note-3`. So from any withdrawn value you can name the save that wrote it and the save that replaced it, with their actors.
+`Log-2` was written by `note-2` and withdrawn by `note-3`. So from a withdrawn value you can name the save that wrote it and the save that replaced it, and the actor of each when that save gave one. Two things can leave a gap: a row brought in by an import can lack `assertionTxId`, and a save made without an actor has none to show, as you will see further down.
 
 The map in that example only knows the saves on the journal page we loaded. A value written a thousand saves earlier would not be on it. For that case, `transaction` takes a save's ID and returns its entry directly, wherever it sits in the journal:
 
@@ -69,13 +69,13 @@ The map in that example only knows the saves on the journal page we loaded. A va
 }
 ```
 
-This is the save that wrote `Log-2`. Look at what it does not say: its changes still read `assert Log-2`, with nothing about the third save withdrawing that value. You might expect the store to go back and mark the old entry as superseded. It does not. An entry is written once, by its own save, and never edited afterwards, so the withdrawal is recorded where it happened, in the third save's entry. What an entry said the day it was written is what it says today, which is the property you want from an audit record.
+This is the save that wrote `Log-2`. Look at what it does not say: its changes still read `assert Log-2`, with nothing about the third save withdrawing that value. You might expect the store to go back and mark the old entry as superseded. It does not. An entry is written once, by its own save, and never edited afterwards, so the withdrawal is recorded where it happened, in the third save's entry. What an entry said the day it was written is what it says today, which is the property you want from an audit record. The deliberate exception is the one above: a protected value removed on request reads as a marker in every entry that carried it.
 
 The `op` field has a third possible value, `erase`, which only a removal on request produces. We come back to it in [Protected fields and removal on request](/removal).
 
 ## Stored rows
 
-The journal has one entry per save. You can also read the same record one stored row at a time. `history`, which you used in [Corrections and retirements](/corrections-and-retirements), returns every row stored for the subject, live and withdrawn. Each row carries the ID of the save that stored it in `txId`, and the ID of the save that withdrew it in `retractTxId`. Look up both in the journal for the note:
+The journal has one entry per save. You can also read the same record one stored row at a time. `history`, which you used in [Corrections and retirements](/corrections-and-retirements), returns every row stored for the subject, live and withdrawn. Each row carries the ID of the save that stored it in `txId`, and the ID of the save that withdrew it in `retractTxId`. Both are `Option` values, empty when the store has no such save to name, as for a row that has not been withdrawn. Look up both in the journal for the note:
 
 <<< @/snippets/guide/history.ts#rows
 
@@ -246,7 +246,7 @@ The note replaced by save 85 was written a week earlier, at position 76. The sta
 
 ### Other subjects in the same save
 
-Earlier we saw that a journal entry covers the whole commit. The playground's `history` action filters the changes down to the subject you asked about, the same filter we wrote with the SDK. The Console's `change_feed` tool, given an entity, returns the same entries without that filter. Ask it about the save at position 85:
+Earlier we saw that a journal entry covers the whole commit. The playground's `history` action keeps only the changes to the exact ID you asked about, the subject's root record, the same filter we wrote with the SDK. It also lists only the saves that changed that root record. A save that changed only a placement, a task or a form field under the subject does not appear in the subject's `history`; to find it, read the journal of that record's own ID. The Console's `change_feed` tool, given an entity, returns the same entries without that filter. Ask it about the save at position 85:
 
 ```console
 $ tool change_feed '{"entity":"acct/deep-1/pl:00000001","limit":1}' \
@@ -256,7 +256,7 @@ $ tool change_feed '{"entity":"acct/deep-1/pl:00000001","limit":1}' \
 
 Save 85 changed 96 facts across 16 subjects, and subject 1's six changes were one part of it. So that weekly edit was a batch, not a change aimed at subject 1. When you investigate why a value changed, this is the check that tells you whether someone edited this record or a larger job touched it along with others.
 
-Now widen the question to all six saves that changed subject 1. A subject's facts sit on its root record and on the records under it, such as its placements and tasks, whose IDs start with the subject's ID. So this filter cuts each changed ID back to its first three parts to count subjects, and takes the second part to count accounts:
+Now widen the question to all six saves that changed subject 1's root record. A subject's facts sit on its root record and on the records under it, such as its placements and tasks, whose IDs start with the subject's ID. So this filter cuts each changed ID back to its first three parts to count subjects, and takes the second part to count accounts:
 
 ```console
 $ tool change_feed '{"entity":"acct/deep-1/pl:00000001"}' \
@@ -276,7 +276,7 @@ $ tool change_feed '{"entity":"acct/deep-1/pl:00000001"}' | jq -c '[.transaction
 ["acct/deep-1/pl:00000001","acct/deep-1/pl:00000008","acct/deep-1/pl:00000015","acct/small-3/pl:00000001","acct/small-4/pl:00000001","acct/small-5/pl:00000001","acct/wide-2/pl:00000001","acct/wide-2/pl:00000057","acct/wide-2/pl:00000113"]
 ```
 
-One commit changed subjects in five accounts. All the accounts live in one database, so a single save can span them and still commit or fail as one, and its journal entry appears under every subject it changed. [Accounts and IDs](/accounts) covers how accounts divide the IDs, and the [Change feed](/change-feed) page covers `change_feed` in full.
+One commit changed subjects in five accounts. All the accounts live in one database, so a single save can span them and still commit or fail as one, and its journal entry appears in the journal of every record it changed. [Accounts and IDs](/accounts) covers how accounts divide the IDs, and the [Change feed](/change-feed) page covers `change_feed` in full.
 
 ## Paging in the playground
 
@@ -338,7 +338,7 @@ That is HTTP status 404. Where `transactionsForEntity` returned an empty journal
 
 ## Field history
 
-Often you want the history of one field, not of the whole subject: "what has this status been, and who changed it". The Console tool `field_history` returns every stored row of one attribute of one entity, live and withdrawn, with both kinds of time on each row. Start with the status:
+Often you want the history of one field, not of the whole subject: "what has this status been, and who changed it". The Console tool `field_history` returns the stored rows of one attribute of one entity, live and withdrawn, with both kinds of time on each row. It returns the newest 40 rows unless you ask for more, which we come back to below. Start with the status:
 
 ```console
 $ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status"}' \
@@ -349,6 +349,8 @@ $ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/
 ```
 
 Three rows, and each one answers four questions at once: what the value was, which dates it covered, which save stored it (`recordedPosition`), and which save withdrew it (`retiredPosition`). The first row is the original open-ended `Review`, stored at position 6 and withdrawn at position 85. The other two were stored at position 85 and are live. The rows come back oldest save first.
+
+The `value` column is a plain form of the stored value, not the typed value. Text looks the same either way, but other types can look different: a boolean such as the directory's `:account/test` shows as `1` here, where `read_entity` and the SDK return `true`. When the type matters, read the value with those.
 
 A field that has never changed has a single row. The role is one:
 
@@ -461,7 +463,7 @@ $ jq -n -c --argjson saves "$(api history "$S")" \
 {"value":"Active","storedAt":"2020-02-10","storedBy":"seed:edit-1581292800000:0 by playground-seed","withdrawnBy":null}
 ```
 
-Every row now says which save stored it, when, and who made that save, and the first row also says which save withdrew it. In the playground every save was made by the loader, so the actor is always `playground-seed`. In your application the actor is whatever you pass with each save, so this is where the name of the service or user that made each change shows up. `storedAt` comes from the row's `recordedAt`, the record time of the save that stored it.
+Every row now says which save stored it, when, and who made that save, and the first row also says which save withdrew it. On a fresh playground every save to subject 1 was made by the loader, so the actor here is always `playground-seed`. Saves made through the API's `save` action, the Console or a policy run carry other actors. In your application the actor is whatever you pass with each save, so this is where the name of the service or user that made each change shows up. `storedAt` comes from the row's `recordedAt`, the record time of the save that stored it.
 
 The match works because a row and a journal entry share the same position for the same save. The `history` action returns at most 24 entries per page, so for a subject with more saves than that, page through the journal with the paging fields from the last section and build the lookup from every page.
 
@@ -475,7 +477,7 @@ $ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/
 {"totalRows":11,"savesOfThisField":5,"entityHistoryRows":20}
 ```
 
-Eleven rows for the note, from five saves after the first, out of twenty rows for the whole subject. That third number matters for cost. `field_history` reads every row the subject has ever had and then keeps the rows for your attribute. So a field history takes longer the more often the subject has been saved, whichever field you ask about, and it does not depend on the size of the database.
+Eleven rows for the note, from five saves after the first, out of twenty rows stored for the subject's root record. That third number matters for cost. `field_history` reads every row the record has ever had and then keeps the rows for your attribute. So the work a field history does grows with the number of rows stored for that record, whichever field you ask about, and `entityHistoryRows` tells you how many rows it read.
 
 By default the tool returns up to 40 rows. Pass `limit` to keep only the newest few. Try it on the status, keeping one row:
 
@@ -485,7 +487,7 @@ $ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/
 {"rowsShown":"the newest 1 of 3","shown":["Active"],"first":"Review"}
 ```
 
-We got the newest row, `Active`, and `rowsShown` says one of three. When the reply is cut short it also includes the oldest row as `first`, so you still see the value the field started with. `limit` makes the reply shorter but not the read cheaper: the tool still reads every row of the subject first.
+We got the newest row, `Active`, and `rowsShown` says one of three. When the reply is cut short it also includes the oldest row as `first`, so you still see the value the field started with. `limit` takes 1 to 2,000 rows. It makes the reply shorter but not the read cheaper: the tool still reads every row of the record first.
 
 ### Mistakes with field history
 
@@ -497,7 +499,7 @@ $ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":"subject/n
 {"totalRows":0,"entityHistoryRows":20}
 ```
 
-There is no error. The tool found 20 rows for the subject and none of them had the attribute `subject/note`, so it returned an empty list. Attribute names always start with a colon.
+There is no error. The tool found 20 rows for the record and none of them had the attribute `subject/note`, so it returned an empty list. Attribute names always start with a colon.
 
 Now make the other typo, in the entity ID, with the shortened ID from the journal mistakes:
 
@@ -507,7 +509,7 @@ $ tool field_history '{"entity":"acct/deep-1/pl:1","attribute":":subject/note"}'
 {"totalRows":0,"entityHistoryRows":0}
 ```
 
-Again no error, and again no rows, but this time `entityHistoryRows` is 0 as well: nothing was ever stored under that ID. So when a field history comes back empty, `entityHistoryRows` tells you which half of the request to fix. If it is above zero, the subject is there and the field name is wrong. If it is zero, the entity ID is wrong.
+Again no error, and again no rows, but this time `entityHistoryRows` is 0 as well: nothing was ever stored under that ID. So when a field history comes back empty, `entityHistoryRows` tells you which half of the request to look at. If it is above zero, the record has history but no rows for that attribute: either the field name is wrong, or that field was never saved on this record. If it is zero, nothing is stored under that ID. That usually means the ID is wrong, though a correct ID that nothing has been saved under yet looks the same.
 
 Leaving out the attribute altogether is refused:
 

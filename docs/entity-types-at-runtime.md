@@ -6,7 +6,7 @@ description: How to define a new entity type while the system runs, check it on 
 
 By the end of this page you will be able to add a new type of record to a system that is already running: define it, check it, put it into use, create records of it, change it, and go back to the earlier definition, without stopping anything. You want this when whoever decides what a record holds is not the team that deploys your code. A customer who wants to track its own certifications, or an operator who adds a field to a checklist, should not have to wait for your next deploy.
 
-If you come from SQL, a new type of record means a new table. You write a migration with `CREATE TABLE` or `ALTER TABLE`, get it reviewed, deploy it, backfill the rows that need a value, and restart the services that were built against the old columns. In Triplex 0.1 an entity type is a definition stored as facts in the same database as your records, so adding one is a commit and putting it into use is a second commit. Nothing in storage changes shape: every fact is one Datomic datom under the same attribute, and a name such as `:certification/name` travels inside the datom's value, as [How a fact is stored](/architecture#how-a-fact-is-stored) explains. Here are the two paths side by side, with the positions from the example we run on this page:
+If you come from SQL, a new type of record means a new table. You write a migration with `CREATE TABLE` or `ALTER TABLE`, get it reviewed, deploy it, backfill the rows that need a value, and restart the services that were built against the old columns. In Triplex 0.1 an entity type is a definition stored as facts in the same database as your records, so adding one is a commit and putting it into use is a second commit. Nothing in storage changes shape. In the lean layout the playground uses, an ordinary fact is stored as one packed row whose contents carry its attribute name, such as `:certification/name`, so a new type adds configuration facts and no Datomic attribute per field. [How a fact is stored](/architecture#how-a-fact-is-stored) explains the layout, including the other forms a protected fact takes. Here are the two paths side by side, with the positions from the example we run on this page:
 
 <svg role="img" viewBox="0 0 760 230" style="max-width:100%;height:auto;font-family:inherit" xmlns="http://www.w3.org/2000/svg">
 <title>Adding a type of record: five steps of review and deploys in SQL, against three commits in one running process in Triplex 0.1</title>
@@ -131,7 +131,7 @@ The version `certifications-1` was committed at position 1, and the long hash is
 
 You might wonder which account the new type belongs to. It belongs to none of them. [Entity types and versions](/entity-types-and-versions#configuration-versions) showed that a version's records all sit under `_triplex/config/`, with no `acct/` in their IDs, so a database holds one configuration that every account shares. Once a version with `Certification` is published, every account can create certifications.
 
-At runtime this has a consequence you need to plan for. If two customers each define a type called `Certification`, they are defining the same type. The Console builds each new version from the one on `test` and replaces the type with the name you give, so the second customer's definition replaces the first one's for every account. Give customer-defined types names that cannot collide, for example with a prefix per customer, or keep a name per account that points at that account's version, as the playground does in [Applying a policy to an account](#applying-a-policy-to-an-account).
+At runtime this has a consequence you need to plan for. If two customers each define a type called `Certification`, they are defining the same type. The Console builds each new version from the one on `test` and replaces the type with the name you give, so the second customer's definition replaces the first one's for every account. If you define types through the Console, give customer-defined types names that cannot collide, for example with a prefix per customer, because the Console reads only the shared names `test` and `live` and has no way to pick an account's own version. The other way is a name per account that points at that account's version, as the playground does in [Applying a policy to an account](#applying-a-policy-to-an-account), but then your host has to choose the right name for each account's requests itself: the SDK lets you point any name at a version, and nothing in 0.1 does the choosing for you.
 
 ## Read a version back without its code
 
@@ -157,7 +157,7 @@ The SDK's HTTP package, `@triplex-build/triplex-http`, has a layer called `Entit
 `call` sends one request and returns the status and the JSON body, and `show` prints them on one line. Every path starts with a version. `latest` means "the version `live` names right now", and the handler looks `live` up again on every request. A configuration version ID means that version and no other:
 
 <svg role="img" viewBox="0 0 760 214" style="max-width:100%;height:auto;font-family:inherit" xmlns="http://www.w3.org/2000/svg">
-<title>How the REST routes pick a version: latest follows live on every request and accepts saves, while a configuration version ID always means that version and only reads</title>
+<title>How the REST routes pick a version: latest follows live on every request and accepts saves, while a configuration version ID always means that version and, with default options, only reads</title>
 <rect x="20" y="20" width="250" height="56" rx="5" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider)"/>
 <text x="145" y="44" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">latest/certifications</text>
 <text x="145" y="64" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">looked up on every request</text>
@@ -172,16 +172,16 @@ The SDK's HTTP package, `@triplex-build/triplex-http`, has a layer called `Entit
 <text x="611" y="64" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">reads and saves</text>
 <rect x="20" y="110" width="250" height="56" rx="5" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider)"/>
 <text x="145" y="134" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">&lt;version ID&gt;/certifications</text>
-<text x="145" y="154" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">the same answer every time</text>
+<text x="145" y="154" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">the same version every time</text>
 <line x1="272" y1="138" x2="474" y2="138" style="stroke:var(--vp-c-text-2);stroke-width:1.5"/>
 <path d="M473 133 L480 138 L473 143 Z" style="fill:var(--vp-c-text-2)"/>
 <rect x="482" y="110" width="258" height="56" rx="5" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider)"/>
 <text x="611" y="134" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">the version with that ID</text>
 <text x="611" y="154" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">reads only; a save gets 405</text>
-<text x="20" y="200" style="font-size:13px;fill:var(--vp-c-text-2)">Publishing a version changes the top route with no restart. The bottom route never changes.</text>
+<text x="20" y="200" style="font-size:13px;fill:var(--vp-c-text-2)">Publishing changes the top route with no restart. The bottom route keeps its version.</text>
 </svg>
 
-The top row is what clients use day to day. The bottom row is for looking at one version, whether or not it is published. Before any version exists, the top row has nothing to serve:
+The top row is what clients use day to day. The bottom row is for looking at one version, whether or not it is published. A version ID fixes the rules, not the data: a `GET` on either route reads the current facts unless the request names an earlier basis, so the same request can return more records tomorrow. Refusing saves on a version ID is the default; a host can make one version writable with the `activeWriteSnapshot` option, and can make `latest` follow a name other than `live` with `latestRef`. Before any version exists, the top row has nothing to serve:
 
 <<< @/snippets/guide/entity-types-at-runtime-http.ts#before
 
@@ -244,7 +244,7 @@ The REST routes check every record against the version before they save it. Here
 
 All three are HTTP 400 `invalid_request`, and none of them wrote anything; we check that with the journal further down. Each message says what was expected and which attribute it was about, so a client can show the error next to the right field. The fixes follow from the messages: send one of the listed statuses, send a name, and leave out the issuer.
 
-Compare the first refusal with a save through the SDK. [Manage entity types in code](/entity-types-in-code#what-a-checked-save-checks) showed that a save with `enforce` checks which attributes a record has and how many values each holds, but never looks at the values themselves, so an unlisted status gets through. The REST routes decode every value against the version's value types and listed values first, and then save with the version's rules in `enforce` as well. For data that arrives from outside your program, which is all the data on this page, that first check is the one you need.
+Compare the first refusal with a save through the SDK. [Manage entity types in code](/entity-types-in-code#what-a-checked-save-checks) showed that a save with `enforce` checks which attributes a record has and how many values each holds. It compares values only for uniqueness and for the record a reference points at, and never checks a value against its value type or an enum's list, so an unlisted status gets through. The REST routes decode every value against the version's value types and listed values first, and then save with the version's rules in `enforce` as well. For data that arrives from outside your program, which is all the data on this page, that first check is the one you need.
 
 The third refusal leads to the next section. `certifications-1` has no issuer, and the list in the message is every attribute the version has. To accept an issuer, the type has to change.
 
@@ -296,7 +296,7 @@ The REST reply has no issuer, because the version in use has no such attribute. 
 
 ### Saves under the earlier version
 
-While `certifications-1` is published, clients keep saving. A replace, `PUT`, sends the whole record and the route swaps the record's facts for the new ones. Replace both certifications with a new status:
+While `certifications-1` is published, clients keep saving. A replace, `PUT`, sends the whole record. The route retracts the record's facts for the attributes the version in use exposes, asserts the new values from now, and leaves any other facts on the record as they are. (`PUT` and `DELETE` also refuse, with `scheduled_facts`, a record that holds a fact whose valid time starts in the future.) Replace both certifications with a new status:
 
 <<< @/snippets/guide/entity-types-at-runtime-http.ts#replace-old
 
@@ -305,7 +305,7 @@ While `certifications-1` is published, clients keep saving. A replace, `PUT`, se
 409 {"code":"constraint_violation","message":"Transaction would introduce or worsen 4 graph constraint violations","path":"$[\":certification/name\"]"}
 ```
 
-Forklift, which holds only attributes `certifications-1` has, is now `expired`. First aid was refused with HTTP 409 `constraint_violation`, and nothing was written. The only difference between the two records is the issuer, which `certifications-1` does not have. A replace changes only the attributes the version in use has, so it cannot remove the issuer, and in Triplex 0.1 the rule check refuses a replace of a record that holds such an attribute. Plan for this limit: while an older version is published, records that gained an attribute under a newer version cannot be replaced through the REST routes. Publish the newer version again before you change them.
+Forklift, whose facts all belong to attributes `certifications-1` has, is now `expired`. First aid was refused with HTTP 409 `constraint_violation`, and nothing was written. The issuer is what made the difference. The replace retracted First aid's name and status and asserted new ones from now, but it left the issuer in place, and the issuer fact still marks the record as a `Certification` from the time it was first saved. Between that time and now, the record would have been a certification with an issuer and no name or status, which breaks both required rules, so the check refused the save. Forklift had no fact left behind, so nothing was left without a name. Plan for this limit in Triplex 0.1: while an older version is published, replacing a record that holds an attribute the older version does not have can be refused this way. Publish the newer version again before you change such records.
 
 Publish `certifications-2` again, and First aid comes back with its issuer, and with the `pending` status the refused replace did not change:
 
@@ -407,7 +407,7 @@ Creating a version from the Console is one tool call, `define_entity_type`, whic
 {"type":"Certification","release":{"id":"sha256-8da939b44fd5decd61867957038627f8c0cc584a9b8d1f563c6370af21856000","label":"certification-1","sequence":9,"parent":null},"objects":{"added":["attribute :placement/status","attribute :subject/account","attribute :subject/member","entity-schema Subject","attribute :certification/expires","attribute :certification/name","attribute :certification/status","entity-schema Certification"],"changed":[],"removed":[],"unchanged":0},"refs":{"test":{"id":"sha256-8da939b44fd5decd61867957038627f8c0cc584a9b8d1f563c6370af21856000","label":"certification-1","sequence":9,"parent":null},"live":null,"liveBefore":null},"receipt":90,"note":"One transaction created the version and updated test. The published version stayed the same."}
 ```
 
-Three things differ from the SDK session above. The first version the Console creates also contains a starter type called `Subject`, so a new type can point at the playground's existing subjects with a `ref` attribute. Each new version starts from the one `test` points at and replaces only the type you name, so the other types carry over without being sent again. And when you leave the label empty, the Console makes one from the type name and a number, such as `certification-1`. If someone else creates a version while yours is being prepared, the tool builds yours again once on top of theirs, and a second clash is refused with `ConfigurationMoved`.
+Three things differ from the SDK session above. The first version the Console creates also contains a starter type called `Subject`, so a new type can point at the playground's existing subjects with a `ref` attribute. Each new version starts from the one `test` points at, or from the latest version the Console can find when `test` points at nothing, and replaces the type you name together with its attribute definitions, so the other types carry over without being sent again. And when you leave the label empty, the Console makes one from the type name and a number, such as `certification-1`. If someone else creates a version while yours is being prepared, the tool builds yours again once on top of theirs, and a second clash is refused with `ConfigurationMoved`.
 
 ### Inspect and compare
 
@@ -431,7 +431,7 @@ The **Versions** tab on the **Configuration** page shows versions newest first, 
 
 ### Create records
 
-The type's own page has a **New Certification** button. An agent calls `create_entity` with the same values.
+The type's own page has a **New Certification** button. An agent calls `create_entity` with the same values. Unless you pass `validFrom`, the facts are valid from the real current time, while the playground's reads default to its own present, February 11, 2020; on the playground, add `"validFrom": "2020-02-11"` to the call, or set the page's **Valid** control to a date on or after the day you created the record, or the new record will show no facts.
 
 ```json
 {
@@ -451,7 +451,7 @@ The reply includes the record ID, the version used and the receipt position.
 {"entity":"acct/deep-1/certification:00000000","number":0,"release":{"id":"sha256-8da939b44fd5decd61867957038627f8c0cc584a9b8d1f563c6370af21856000","label":"certification-1"},"receipt":92,"readbackMatches":true,"uniqueness":"not checked on this engine (gap G4)"}
 ```
 
-The Console numbers records within their type and account, so the first certification in `deep-1` is `acct/deep-1/certification:00000000`, with the account in the ID, unlike the REST routes above. Before it saves, it decodes each value against the version on `live`, with the same decoder the REST routes use, so an unlisted status is refused here too. It checks that a reference points at a record with current facts, but it does not check `unique`. Each save records the version `live` named when it was made.
+The Console numbers records within their type and account, so the first certification in `deep-1` is `acct/deep-1/certification:00000000`, with the account in the ID, unlike the REST routes above. Before it saves, it decodes each value against the version on `live`, with the same decoder the REST routes use, so an unlisted status is refused here too. It checks that a reference points at a record with current facts, and for a reference to any type other than `Subject` it also checks that the record is of that type; a reference to `Subject` only has to exist. It does not check `unique`. A type can have up to 40 attributes, but `create_entity` takes at most 20 in one call, so in 0.1 a type with more than 20 required attributes cannot be created through the Console. Each save records the version `live` named when it was made.
 
 ### Names the Console refuses
 
@@ -466,7 +466,7 @@ The Console checks names more strictly than the SDK, because its records share I
 | `Reserved`           | An attribute key is `:subject/account` or `:subject/member`, or starts with `:_`, `:tenant/`, `:triplex`, `:f/`, `:db/` or `:console/`. | :subject/account: :subject/account, :subject/member and attributes beginning :\_, :tenant/, :triplex, :f/, :db/ or :console/ are reserved |
 | `AttributeTypeFixed` | An attribute that exists asks for a different value type.                                                                               | :certification/expires already exists with another value type; in Triplex the attribute owns its type. Add a new attribute key.           |
 | `UnknownType`        | A `ref` attribute points at a type that is not in the version.                                                                          | :certification/holder: refTarget Worker is not a type in the version, followed by the known types in parentheses                          |
-| `InvalidInput`       | A type has no attributes, or more than 40.                                                                                              | A type has 1 to 40 attributes                                                                                                             |
+| `InvalidInput`       | A type has no attributes, or more than 40. The tool's input check refuses this before the tool runs, with its own message.              | The input check's message about the `attributes` array                                                                                     |
 | `InvalidInput`       | The same attribute key appears twice.                                                                                                   | :certification/name appears twice                                                                                                         |
 | `InvalidInput`       | An `enumOf` attribute has no values, more than 64, or a value longer than 100 characters.                                               | :certification/status: an enum needs 1 to 64 values of 1 to 100 characters                                                                |
 
@@ -478,8 +478,8 @@ Every runtime action has an SDK route, but the Console adds checks and convenien
 
 | Action                                       | SDK                                                                                 | Console                                                                        |
 | -------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Build a type from input                      | `EntityType.make` and the `Attribute` constructors. Checks the shape of names only. | `define_entity_type`. Also checks reserved names and value types that change.  |
-| Create a version                             | `config.commit`. You pass every definition the version holds.                       | `define_entity_type`. Starts from the version on `test` and replaces one type. |
+| Build a type from input                      | `EntityType.make` and the `Attribute` constructors. Checks the shape of names, an attribute used twice in one type, and property names the SDK reserves. | `define_entity_type`. Also checks reserved names and value types that change.  |
+| Create a version                             | `config.commit`. You pass every definition the version holds.                       | `define_entity_type`. Starts from the version on `test` (or the latest it can find when `test` is unset), replaces one type and its attribute definitions, and adds `Subject` if the base lacks it. |
 | Inspect a version                            | `config.resolveRef` or `config.load`, then `ConfigApi.compile`                      | `list_entity_types` and `describe_entity_type`                                 |
 | Compare two versions                         | `InMemoryConfigStore.changesBetween`                                                | `list_releases` with `compare`                                                 |
 | Publish, or publish an earlier version again | `config.setRef("live", id)`                                                         | `move_live`                                                                    |
@@ -488,11 +488,11 @@ Every runtime action has an SDK route, but the Console adds checks and convenien
 | List records of the type                     | `EntityHttp` routes                                                                 | `list_entities`, by number                                                     |
 | Remove a type                                | Commit a version without it                                                         | Not available                                                                  |
 
-Three limits apply to the SDK route on the 0.1 Datomic store. First, `config.load` and `config.resolveRef` read the whole configuration by entity type, and the store has no index for that, so the Console avoids them and finds its versions by starting from `test` and `live`. Second, `EntityHttp` calls `resolveRef` on every request to `latest`, and saves with `enforce`, which has the cost described in [Manage entity types in code](/entity-types-in-code#when-to-manage-entity-types-in-code). We ran the REST routes on the in-memory store above; the playground does not run them, and they were not measured on Datomic in 0.1. Third, the REST routes' record IDs carry no account, so a host with several accounts has to add its own account check.
+Three limits apply to the SDK route on the 0.1 Datomic store. First, `config.load` and `config.resolveRef` read the whole configuration by entity type, and the store has no index for that, so the Console does not let them scan: it follows `test` and `live` back through their parents to find the IDs of the configuration records, then runs the same load with its reads limited to those IDs. Second, `EntityHttp` calls `resolveRef` on every request to `latest`, and saves with `enforce`, which has the cost described in [Manage entity types in code](/entity-types-in-code#when-to-manage-entity-types-in-code). We ran the REST routes on the in-memory store above; the playground does not run them, and they were not measured on Datomic in 0.1. Third, the REST routes' record IDs carry no account, so a host with several accounts has to add its own account check.
 
 ## The attribute catalogue on a field's first use
 
-A new type usually brings attribute names the database has never seen. On a Datomic database created with the **attribute catalogue**, the store keeps a record of every attribute that has ever held a value. The first save that uses a new attribute writes its catalogue entry in the same commit, and that save is committed alone, even on a gateway configured to group saves, as [Path of a save](/architecture#path-of-a-save) describes. You do not have to do anything about it, and later saves of the same attribute are grouped as usual.
+A new type usually brings attribute names the database has never seen. On a Datomic database created with the **attribute catalogue**, the store keeps a record of every attribute that has ever held a value. The first save that uses a new attribute writes its catalogue entry in the same commit, and that save is committed alone, even on a gateway configured to group saves, as [Path of a save](/architecture#path-of-a-save) describes. You do not have to do anything about it. Later saves of the same attribute can be grouped again, when the gateway's settings and the rest of each save allow it.
 
 The catalogue matters for one decision you make when you define a type at runtime. An attribute can be added to the protected list only while it has never held a value, and the catalogue is the record the store checks. If a new type will hold a value that must be removable on request, such as a licence number, protect that attribute before the first certification with one is saved. That is possible only on a database with the per-account removal rule. [Protected fields and removal on request](/removal) explains the declaration and the `ProtectedAttributeHoldsValues` refusal you get when you are too late.
 
@@ -504,7 +504,7 @@ One run of the action does three things:
 
 1. One commit creates a configuration version holding the playground's subject type and the account's policy, and moves the account's own name, `playground-deep-1` for `deep-1`, to it. The position of that commit is the **policy activation position**.
 2. The reply returns at once with the answer for the one subject named in the request.
-3. A background job then stores an answer for every subject in the account, the named one included, sixteen to a commit. The position of the latest stored batch is the **last answer write position**, and you poll for it.
+3. A background job then stores an answer for every subject in the account, the named one included, in batches of up to sixteen answers per commit. The position of the latest stored batch is the **last answer write position**, and you poll for it.
 
 Every answer of a run is calculated from the facts at its policy activation position, however long the background job takes. The playground applied two policies to `deep-1` while it loaded. Here is the reply it kept from the second:
 
@@ -626,7 +626,7 @@ $ api accounts '{}' | jq -c '{position}'
 {"position":92}
 ```
 
-Refused with HTTP 400, and the head is still 92. Two more refusals come from a valid request. HTTP 409 `PublishBusy` means a policy activation is being committed for any account, or this account is still storing answers; wait and send it again. And the playground keeps its list of runs in its own process: the two runs from startup come back after a restart, but a run of your own does not, and `release` then answers `ReleaseNotFound` for it, although its version and its stored answers stay in the database as facts.
+Refused with HTTP 400, and the head is still 92. Two more refusals come from a valid request. HTTP 409 `PublishBusy` means another policy run, for any account, is still starting (from its first step until its reply is ready), or this account is still storing answers for its previous run; wait and send it again. And the playground keeps its list of runs in its own process: the two runs from startup come back after a restart, but a run of your own does not, and `release` then answers `ReleaseNotFound` for it, although its version and its stored answers stay in the database as facts.
 
 ### Polling a run of your own
 

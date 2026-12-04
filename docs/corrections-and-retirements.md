@@ -156,7 +156,15 @@ Follow the dashed line down. In the top row it crosses `Review`, and in the bott
 
 The correction above fitted inside one fact. Corrections do not always line up that neatly. Say the message had been different: the subject was on `Hold` from February 3 to February 20. That stretch starts inside the `Review` fact and ends inside the `Active` one.
 
-If we use the shape from above and replace only the fact that covers February 3, here is what we get, in a fresh store with the same two saves:
+If we use the shape from above and replace only the fact that covers February 3, here is what we get, in a fresh store with the same two saves.
+
+This example and the others that start from a fresh store are in one file, `corrections-and-retirements-cases.ts`, and each one runs on its own when you pass its name. Without a name the file stops and lists the names: `unguarded`, `guarded`, `twice`, `whole-subject`, `unmatched`, `crossing-short`, `crossing`, `restart` and `withdraw-only`. This one is `crossing-short`:
+
+```sh
+pnpm -s exec tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/corrections-and-retirements-cases.ts crossing-short
+```
+
+Here is the code and what it prints:
 
 <<< @/snippets/guide/corrections-and-retirements-cases.ts#crossing-short
 
@@ -222,7 +230,7 @@ Three facts added and two withdrawn, in one commit. February 1 is still `Review`
 
 Both facts in the top row were withdrawn, and the bottom row has three facts where the top row had two. The `Hold` stretch, outlined in the brand colour, starts inside the old `Review` and ends inside the old `Active`, which is why a correction that only looked at February 3 could not reach February 15.
 
-Every correction on this page follows the same recipe, however many facts it touches: withdraw each live fact that overlaps the stretch, put each one back trimmed to the part outside the stretch, and add the new value for the stretch itself. The Feature guide [Backdated corrections](/backdated-corrections) applies the recipe to a late pay-rate change from start to finish, and uses record time to list the payroll runs that paid the wrong rate.
+Every correction on this page follows the same recipe, however many facts it touches: withdraw each live fact that overlaps the stretch, put back the part of each one that lies outside the stretch, and add the new value for the stretch itself. Here each old fact had one part left over. A fact that starts before the stretch and ends after it has two, one on each side, and the correction puts back both. The Feature guide [Backdated corrections](/backdated-corrections) applies the recipe to a late pay-rate change from start to finish, and uses record time to list the payroll runs that paid the wrong rate.
 
 ## Preconditions on a correction
 
@@ -267,11 +275,11 @@ same command ID: CommandAlreadyCommittedError
 new command ID:  TransactionConflictError
 ```
 
-The second attempt is refused because its command ID already belongs to a committed save. The third has a new command ID, so that check passes, but the `Review` fact it withdraws is no longer live, so the precondition refuses it. Either check on its own keeps the correction from being applied twice. The command ID gives the clearer answer, because its error tells you that your change is already stored, while a conflict only tells you that something changed.
+The second attempt is refused because its command ID already belongs to a committed save. The third has a new command ID, so that check passes, but the `Review` fact it withdraws is no longer live, so the precondition refuses it. Either check on its own keeps the correction from being applied twice. The command ID gives the clearer answer: its error names the save that already used your command ID, while a conflict only tells you that something changed. As long as a retry keeps the same command ID for the same correction, and you never reuse an ID for a different change, that save is your correction and you can treat it as done. If the ID might have been reused, look the save up with `transactionByCommand` and compare its changes with yours first.
 
 ### TripleLive or EntityState
 
-[Saves and receipts](/saves-and-receipts) used the other kind of precondition, `EntityState`, which lists every live fact of the subject. The two differ in how much of the subject they protect. Here someone adds a note to the subject between our read and our correction, and we try the correction once with each precondition:
+[Saves and receipts](/saves-and-receipts) used the other kind of precondition, `EntityState`, which lists every live fact of the subject, whatever its dates. The two differ in how much of the subject they protect. Here someone adds a note to the subject between our read and our correction, and we try the correction once with each precondition:
 
 <<< @/snippets/guide/corrections-and-retirements-cases.ts#whole-subject
 
@@ -284,8 +292,10 @@ TripleLive: committed at position 4
 
 | Precondition  | What it lists                  | It refuses the save when             | Use it when                                                      |
 | ------------- | ------------------------------ | ------------------------------------ | ---------------------------------------------------------------- |
-| `TripleLive`  | One fact the save withdraws    | That fact has already been withdrawn | Only the facts you are replacing matter, as in most corrections. |
-| `EntityState` | Every live fact of the subject | Any fact of the subject has changed  | The new values depend on the whole subject, as in a form save.   |
+| `TripleLive`  | One fact the save withdraws    | That fact has already been withdrawn | You need the facts you replace to still be there, and a fact someone else adds would not make your save wrong. |
+| `EntityState` | Every live fact of the subject, whatever its dates | A fact was added to the subject or withdrawn from it | The new values depend on the whole subject, as in a form save, or a fact someone else adds would make your save wrong. |
+
+The second row matters for corrections more than it first appears. `TripleLive` checks only the facts your correction withdraws. If a colleague adds a new status for part of your stretch without withdrawing anything, every `TripleLive` check still passes, your correction commits, and that stretch ends up with two statuses. When that would make the correction wrong, guard it with `EntityState` over every live fact of the subject, built from `history`, as the `EntityState` examples on this page are.
 
 A `TripleLive` precondition only works on a fact that the same save withdraws. You can give several, one for each withdrawn fact, as the `Hold` correction did. The usual mistake with it is to guard a save that only adds something. Here we try to add a note only if the `Active` fact is still live:
 
@@ -347,7 +357,7 @@ The mistake to expect here is to withdraw the fact and stop, without putting it 
 []
 ```
 
-March 2 has no status, as intended, but neither does February 20. A withdrawal on its own says the fact was never true, so every read of a valid date loses it, including the dates when it was true. This diagram puts the three versions of the record side by side:
+March 2 has no status, as intended, but neither does February 20. A withdrawal on its own says the fact was never true, so from the withdrawal on, a read of any date it covered loses it, including the dates when it was true. Reads as recorded before the withdrawal still find it, as we see below. This diagram puts the three versions of the record side by side:
 
 <svg role="img" viewBox="0 0 720 260" style="max-width:100%;height:auto" font-family="inherit" font-size="13">
 <title>Subject 1's status from February 1 as saved before, after retiring it on March 1, and after withdrawing it without putting it back, with reads of February 20 and March 2</title>
@@ -405,7 +415,7 @@ February 20 is `Active` again and March 2 still has no status, the same answers 
 
 ### Corrections, retirements and withdrawals compared
 
-All three are made of the same two operations, withdraw and assert, and they differ only in what they put back. This table compares what each one does to reads, using the results from this page:
+All three withdraw facts. A correction and a retirement then assert what should remain, and a withdrawal on its own asserts nothing. This table compares what each one does to reads, using the results from this page:
 
 | Change     | Operations                                                                                     | A read of a date it covers now returns   | A read as recorded before the change |
 | ---------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------ |
@@ -437,9 +447,9 @@ The three rows with no withdrawal are live, and they are what a read of a valid 
 
 ## Corrections and retirements in the Console
 
-Writing the operations by hand is the way to understand them. Day to day, the Console does them for you. Open a subject in the Console and click **Change a fact**. The sheet that opens asks for an attribute and an action, **Change the value** or **Retire the fact**. For a change, **Valid from** is either **now** or **a past date (a correction)**. The **Transaction** tab shows the operations the Console will commit, in the same shape we wrote above, before you click **Commit**.
+Writing the operations by hand is the way to understand them. Day to day, the Console does them for you. Open a subject in the Console and click **Change a fact**. The sheet that opens asks for an attribute and an action, **Change the value** or **Retire the fact**. For a change, **Valid from** is either **now** or **a past date (a correction)**. The **Transaction** tab previews the operations in the same shape we wrote above, before you click **Commit**. It is a preview, worked out in your browser from the facts on your screen and your computer's clock. When you commit, the Console's server reads the record again and works out the exact facts to withdraw, their dates and the precondition itself, using the playground's date for now. For a correction, the server picks the fact that covers the correction date, which can be a different fact from the one on your screen. So check the receipt and the field's history to see what was actually written.
 
-Behind the sheet are two Console tools, and an agent connected to the Console can call them too:
+Behind the sheet are three Console tools: `save_facts` for a change from now, `correct_past_value` for a change from a past date, and `retire_fact` for a retirement. An agent connected to the Console can call them too. These are the two this page is about:
 
 | Tool                 | What you give it                                                         | What it commits                                                                                     |
 | -------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |

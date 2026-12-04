@@ -16,7 +16,7 @@ and `values` reads the current text values of one field:
 
 ## A save and its receipt
 
-A save is one call to `transact` with a list of operations. Each operation either adds a fact, which is what `op: "assert"` does, or withdraws one, which we get to shortly. Save two facts about our subject and print what comes back:
+A save is one call to `transact` with a list of operations. An operation either adds a fact, which is what `op: "assert"` does, or withdraws facts: `retract` withdraws one fact by its ID, and `retract-pattern` withdraws every fact that matches a pattern. We get to both shortly. Save two facts about our subject and print what comes back:
 
 <<< @/snippets/guide/saving.ts#save
 
@@ -207,14 +207,7 @@ Here is the mistake almost everyone makes first. Our subject's status is `Review
 [ 'Active', 'Review' ]
 ```
 
-Now the subject has two statuses. An assert adds a fact and never replaces one, because the store has no rule that says a subject has only one status. That is not an oversight. Some fields are meant to hold several values, and the playground's subject 1 has one. Its `:custom/value` field holds seven tags at once:
-
-```console
-$ api current "$S" | jq -c '[.records[] | select(.attribute == ":custom/value") | .value]'
-["Tag-03ewc01","Tag-0x0d6z7","Tag-0sbyl5n","Tag-11n2gnj","Tag-0uexr60","Tag-00eg89i","Tag-1nr08bg"]
-```
-
-For a list of tags, adding is exactly what you want. For a status it is not, and the store cannot tell the two apart unless you say which is which. An entity type can say that a field holds at most one value, and then a save that would leave two is refused; [Manage entity types in code](/entity-types-in-code#saves-the-rules-refuse) shows that refusal. Until then, replacing a value is your job.
+Now the subject has two statuses. An assert adds a fact and never replaces one, because the store has no rule that says a subject has only one status. That is not an oversight. Some fields are meant to hold several values: on the last page, one subject's `:subject/shift` held both `day` and `night`, and a list of tags works the same way. For those, adding is exactly what you want. For a status it is not, and the store cannot tell the two apart unless you say which is which. An entity type can say that a field holds at most one value. A save is checked against that rule only when it passes the rule in its `enforce` option, and then a save that would leave two values is refused; [Manage entity types in code](/entity-types-in-code#saves-the-rules-refuse) shows that refusal. A save without `enforce` is not checked, whatever types you have defined. Either way, replacing a value is your job.
 
 To change a value, you state both halves in the same save: withdraw the old fact and add the new one. An operation with `op: "retract"` withdraws one fact by its assertion ID. We read the subject, pick out its status facts, and replace them:
 
@@ -239,7 +232,7 @@ Review withdrawn
 
 Both earlier statuses are still there: the `Active` we added by mistake and the original `Review`. This is the difference from an `UPDATE`. The new value takes over, and the old one becomes history instead of disappearing. [Journal and field history](/history) reads that history in detail.
 
-Reading first to find the IDs is not the only way. A `retract-pattern` operation withdraws every current fact that matches a pattern, so you can replace a field without reading it:
+Reading first to find the IDs is not the only way. A `retract-pattern` operation withdraws every fact still on record that matches a pattern, so you can replace a field without reading it:
 
 <<< @/snippets/guide/saving.ts#pattern
 
@@ -247,7 +240,9 @@ Reading first to find the IDs is not the only way. A `retract-pattern` operation
 1 [ 'Review' ]
 ```
 
-It withdrew the one current status, and the subject is back to `Review`. To choose between the two: withdraw by ID when the save depends on the value you saw, because then you can make the save conditional on that exact fact still being current, as we do under [Preconditions](#preconditions). Use a pattern when whatever is there should go, whatever it is.
+It withdrew the one current status, and the subject is back to `Review`. A pattern matches on the entity, the attribute and the value, not on dates. A fact whose period has already ended, or one that starts in the future, matches too and is withdrawn with the rest. Every status here applies from its save with no end, so that made no difference, but it will once you save dated facts on the next page.
+
+To choose between the two: withdraw by ID when the save depends on the value you saw, because then you can make the save conditional on that exact fact still being current, as we do under [Preconditions](#preconditions), and when the field has dated facts you want to keep. Use a pattern when every fact on record for the field should go, whatever it is and whatever its dates.
 
 One more case is easy to get wrong. Withdraw a fact that is already withdrawn. Our first status, `Review`, was withdrawn two saves ago, so send its ID again:
 
@@ -273,7 +268,7 @@ Command note-0001 already committed as _tx/01M8Z5FR83G9FFYDWAWY0SYQJ6
 true 10
 ```
 
-The first attempt committed at position 10. The second was refused with `CommandAlreadyCommittedError`, and the store is still at 10. Look at what the error carries: its message names the save that already committed, and its `transactionId` is the first receipt's `txId`. So a retry is always safe. Either it commits, or it tells you that the first attempt did, and which save that was.
+The first attempt committed at position 10. The second was refused with `CommandAlreadyCommittedError`, and the store is still at 10. Look at what the error carries: its message names the save that already committed, and its `transactionId` is the first receipt's `txId`. So a retry with the same command ID cannot store the change twice. Either it commits, or it tells you that a save with this command ID has already committed, and which save that was.
 
 You might expect the store to compare the content as well. It does not. Reuse the command ID for a different note:
 
@@ -283,7 +278,7 @@ You might expect the store to compare the content as well. It does not. Reuse th
 CommandAlreadyCommittedError false
 ```
 
-Refused in the same way, and the subject never got the note `Form rejected`. The store checks only the ID. That is what makes a retry safe, and it also means two different changes must never share an ID.
+Refused in the same way, and the subject never got the note `Form rejected`. The store checks only the ID. That is what makes a retry safe, and it also means two different changes must never share an ID. It also means `CommandAlreadyCommittedError` tells you that the ID is taken, not that your change is stored. If there is any chance the ID was used for a different change, look the save up, as we do below, and compare its changes with yours before you treat your change as done.
 
 A command ID is not tied to one subject either. Send the same ID with a note for subject 2, which has never been saved in this store:
 
@@ -309,9 +304,9 @@ After a lost reply you can also ask instead of resending. `transactionByCommand`
 null
 ```
 
-We got the original save back, with its position, the `actor` we gave it, and the change it made. A command ID that no save has returns `null`, which tells you the first attempt never committed and you can send it again.
+We got the original save back, with its position, the `actor` we gave it, and the change it made. A command ID that no save has returns `null`. That means no save with that ID had committed when you asked. It does not prove the first attempt failed: on Datomic, an attempt whose outcome is unknown can still be settling. So the next step after a `null` is to send the save again with the same command ID. If the first attempt did commit in the meantime, the resend is refused with `CommandAlreadyCommittedError` instead of storing the change a second time.
 
-The `actor` is a label for who made the save. The store also writes it on each fact the save added, as the fact's `createdBy`:
+The `actor` is a label for who made the save. The store also writes it on each fact the save added, as the fact's `createdBy`, unless an operation gives a `createdBy` of its own:
 
 <<< @/snippets/guide/saving.ts#created-by
 
@@ -347,9 +342,11 @@ The Datomic store that 0.1 runs on has one more case. If it cannot confirm wheth
 
 The last problem is two users editing the same subject. Both read it, and one of them saves first. In an ordinary SQL table the second `UPDATE` then writes over the first, and neither user is told; the last write wins unless you add a version column to the row yourself and check it in every update. In Triplex you make the save conditional on what you read, with a **precondition**, and the store checks it as part of the save. There are two kinds.
 
-An `EntityState` precondition lists the IDs of every current fact you saw on a subject. If the subject's current facts are not exactly that list when the save commits, the whole save is refused.
+An `EntityState` precondition lists the IDs of every fact on record for one subject, meaning every fact that has not been withdrawn. If that set of IDs has changed by the time the save commits, because a fact was added to the subject or withdrawn from it, the whole save is refused.
 
-We will try it with two editors, Ana and Ben. They open subject 1's form at the same moment, so each holds a read of the subject taken at position 11, and both reads show the role `Crew`:
+The list has to be complete, and `entity` does not give you all of it. `entity` returns the facts true now, so it leaves out a fact whose period has already ended and one that starts in the future, and the store counts both. Build the list from `history` instead, keeping the facts that have not been withdrawn. The check also covers only the one record you name, not the placements or tasks under it; a save that depends on several records needs one `EntityState` for each.
+
+We will try it with two editors, Ana and Ben. They open subject 1's form at the same moment. Opening the form keeps the list of facts on record for the precondition, then the current facts to show. Each holds a read taken at position 11, and both show the role `Crew`:
 
 <<< @/snippets/guide/saving.ts#editors-read
 
@@ -357,7 +354,7 @@ We will try it with two editors, Ana and Ben. They open subject 1's form at the 
 [ 'Crew' ] [ 'Crew' ] 11
 ```
 
-Both forms save with the same code. It withdraws the role facts in the read it is given, adds the new role, and carries an `EntityState` precondition built from that same read:
+Both forms save with the same code. It withdraws the current role facts in the read it is given, adds the new role, and carries an `EntityState` precondition built from the list of facts on record in that same read:
 
 <<< @/snippets/guide/saving.ts#save-role
 
@@ -428,7 +425,7 @@ Read the boxes from left to right. The solid frames are the two saves that commi
 
 This is the part most readers do not expect: the refused attempt did not use up its command ID. A refused save writes nothing, not even the record of its command ID, so the retry of the same intended change can keep the same ID.
 
-`EntityState` is strict. Any change to the subject refuses the save, even a change to a field you did not touch. For a form that edits the subject as a whole, that is what you want. When you are replacing one value, a narrower check is often better. A `TripleLive` precondition names one fact the save withdraws, and requires only that this fact is still current.
+`EntityState` is strict. A fact added to or withdrawn from the subject's record refuses the save, even for a field you did not touch. For a form that edits the subject as a whole, that is what you want. When you are replacing one value, a narrower check is often better. A `TripleLive` precondition names one fact the save withdraws, and requires only that this fact is still current.
 
 Here we read the status, someone else then changes the note, and we replace the status on condition that the status we read is still current:
 
@@ -463,7 +460,7 @@ Here are the two kinds side by side. Read the last column to choose between them
 
 | Precondition  | What it compares                      | The save is refused when        | Use it for                               |
 | ------------- | ------------------------------------- | ------------------------------- | ---------------------------------------- |
-| `EntityState` | Every current fact of one subject     | Anything on the subject changed | A form that edits the subject as a whole |
+| `EntityState` | Every fact on record for one record, whatever its dates | A fact was added to that record or withdrawn from it | A form that edits the subject as a whole |
 | `TripleLive`  | One fact that the same save withdraws | That fact is no longer current  | Replacing one value that you read        |
 
 ## Refused saves
@@ -486,7 +483,7 @@ Every refusal on this page ended the same way: an error, nothing written, and th
 <text x="228" y="100" style="font-size:13px;fill:var(--vp-c-text-1)">no reserved names</text>
 <text x="228" y="124" style="font-size:13px;fill:var(--vp-c-text-1)">command ID valid and unused</text>
 <text x="228" y="148" style="font-size:13px;fill:var(--vp-c-text-1)">preconditions still hold</text>
-<text x="228" y="172" style="font-size:13px;fill:var(--vp-c-text-1)">constraints hold, with enforce</text>
+<text x="228" y="172" style="font-size:13px;fill:var(--vp-c-text-1)">no new violation, with enforce</text>
 <line x1="480" y1="107" x2="536" y2="107" marker-end="url(#sr-save-arrow)" style="stroke:var(--vp-c-text-2);stroke-width:1.5"/>
 <text x="508" y="96" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">all pass</text>
 <rect x="540" y="52" width="170" height="110" rx="8" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-brand-1);stroke-width:1.5"/>
@@ -501,7 +498,7 @@ Every refusal on this page ended the same way: an error, nothing written, and th
 <text x="345" y="276" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">The position does not move.</text>
 </svg>
 
-Every check happens before anything is written, so a save is either committed whole or not at all. The last check runs only when you pass the `enforce` option, which [Manage entity types in code](/entity-types-in-code#checked-saves) covers. One check we have not tried yet is reserved names. Attribute names that start with `:triplex/` or `:_tx/`, and IDs that start with `_triplex/`, belong to the store itself. The actor and command ID you give a save, for example, are stored under `:_tx/` names. A save that writes to one is refused:
+Every check happens before anything is written, so a save is either committed whole or not at all. The last check runs only when you pass the `enforce` option, with the rules you want checked, and it refuses a save that would add a violation of one of those rules or make an existing one worse. A violation that was already there and that the save does not touch does not refuse it. [Manage entity types in code](/entity-types-in-code#checked-saves) covers it. One check we have not tried yet is reserved names. Attribute names that start with `:triplex/` or `:_tx/`, and IDs that start with `_triplex/`, belong to the store itself. The actor and command ID you give a save, for example, are stored under `:_tx/` names. A save that writes to one is refused:
 
 <<< @/snippets/guide/saving.ts#reserved
 
@@ -511,14 +508,14 @@ WriteError - Write targets reserved Triplex system namespace: attribute :_tx/act
 
 This protects the record of each save. No save, by mistake or on purpose, can change the actor or command ID that the store recorded for another save.
 
-Here is every refusal a save can give you through the SDK. Read the last column first: only `CommandAlreadyCommittedError` means your change is already stored, and for every other refusal you change the save before you send it again.
+Here are the refusals you will meet most often when you save through the SDK. Read the last column first: only `CommandAlreadyCommittedError` means a save with your command ID is already stored, and for every other refusal you change the save before you send it again. `transact` can also fail with a `ReadError`, when the store cannot read what it needs for its checks, and the Datomic store has outcomes of its own; [Error codes](/error-codes) lists them with what to do about each.
 
 | Error                          | Why the save was refused                                                                                                             | What to do                                                                         |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
 | `InvalidTripleError`           | A value the store cannot keep exactly, as listed in [Value types](/value-types).                                                     | Fix the value.                                                                     |
 | `TransactionConflictError`     | A precondition no longer holds. `entityId` or `tripleId` names what changed.                                                         | Read again and build a new save from the fresh read.                               |
-| `CommandAlreadyCommittedError` | The command ID already belongs to a committed save.                                                                                  | Treat the change as done. `transactionByCommand` returns the original save.        |
-| `ConstraintViolationError`     | The save passed constraints with the `enforce` option and would break one of them.                                                   | Change the save so that it keeps the constraint.                                   |
+| `CommandAlreadyCommittedError` | The command ID already belongs to a committed save.                                                                                  | If the ID was used for this change only, treat the change as done. Otherwise compare the original save, from `transactionByCommand`, with your change. |
+| `ConstraintViolationError`     | The save passed rules in its `enforce` option and would add a violation of one of them, or make an existing one worse.               | Change the save so that it keeps the rule.                                         |
 | `WriteError`                   | An empty or over-long command ID, a `TripleLive` precondition without its `retract`, a reserved name, or an outcome that is unknown. | Read the message. For an unknown outcome, look the command ID up before resending. |
 
 A save is meant for one change, not for loading data in bulk. On the Datomic store, the request that carries one save can be at most 4 MiB, and a larger one is refused before it is sent.
@@ -571,7 +568,7 @@ The save committed at position 90. The transaction ID and record time change on 
 | `ok`        | `true` when the save is stored.                                                                      |
 | `receipt`   | The save's `txId`, `position` and `recordedAt`, and the `commandId` you sent, without the prefix.    |
 | `position`  | The save's position.                                                                                 |
-| `records`   | The subject's current facts after the save.                                                          |
+| `records`   | The facts of the subject's root record, read at the save's position and the playground's today.     |
 | `duplicate` | `false` when this request made the save, and `true` when it returned the receipt of an earlier save. |
 | `timings`   | How long the request took, and where the time went.                                                  |
 
@@ -590,7 +587,7 @@ $ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expecte
 {"records":[],"receipt":null,"position":null,"ok":false,"error":{"code":"InvalidInput","message":"Invalid request.changes.:subject/status"}}
 ```
 
-A refused request has `ok: false`, no receipt and no position, and an `error` with a `code` and a `message`. The message gives the path to the field that was refused. From here on we print only the `error`.
+A refused request has `ok: false`, no receipt and no position, and an `error` with a `code` and a `message`. The message gives the path to the field that was refused. Every refusal with a 400, 404 or 409 status is decided before anything is written. From here on we print only the `error`.
 
 Earlier the SDK committed an empty save at position 3. The playground refuses one:
 
@@ -634,7 +631,7 @@ $ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expecte
 
 Each example uses its own command ID. For a valid request about a known subject, the playground looks up the command ID before checking the position. If you reused `docs-note-1` after running the complete save above, the two position examples would return `CommandReused`.
 
-When the subject changes after your read, the API returns the same `StaleSave` code with the message `The subject's facts changed after this read. Read current values and retry.` This can come from the `TransactionConflictError` we saw in [Preconditions](#preconditions). The position is still 90.
+When the subject changes after your read, the API returns the same `StaleSave` code with the message `The subject's facts changed after this read. Read current values and retry.` This can come from the `TransactionConflictError` we saw in [Preconditions](#preconditions), and also from a write conflict inside Datomic, so read again before you retry either way. The position is still 90.
 
 ```console
 $ api current "$S" | jq '.position'
@@ -657,7 +654,7 @@ $ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expecte
 {"code":"StaleSave","message":"The subject's facts changed after this read. Read current values and retry."}
 ```
 
-Here is every code that `save` can return about the save itself, with its HTTP status. Your program should branch on the code, not on the message:
+Here are the codes that `save` can return about the save itself, with their HTTP status. Your program should branch on the code, not on the message:
 
 | Status | Code              | Why it happens                                                                                 | What to do                                                                                          |
 | ------ | ----------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -667,7 +664,8 @@ Here is every code that `save` can return about the save itself, with its HTTP s
 | 409    | `FuturePosition`  | `expectedPosition` is ahead of the database.                                                   | Read `current` again and use its `position`.                                                        |
 | 409    | `StaleSave`       | The subject changed after the read at `expectedPosition`, or did not exist at that position.   | Read `current` again and send a new save. The refused one stored nothing, its `commandId` included. |
 | 409    | `CommandReused`   | The `commandId` already belongs to a save with different content.                              | Give the new change its own `commandId`.                                                            |
+| 500    | `BackendError`    | Something in the stack failed. This can happen after the save committed, for example while the playground reads the subject back. | Send the exact same request again with the same `commandId`. If the save committed, you get its receipt with `duplicate: true`; if not, the request is handled as a new save. |
 
-These are the same ideas we met in the SDK: a precondition that no longer holds, and a command ID that is already taken. The codes that any action can return, such as a request that is too large, are in [Error codes](/error-codes).
+The first six codes are refusals: nothing was written. `BackendError` is the one code that does not tell you whether the save happened, and it has `receipt: null` and `position: null` even when the save did commit. That is the lost reply from [Command IDs](#command-ids), and the same command ID resolves it. These are the same ideas we met in the SDK: a precondition that no longer holds, a command ID that is already taken, and an outcome you settle by resending with the same ID. The codes that any action can return, such as a request that is too large, are in [Error codes](/error-codes).
 
 Every fact we saved on this page applied from the moment of its save, apart from the playground's save 85, whose dates we only glanced at. A fact can say when it became true and when it stopped being true, and that is the subject of [Valid time and record time](/valid-time-and-record-time).

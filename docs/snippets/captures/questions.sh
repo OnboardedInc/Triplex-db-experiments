@@ -82,6 +82,7 @@ echo "$N" | jq -cR 'gsub("-";"+") | gsub("_";"/") | @base64d | fromjson | {route
 C=""
 while :; do
   R=$(ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"limit":4' "$C")
+  echo "$R" | jq -r 'select(.route.restarted) | "restarted on the sweep: discard the pages above"'
   echo "$R" | jq -c '[.rows[].id | ltrimstr("acct/deep-1/")]'
   C=$(echo "$R" | jq -r '.next // empty')
   [ -z "$C" ] && break

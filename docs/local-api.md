@@ -61,8 +61,8 @@ The [gateway](/architecture) sends the database request to Datomic.
 | `ok`       | Whether the action succeeded.                                                                                                                                                                                                                                     |
 | `records`  | Results of the action. A fact row has `entityId`, `attribute`, `value`, `validFrom`, `validTo`, `assertionId` and `recordedPosition`.                                                                                                                             |
 | `position` | The recorded position of the answer, or `null`.                                                                                                                                                                                                                   |
-| `receipt`  | Confirmation that a transaction, a single unit of changes, committed. A save receipt has `txId`, `position`, `recordedAt` in milliseconds since 1970-01-01 UTC, and your `commandId`. Other operations can return `null`.                                         |
-| `timings`  | `totalMs` and any collected client, gateway, transactor, storage and peer-wait times. A transactor commits writes. Peer-wait time is time a gateway waits to see a commit. `traceId` identifies a recorded trace when available. Missing measurements are `null`. |
+| `receipt`  | Confirmation that a transaction, a single unit of changes, committed. A save receipt has `txId`, `position`, `recordedAt` in milliseconds since 1970-01-01 UTC, and your `commandId`. A policy run and a removal return receipts of their own shapes, and actions without a receipt return `null`. |
+| `timings`  | `totalMs`, plus the client and gateway times that were collected, and `transactorMs` from the transactor's own timing when a commit ran. The gateway time can add up several gateway calls. `peerWaitMs` is the time the client spent in transaction calls, and `storageMs` is always `null` in 0.1. `traceId` identifies a recorded trace when available. Missing measurements are `null`. |
 | `error`    | A machine-readable `code` and a text `message` on failure.                                                                                                                                                                                                        |
 
 ## Values the small data set returns
@@ -77,7 +77,7 @@ On the fresh small data set, `current` for `acct/deep-1/pl:00000001` returns the
 ## Save and receipt recovery
 
 1. Send `POST /api/save` with the subject, the position returned by `current` as `expectedPosition`, and a new `commandId` for each intended save.
-2. Set `changes`, for example `{":subject/note":"Synthetic-gate-edit",":subject/status":"Review"}`. On a fresh playground the save returned both values in `records` and a receipt at position 90.
+2. Set `changes` to new values for one or more of `:subject/note`, `:subject/status` and `:subject/role`, for example `{":subject/note":"Synthetic-gate-edit",":subject/status":"Review"}`. `:subject/status` takes `Active` or `Review`. Any other field or value is refused by the request schema before anything is written. The reply's `records` hold all of the root record's facts read back at the saved position; on a fresh playground this save returned a receipt at position 90, and the output below selects the two changed fields.
 3. Send the same JSON again to recover the receipt. To see both replies together, use `POST /api/duplicate` with a fresh `commandId` and the latest `expectedPosition`. The two attempts return the same receipt at position 91.
 
 These fields are from the first save, the repeated save, and the two attempts returned by `duplicate`, in that order. Transaction IDs and record times change on a fresh run.
@@ -103,4 +103,4 @@ Each field of the request and the receipt is explained in [Saves and receipts](/
 | Connection loss, timeout or HTTP 500 after a `save` | Resend the exact original save, including `commandId`, `expectedPosition` and `changes`, while the same playground instance is running.    |
 | Uncertain outcome for another write                 | Inspect its result before you send the write again. The behavior of each tool is listed in the [Tool catalogue](/tools).                   |
 
-Every code is listed in [Error codes](/error-codes). After you restart the playground, begin with a new read, because the stop command removes the database.
+[Error codes](/error-codes) explains the action refusals and how to recover from each. The HTTP layer itself can also answer `OriginDenied`, `StopDenied`, `RequestTooLarge`, `InvalidJson`, `RouteNotFound` and `UnsupportedContentType`, which the 400 to 415 row above covers. After you restart the playground, begin with a new read, because the stop command removes the database.

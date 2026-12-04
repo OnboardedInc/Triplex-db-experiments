@@ -210,13 +210,39 @@ const session = Effect.gen(function* () {
   // #endregion on-a-date
 
   // #region notify-correction
-  // A move into Review is an assert of Review that is still open: no end date.
-  const movedToReview = (change: TransactionRecord["changes"][number]) =>
-    isReview(change) && change.validTo === undefined;
-  for (const entry of (yield* store.transactions({ after: 5 })).transactions) {
+  // A move into Review is a change in the answer for the date you care about (here, today):
+  // not in Review before the commit, in Review after it. Replay the feed into a scratch copy
+  // and compare each changed subject's answer before and after every commit.
+  const scratch = new Map<string, Row>();
+  const reviewToday = (entityId: string) => {
+    const now = Date.now();
+    return [...scratch.values()].some(
+      (row) =>
+        row.subject === entityId &&
+        row.attribute === ":subject/status" &&
+        row.value === "Review" &&
+        row.validFrom <= now &&
+        (row.validTo === undefined || now < row.validTo),
+    );
+  };
+  for (const entry of (yield* store.transactions({ after: 0 })).transactions) {
+    const changed = [...new Set(entry.changes.map((change) => change.entityId))];
+    const before = new Map(changed.map((id) => [id, reviewToday(id)]));
+    for (const change of entry.changes) {
+      if (change.op !== "assert") scratch.delete(change.tripleId);
+      else
+        scratch.set(change.tripleId, {
+          subject: change.entityId,
+          attribute: change.attribute,
+          value: change.value?.type === "string" ? change.value.value : String(change.value?.type),
+          validFrom: change.validFrom ?? 0,
+          ...(change.validTo === undefined ? {} : { validTo: change.validTo }),
+        });
+    }
+    if (entry.position <= 5) continue;
     const loose = entry.changes.filter(isReview).length;
-    const strict = entry.changes.filter(movedToReview).length;
-    console.log("commit", entry.position, "isReview", loose, "movedToReview", strict);
+    const moved = changed.filter((id) => !before.get(id) && reviewToday(id)).length;
+    console.log("commit", entry.position, "isReview", loose, "movedToReview", moved);
   }
   // #endregion notify-correction
 
@@ -286,7 +312,10 @@ const session = Effect.gen(function* () {
   const storedCursor: unknown = "8";
   const text = yield* Effect.flip(store.transactions({ after: storedCursor as number }));
   console.log(text._tag, text.message);
-  const fixed = yield* store.transactions({ after: Number(storedCursor) });
+  const fromColumn = Number(storedCursor);
+  if (!Number.isSafeInteger(fromColumn) || fromColumn < 0)
+    throw new Error(`The stored cursor ${String(storedCursor)} is not a position`);
+  const fixed = yield* store.transactions({ after: fromColumn });
   console.log("after Number()", fixed.transactions.length, fixed.next);
   // #endregion bad-requests
 

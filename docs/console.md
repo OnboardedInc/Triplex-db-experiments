@@ -193,7 +193,7 @@ $ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/not
 ["account","consoleUrl","database","entities","factCount","facts","position","subject","subjectId","timing"]
 ```
 
-`facts`, `subjectId` and the counts are the answer. `position`, `timing`, `database` and `consoleUrl` are on every answer from every tool; a refusal carries only `error`, as you saw on [Error codes](/error-codes). `position` you already know from [Positions and pinned reads](/pinned-reads): it is the state of the database the answer was read from, or for a tool that writes, the position of its commit. The other three go further than the local API does. The API's `timings` gives durations only, while `timing` also lists each request the Console sent, and the API has nothing like `database` or `consoleUrl`.
+`facts`, `subjectId` and the counts are the answer. `position`, `timing`, `database` and `consoleUrl` are on the answers of the tools that ran; a refusal carries only `error`, as you saw on [Error codes](/error-codes), and a tool that is not available on a connection answers with `available: false` and a reason instead. `position` you already know from [Positions and pinned reads](/pinned-reads). For a read pinned to a position it is that position, for a read of the latest state it is the head the answer was read at, and for a tool that writes it is the position of its commit. Two tools report it differently. A read pinned by `recordedAt` reports the head in `position` and describes the state it actually read in `basis`, and the removal example reports the account database's head in `position` and the removal itself in `removalPosition`. So before you store a `position` to repeat a read, check that it is the one the read used. The other three fields go further than the local API does. The API's `timings` has durations, any of which can be `null`, and a `traceId`; `timing` also lists each request the Console sent, and the API has nothing like `database` or `consoleUrl`.
 
 `timing` shows how many requests the tool sent to the gateways and which ones. Read a whole subject and list them:
 
@@ -202,7 +202,7 @@ $ tool read_subject '{"root":"acct/deep-1/pl:00000001"}' | jq -c '.timing | {req
 {"requests":2,"routes":["/v1/db/{db}/basis","/v2/db/{db}/reach"]}
 ```
 
-Two requests: `basis` asks the read gateway for its latest position, and `reach` reads every record of the subject at that position in one go. That is why a subject read costs the same whether the subject has two records or two hundred. Now read three subjects together with `read_many_subjects`:
+Two requests: `basis` asks the read gateway for its latest position, and `reach` reads every record of the subject at that position in one go. So a subject read takes two requests whether the subject has two records or two hundred. The work inside those requests still grows with the subject: the gateway reads and returns every row it reaches, and it stops at its own limits for one read. Now read three subjects together with `read_many_subjects`:
 
 ```console
 $ tool read_many_subjects '{"account":"deep-1","subjects":[1,2,3]}' \
@@ -247,7 +247,8 @@ $ tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note"
 {"position":89,"consoleUrl":"http://127.0.0.1:4187/accounts/deep-1/subjects/1?position=89"}
 ```
 
-Now the link ends in `?position=89`, and it opens position 89 however far the playground moves on. Change one thing and pin an older position:
+<!-- recheck after DX-FIX1 -->
+Now the link ends in `?position=89`, and it opens subject 1 at position 89, at the valid time the read used, however far the playground moves on. Change one thing and pin an older position:
 
 ```console
 $ tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note","basis":{"position":46}}' \
@@ -255,9 +256,11 @@ $ tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note"
 {"position":46,"value":"Log-0sbyl5n","consoleUrl":"http://127.0.0.1:4187/accounts/deep-1/subjects/1?position=46"}
 ```
 
+<!-- recheck after DX-FIX1 -->
 Open that link and the browser shows the subject as it stood at position 46, with the note `Log-0sbyl5n`, not today's `Log-11a2vw8`. This is why a pinned link is useful: when a script or an agent tells you what it found, the link opens the same state it read, even after the data has changed. An agent that says "subject 1's note was `Log-0sbyl5n`" and gives you this link has given you a way to check it. If you want that from an agent every time, ask it to pass `basis.position` on its reads.
 
-You do not have to pin `read_many_subjects`. Its link always carries the position, because the whole point of that tool is that its subjects were read together at one position:
+<!-- recheck after DX-FIX1 -->
+You do not have to pin `read_many_subjects`. Its link always carries the position, because the whole point of that tool is that its subjects were read together at one position. The link opens the account's page at that position, not a page of the three subjects:
 
 ```console
 $ tool read_many_subjects '{"account":"deep-1","subjects":[1,2,3]}' | jq -r '.consoleUrl'
@@ -305,7 +308,7 @@ So a pinned read either returns the state at exactly that position or returns no
 
 ## Tools that change data
 
-You saw on [Corrections and retirements](/corrections-and-retirements) and again on [Error codes](/error-codes#refusals-from-the-console-tools) that `tool` cannot call a tool that changes data. Any of the seven, sent from curl, is refused with HTTP status 403 and the code `OriginRequired`, before the Console reads the request body, so nothing is written. Here is why, and what it protects.
+You saw on [Corrections and retirements](/corrections-and-retirements) and again on [Error codes](/error-codes#refusals-from-the-console-tools) that `tool` cannot call a tool that changes data. Any of the seven, sent with the `tool` helper or any other request that has no `Origin` header, is refused with HTTP status 403 and the code `OriginRequired`, before the Console reads the request body, so nothing is written. Here is why, and what it protects.
 
 The check is on the request's `Origin` header. When a web page sends a `POST` to another site, the browser adds `Origin` and fills in the address of the page that sent it. curl sends no `Origin` at all. The Console's HTTP server uses the header in two ways. A request with no `Origin` may read but not write; that is the case for your terminal. A request whose `Origin` is any page other than the Console's own is refused outright, even for a read. Pretend to be another site and ask for subject 1:
 
@@ -350,7 +353,7 @@ $ tool change_feed '{"after":0,"limit":200,"actor":"assistant"}' | jq -c '{actor
 {"actor":"assistant","transactions":0,"next":89}
 ```
 
-None yet. Keep this call. After you let an agent work on the playground, run it again, and it lists every commit the agent made, each with its changes, in order. You do not have to rely on the agent's own account of what it did.
+None yet. Keep this call. After you let an agent work on the playground, run it again, and it lists the commits saved with the actor `assistant`, each with its changes, in order. One page reads at most 200 commits, so follow `next` until it is `null` to see them all. The actor names the kind of caller, not one agent or one session, so use the command IDs and subjects in the list to pick out a particular change. Two kinds of change are not in this list: creating and publishing a version are saved with the actor `triplex/config-store`, and the removal example writes to its own database. Within those limits, you do not have to rely on the agent's own account of what it did.
 
 For a shorter answer, ask the feed for a summary by subject instead of a list of commits. Given the position you started from, it names every subject that changed after it:
 
@@ -366,7 +369,7 @@ Nothing has changed since position 89. Note the head before an agent session, ru
 Before you use the writing tools, know three things about them. They come from the tools' code; showing their output here would mean changing the playground:
 
 - **Each change is guarded by the record's current state.** `save_facts` reads the record's current facts and commits only if none of them changed in between. If another save got there first, the commit is refused and you read again, as with the precondition on [Saves and receipts](/saves-and-receipts).
-- **Each call makes a new command ID, except on `create_entity`.** The Console generates a fresh ID, `demo:save:` followed by a random UUID, on every call, so calling `save_facts` twice saves twice. If a reply is lost, read the record's journal with `change_feed` and its `entity` field before you send the change again. `create_entity` is the one write tool that takes a `commandId` of your own, and a repeat is refused with `CommandAlreadyCommitted`, as [Error codes](/error-codes#saves-through-the-console-tools) shows. The local API's `save` also lets you choose the command ID, so resending it is safe.
+- **`save_facts`, `correct_past_value` and `retire_fact` make a new command ID on every call.** The Console generates a fresh ID, such as `demo:save:` followed by a random UUID, so calling `save_facts` twice saves twice. If a reply is lost, read the record's journal with `change_feed` and its `entity` field before you send the change again. Finding the change settles it; not finding it does not, while the first call could still arrive. `create_entity` is the one write tool that takes a `commandId` of your own, and a repeat is refused with `CommandAlreadyCommitted`, as [Error codes](/error-codes#saves-through-the-console-tools) shows. `define_entity_type` and `move_live` save configuration commits without a command ID, and `remove_on_request` runs the playground's removal example under its own fixed command ID. The local API's `save` also lets you choose the command ID, so resending it is safe.
 - **The reply checks itself.** `save_facts` returns the receipt (`txId`, `position`, `recordedAt`, `actor` and the command ID), then reads the values back at the receipt's position and returns them as `readback`, with `readbackMatches` set to `true` when they are what was sent. An agent can confirm its own save from the reply, without a second call.
 
 On the playground's subjects, `save_facts` takes text values of 1 to 500 characters, and refuses an empty or longer value with `InvalidValue`. It takes at most 20 attributes per call. It also refuses the store's own attributes, such as names that start with `:db/` or `:triplex`, with `InvalidAttribute`.
@@ -381,7 +384,7 @@ To reach our subject:
 2. In **Go to subject**, enter `1` and choose **Open**. You arrive at `/accounts/deep-1/subjects/1`, the address the second link in [Console links](#console-links) pointed at.
 3. The subject page has five tabs: **Facts**, **History**, **Both time axes**, **Journal** and **Derivations**. **Read as subject** is on, so **Facts** shows both records we found with `read_subject`, the root and the directory.
 
-Every screen is made from tool calls, and nothing else. The page asks the Console server the same `POST /api/tools/<name>` you send with `tool`. This table shows which tool each screen calls, so you know which curl command gives you the same data:
+Every screen gets its data from tool calls. The page asks the Console server the same `POST /api/tools/<name>` you send with `tool`; besides those, the browser loads only the connection details and the tool catalogue, from `/api/connection` and `/api/catalogue`. This table shows which tool each screen calls, so you know which curl command gives you the same data:
 
 | Screen                       | Tool it calls                       |
 | ---------------------------- | ----------------------------------- |
@@ -402,7 +405,7 @@ Above every answer there is an answer line: **Position**, **Store**, **Round tri
 
 | Label        | Reply field          | What it measures                                             |
 | ------------ | -------------------- | ------------------------------------------------------------ |
-| Position     | `position`           | The state the answer was read from, or the commit's position |
+| Position     | `position`           | The reply's `position`: for most reads the state the answer was read from, for a write the commit's position |
 | Store        | `timing.serverMs`    | Time spent in the gateways, summed over the requests         |
 | Console      | `timing.consoleMs`   | Time the Console server spent working out the answer itself  |
 | Round trip   | `timing.roundTripMs` | Elapsed time on the machine running the Console server       |
@@ -410,7 +413,7 @@ Above every answer there is an answer line: **Position**, **Store**, **Round tri
 
 At the right end of the answer line is **Ask your assistant**. It opens two things: **Say this**, a sentence you could give an agent, and **It calls**, the exact tool name and input behind what is on screen, with **Copy sentence** and **Copy call** buttons. Copy the call and you can run the same read with `tool` in your terminal. This is the quickest way to turn something you found by clicking into a script or an agent instruction.
 
-Changing a fact in the browser goes through one sheet. On a record's page, choose **Change a fact**. The **Form** tab asks for an **Action** (**Change the value** or **Retire the fact**), the **Attribute**, the **New value (text)**, and **Valid from**: **now**, or **a past date (a correction)**. That one form covers three tools: a change from now is `save_facts`, a change from a past date is `correct_past_value`, and a retirement is `retire_fact`. Before you commit, the **Transaction** tab shows the tool call and the exact operations it will commit, including the retraction of the old fact and its replacement with an end date. **Commit** sends it, and a notification shows the receipt.
+Changing a fact in the browser goes through one sheet. On a record's page, choose **Change a fact**. The **Form** tab asks for an **Action** (**Change the value** or **Retire the fact**), the **Attribute**, the **New value (text)**, and **Valid from**: **now**, or **a past date (a correction)**. That one form covers three tools: a change from now is `save_facts`, a change from a past date is `correct_past_value`, and a retirement is `retire_fact`. Before you commit, the **Transaction** tab shows the tool call and a preview of its operations, including the retraction of the old fact and its replacement with an end date. The preview is built from the facts on screen and your browser's clock. When you choose **Commit**, the server works the operations out again from the record's facts at that moment and the playground's clock, and checks that the facts it read have not changed before it commits; for a past correction the operations it commits can therefore differ from the preview. A notification shows the receipt.
 
 A change in the browser is a real commit to your playground. The head moves past 89, and the outputs on earlier pages will no longer match yours if you rerun them. `pnpm playground stop` followed by `pnpm playground start` gives you a fresh playground at position 89 again.
 
@@ -540,6 +543,7 @@ $ curl --silent http://127.0.0.1:4187/api/catalogue \
 {"name":"save_facts","readOnlyHint":false}
 ```
 
+<!-- recheck after DX-FIX1 -->
 The API's server has one mark that is wrong in Triplex 0.1. Compare `save` with `erase`:
 
 ```console

@@ -82,11 +82,11 @@ $ tool query '{"query":{"find":["?s"],"where":[["?s",":subject/status","Review"]
 {"position":76,"held":[1,4,7,10,13,16]}
 ```
 
-Six subjects were held that morning, and one stored position is enough to reproduce the whole run later. Every subject in the list was read at the same position, so the list cannot mix subjects read before some save with subjects read after it.
+Six subjects were held that morning. One stored position covers every subject in the run, so keep it with the run's valid time and the decision rule, and you can repeat the whole run later. Every subject in the list was read at the same position, so the list cannot mix subjects read before some save with subjects read after it.
 
 ## Changes after the decision
 
-Now the subject moves on. The journal lists every save that changed subject 1, so ask it for the ones after position 76 and the fields each of them set:
+Now the subject moves on. The journal lists the saves that changed subject 1, and the `history` action returns up to 24 of them on a page; subject 1 has six, so they all fit on the first page. Ask it for the ones after position 76 and the fields each of them set:
 
 ```console
 $ api history "$S" | jq -c '.records[] | select(.position > 76) | {position, fields: ([.changes[] | select(.op == "assert") | .attribute] | unique)}'
@@ -216,11 +216,11 @@ b7fd03b7457bce1048e0213a4b060528a45b1576cb3bf91c125c9262f96ef55c  -
 b7fd03b7457bce1048e0213a4b060528a45b1576cb3bf91c125c9262f96ef55c  -
 ```
 
-The hashes match, over all 168 facts. We hashed only `records` because the rest of the reply changes between requests: `timings` is different every time, and `currentPosition` and `diff` describe the head, which moves whenever anyone saves. The read at the stored position does not move.
+The hashes match, over all 168 facts. Your hash will have a different value from the one shown, because a fresh playground gives its facts new assertion IDs and those IDs are part of each record, but your two lines will match each other. We hashed only `records` because the rest of the reply changes between requests: `timings` is different every time, and `currentPosition` and `diff` describe the head, which moves whenever anyone saves. The read at the stored position does not move.
 
 That makes a hash useful in its own right. Compute one when the decision is made and keep it next to the position, and anyone can later confirm, by reading again and comparing one string, that the facts in front of them are the facts the decision saw. Compute it from fields you choose, in an order you fix, rather than from a reply's raw JSON, so that a change to a reply's format does not change the hash.
 
-The answer does not depend on which route you read it by, either. The playground's `earlier` action asks the Datomic read gateway for rows by entity ID, through its `/v1/db/{db}/read` route. The Console's `read_subject` starts from the subject and follows its references, through a different route that its reply names in `timing`. Ask each one for the status at the stored position and valid time:
+The answer does not depend on which route you read it by, either, as long as both reads include the fact you care about. The two routes do not return the same set of records. The playground's `earlier` action asks the Datomic read gateway for rows by entity ID, for a fixed list of the playground's entities, through its `/v1/db/{db}/read` route. The Console's `read_subject` starts from the subject and follows its references, and returns the records it reaches, through a different route that its reply names in `timing`. Both include the subject's status, so ask each one for the status at the stored position and valid time:
 
 ```console
 $ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
@@ -231,7 +231,7 @@ $ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/sta
 {"status":["Review"],"routes":["/v2/db/{db}/reach"]}
 ```
 
-Both say `Review`, while the head is 13 commits past position 76. This holds because a later commit always gets a higher position, nothing can be added at or below a position that already exists, and Datomic never changes a past transaction. [Positions and pinned reads](/pinned-reads) shows the same guarantee with saves made between two reads, on a store of our own. The one exception is a removal on request, which we list under [Limits in 0.1](#limits-in-0-1).
+Both say `Review`, while the head is 13 commits past position 76. This holds because a later commit always gets a higher position, nothing can be added at or below a position that already exists, and a Triplex save never changes an earlier commit. [Positions and pinned reads](/pinned-reads) shows the same guarantee with saves made between two reads, on a store of our own. The one exception is a removal on request, which we list under [Limits in 0.1](#limits-in-0-1).
 
 The mistake that usually shows up here comes from storage. If your decisions table keeps the position in a `bigint` column, your database driver may hand it back as a string. node-postgres, for one, returns PostgreSQL `bigint` columns as strings unless you configure it otherwise, and the string goes into the request unchanged:
 
@@ -340,7 +340,7 @@ $ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-03T00:00
 {"current":["Active"],"trueThenAsKnownNow":["Active"],"believedThen":["Review"]}
 ```
 
-`believedThen` still says `Review`: on February 3, with the records as they stood after commit 76, the status was `Review`, and the hold followed the rule. `trueThenAsKnownNow` now says `Active`, so a decision record that kept only the date would make the February 3 hold look like a mistake. Both answers are true. One is what the store holds today about February 3, and the other is what the check could see on February 3. An audit of the decision needs the second, and only the position gives it to you. [Backdated corrections](/backdated-corrections) follows a correction like this one from start to finish.
+`believedThen` still says `Review`: on February 3, with the records as they stood after commit 76, the status was `Review`, and the hold followed the rule. `trueThenAsKnownNow` now says `Active`, so a decision record that kept only the date would make the February 3 hold look like a mistake. Both answers are true. One is what the store holds today about February 3, and the other is what the check could see on February 3. An audit of the decision needs the second, the state as it was recorded when the check ran. The position names that state exactly. A record time can also name it, but several commits can share one record time, as 46 of them do on this playground, so a record time can take in commits that came after the check, and the position cannot. [Backdated corrections](/backdated-corrections) follows a correction like this one from start to finish.
 
 ## Keeping the position in application code
 
@@ -427,6 +427,6 @@ These are the limits that apply to reproducing a read in Triplex 0.1:
 | A position names a state of one database.                                                             | A fresh playground loads the same starting data at the same positions, but anything you saved on an earlier run is gone. A position you kept from that run is refused if it is past the new head, or names a different state. See [Positions and pinned reads](/pinned-reads). |
 | A removal on request replaces the removed value with a marker, also at earlier positions.             | A reproduced read can contain a marker where the decision saw a value. The playground keeps its removal example in a separate small database, so it does not affect the reads on this page. See [Protected fields and removal on request](/removal).                           |
 | A position fixes the facts, not your rule.                                                            | Keep the rule's ID or version beside the position if the rule can change. A Console rule's ID also changes when a new configuration version is published.                                                                                                                      |
-| `evaluate_derivation` accepts patterns, comparisons and `not` only.                                   | A rule whose query uses `or`, Datalog `rules` or `aggregate` is refused with `QueryRefused`. Rewrite it with `not`, or as one derivation per alternative.                                                                                                                      |
+| `evaluate_derivation` accepts patterns, comparisons and `not` only.                                   | A rule whose query uses `or`, Datalog `rules` or `aggregate`, or a pattern with a fourth part that binds the transaction, is refused with `QueryRefused`. Write a condition that `not` can express with `not`; otherwise use one derivation per alternative.                       |
 
 To go further, [Valid time and record time](/valid-time-and-record-time) explains the two time axes that the stored `validAt` and position pick from, and [Journal and field history](/history) shows how to list every save that changed a subject between the decision and today.

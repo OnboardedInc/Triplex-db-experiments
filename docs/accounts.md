@@ -4,9 +4,9 @@ description: How one database holds every account, how to read the account from 
 
 # Accounts and IDs
 
-By the end of this page you will be able to look at any ID and say which account it belongs to, compare two accounts at exactly the same moment, and write the one check that keeps one customer's records away from another's. Read that last part closely. The store does not make that check for you, and without it any caller that can reach the store can read and change every account's records.
+By the end of this page you will be able to look at any ID and say which account it belongs to, compare two accounts at exactly the same moment, and write the check your host makes on every read and save so that one customer cannot reach another's records. Read that last part closely. The store does not make that check for you, and without it any caller that can reach the store can read and change every account's records.
 
-If you have built a multi-tenant application on SQL, you probably expect an `account_id` column on every table, a `WHERE account_id = ?` on every query, and perhaps row-level security in the database. Triplex has no account column. The account is the first part of every ID, and everything that works per account (listing records, asking questions, filtering the change feed) reads it from there.
+If you have built a multi-tenant application on SQL, you probably expect an `account_id` column on every table, a `WHERE account_id = ?` on every query, and perhaps row-level security in the database. Triplex has no account column. In the playground, and in the ID scheme we recommend, the account is the first part of every ID, and everything that works per account (listing records, asking questions, filtering the change feed) reads it from there. The SDK itself accepts any string as an ID, so the prefix is a convention your application keeps, not a rule the store enforces, as you will see further down.
 
 ## Accounts
 
@@ -38,7 +38,7 @@ $ tool read_subject '{"root":"acct/deep-1/directory"}' | jq -c '.facts[] | {attr
 {"attribute":":account/test","value":true}
 ```
 
-The display name lives here, once. `:account/test` is `true` on all five playground accounts, which hold only invented data. Because subjects refer to this record rather than copying the name, renaming an account is one save to one record.
+The display name lives here, once, for any read that follows the reference. `:account/test` is `true` on all five playground accounts, which hold only invented data. Because subjects refer to this record rather than copying the name, renaming an account in the store is one save to one record. The playground's `accounts` action is the exception: it takes its names from the playground's fixed list of the accounts it generated, so it would keep showing the old name.
 
 You can see the reference at work when you read a subject with `read_subject`. The tool follows references, so the account's record comes back with the subject. Read subject 1 of `wide-2`:
 
@@ -216,7 +216,7 @@ At 84 both subjects are in review. At 85 the `deep-1` subject is active and the 
 
 ## The account in an ID
 
-The ID is what keeps the accounts apart. Every ID in an account starts with `acct/`, the account's `id`, and a slash. List the first two subjects of `wide-2` and compare them with the `deep-1` subjects on the [Introduction](/getting-started) page:
+The ID is what keeps the accounts apart. In the playground, every ID in an account starts with `acct/`, the account's `id`, and a slash, and the routes that work per account look only at IDs with that prefix. List the first two subjects of `wide-2` and compare them with the `deep-1` subjects on the [Introduction](/getting-started) page:
 
 ```console
 $ api subjects '{"accountId":"wide-2","limit":2}' | jq -c '.records[]'
@@ -293,7 +293,7 @@ $ tool list_ids '{"account":"small-3","prefix":"","limit":5}' | jq -c '.route | 
 {"how":"One ordered range read of the store's ID index inside acct/<account>/<prefix>, nothing read per subject.","entriesExamined":5}
 ```
 
-Five entries examined for five IDs returned. Listing one account's records is one read of one range of the index, and the other four accounts are never touched, however large they are. Now change one thing and add a prefix, `pl:`:
+Five entries examined for five IDs returned. Listing one account's records is one read of one range of the index, and it does not read the other four accounts' entries, however many they have. Now change one thing and add a prefix, `pl:`:
 
 ```console
 $ tool list_ids '{"account":"small-3","prefix":"pl:","limit":4}' | jq -c '{ids: [.ids[] | sub("acct/small-3/"; "")], entriesExamined: .route.entriesExamined}'
@@ -328,7 +328,7 @@ Still four entries for four IDs. The read started at `acct/small-3/pl:` and did 
 <text x="30" y="340" style="font-size:13px;fill:var(--vp-c-text-2)">Solid box: the range for account small-3. Dashed box: the range for its pl: records.</text>
 </svg>
 
-Each account is one block of the index, and each kind is a smaller block inside it. A listing or a question starts at the top of its block and stops at the bottom, so the size of the other accounts makes no difference to it. This is why the account comes first in an ID and the kind comes second.
+Each account is one block of the index, and each kind is a smaller block inside it. A listing starts at the top of its block and stops at the bottom, so it does not read through the other accounts' entries. Questions across subjects stay inside one account too, although some of them read a separate index of attribute values instead of this one. What the account prefix keeps apart is the data a read looks at, not the machines: every account shares one database and the same servers, so a very busy account can still slow the others down. This is why the account comes first in an ID and the kind comes second.
 
 A prefix is matched as text, one character at a time, and that is occasionally surprising. Ask `wide-2` for the prefix `pl:0000001`, one digit short of a full subject number:
 
@@ -373,7 +373,7 @@ $ tool list_accounts '{}' | jq -r '.source'
 the sealed roster checked at bring-up (pass checkDirectories to read each account's directory entity live)
 ```
 
-The roster is the playground's own list of the five accounts it generated. Both the API and the Console check requests against it before they reach the store. Go around the roster by giving `read_subject` a raw ID with `root`, in an account nobody created:
+The roster is the playground's own list of the five accounts it generated. The API and the Console check requests that name an account and a subject number against it before they reach the store. The Console also takes a raw record ID, and that request does not go through the roster at all. Give `read_subject` a raw ID with `root`, in an account nobody created:
 
 ```console
 $ tool read_subject '{"root":"acct/nope/pl:00000001"}' | jq -c '{subjectId, factCount}'
@@ -449,7 +449,7 @@ We read two facts, `wide-2` committed at position 4, and our conditional save st
 TransactionConflictError
 ```
 
-This time it is refused, because the `deep-1` subject itself changed at position 5. The playground's `save` action works the same way. Its `expectedPosition` says which read the save was built from, and the check is on that subject's facts, so saves in other accounts never make it stale.
+This time it is refused, because the `deep-1` subject itself changed at position 5. The playground's `save` action works the same way. Its `expectedPosition` says which read the save was built from, and the check is on that subject's root record, so a save that changes only other records, in this account or another, does not make it stale. The playground also reports some write conflicts inside Datomic as `StaleSave`, so when you get one, read again before you retry.
 
 Now save to an account nobody ever created:
 
@@ -490,7 +490,7 @@ If you see this error, the ID came from somewhere other than your own naming sch
 
 ## Checking the account in your host
 
-The application that runs the SDK for its users is called the **host**, and checking accounts is the host's job: before any read or save, confirm that the caller is allowed into the account in the ID. Because the account is always the first part of the ID, the check is one regular expression and one comparison, and you can put it in one function that every save goes through.
+The application that runs the SDK for its users is called the **host**, and checking accounts is the host's job. First the host establishes who the caller is and which account they may use; that is your own sign-in and permissions, and the SDK has no part in it. Then, before any read or save, it confirms that every record the request names is in that account. For a save or a direct read, that second check is one regular expression and one comparison per record, because the account is the first part of the ID, and you can put it in one function that every save goes through.
 
 Here is a minimal version. `accountOf` reads the account from an ID, `recordOf` finds the record each operation writes to, and `saveFor` refuses the whole save if any operation is outside the caller's account. A caller from `deep-1` saves to its own subject, then tries a subject of `wide-2` and an ID with no account in it:
 
@@ -513,7 +513,7 @@ acct/wide-2/pl:00000001 is not in account deep-1
 a retract by pattern is not in account deep-1
 ```
 
-The first line is the retract, refused with the record its assertion belongs to. The second is a retract by pattern, the third kind of operation a save can contain. It withdraws every current fact that matches the pattern, and this one, `{ attribute: ":subject/status" }`, matches the status of every subject in every account. A pattern names no record, so `recordOf` cannot place it in an account and the guard refuses it outright. A stricter guard could accept a pattern whose `entityId` is in the caller's account; this one stays short and refuses them all.
+The first line is the retract, refused with the record its assertion belongs to. The second is a retract by pattern, the third kind of operation a save can contain. It withdraws every fact still on record that matches the pattern, whatever its dates, and this one, `{ attribute: ":subject/status" }`, matches the status of every subject in every account. A pattern names no record, so `recordOf` cannot place it in an account and the guard refuses it outright. A stricter guard could accept a pattern whose `entityId` is in the caller's account; this one stays short and refuses them all.
 
 Reads need the same check, and it is shorter, because a read names its record directly. `readFor` does for `entity` what `saveFor` does for `transact`:
 
@@ -524,7 +524,9 @@ Reads need the same check, and it is shorter, because a read names its record di
 acct/wide-2/pl:00000001 is not in account deep-1
 ```
 
-The caller reads its own subject's three attributes and is refused the `wide-2` subject. Queries are the harder case. A query with a variable for the subject answers from every account, as we saw above, so never pass a query from a caller to the store as it is. To ask about a whole account, use a question across subjects: it names one account and reads only inside that account's range of the ID index, as [Questions across subjects](/questions) shows.
+The caller reads its own subject's three attributes and is refused the `wide-2` subject.
+
+These two functions check the records a request names. They do not check what a read returns beyond those records, and three kinds of read can return more. A `reach` follows `ref` values, and a `ref` can point at a record in another account. A query with a variable for the subject answers from every account, as we saw above, so never pass a query from a caller to the store as it is. And a journal entry lists every change in its commit, which can include other accounts, as commit 82 did. For each read your host offers, either check every record in the answer or use a call that is limited to one account. To ask about a whole account, use a question across subjects: it names one account and reads only inside that account, as [Questions across subjects](/questions) shows.
 
 ## Choosing IDs for your own records
 
@@ -570,6 +572,6 @@ You have now met six different IDs across these pages. Here they are in one plac
 | Command ID   | `seed:edit-1580774400000:0`      | Your application, for each intended save | [Saves and receipts](/saves-and-receipts)   |
 | Position     | `89`                             | The store, in commit order               | [Positions and pinned reads](/pinned-reads) |
 
-The assertion ID in the table is the one behind our subject's `:subject/account` fact, recorded at position 6, and the save ID and command ID belong to commit 79, the first column of the grid above.
+The assertion ID and save ID in the table came from one run of the playground, and yours will differ, because the store generates them each time the playground starts. The assertion ID is the one behind our subject's `:subject/account` fact, recorded at position 6, and the save ID and command ID belong to commit 79, the first column of the grid above.
 
 Up to now a subject could hold any fact we cared to save, with any attribute and any value. Next we give records a declared set of attributes, which the store can check a save against when you ask it to, in [Entity types and versions](/entity-types-and-versions).

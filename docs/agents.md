@@ -11,7 +11,7 @@ Console provides tools such as `read_subject`.
 
 | Tools                         | What to configure                                                                            |
 | ----------------------------- | -------------------------------------------------------------------------------------------- |
-| Playground actions over HTTP  | Use the full address labeled **MCP**. It ends in `/mcp`.                                     |
+| Playground actions over HTTP  | Use the full address labeled **MCP**, which ends in `/mcp`, with a client that sends MCP requests as HTTP `POST` and accepts JSON replies. The endpoint has no `GET` event stream and answers `GET` with HTTP 405. |
 | Playground actions over stdio | Run `node` with arguments `["examples/playground/cli.ts", "mcp"]` from the checkout.         |
 | Console tools over stdio      | Run `node` with arguments `["examples/playground/cli.ts", "console-mcp"]` from the checkout. |
 
@@ -74,6 +74,10 @@ Each row is one way for a client to reach the gateway. The first two go through 
 
 1. List the tools with `tools/list`. The input schema in the reply lists the fields that each
    tool accepts. The live playground returned 13 actions and the Console returned 27 tools.
+   Each tool also carries annotations that tell a client whether it changes data.
+   <!-- recheck after DX-FIX1 -->
+   The playground marks the actions that can change data, such as `save`, `publish` and `erase`,
+   as not read-only, and marks `erase` as destructive because it removes a value for good.
 2. Call `current` on either playground connection with these arguments. The `subjectId` field
    holds the subject ID.
 
@@ -82,15 +86,19 @@ Each row is one way for a client to reach the gateway. The first two go through 
    ```
 
 3. Check `structuredContent.ok`, `structuredContent.position` and the `:subject/note` row in
-   `structuredContent.records`. A refused call sets `isError` and includes an error code.
+   `structuredContent.records`. When the action runs and refuses, the reply sets `result.isError`
+   and puts the code in `structuredContent.error`, for example `SubjectNotFound`. A tool name
+   the server does not know gives a JSON-RPC error instead, with no `result`.
 4. Call `read_subject` on Console MCP to read the same note by its root record ID.
 
    ```json
    { "root": "acct/deep-1/pl:00000001", "attribute": ":subject/note" }
    ```
 
-5. Find the note in `facts` in the Console's JSON text reply. Keep the returned `position` and
-   use `consoleUrl` to open the subject's direct route.
+5. Find the note in `facts` in the Console's JSON text reply. Keep the returned `position`.
+   <!-- recheck after DX-FIX1 -->
+   Open `consoleUrl` to see the subject in the Console at the position and valid time the answer
+   was read at.
 
 ## A save through playground MCP and receipt recovery
 

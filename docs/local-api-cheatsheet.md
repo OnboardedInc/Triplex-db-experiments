@@ -4,7 +4,7 @@ description: Every playground action on one page, with a request body you can pa
 
 # Local API cheatsheet
 
-These are the playground's 13 actions on one page, each with a body you can paste. Every action is a `POST` with a JSON body to `/api/<action>` on the playground address. The guide wraps that in a small `api` function, defined in the [Introduction](/getting-started).
+These are the playground's 13 actions on one page, each with the shape of its request body. Most bodies can be pasted as they are; the `native` row says where to get a query. Every action is a `POST` with a JSON body to `/api/<action>` on the playground address. The guide wraps that in a small `api` function, defined in the [Introduction](/getting-started).
 
 ## Request and reply shape
 
@@ -16,8 +16,8 @@ curl --silent -H 'Content-Type: application/json' -d '<body>' http://127.0.0.1:4
 | ----------- | -------------------------------------------------------------------------------- |
 | `ok`        | Whether the action succeeded.                                                    |
 | `records`   | The action's results.                                                            |
-| `position`  | The [position](/pinned-reads) the answer holds for, or `null`.                   |
-| `receipt`   | For a write, `txId`, `position`, `recordedAt` and `commandId`. Otherwise `null`. |
+| `position`  | A [position](/pinned-reads), whose meaning depends on the action, or `null` on a refusal. `current` and `earlier` read their facts at it. For `feed` it is the head when the request arrived, so resume the feed with `nextT`, not with `position`. |
+| `receipt`   | `null` unless the action returns one. A `save` receipt has `txId`, `position`, `recordedAt` and the `commandId` you sent. `release`, which only reads, returns the receipt of the policy run's activation commit. |
 | `timings`   | `totalMs` and the parts that were measured.                                      |
 | `error`     | On a refusal, `code` and `message`. See [Error codes](/error-codes).             |
 
@@ -33,16 +33,16 @@ In the request bodies below, `S` stands for the two fields that name a subject. 
 
 | Action     | Body                                                      | Returns besides `records`                                                            | Refusals                         | Explained in                                                                      |
 | ---------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------- | --------------------------------------------------------------------------------- |
-| `accounts` | `{}`                                                      | Data set times, `examples`, `removalExample`                                         | `InvalidInput`                   | [Accounts and IDs](/accounts)                                                     |
+| `accounts` | `{}`                                                      | Data set times, `examples`, `removalExample`, and the seeded policy run in `firstRelease`, whose `policyRunId` the `release` row takes | `InvalidInput`                   | [Accounts and IDs](/accounts)                                                     |
 | `subjects` | `{"accountId":"deep-1","limit":3}`, optional `offset`     | `nextOffset`                                                                         | `AccountNotFound`                | [Introduction](/getting-started)                                                  |
 | `current`  | `S`                                                       | `validAt`                                                                            | `SubjectNotFound`                | [Subjects and facts](/concepts)                                                   |
 | `earlier`  | `S` plus optional `position` and `validAt`                | `validAt`, `currentPosition`, `diff`                                                 | `SubjectNotFound`                | [Valid time and record time](/valid-time-and-record-time)                         |
 | `history`  | `S` plus optional `snapshotPosition` and `beforePosition` | `nextBeforePosition`                                                                 | `MissingSnapshotPosition`        | [Journal and field history](/history)                                             |
 | `feed`     | `{}` or `{"fromT":"4940"}`, optional `waitMs` up to 2,000 | `fromT`, `nextT`                                                                     | `InvalidCursor`                  | [Change feed](/change-feed)                                                       |
 | `release`  | `S` plus `policyRunId` (or `releaseId` for compatibility) | `policyRunId`, `activationPosition`, `lastAnswerWritePosition`, `schema`, `progress` | `ReleaseNotFound`                | [Manage entity types at runtime](/entity-types-at-runtime#answers-from-both-runs) |
-| `native`   | `{"query":"[:find ...]"}`, optional `position`            | `route`, `totalRows`, `truncated`                                                    | HTTP 400 with the gateway's code | [Tool catalogue](/tools)                                                          |
+| `native`   | `{"query":"<a query string from accounts.examples>"}`, optional `position` | `route`, `totalRows`, `truncated`                                                    | HTTP 400 with the gateway's code | [Tool catalogue](/tools)                                                          |
 
-The `native` action runs read-only Datomic Datalog, which is the database's query language, and it returns at most 200 rows. The `accounts.examples` field contains two queries that you can paste.
+The `native` action runs read-only Datomic Datalog, which is the database's query language, and it returns at most 200 rows. The `accounts.examples` field contains two complete queries; `api accounts '{}' | jq -r '.examples[0].query'` prints the first, ready to put in the body.
 
 ## Write actions
 
@@ -68,14 +68,14 @@ A `save` body looks like this:
 }
 ```
 
-The `changes` field accepts `:subject/note` up to 500 characters, `:subject/role` up to 160 characters, and `:subject/status` as `Active` or `Review`. The `commandId` field accepts letters, digits, `:`, `_` and `-`, up to 100 characters.
+The `changes` field must name at least one field. `:subject/note` takes 1 to 500 characters and `:subject/role` 1 to 160, counted as JavaScript string length, and `:subject/status` takes `Active` or `Review`. An empty string is refused, so this action cannot clear a field. The `commandId` field accepts letters, digits, `:`, `_` and `-`, up to 100 characters.
 
 ## Limits
 
 | Limit                  | Value            |
 | ---------------------- | ---------------- |
 | Request body           | 96,000 bytes     |
-| `subjects` page        | 200 subjects     |
+| `subjects` page        | 100 subjects by default, 1 to 200 |
 | `history` page         | 24 saves         |
 | `feed` page            | 40 log entries   |
 | `native` rows returned | 200              |

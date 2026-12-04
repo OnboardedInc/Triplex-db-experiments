@@ -106,7 +106,7 @@ TypeError: Attribute identity must be a lowercase namespaced keyword such as :em
 
 The constructor runs when your module loads, before anything talks to a store, so a malformed key fails your tests and never reaches a save. The fix is in the message: `:review/outcome`.
 
-If your team will also edit these types in the Console, choose keys the Console accepts too. The Console allows only lowercase letters, digits and `-` in a key, so it rejects `_`, and it reserves keys that begin with `:_`, `:subject/`, `:tenant/`, `:triplex`, `:f/`, `:db/` or `:console/`. The SDK checks neither of those rules, so a key that works in code can be one the Console refuses to edit.
+If your team will also edit these types in the Console, choose keys the Console accepts too. The Console allows only lowercase letters, digits and `-` in a key, so it rejects `_`. It also reserves two keys, `:subject/account` and `:subject/member`, and every key that begins with `:_`, `:tenant/`, `:triplex`, `:f/`, `:db/` or `:console/`. The SDK checks neither of those rules, so a key that works in code can be one the Console refuses to edit.
 
 ## Entity types
 
@@ -192,7 +192,7 @@ error TS2551: Property 'outcom' does not exist on type 'EntityType<"Review", { r
 
 In a document store, a misspelt field name saves a new field that nothing reads, and nothing tells you. Here neither mistake compiles. Look at the type in the second message: the compiler knows that `outcome` is required, holds one value, and is one of two strings, all taken from the definition you wrote, with no generated code in between.
 
-That check belongs to TypeScript alone. At run time `assertion` does not look at the value, so a value that reaches your program as JSON, from a form or another service, has not been checked by anything yet. We deal with that under [Checking values from outside your program](#checking-values-from-outside-your-program).
+That check belongs to TypeScript alone. At run time `assertion` converts the value into its stored form and nothing more: an outcome of `rejected` passed in from untyped code becomes a stored string like any other. So a value that reaches your program as JSON, from a form or another service, has not been checked against the definition yet. We deal with that under [Checking values from outside your program](#checking-values-from-outside-your-program).
 
 The handles also carry the type's demands as ordinary values, which is useful when you build a form or validate an API request from the same definition:
 
@@ -240,7 +240,7 @@ reviews-1 sha256-23a499... 1
 reviews-1 undefined
 ```
 
-The version `reviews-1` was created at position 1, and the second line shows `test` pointing at it and `live` at nothing. The SDK calls the version a snapshot, so its configuration version ID is `first.snapshot.id`. As the last page showed from its record IDs, a version belongs to the whole database, not to one account, so every account's saves are checked against the same definitions.
+The version `reviews-1` was created at position 1, and the second line shows `test` pointing at it and `live` at nothing. The SDK calls the version a snapshot, so its configuration version ID is `first.snapshot.id`. As the last page showed from its record IDs, a version belongs to the whole database, not to one account, so every account can use the same versions. Which rules a particular save is checked against is still that save's own choice, as the next section shows.
 
 ## Checked saves
 
@@ -282,7 +282,7 @@ The save committed at position 3, after the commit that created the version and 
 
 The publish call is the same whichever way you manage types. What changes when the types live in code is where the call sits. Put it in your deploy, after the version is created and its changes have been read, or behind a manual approval step, rather than in your application's start-up code, so that publishing stays a decision someone makes.
 
-You might wonder what happens when two deploys publish at the same moment, for example two services that both run the deploy step as they start. A publish replaces the fact that says where `live` points, and it commits only if that fact is still the one it read. This file, `entity-types-in-code-race.ts`, runs its own session in which every write waits 20 milliseconds, so that two publishes overlap on purpose. `live` starts on `reviews-1`, and two deploys publish `reviews-2` and `reviews-3` at once:
+You might wonder what happens when two deploys publish at the same moment, for example two services that both run the deploy step as they start. When `live` already points at a version, a publish replaces the fact that says where it points, and it commits only if that fact is still the one it read. The very first publish has no such fact to check, so two deploys that both publish while `live` points at nothing can both commit, and the later one wins. This file, `entity-types-in-code-race.ts`, runs its own session in which every write waits 20 milliseconds, so that two publishes overlap on purpose. `live` starts on `reviews-1`, and two deploys publish `reviews-2` and `reviews-3` at once:
 
 <<< @/snippets/guide/entity-types-in-code-race.ts#race
 
@@ -344,7 +344,7 @@ It helps to know exactly where the checks stop, because two of the gaps produce 
 
 It committed at position 5, although review 3 has no outcome. Without the entity type, review 3 is a record with a note and no type, and no rule of `Review` looks at it. If you always spread a handle's `assertion` into an operation that also sets `entityType`, as the other saves on this page do, this cannot happen by accident.
 
-The second gap is values. `enforce` checks the shape of a record: which attributes are present, how many values each holds, and which records they point at. It does not look at the values. Build a fact by hand, without the handle, with an outcome that is not in the list:
+The second gap is values. `enforce` checks the shape of a record: which attributes are present and how many values each holds. It compares values for two rules only: `unique` looks for another record holding the same value, and a reference rule checks the type of the record the value points at. It does not check that a value has the attribute's value type or is one of an enum's listed values. Build a fact by hand, without the handle, with an outcome that is not in the list:
 
 <<< @/snippets/guide/entity-types-in-code-session.ts#unlisted
 
@@ -389,7 +389,7 @@ acct/deep-1/review:00000004 schema $[":review/outcome"] Expected "approved" | "p
 { checked: 2, factsUpTo: 6, storedAt: 7 }
 ```
 
-It found review 4's `rejected` outcome and reported it with the code `schema`. It checked two records, reviews 1 and 4: review 2 was refused and never stored, and review 3 has no type. `factsUpTo` is the position of the facts it read, and `storedAt` shows that the run stored its results as facts, in a commit of its own at position 7. So the result of a check is itself on record: later you can ask which records were invalid under which version, and as of which position. `revalidate` reads every record of every type in the version and pages through the whole journal to find `factsUpTo`, so in Triplex 0.1 treat it as a tool for tests and small stores; it has not been measured on Datomic.
+It found review 4's `rejected` outcome and reported it with the code `schema`. It checked two records, reviews 1 and 4: review 2 was refused and never stored, and review 3 has no type. `storedAt` shows that the run stored its results as facts, in a commit of its own at position 7, so the result of a check is itself on record: later you can ask which records were invalid under which version. `factsUpTo` is the position of the last save the run found in the journal before it started checking. The checks then read the latest facts, not the facts at that position, so a save that commits while `revalidate` runs can show up in the results without being counted in `factsUpTo`. If you need the results to describe exactly the facts at `factsUpTo`, run `revalidate` while your application's saves are paused. `revalidate` reads every record of every type in the version and pages through the whole journal to find `factsUpTo`, so in Triplex 0.1 treat it as a tool for tests and small stores; it has not been measured on Datomic.
 
 ### Pinning a version without enforcing it
 
@@ -401,7 +401,7 @@ A save can pass `configSnapshot` without `enforce`. It looks like a checked save
 8 reviews-1
 ```
 
-It committed at position 8, and its journal entry says it was written under `reviews-1`. Review 5 breaks `reviews-1`, which requires an outcome, so the journal now claims something about the rules that is not true. The last page showed the related mistake of recording a label instead of an ID. Both go away when no code in your application calls `transact` with `configSnapshot` directly, and every typed save goes through a function like `saveTyped`.
+It committed at position 8, and its journal entry says it was written under `reviews-1`. The journal records exactly what the save passed; it never says that a check took place. The trouble comes when someone reads it later: review 5 breaks `reviews-1`, which requires an outcome, and a reader who takes the recorded version as proof that the save was checked will be wrong. So do not treat `configSnapshot` on its own as evidence of enforcement. The last page showed the related mistake of recording a label instead of an ID. Both go away when no code in your application calls `transact` with `configSnapshot` directly, and every typed save goes through a function like `saveTyped`.
 
 ## Changing a rule
 
@@ -687,8 +687,8 @@ Everything on this page is an SDK call your own code makes. The other way to do 
 
 Choose code when your rules belong to your application: they change with features, a reviewer should see each change next to the code that uses it, and you want the compiler to catch a misspelt attribute or a value outside the list. Choose the Console when the operators or customers who define a type are not the engineers who deploy your application.
 
-If you use both on one database, one row of that table matters more than the others. The Console builds each new version from the version `test` points at and replaces only the type it is defining, so it keeps the types your code created. Your deploy builds each version from its own list, so it drops any type that was defined in the Console, exactly as `appeals-2` dropped `Review` above. On a shared database, have your deploy start from the definitions in the version `test` points at and replace only the types your code owns, which is what the Console does.
+If you use both on one database, one row of that table matters more than the others. The Console builds each new version from the version `test` points at, or from the latest version it can find when `test` points at nothing, and replaces the type it is defining together with that type's attribute definitions. It keeps your code's types only if they are in that base version, and it finds versions only by following `test` and `live` back through their parents, so a version your deploy created without pointing either name at it, or at a later version built on it, is one the Console never sees. Your deploy builds each version from its own list, so it drops any type that was defined in the Console, exactly as `appeals-2` dropped `Review` above. On a shared database, keep one base version that `test` points at, build every change from it in both places, and have your deploy replace only the types your code owns, leaving the Console's types as they are.
 
-Two costs to know before you run `saveTyped` against Datomic in Triplex 0.1. Every save with `enforce` reads every current record of each type its rules name, which is why the badge example read every badge. And `saveTyped` calls `resolveRef` on every save, which loads the whole configuration by reading its records by entity type; on Datomic in 0.1 that is a scan of every record. The Console avoids that read by following `test` and `live` record by record. Neither cost has been measured as part of the results in [Measured results and known limits](/current-state).
+Two costs to know before you run `saveTyped` against Datomic in Triplex 0.1. Every save with `enforce` reads every current record of each type its rules name, which is why the badge example read every badge. And `saveTyped` calls `resolveRef` on every save, which loads the whole configuration by reading its records by entity type; on Datomic in 0.1 that is a scan of every record. The Console avoids the scan: it follows `test` and `live` back through their parents to find the IDs of the configuration records, then runs the same load with its reads limited to those IDs. Neither cost has been measured as part of the results in [Measured results and known limits](/current-state).
 
 That is the first way to manage entity types. The second defines a new type while the system is running, through the Console's page and tools, and has records of that type saved seconds later with no deploy and no schema migration. It is on [Manage entity types at runtime](/entity-types-at-runtime).

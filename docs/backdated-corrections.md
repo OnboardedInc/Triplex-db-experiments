@@ -70,7 +70,7 @@ payroll on 2020-03-31 pays [ '$20.00' ]
 payroll on 2020-04-15 pays [ '$20.00' ]
 ```
 
-All five runs pay $20.00. The last three are wrong, because the raise took effect on March 1, but each one paid what the store held at that moment. Payroll saved nothing about what it read, and it does not need to: under [Pay runs to correct](#pay-runs-to-correct) we make each of these five reads again from the store alone.
+All five runs pay $20.00. The last three are wrong, because the raise took effect on March 1, but each one paid what the store held at that moment. Payroll saved nothing about what it read except the moment each run happened. In this example that is enough, because every run has a record time of its own on the example's clock, so under [Pay runs to correct](#pay-runs-to-correct) we make each of these five reads again from the store and those moments. A real payroll should keep more, and the end of that section says what.
 
 ## The amendment arrives on April 20
 
@@ -127,7 +127,7 @@ Now keep the same valid date and add a record time: noon on April 15, the moment
 [ '$20.00' ]
 ```
 
-$20.00, which is exactly what payroll paid. This is the part that surprises most newcomers. The correction on April 20 did not rewrite what the store said on April 15. A read limited to what was recorded by noon on April 15 cannot see a save from April 20, so it returns the answer payroll got, even though the store has since been told the correct rate. You did not keep a copy of the payroll input to get this answer. The store gives it to you from the record time alone.
+$20.00, which is exactly what payroll paid. This is the part that surprises most newcomers. The correction on April 20 did not rewrite what the store said on April 15. A read limited to what was recorded by noon on April 15 cannot see a save from April 20, so it returns the answer payroll got, even though the store has since been told the correct rate. You did not keep a copy of the payroll input to get this answer. Here the store gives it to you from the record time alone, because no other commit shares that time in this example.
 
 ### March, as on file in April
 
@@ -232,7 +232,7 @@ This diagram puts both times on one chart. Valid time runs along the bottom and 
 </g>
 </svg>
 
-Read the chart from the bottom up. Below the line at 10:30 on April 20, the store held one fact, $20.00 with no end, so any read with a record time before the correction lands in the large lower box, whatever valid date it asks about. That is where reads 3 and 4 sit. Above the line, the store holds the corrected facts, and reads 1 and 2 land in the $22.00 box. The spacing is not to scale; the ticks mark the moments the reads use.
+Read the chart from the bottom up. Below the line at 10:30 on April 20, the store held one fact, $20.00 from January 6 with no end, so a read with a record time between the January 6 save and the correction, about a valid date on or after January 6, lands in the large lower box. A read from before January 6, on either axis, finds no rate at all. That is where reads 3 and 4 sit. Above the line, the store holds the corrected facts, and reads 1 and 2 land in the $22.00 box. The spacing is not to scale; the ticks mark the moments the reads use.
 
 A table updated in place would hold one value, $22.00, with no dates and no record time. It would answer read 1 correctly and give $22.00 for every other point on this chart, including February, which was never $22.00. Triplex keeps every box on the chart, and a read can name any point on it.
 
@@ -252,11 +252,11 @@ Run it after the correction, with `yield* payCheck`:
 2020-04-15 paid $20.00 owed $22.00 re-run
 ```
 
-The three runs from March on paid $2.00 an hour too little, and the two February runs were right. Notice what went into this: the subject's rate and the dates payroll ran. There was no payroll snapshot table and no audit log. The "paid" column is the store reproducing each run's input from its record time.
+The three runs from March on paid $2.00 an hour too little, and the two February runs were right. Notice what went into this: the subject's rate and the dates payroll ran. There was no payroll snapshot table and no audit log. The "paid" column is the store reproducing each run's input from its record time, which works here for the reason given above.
 
-The comparison uses the rate on each run's date, which keeps the example short. A real payroll would read every date in the pay period, or the period's start and end, in the same two ways.
+The comparison uses the rate on each run's date, which keeps the example short. A real payroll has to compare the whole pay period. Read the rate's valid intervals that overlap the period, once as recorded at the run and once as known now, and compare them piece by piece, including every date where a rate starts or ends. Reading only the period's first and last day would miss a change in the middle.
 
-When a report must be reproduced exactly, store the position the report read at next to its result, and read at that position later. A record time can be shared by more than one commit, and a position cannot. [Positions and pinned reads](/pinned-reads#storing-a-position-with-a-decision) explains the difference and shows the playground's `earlier` action reading at a stored position.
+When a report must be reproduced exactly, store the position the report read at and the valid time it asked about next to its result, and read with both later. A record time can be shared by more than one commit, and a position cannot. Even then, a value removed on request since the report ran comes back as a removal marker, as [Protected fields and removal on request](/removal) explains. [Positions and pinned reads](/pinned-reads#storing-a-position-with-a-decision) explains the difference and shows the playground's `earlier` action reading at a stored position.
 
 ### A second amendment on May 5
 
@@ -373,7 +373,7 @@ The copy commits. It looks up the fact that covers March 1, which is now the $22
 
 ### A Date instead of milliseconds
 
-`recordedAt` and `validAt` are milliseconds, like every time in Triplex. Passing a JavaScript `Date` is an easy slip when the moment came from a parsed string. This read does that, and it is wrapped in `Effect.catch` so that a refused read would print as a value:
+In the SDK's read basis, which this page uses, `recordedAt` and `validAt` are milliseconds since 1970. Other places accept other forms: the Console and the local API take ISO dates, and an `instant` attribute's handle takes a `Date`. Passing a JavaScript `Date` is an easy slip when the moment came from a parsed string. This read does that, and it is wrapped in `Effect.catch` so that a refused read would print as a value:
 
 <<< @/snippets/guide/backdated-corrections.ts#date
 
@@ -387,7 +387,7 @@ The read fails instead of guessing, and `Effect.catch` never sees the failure. T
 
 ## Backdated corrections in the Console
 
-The Console has a tool for this, `correct_past_value`, which reads the subject, builds the same three operations and commits them in one call. On the playground we can use it on subject 1's status, which changed from `Review` to `Active` on February 10. Say a document arrives showing that the subject was really approved on February 3.
+The Console has a tool for this, `correct_past_value`, which reads the subject, builds the withdrawal and the asserts for you and commits them in one call. On the playground we can use it on subject 1's status, which changed from `Review` to `Active` on February 10. Say a document arrives showing that the subject was really approved on February 3.
 
 First look at February 5 as things stand. The Console's `read_subject_at` returns three views of one date: the current value, the value on that date as known now, and the value on that date as on file at an earlier moment, which by default is the same date. The playground is at position 89:
 
@@ -414,7 +414,7 @@ The `tool` function cannot run `correct_past_value`. A tool that changes data ru
 }
 ```
 
-The tool finds the fact that covers February 3, withdraws it, puts it back ending on February 3, and adds `Active` up to where that fact ended, the same three operations we wrote by hand for the rate. Its reply carries the stretch it corrected and two reads of one millisecond after the stretch starts, one at the position before the correction and one at the position after it. Here is that part of the reply:
+Subject 1 has one status fact covering February 3, so the tool withdraws it, puts it back ending on February 3, and adds `Active` up to where that fact ended, the same three operations we wrote by hand for the rate. Its reply carries the stretch it corrected and two reads of one millisecond after the stretch starts, one at the position before the correction and one at the position after it. Here is that part of the reply:
 
 ```text
 {"correctedFrom":"2020-02-03T00:00:00.000Z","correctedUntil":"2020-02-10T00:00:00.000Z","position":90,"beliefs":{"as recorded before the correction (position 89), value on 2020-02-03T00:00:00.001Z":["Review"],"as recorded after the correction (position 90), value on 2020-02-03T00:00:00.001Z":["Active"]}}
@@ -437,9 +437,9 @@ Compare it with the read before the correction. February 5 as known now has chan
 
 These apply to backdated corrections in Triplex 0.1:
 
-- **The SDK has no correction call.** You write the withdraw and the two asserts yourself, as on this page. The Console's `correct_past_value` is the only tool that builds them for you.
-- **`correct_past_value` corrects one stored fact.** It replaces the fact that covers `validFrom` and ends the new value where that fact ended, so it cannot reach past the next change. If the stretch you are correcting crosses into the next fact, write the correction with the SDK, as in [A correction that crosses into the next fact](/corrections-and-retirements#a-correction-that-crosses-into-the-next-fact).
-- **`correct_past_value` corrects only text on a subject without an entity type.** If the value it would replace is not text, such as our `integer` rate, the tool refuses with `InvalidAttribute`. On a subject with an entity type it takes values of the attribute's own type.
+- **The SDK has no correction call.** You build the correction yourself with `transact`, as on this page: withdraw the old fact, assert the part of it before the correction if that part is not empty, and assert the new value. A correction that starts on the old fact's own first day has no earlier part, so leave that assert out; writing it anyway stores a fact that covers no date, as the retry example above showed. The Console's `correct_past_value` is the only tool that builds them for you.
+- **`correct_past_value` works from the facts that cover `validFrom`.** It withdraws every current value of the attribute that covers that date, keeps the part of each that comes before the date, and adds one new value ending where the first of them ended, so it cannot reach past the next change. Usually exactly one fact covers the date, as on this playground. If the stretch you are correcting crosses into the next fact, write the correction with the SDK, as in [A correction that crosses into the next fact](/corrections-and-retirements#a-correction-that-crosses-into-the-next-fact).
+- **`correct_past_value` corrects only text on a subject without an entity type.** If the value it would replace is not text, such as our `integer` rate, the tool refuses with `InvalidAttribute`. For a record with an entity type, the tool decodes the new value against that type in the version `live` points at, and refuses if that version has no definition of the type.
 - **`correct_past_value` needs a past date with a value on it.** It refuses a `validFrom` that is not before the Console's "now", which on the playground is February 11, 2020, with `InvalidInput`, and a `validFrom` on which the attribute had no value with `NothingToCorrect`.
 - **SDK reads take a record time, not a position.** `entity` accepts `validAt` and `recordedAt`. In the SDK, positions appear in query pages. The playground's `earlier` action reads at a position. [Positions and pinned reads](/pinned-reads) covers both.
 - **Nothing on this page erases a value.** A correction, a retirement and a withdrawal all leave the old value readable at earlier record times. When a value must be gone for good, such as personal data someone asks you to remove, use [Protected fields and removal on request](/removal).

@@ -1,10 +1,10 @@
 ---
-description: Every SDK call from the guide on one page, with what it returns and the error it can fail with.
+description: The common SDK calls from the guide on one page, each linked to the page that explains it, with a quick reference for error tags.
 ---
 
 # SDK cheatsheet
 
-This is every SDK call from the guide on one page, for when you know what you want and need the exact spelling. Each row links back to the page that explains it. In the tables, `store` is the `Triples` service from `@triplex-build/triplex`.
+These are the SDK calls the guide uses most, on one page, for when you know what you want and need the exact spelling. Each row links back to the page that explains it, and the error tags at the end are a quick reference. In the tables, `store` is the `Triples` service from `@triplex-build/triplex`.
 
 ## Setup
 
@@ -37,28 +37,40 @@ This is every SDK call from the guide on one page, for when you know what you wa
 | Add a fact                 | `{ op: "assert", entityId, attribute, value }`                                       | [Saves and receipts](/saves-and-receipts)                          |
 | Set its valid interval     | Add `validFrom` and `validTo` in milliseconds                                        | [Valid time and record time](/valid-time-and-record-time)          |
 | Withdraw a fact            | `{ op: "retract", id }`                                                              | [Saves and receipts](/saves-and-receipts)                          |
+| Withdraw by pattern        | `{ op: "retract-pattern", pattern }`, which matches facts whatever their dates        | [Saves and receipts](/saves-and-receipts#replacing-a-value)        |
 | Save operations together   | `store.transact(operations, meta)`                                                   | [Saves and receipts](/saves-and-receipts)                          |
 | Name the save              | `meta.commandId`, `meta.actor`                                                       | [Saves and receipts](/saves-and-receipts)                          |
-| Guard against a stale read | `meta.preconditions: [{ _tag: "EntityState", entityId, tripleIds }]`                 | [Saves and receipts](/saves-and-receipts)                          |
-| Check against a type       | `meta.enforce: GraphConstraint.enforcement(Type.constraints)`, `meta.configSnapshot` | [Manage entity types in code](/entity-types-in-code#checked-saves) |
+| Guard against a stale read | `meta.preconditions: [{ _tag: "EntityState", entityId, tripleIds }]`, with every fact on record (see below) | [Saves and receipts](/saves-and-receipts#preconditions) |
+| Guard one fact you withdraw | `meta.preconditions: [{ _tag: "TripleLive", id }]`, with a `retract` of the same `id` | [Saves and receipts](/saves-and-receipts#preconditions) |
+| Check values against a type | `TypeSchema.compile(Type.schema)` on input before the save, or build facts with the type's handles | [Manage entity types in code](/entity-types-in-code#checking-values-from-outside-your-program) |
+| Check a type's rules at save | `meta.enforce: GraphConstraint.enforcement(Type.constraints)` | [Manage entity types in code](/entity-types-in-code#checked-saves) |
+| Record the version a save used | `meta.configSnapshot: version.snapshot.id` | [Manage entity types in code](/entity-types-in-code#checked-saves) |
 | Find a save by command     | `store.transactionByCommand(commandId)`                                              | [Saves and receipts](/saves-and-receipts)                          |
 
 `transact` returns `{ txId, position, instant, triples, retracted }`.
+
+For `EntityState`, build `tripleIds` from `store.history(id)`, keeping the facts whose `retractedAt` is empty. `store.entity(id)` leaves out facts whose dates are past or in the future, and a list built from it refuses the save even when nothing has changed. `enforce` checks only the rules you pass, and refuses a save that adds a violation or makes one worse; `configSnapshot` only records the version and checks nothing.
 
 ## Reads
 
 | To                                    | Write                                                                          | Explained in                                                |
 | ------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------- |
 | Read a record's current facts         | `store.entity(id)`                                                             | [Subjects and facts](/concepts)                             |
+| Read several records                  | `store.entities(ids, basis)`                                                   | [Subjects and facts](/concepts)                             |
+| Find facts that match a pattern       | `store.match({ entityId, attribute, value }, basis)`                           | [Value types](/value-types)                                 |
+| Read one fact by its assertion ID     | `store.get(id)`                                                                | [Accounts and IDs](/accounts)                               |
 | Read as of a valid time               | `store.entity(id, { validAt })`                                                | [Valid time and record time](/valid-time-and-record-time)   |
 | Read as recorded earlier              | `store.entity(id, { validAt, recordedAt })`                                    | [Valid time and record time](/valid-time-and-record-time)   |
 | Read a subject and what it references | `store.reach(id, basis)`                                                       | [Subjects and facts](/concepts)                             |
 | Read every stored row                 | `store.history(id)`                                                            | [Corrections and retirements](/corrections-and-retirements) |
 | Read a record's saves                 | `store.transactionsForEntity(id, { limit, snapshotPosition, beforePosition })` | [Journal and field history](/history)                       |
+| Look up one save by its ID            | `store.transaction(txId)`                                                      | [Journal and field history](/history)                       |
 | Read the feed                         | `store.transactions({ after, limit, waitMs })`                                 | [Change feed](/change-feed)                                 |
 | Read the latest position              | `store.currentPosition()`                                                      | [Positions and pinned reads](/pinned-reads)                 |
-| Ask a Datalog query, one page         | `store.query(query, { basis, pageSize, cursor, includeBasis })`                | [Questions across subjects](/questions)                     |
-| Ask a Datalog query, all rows         | `store.queryAll(query, { basis })`                                             | [Questions across subjects](/questions)                     |
+| Run a Datalog query, one page         | `store.query(query, { basis, pageSize, cursor, includeBasis })`                | [Questions across subjects](/questions)                     |
+| Run a Datalog query, all rows         | `store.queryAll(query, { basis })`                                             | [Questions across subjects](/questions)                     |
+
+On the Datomic store in 0.1, `query` and `queryAll` answer only some query shapes, and they refuse a query that would read the whole store. For a question across an account, use `askPage` or `askAll` from the next table.
 
 ## Entity types and configuration versions
 
@@ -82,7 +94,7 @@ These need the Datomic store and come from `@triplex-build/triplex-datomic`.
 | To                              | Write                                                                  | Explained in                                        |
 | ------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------- |
 | Ask across subjects, one page   | `askPage(client, db, { account, from, where, result })`                | [Questions across subjects](/questions)             |
-| Ask across subjects, every page | `askAll(client, db, request)`                                          | [Questions across subjects](/questions)             |
+| Ask across subjects, every page | `askAll(client, db, request, maxPages?)`; it always starts from the first page and stops after 100,000 pages by default | [Questions across subjects](/questions)             |
 | Read rows at a position         | `client.rows(db, { entityIds, basis: { recordedPosition, validAt } })` | [Positions and pinned reads](/pinned-reads)         |
 | Remove protected values         | `client.erase(db, commandId, selectors)`                               | [Protected fields and removal on request](/removal) |
 | Spot a pending declaration      | `isProtectedAttributePending(cause)`                                   | [Protected fields and removal on request](/removal) |

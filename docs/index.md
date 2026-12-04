@@ -4,7 +4,7 @@ description: Triplex 0.1 is an internal fact store release. Start with the Getti
 
 # Triplex 0.1
 
-Triplex stores facts about subjects, and it never overwrites one. In an ordinary table, saving a new status replaces the old one. Here the old value stays on record with the dates it applied and the moment it was saved, so you can ask what was true on any date and what you had on record when you made a decision.
+Triplex stores facts about subjects, and it keeps the earlier facts when you change or withdraw one. In an ordinary table, saving a new status replaces the old one. Here the old value stays on record with the dates it applied and the moment it was saved, so you can ask what was true on any date and what you had on record when you made a decision. The one exception is a protected value removed on request: it is replaced by a marker, and reads of the past show the marker too.
 
 A subject is whatever you keep records on. In the playground that comes with Triplex 0.1, each subject is one invented worker's record.
 
@@ -30,8 +30,8 @@ The right-hand column says what you will be able to do after each page:
 | 10   | [Entity types and versions](/entity-types-and-versions)     | Declare what a record may contain and change the rules later                 |
 |      | [Manage entity types in code](/entity-types-in-code)        | Define types in TypeScript and check every save against the live version     |
 |      | [Manage entity types at runtime](/entity-types-at-runtime)  | Add a type of record while the system runs, and apply a policy to an account |
-| 11   | [Questions across subjects](/questions)                     | Count and list subjects across an account at any position and date           |
-| 12   | [Change feed](/change-feed)                                 | Read every commit in order with a cursor that survives restarts              |
+| 11   | [Questions across subjects](/questions)                     | Count and list subjects across an account at an earlier position and date    |
+| 12   | [Change feed](/change-feed)                                 | Page through commits in order and resume from a saved cursor                 |
 | 13   | [Protected fields and removal on request](/removal)         | Store values that can be removed, and remove one                             |
 | 14   | [Error codes](/error-codes)                                 | Tell a refusal from an unknown outcome and react correctly                   |
 | 15   | [Console and MCP tools](/console)                           | Use the browser Console and connect an agent                                 |
@@ -45,7 +45,7 @@ If you would rather click around first, you can be looking at a subject in a min
 2. Open `/accounts/deep-1/subjects/1` at that address. The Console opens `acct/deep-1/pl:00000001`, the subject's root record.
 3. Choose **Change a fact**, select `:subject/note`, and enter `Form received`. Leave **Valid from** at **now**, then choose **Commit**.
 
-On a fresh playground, the receipt gives position 90. The tool reply also shows the note it read back at that position.
+On a fresh playground, the receipt gives position 90. The Console's notification shows the position and whether the read-back matched what you entered. The tool reply behind it also carries the note it read back at that position:
 
 ```text
 {"position":90,"readback":{":subject/note":["Form received"]},"readbackMatches":true}

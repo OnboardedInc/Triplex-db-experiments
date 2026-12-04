@@ -6,7 +6,7 @@ description: Build a small follower that keeps a copy of the store's facts in st
 
 Sooner or later another system needs the same data as the store: a search index, a reporting warehouse, a review queue in another service, a notifier that sends a message when a status changes. With an ordinary SQL database you build that connection yourself. You add triggers, or an outbox table that every write also fills, or a change-data-capture tool that reads the database's write-ahead log into a separate streaming system. The cheap option is to poll for rows with a newer `updated_at`. That misses deleted rows, and it can miss a row that a slow transaction committed after you looked, with an `updated_at` older than the newest one you had already seen.
 
-In Triplex you need none of those. Every commit is an entry in the [change feed](/change-feed), numbered by its position, and you can read the feed from any position onwards. A follower that stores the last position it handled can stop for a minute or a week and carry on from the next commit. On this page we build one, one step at a time. By the end you will have a follower that keeps a copy of the store's facts, resumes after a stop with nothing missed and nothing repeated, survives a crash between writing its rows and storing its cursor, handles corrections and retirements with no extra code, and drops its copy of a value that is removed on request.
+In Triplex you need none of those. Every commit made through Triplex saves is an entry in the [change feed](/change-feed), numbered by its position, and you can read the feed from any position onwards. (A store whose first data was written some other way, such as by a bulk loader that writes rows directly, may not have that data in the feed; a copy of it starts from an import at a known position and follows the feed from there.) A follower that stores the last position it handled can stop for a minute or a week and carry on from the next commit. On this page we build one, one step at a time. By the end you will have a follower that keeps a copy of the store's facts, resumes after a stop with nothing missed and nothing repeated, survives a crash between writing its rows and storing its cursor, handles corrections and retirements with no extra code, and drops its copy of a value that is removed on request.
 
 ## Setup
 
@@ -104,7 +104,7 @@ Now the follower stops. Perhaps you deploy a new version of it, or its machine r
 
 <<< @/snippets/guide/keeping-another-system-in-sync.ts#while-stopped
 
-You might wonder how the follower is going to find out about these, since nothing told it. It does not need telling. When it starts again it reads its stored cursor and asks for what came after it. To be sure the copy is right afterwards, we also compare it with the store. `inStep` collects the ID of every fact the store holds as live for our four subjects and checks that the copy holds exactly those IDs:
+You might wonder how the follower is going to find out about these, since nothing told it. It does not need telling. When it starts again it reads its stored cursor and asks for what came after it. To be sure the copy is right afterwards, we also compare it with the store. `inStep` collects the ID of every fact the store holds as live for our four subjects and checks that the copy holds exactly those IDs. It compares which facts the copy has, not their values or dates, which is enough for this example; a check on a general-purpose copy should compare the value and the valid interval too:
 
 <<< @/snippets/guide/keeping-another-system-in-sync.ts#in-step
 
@@ -120,7 +120,7 @@ resume from 3
 cursor 5 in review [ 'pl:00000001', 'pl:00000004' ] in step true
 ```
 
-The follower read commits 4 and 5 and nothing else. Commits 1 to 3 did not come back, because the cursor said they were done, and nothing after 3 was skipped, because the feed returns every commit after the cursor, in position order. `in step true` is the check: the copy now holds exactly the facts the store holds.
+The follower read commits 4 and 5 and nothing else. Commits 1 to 3 did not come back, because the cursor said they were done, and nothing after 3 was skipped, because the feed returns every commit after the cursor, in position order. `in step true` is the check: the copy now holds the same live facts as the store, compared by assertion ID.
 
 Look again at commit 4. Subject 2's status change arrived as two changes in one commit: `retract f2`, the old `Review` fact, and `assert f4`, the new `Active` one. The follower did not need to know that this was a status change. It removed one row and added another, and the queue's answer moved with it.
 
@@ -209,7 +209,12 @@ Subject 3 moved to `Review` once, and got two messages. The fix uses the fact th
 messages sent 1
 ```
 
-Same page twice, one message. In a real notifier, store the keys in the same transaction as the cursor, or pass the key to the receiving service as its idempotency key if it accepts one. Either way the commit's ID does the work that a message ID from a separate outbox table would do in an SQL design.
+Same page twice, one message. The `sent` set here lives in memory, and a real notifier has to keep its keys somewhere that survives a restart. That raises a problem a key alone does not solve: sending a message to another system and storing the key in your own database cannot happen in one transaction. Stop after the send and before the store, and the restarted notifier sends again; store first and stop before the send, and the message is never sent. Two designs handle it:
+
+1. Write each message, with its key, to an outbox table in the same transaction as the cursor. A separate sender delivers the outbox rows and marks each one sent. The sender can still deliver a row twice if it stops between the two, so the receiver has to drop repeats.
+2. Send directly, and pass the key to the receiving service as its idempotency key, so that the receiver drops a repeat.
+
+In both, the receiving side is what makes a repeat harmless, and the key built from the commit's `txId` and the subject is what lets it recognise one, because a commit's ID never changes.
 
 ## Corrections and retirements in the feed
 
@@ -236,7 +241,7 @@ Commit 7 holds three changes, and the follower applied them with the same two ru
 
 `Review` on January 20 and `Active` on March 1, which is what the corrected record says. The other service can answer "who was in review in January" without calling the store.
 
-There is one trap here for the notifier from the previous section. Its `isReview` test counts every assert of `Review`, and commit 7 has one: the closed copy of subject 1's `Review`, with an end date of February 3. That commit moved subject 1 out of review, and the notifier would announce that it moved in. A move into `Review` is an assert of `Review` with no end date, so test for that, and compare the two tests on commits 6 and 7:
+There is one trap here for the notifier from the previous section. Its `isReview` test counts every assert of `Review`, and commit 7 has one: the closed copy of subject 1's `Review`, with an end date of February 3. That commit moved subject 1 out of review, and the notifier would announce that it moved in. Looking at the shape of one change does not fix this reliably. An assert of `Review` with no end date can start in the future, or save `Review` again for a subject that was already in review, and an assert with an end date can be the first time a subject entered review. A move into `Review` is a change in the answer: before the commit the subject was not in review on the date you care about, and after it, it is. So compare those two answers. This version replays the feed into a scratch copy and, for each commit after 5, compares each changed subject's status today before and after the commit, next to the loose test:
 
 <<< @/snippets/guide/keeping-another-system-in-sync.ts#notify-correction
 
@@ -245,9 +250,9 @@ commit 6 isReview 1 movedToReview 1
 commit 7 isReview 1 movedToReview 0
 ```
 
-On commit 6, where subject 3 really did move into review, both tests agree. On commit 7 the loose test would send one wrong message and `movedToReview` sends none. Whenever a side effect depends on a value, check the change's valid interval as well as its value.
+On commit 6, where subject 3 really did move into review, both tests agree. On commit 7 the loose test would send one wrong message and `movedToReview` sends none. Whenever a side effect depends on a value, decide it from the state before and after the commit, on the date you care about, not from one change. In a real notifier the copy you already keep can give both answers: ask it before you apply a commit and again after.
 
-A retirement withdraws a fact without saving a new one. Subject 4's intake was recorded by mistake, so its status is withdrawn:
+A withdrawal takes a fact out of the live state without saving a new one. Subject 4's intake was recorded by mistake, so its status is withdrawn completely:
 
 <<< @/snippets/guide/keeping-another-system-in-sync.ts#retire
 
@@ -256,7 +261,7 @@ A retirement withdraws a fact without saving a new one. Subject 4's intake was r
 in review [ 'pl:00000003' ] in step true
 ```
 
-One change, a `retract` with no assert beside it. The copy drops the row, and subject 4 leaves the queue. In a design built on `updated_at` this is the case that goes missing, because a deleted row has no `updated_at` left to find. Here the withdrawal is an entry like any other.
+One change, a `retract` with no assert beside it. The copy drops the row, and subject 4 leaves the queue. Retiring a fact from a date is different: it keeps the part of the fact before that date, so it arrives as a `retract` and an assert of the earlier part with an end date, as [Corrections and retirements](/corrections-and-retirements) showed, and the same two rules handle it. In a design built on `updated_at` this is the case that goes missing, because a deleted row has no `updated_at` left to find. Here the withdrawal is an entry like any other.
 
 ## A retried save
 
@@ -281,7 +286,7 @@ Sooner or later you add a second follower, or you throw away a search index and 
 commits 8 rows 4 same rows as the first follower true
 ```
 
-Eight commits read in one page, four rows, and exactly the same assertion IDs as the first follower holds. The copy depends only on the feed, not on how the follower got through it. That is what makes a rebuild safe: drop the copy, set the cursor to 0, and let the follower run. Ask for 1,000 commits a page, the most the SDK returns, so a long replay takes as few calls as possible.
+Eight commits read in one page, four rows, and exactly the same assertion IDs as the first follower holds. The copy depends only on the feed, not on how the follower got through it. That is what makes a rebuild safe, on a store whose commits are all in the feed: drop the copy, set the cursor to 0, and let the follower run. Ask for 1,000 commits a page, the most the SDK returns, so a long replay takes as few calls as possible.
 
 ## Following the playground
 
@@ -400,20 +405,25 @@ $ tool change_feed '{"after":9999}' | jq -c '{error, transactions: (.transaction
 {"error":null,"transactions":0,"next":null,"position":89}
 ```
 
-Both answer with an empty page and no error, which is also exactly what an up-to-date follower gets. A read is stricter: on [Positions and pinned reads](/pinned-reads), `read_subject` refused position 9999 with "Position 9999 is after the head 89". The feed cannot refuse, because a follower that has caught up always asks for positions after the head. So the follower waits quietly until the new database passes the old number, and then skips every commit up to it.
+Both answer with an empty page and no error, which is also exactly what an up-to-date follower gets. A read is stricter: on [Positions and pinned reads](/pinned-reads), `read_subject` refused position 9999 with "Position 9999 is after the head 89". A follower that has caught up passes the last position it handled, which is the head itself, and gets an empty page. The feed in 0.1 also answers a cursor above the head with an empty page instead of an error, so it cannot tell you that the cursor came from another database. The follower waits quietly until the new database passes the old number, and then skips every commit up to it.
 
-The fix is to store the database's ID next to the cursor, and to start again from 0 when it changes. Every Console reply carries the ID, the feed's included:
+The fix is to store the database's full ID next to the cursor and check it each time the follower starts:
+
+1. If the ID matches, carry on from the cursor.
+2. If it differs, the copy belongs to another database. Clear the copy, or build a fresh one, and then follow the new database from 0.
+
+Resetting the cursor alone is not enough. The old rows carry assertion IDs that the new database never mentions, so no change in its feed will ever remove them. Every Console reply carries the database ID, the feed's included:
 
 ```console
 $ tool change_feed '{"after":89}' | jq -c '{next, position, database: .database.id[0:24]}'
 {"next":null,"position":89,"database":"s2-WyJ0cmlwbGV4LXNjb3BlL"}
 ```
 
-We cut the ID to its first 24 characters to keep the line short. Your ID will be different, because every playground run creates its own database.
+We cut the ID to its first 24 characters to keep the line short; store and compare the whole of it. Your ID will be different, because every playground run creates its own database.
 
 ### A cursor stored as text
 
-If you store the cursor in PostgreSQL in a `bigint` column, the `pg` driver for Node.js returns it as a string unless you configure it otherwise. The type checker cannot see that, because the value comes from the database at run time. The SDK refuses a cursor that is not a number, and wrapping it in `Number()` fixes it:
+If you store the cursor in PostgreSQL in a `bigint` column, the `pg` driver for Node.js returns it as a string unless you configure it otherwise. The type checker cannot see that, because the value comes from the database at run time. The SDK refuses a cursor that is not a number. Convert it with `Number()`, and check that the result is a non-negative safe integer before you send it, so that a damaged value stops your follower with a message that names it:
 
 <<< @/snippets/guide/keeping-another-system-in-sync.ts#bad-requests
 
@@ -464,7 +474,7 @@ This table collects the refusals and the quiet cases from this page and from [Ch
 | SDK `waitMs` above 30,000 on the Datomic store | `ReadError`, "Transaction wait must be between 0 and 30000 ms"    | Wait for 30 seconds at most and call again.                    |
 | Console `after` as a string                    | `InvalidInput`, "Invalid input: expected number, received string" | Write the number without quotes.                               |
 | Console `waitMs` above 30,000                  | `InvalidInput`, "Too big: expected number to be <=30000"          | Wait for 30 seconds at most and call again.                    |
-| A cursor past the head, on any of these        | An empty page with no error                                       | Store the database ID with the cursor and compare it on start. |
+| A cursor past the head, on any of these        | An empty page with no error                                       | Store the database ID with the cursor and compare it on start; clear the copy if it changed. |
 | A cursor set to 0 on an empty page             | Every commit again, from position 1                               | Move the cursor only when a page has a `next`.                 |
 | A filtered Console page with no transactions   | An empty list with a `next`                                       | Move the cursor to `next`; only `next: null` means caught up.  |
 
@@ -472,7 +482,7 @@ This table collects the refusals and the quiet cases from this page and from [Ch
 
 Everything so far keeps every value. A [protected field](/removal) is the exception: its value can be removed on request, and a follower that copies values is holding a copy of it. If the store removes the value and your copy keeps it, the removal has not done its job.
 
-On the Datomic store, a removal is a commit of its own, at the next position, and the feed delivers it like any other. Its actor is `privacy-erasure` and its `txId` starts with `_tx/erase-`. Each change in it has `op: "erase"`, the subject, the attribute, the `tripleId` of the assertion whose value was removed, the valid interval, and an `erasureSeq`, the removal's number in the database's sequence of removals. It never carries a value: the SDK refuses to decode an `erase` change that has one.
+On the Datomic store, a removal is a commit of its own, at the next position, and the SDK's `transactions` feed delivers it like any other. Its actor is `privacy-erasure` and its `txId` starts with `_tx/erase-`. Each change in it has `op: "erase"`, the subject, the attribute, the `tripleId` of the assertion whose value was removed, the valid interval, and an `erasureSeq`, the removal's number in the database's sequence of removals. It never carries a value: the SDK refuses to decode an `erase` change that has one. Those field names are the SDK's. The Console's `change_feed` lists changes without `tripleId` and `erasureSeq`, and the playground's `feed` action calls the assertion's ID `assertionId`, so build a copy keyed by assertion ID, like this one, on the SDK's feed.
 
 That is why `apply` has a third case. An `erase` names the same assertion ID as the assert that added the row, so the follower removes that row, and its copy of the value goes with it:
 
@@ -509,4 +519,4 @@ These are the limits that apply to a follower in Triplex 0.1:
 - **Cursors do not survive a new playground run**, as we saw above. Each run is a new database.
 - **The playground cannot show a removal in the feed**, as described in [Removals in the feed](#removals-in-the-feed).
 
-You now have every piece of a follower: a cursor stored with the work, changes applied by assertion ID, side effects keyed by commit and checked against the valid interval, and a read at the position a change names when you need a whole subject. For each call and field in one place, see the [SDK reference](/sdk) and [Console and MCP tools](/console).
+You now have every piece of a follower: a cursor stored with the work, changes applied by assertion ID, side effects keyed by commit and decided from the state before and after each commit, and a read at the position a change names when you need a whole subject. For each call and field in one place, see the [SDK reference](/sdk) and [Console and MCP tools](/console).

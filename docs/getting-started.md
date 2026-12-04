@@ -4,7 +4,7 @@ description: Start the playground, read one subject from it with curl, the Conso
 
 # Introduction
 
-By the end of this page you will have a playground running on your machine with a real Datomic database inside it. You will read a subject from the playground with curl and the Console's tools, then use the TypeScript SDK to save and read facts for the same subject ID in an in-memory store. Every later page in this guide is a series of commands of those three kinds, so once they work here, you can run every example on the pages that follow.
+By the end of this page you will have a playground running on your machine with a real Datomic database inside it. You will read a subject from the playground with curl and the Console's tools, then use the TypeScript SDK to save and read facts for the same subject ID in an in-memory store. Almost every later page in this guide is a series of commands of those three kinds, so once they work here, you can run nearly all the examples that follow. Where a later example needs something more, such as a browser step, a Datomic gateway or an extra argument to an SDK file, its page says so.
 
 Triplex is a fact store, and the main thing this guide shows you is that every field keeps its own history: each value the field has held, the dates that value applied to, and the save that stored it. If you have mostly worked with SQL tables or a document store, you expect a save to replace what was there: set a status to `Active` and the old `Review` is gone, unless someone designed an audit table and every code path remembers to write to it. In Triplex there is no audit table to design. A save adds the new value as a separate fact, with its own dates and the number of the save that recorded it, and leaves the old one stored. That is what lets you ask two questions an ordinary table cannot answer on its own: what was true on a given date, and what did we have on record when we made a decision.
 
@@ -33,7 +33,7 @@ $ pnpm --version
 10.11.0
 ```
 
-A higher Node version is fine. The repository's `package.json` only asks for Node 22, but the playground launcher needs 22.18, so an older Node 22 installs the workspace without complaint and fails later, when you start the playground.
+A higher Node version is fine. The repository's `package.json` only asks for Node 22, but `pnpm playground` runs the launcher's TypeScript file with plain `node`, and Node does that by default only from 22.18 on. An older Node 22 gives no warning about its version when you install the workspace, and fails later, when you start the playground.
 
 If you are reading these pages on the hosted documentation site, you signed in with a one-time code sent to your Onboarded email address. The site accepts Onboarded addresses only.
 
@@ -245,7 +245,7 @@ Five of those six fields are in every reply from every action. `nextOffset` belo
 | `position` | Which state of the database the answer was read from.                                |
 | `timings`  | How long the request took, broken down by the parts of the stack it passed through.  |
 
-`position` is the field to keep an eye on. Every save to the store gets the next number. A freshly started playground answers from position 89, where the writing of its invented data finished, and when something new is saved, the number goes up. Positions are also how you read the past: a read can name an older position and get the answer the store would have given at that point, even after the data has changed. We do exactly that further down this page.
+`position` is the field to keep an eye on. Every save to the store gets the next number. A freshly started playground answers from position 89, where the writing of its invented data finished, and when something new is saved, the number goes up. Positions are also how you read the past: a read can name an older position, together with the date it asks about, and get the answer the store would have given at that point, even after the data has changed. We do exactly that further down this page, and you will see there why the date matters as much as the position.
 
 `timings` has one field per part of the stack, plus a trace ID:
 
@@ -323,7 +323,7 @@ Both come back with HTTP status 404. The table below collects the refusals you c
 | `RouteNotFound`          | 404         | Check the action name against `openapi.json`. A `GET` also gets this code, because actions take `POST` only. |
 | `AccountNotFound`        | 404         | Use an account ID from `api accounts '{}'`.                                                                  |
 | `SubjectNotFound`        | 404         | Use a subject ID from `api subjects` for the same account.                                                   |
-| `RequestTooLarge`        | 413         | Keep the body under 96,000 bytes.                                                                            |
+| `RequestTooLarge`        | 413         | Keep the body to 96,000 bytes or less.                                                                       |
 | `Starting`               | 503         | Wait until `/health` answers `{"ready":true}`.                                                               |
 
 [Error codes](/error-codes) goes through these refusals in more detail, together with the ones from the Console tools and the SDK.
@@ -409,7 +409,7 @@ Six saves, one a week. Save 6 wrote the subject's first eight facts. Saves 53, 6
   <text x="620" y="224" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">76</text>
   <text x="720" y="224" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">85</text>
   <text x="828" y="224" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-brand-1)">89</text>
-  <text x="485" y="248" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">Position. Each tick is one save to this subject; the spacing is not to scale.</text>
+  <text x="485" y="248" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">Position. Ticks mark the six saves to this subject; 46 and 89 are the two reads. Not to scale.</text>
   <rect x="20" y="274" width="840" height="52" rx="6" style="fill:none;stroke:var(--vp-c-divider);stroke-width:1.5;stroke-dasharray:6 4"/>
   <text x="36" y="296" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">An ordinary table row after save 85 holds one value per column: status Active, note Log-11a2vw8.</text>
   <text x="36" y="316" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">Review and the five earlier notes would be gone.</text>
@@ -437,7 +437,7 @@ $ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","posi
 {"position":85,"status":"Active"}
 ```
 
-The status flips at exactly 85, the save that recorded `Active`. Every position from 6 to 84 reads `Review`, and every position from 85 on reads `Active`. This is what an audit table you build yourself does not give you: there you decide in advance which changes to copy, and a read at any other moment is out of reach. Here you never chose anything, and every position you name can still be read.
+The status flips at exactly 85, the save that recorded `Active`. Every position from 6 to 84 reads `Review`, and every position from 85 on reads `Active`. This is what an audit table you build yourself does not give you: there you decide in advance which changes to copy, and a read at any other moment is out of reach. Here you never chose anything, and any position from 0 up to the latest one can still be read, with the same date, to get the same answer. The one value that reads differently afterwards is a protected value removed on request, which shows as a marker at every position.
 
 Go back further, to before save 6:
 
@@ -456,7 +456,7 @@ $ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","posi
 {"code":"BackendError","message":"The playground database could not complete the action"}
 ```
 
-In Triplex 0.1 a position past the latest one is refused with a general `BackendError` and HTTP status 500, not with a code of its own, so the message does not tell you what was wrong. Keep the position at or below the `currentPosition` that `earlier` returns. Reading at any position you choose, from the SDK as well as the API, is the subject of [Positions and pinned reads](/pinned-reads).
+In Triplex 0.1 the playground's `earlier` action refuses a position past the latest one with a general `BackendError` and HTTP status 500, not with a code of its own, so the message does not tell you what was wrong. Keep the position at or below the `currentPosition` that `earlier` returns. The Console tools and the SDK name this mistake more clearly: a tool answers `InvalidInput` with a message that gives the latest position, and the Datomic gateway answers `BasisNotAvailable`. Reading at any position you choose, from the SDK as well as the API, is the subject of [Positions and pinned reads](/pinned-reads).
 
 ### Choosing the date
 
@@ -537,7 +537,7 @@ The API refuses, because it checks the ID against the playground's list of inven
 
 ## The TypeScript SDK
 
-The SDK is the TypeScript library your application uses to save and read facts. In this guide the SDK examples run against a store held in memory, not against the playground. You can rely on three things about them: they need no Docker, each run starts from an empty store, and nothing they save reaches the playground. So you can run them as often as you like.
+The SDK is the TypeScript library your application uses to save and read facts. In this guide the SDK examples run against a store held in memory, not against the playground. (A few later pages also show code meant for a Datomic gateway, and they say so.) You can rely on three things about the in-memory examples: they need no Docker, each run starts from an empty store, and nothing they save reaches the playground. So you can run them as often as you like.
 
 Here is a complete program. It saves three facts about our subject in one save, then reads the subject back:
 
@@ -564,7 +564,7 @@ $ pnpm -s exec tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/fi
 {"attribute":":subject/status","value":{"type":"string","value":"Review"}}
 ```
 
-Three facts went in and three came back. Look at the values: each one carries its type. The name and the status are strings, and the account is a `ref`, a reference to another record. Over the local API the same values arrived as bare text. Every SDK example in the guide is a file under `docs/snippets/guide/` and runs with this same command, and the repository type-checks all of them, so they stay correct as the SDK changes. From here on we show only the lines that matter, a few at a time, with what they print.
+Three facts went in and three came back. Look at the values: each one carries its type. The name and the status are strings, and the account is a `ref`, a reference to another record. Over the local API the same values arrived as bare text. Every SDK example in the guide is a file under `docs/snippets/guide/`, and the repository type-checks all of them, so they stay correct as the SDK changes. Most run with this same command. A file that holds several examples takes the example's name as one more argument, and its page shows the full command. From here on we show only the lines that matter, a few at a time, with what they print.
 
 Now change one thing: ask the store where it stands before and after the save. `currentPosition` returns the position of the latest save, the same kind of number as `position` in the API replies:
 

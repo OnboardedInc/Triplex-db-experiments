@@ -186,7 +186,7 @@ $ tool query '{"query":{"find":["?s","?status"],"where":[["?s",":subject/status"
 {"position":89,"basis":"recorded latest, valid now","statuses":["Active","Review","Review","Active"]}
 ```
 
-The same statuses as at 85, because nothing after 85 changed them. The reply's `position` is 89, and that is the number to keep if you want to run this report again later and get the same rows. The `basis` says "recorded latest" here, where a pinned read said "recorded at position 85".
+The same statuses as at 85, because nothing after 85 changed them. The reply's `position` is 89, and the `basis` says "recorded latest" here, where a pinned read said "recorded at position 85". To run this report again later and get the same rows, you need that position and the valid time the read used, and this reply names the valid time only as "valid now". So for a report you will want to repeat, choose both yourself, pass them as `basis.position` and `basis.validAt`, and keep what you passed.
 
 A report usually covers more than four subjects, and the tool has a limit. Account `wide-2` has 160 subjects, so ask it for 16 of them and then for 17:
 
@@ -285,12 +285,14 @@ So the state "subject 1 of `deep-1` is `Active` and subject 1 of `wide-2` is sti
 
 ## Storing a position with a decision
 
-Here is what positions give you in an application. Every read reply carries the two values you need to repeat that read: the position it was read at and the valid time it asked about. `current` returns both:
+Here is what positions give you in an application. To repeat a read, you need two values: the position it was read at and the valid time it asked about. The playground's `current` returns both:
 
 ```console
 $ api current "$S" | jq -c '{position, validAt}'
 {"position":89,"validAt":1581379200000}
 ```
+
+Not every reply gives you both. A Console tool read with no basis reports its position but describes its valid time only as "valid now", and a `read_subject` read by `recordedAt` reports the latest position, not the cut its facts came from. When a reply does not give you both values, pass an explicit position and valid time in the read and keep the ones you passed.
 
 Store those two next to whatever your application decided from the read. To repeat the read later, send them to the playground's `earlier` action. It reads the subject at the `position` and `validAt` you give it, with `validAt` in milliseconds, and compares the result with the current values in the same reply:
 
@@ -312,7 +314,7 @@ $ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","posi
 {"position":76,"validAt":1580688000000,"currentPosition":89,"status":["Review"]}
 ```
 
-That is the `Review` the decision was based on, while `currentPosition` shows the head has moved on to 89. The reply's `diff` lists every field whose value at your position and valid time differs from its value at the head on the playground's present date:
+That is the `Review` the decision was based on, while `currentPosition` shows the head has moved on to 89. The reply's `diff` lists the fields whose value at your position and valid time differs from its value at the head on the playground's present date. It compares one value per record and field, so for a field that holds several values on one record, compare the full `records` lists of two reads instead:
 
 ```console
 $ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
@@ -323,7 +325,7 @@ $ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","posi
 
 Two fields changed since the decision: the note and the status. You get "what did we see" and "what is different now" without a snapshot table, an audit copy or anything written at decision time except those two numbers. Keep both: we saw earlier that the same position gives a different status for a different date. A later correction to subject 1's past would not change the read at 76 either, for the reason we saw in [Reading at a position](#reading-at-a-position): the correction is a later commit.
 
-You can rely on that answer staying the same. A later commit always gets a higher position, and nothing can be added at or below a position that already exists. When the read gateway answers a read at position 76, it uses Datomic's view of the database as of the commit at 76, and Datomic never changes a past transaction. So the read at 76 returns `Review` today, next month and next year. The playground is shared, so we do not save to it here, but [Pinned query pages in the SDK](#pinned-query-pages-in-the-sdk) below proves the claim with saves in between, on a store of our own.
+You can rely on that answer staying the same. A later commit always gets a higher position, and nothing can be added at or below a position that already exists. When the read gateway answers a read at position 76, it answers for exactly that commit: it uses Datomic's view of the database as of the commit at 76, or, when it has checked that a record has not changed since then, that record's current rows, which are the same. An ordinary later commit cannot change that answer, so the read at 76 with the same valid time returns `Review` today, next month and next year. The playground is shared, so we do not save to it here, but [Pinned query pages in the SDK](#pinned-query-pages-in-the-sdk) below proves the claim with saves in between, on a store of our own.
 
 There is one exception, and it is deliberate. After a [removal on request](/removal), a read at an earlier position returns a marker in place of the removed value. That is the point of a removal: no read, at any position, can bring the value back.
 
@@ -462,7 +464,7 @@ basis_mismatch Pagination cursor cannot be reused with a different temporal basi
 
 This time the `reason` is `basis_mismatch`. Both have the same fix: start the query again from its first page without a cursor. The new first page reads at the current head and gives you a new cursor.
 
-Outside of paging, the SDK's `Triples` reads do not take a position. To read a subject at a position you stored earlier, use the Datomic client's `rows` call, which is what the playground's `earlier` action is built on. This block is type-checked but not run, because it needs a Datomic gateway:
+The SDK's `Triples` reads of facts, such as `entity`, take a valid time and a record time but not a position. (The journal and the change feed do work by position, as their own pages show.) To read a subject's facts at a position you stored earlier, use the Datomic client's `rows` call, which is what the playground's `earlier` action is built on. This block is type-checked but not run, because it needs a Datomic gateway:
 
 ```ts check
 import type { DatomicClient } from "@triplex-build/triplex-datomic";

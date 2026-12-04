@@ -30,10 +30,10 @@ The current read is empty, which is what a `DELETE` would give you. A read at th
 
 So for the few attributes that hold personal data, you tell the store up front that their values may have to be removed later. Such an attribute is a **protected field**. You choose the protected fields for each database, and you choose them before you save any values to them.
 
-The store does not delete anything from its history to remove a value, because Datomic, the database underneath, never rewrites history. Instead, the gateway seals each protected value as it saves it. It encrypts the value with a key made for that one value, stores the encrypted bytes in the database, and keeps the key in a separate key store, outside the database and outside its backups. A read decrypts the value with its key. A removal deletes the key.
+Triplex does not delete anything from the history to remove a value. A Triplex save only ever adds to the Datomic history, and a removal keeps the assertion and its history in place as well. Instead, the gateway seals each protected value as it saves it. It encrypts the value with a key made for that one value, stores the encrypted bytes in the database, and keeps the key in a separate key store, outside the database and outside its backups. A read decrypts the value with its key. A removal deletes the key.
 
 <svg role="img" viewBox="0 0 760 250" style="max-width:100%;height:auto" font-family="inherit" font-size="13" xmlns="http://www.w3.org/2000/svg">
-<title>Before a removal, a read combines the encrypted bytes in the database with the value's key and returns the text. After the removal the key is gone, so the same read returns a marker.</title>
+<title>Before a removal, a read combines the encrypted bytes in the database with the value's key and returns the text. After the removal the encrypted bytes are unchanged and the key is deleted, so the same read returns a marker.</title>
 <defs><marker id="removal-arrow-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--vp-c-text-2)"/></marker></defs>
 <text x="10" y="18" font-weight="600" fill="var(--vp-c-text-1)">Before the removal</text>
 <rect x="10" y="30" width="240" height="76" rx="4" fill="var(--vp-c-bg-soft)" stroke="var(--vp-c-divider)"/>
@@ -67,7 +67,7 @@ The store does not delete anything from its history to remove a value, because D
 <text x="562" y="222" fill="var(--vp-c-text-1)">place of the value</text>
 </svg>
 
-Compare the two left boxes: the database and its backups hold the same bytes before and after. Only the key store changed. That is how a store that never rewrites its history can still make a value unreadable everywhere, including in a backup you restore next year.
+Compare the two left boxes: the encrypted bytes stay in their row, unchanged, before and after. The removal is still a commit of its own. It adds a journal entry at a new position, records the removed assertions in the gateway's removal log outside the database, and from then on the gateway returns a marker; the key is deleted a few minutes later. Nothing rewrites the stored bytes. That is how a store whose history only grows can still make a value unreadable at every position, including in a backup you restore later, provided the restore follows the steps at the end of [Reads after a removal](#reads-after-a-removal).
 
 Four rules follow from this design, and each one has a reason:
 
@@ -114,14 +114,14 @@ On a per-account database, the store can tell that an attribute has never held a
 
 The two messages above are quoted from the gateway's source, because declaring needs a Datomic gateway we cannot write to here. Following the second one protects every value you save from then on, but the old attribute's history still holds the plain values. [Limits in 0.1](#limits-in-0-1) comes back to this.
 
-Here are the refusals from a declaration in one place. Each one is HTTP 409 and writes nothing:
+Here are the refusals from a declaration that you are most likely to meet. Each one is HTTP 409 and writes nothing. Three others are rarer: a list with a malformed or repeated attribute is refused with HTTP 400 `InvalidProtectedAttributes`, a database with no stored policy at all answers 409 `ProtectionPolicyUnknown`, and when the gateway cannot check its removal log it answers 503 `ErasureFrontierUnavailable`, which you can send again later.
 
 | Code                            | When you meet it                                                                      | What to do                                                         |
 | ------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | `ProtectedScopeNeedsMigration`  | The database already holds a save.                                                    | Declare on a new database before its first save.                   |
 | `ProtectionPolicyMismatch`      | The list differs on a database-wide database, or the seal differs from the first one. | Send the original list and seal.                                   |
 | `ProtectedAttributeHoldsValues` | An attribute being added has held a value, live or withdrawn.                         | Protect a new attribute and move the values to it.                 |
-| `ProtectionCatalogueNotReady`   | The database was created without the attribute catalogue.                             | Declare on a new database, which the 0.1 profile creates with one. |
+| `ProtectionCatalogueNotReady`   | The database was created without the attribute catalogue, or the catalogue changed while the declaration ran. | Declare on a new database, which the 0.1 profile creates with one. In the second case, send the declaration again. |
 
 ## A save refused while a declaration is pending
 
@@ -156,7 +156,7 @@ false undefined
 false
 ```
 
-Only the first is a pending declaration, and it carries the gateway's suggested delay of one second in `retryAfterMs`. A different 409 and an ordinary error both give `false`, so a retry loop built on this check will not retry a refusal it should not. In a real save the error arrives as the gateway error itself, or as the `cause` of a `Triples.transact` write error, and you can pass either one to the function. To retry, wait for the delay and send the same save with the same [command ID](/saves-and-receipts), so the retry can never save twice.
+Only the first is a pending declaration, and it carries the gateway's suggested delay of one second in `retryAfterMs`. A different 409 and an ordinary error both give `false`, so a retry loop built on this check will not retry a refusal it should not. The function recognises the gateway error itself, a `DatomicHttpError`, and nothing that wraps it. A save through `Triples.transact` fails with a `WriteError` whose `cause` is that gateway error, so pass the `cause`, not the `WriteError`; passing the `WriteError` gives `false`. To retry, wait for the delay and send the same save with the same [command ID](/saves-and-receipts), so the retry can never save twice.
 
 ## Protected values in questions
 
@@ -204,7 +204,7 @@ A removal is one call: `DatomicClient.erase(db, commandId, selectors)`. A **sele
 | Selector                  | What it removes                                                               |
 | ------------------------- | ----------------------------------------------------------------------------- |
 | `{ id }`                  | One assertion, by its assertion ID.                                           |
-| `{ entityId }`            | Every protected value the subject has ever had, in every protected attribute. |
+| `{ entityId }`            | Every protected value ever saved on that exact entity ID, in every protected attribute. |
 | `{ entityId, attribute }` | Every value the subject has ever had in that one protected attribute.         |
 
 The words "ever had" matter, so it helps to look at a subject's whole history before choosing a selector. This program, run in the in-memory store, saves a name, an ID number and an address for our subject. Then it corrects a typo in the ID number and withdraws the address, and prints every row the subject's history holds. The host in this example would protect the ID number and the address, and the last column says so:
@@ -226,7 +226,7 @@ There are four rows, and only one of the three protected ones is current. The wi
 | `{ entityId: "acct/deep-1/pl:00000001", attribute: ":subject/national-id" }` | Kept    | Kept | Removed            | Removed         |
 | `{ id }` with the typo's assertion ID                                        | Kept    | Kept | Kept               | Removed         |
 
-The first row is what a "delete my data" request usually needs. It reaches the withdrawn address and the typo as well as the current value, so you do not have to walk the history and collect assertion IDs first. Look at the name column too: no selector reaches it, because `:subject/name` is not protected. A removal never touches an attribute that is not on the protected list. If the name had to go as well, the only thing you could do in 0.1 is withdraw it, and its history would keep it. That is why every attribute that holds personal data belongs on the list from the start.
+The first row is what a "delete my data" request usually needs. It reaches the withdrawn address and the typo as well as the current value, so you do not have to walk the history and collect assertion IDs first. It matches one entity ID exactly, though, not every record under the subject's ID. If the subject's protected values also sit on other records, such as a profile or a task filed under the subject, add a selector for each of those records. Look at the name column too: no selector reaches it, because `:subject/name` is not protected. A removal never touches an attribute that is not on the protected list. If the name had to go as well, the only thing you could do in 0.1 is withdraw it, and its history would keep it. That is why every attribute that holds personal data belongs on the list from the start.
 
 The third row is the narrow case. The playground's own removal example uses it, as we will see at the end of the page, because it removes exactly one stored value.
 
@@ -261,7 +261,7 @@ A removal gets a receipt, much like a save does:
 
 `identities` is what you keep as your record that the request was carried out. It says exactly which values were removed, and it contains none of them.
 
-The command ID does the same job as it does for a save. `erase` resends the request by itself when the outcome is unknown, such as after a dropped connection or an HTTP 5xx, and the gateway answers a resend with the original receipt. A removal that finds values already removed skips them, so asking twice for the same subject is harmless. These are the refusals you can meet:
+The command ID does the same job as it does for a save. When the outcome is unknown, such as after a dropped connection or an HTTP 5xx, `erase` resends the request by itself until its client deadline runs out, and then returns the last error. The gateway answers a resend with the same command ID and the same selectors with the original receipt, so that is how you recover a lost reply: send the request again, unchanged. A new command ID for the same subject is a new removal. Values already removed are skipped, so it removes nothing twice, but it is still recorded as a removal of its own at a new position, even when it finds nothing left to remove. These are the refusals you can meet:
 
 | HTTP | Code                   | Why it happens                                                                                       |
 | ---- | ---------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -307,7 +307,7 @@ Only `value` changes. The gateway swaps the value for the marker as it serves ea
 <text x="536" y="176" fill="var(--vp-c-brand-1)">returns a marker</text>
 </svg>
 
-Each dot is the moment a read is sent, and each arrow points at the position it asks for. Both arrows point at position 1. This is the one exception we flagged in [Positions and pinned reads](/pinned-reads): normally two reads at the same position always agree, and a removal is the only thing that changes the answer at a position that already exists. That is deliberate: a removal exists so that no read, at any position, can bring the value back.
+Each dot is the moment a read is sent, and each arrow points at the position it asks for. Both arrows point at position 1. This is the one exception we flagged in [Positions and pinned reads](/pinned-reads): normally two reads of the same database at the same position and valid time agree, and a removal is the only thing that changes the answer at a position that already exists. That is deliberate: a removal exists so that no read, at any position, can bring the value back.
 
 A marker has four fields: `type`, which is always `"erased"`, `valueType`, `erasedAt` and `erasureTxId`. The SDK's type for a value you read, `ReadValue`, includes the marker, so TypeScript makes you handle it. Here is a display function an application might write. We build a marker by hand, in the shape a read returns, because the in-memory store has no removal:
 
@@ -360,7 +360,7 @@ The `@ts-expect-error` line is the one TypeScript reports, with "Type '"erase"' 
 
 One more rule comes from the journal: a removed assertion's ID is never used again. A save that tries is refused with `ErasedAssertionIdentity`, so a later save cannot reuse the ID and make the marker point at a new value.
 
-Reads return the marker as soon as the removal's receipt comes back. The key itself is deleted a short time later, after a grace period of five minutes by default. The gateway also keeps its log of removals next to the keys, outside the database. If the database is restored from a backup taken before a removal, the gateway applies the logged removals to the restored data before it serves reads from it, so the restore does not bring the value back.
+Reads return the marker as soon as the removal's receipt comes back. The key itself is deleted a short time later, after a grace period of five minutes by default. The gateway also keeps its log of removals next to the keys, outside the database, and that log is what protects you when you restore. If you restore the database from a backup taken before a removal, keep the current removal log, not one restored alongside the data, and run the restore path, `DatomicClient.restoreErasure(db)`, before anyone uses the restored database. It applies the logged removals to the restored data again. If the removal log is rolled back with the data, the gateway has no record of the removal and cannot bring it back. While the gateway cannot check its removal log, it refuses reads it cannot answer safely with `ErasureFrontierUnavailable` rather than return a value.
 
 You might ask whether a removal can be undone, say after one sent to the wrong subject. It cannot. There is no call that reverses a removal, and once the key is deleted no one, including you, can decrypt the bytes again. Check the selector before you send it.
 
@@ -437,7 +437,7 @@ These are the limits to know before you plan a feature around removal:
 
 - **Existing plain values are not migrated.** Protecting a new attribute and moving the values to it, as the gateway's message suggests, protects every value saved from then on. The old attribute's history still holds the earlier values as plain text, and 0.1 has no way to remove them. That work is on the [Roadmap](/roadmap).
 - **Unsealed declarations are accepted.** A declaration that leaves out the third argument, `true`, is still accepted, and its removals only hide values from reads. Always pass `true`.
-- **Removal at scale was not measured.** Removal alongside live saves, reads, the feed and Apply policy to account at one billion records was not measured in 0.1, as recorded in [Measured results and known limits](/current-state).
+- **Removal at one billion records was measured once.** One removal on a database of one billion records took 179.6 ms while saves and 256 readers were running, and no save or read was refused. Whether notices continue after a removal has no result at that size, because that check ended early. [Measured results and known limits](/current-state#removal-on-request-at-1-billion) has the numbers.
 - **Copies made from protected values are not covered.** Removal from stored copies such as notice and delivery records needs a separate option that is outside the 0.1 profile.
 - **The playground's account database declares no protected fields.** Only the separate example database has one, so a question about `:subject/protected-code` in the playground is answered, as we saw.
 

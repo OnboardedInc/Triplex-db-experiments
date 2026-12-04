@@ -27,7 +27,7 @@ $ api current "$S" \
 {"attribute":":subject/status","value":"Active"}
 ```
 
-Each line is one fact. The attribute is the name of the field, and the value is what the subject has in it, so the last line says that this subject's status is `Active`.
+Each line is one fact. The attribute is the name of the field, and the value is what the subject has in it, so the last line says that this subject's status is `Active`. Despite its name, `:subject/protected-code` is ordinary text in this data set. The playground keeps its one protected value in a separate example database, which [Protected fields and removal on request](/removal) uses.
 
 Change the ID and you are reading a different subject. Here is subject 2, cut down to its name and status:
 
@@ -92,7 +92,7 @@ $ api current "$S" \
 {"attribute":":subject/status","recordedPosition":85,"validFrom":"2020-02-10T00:00:00Z"}
 ```
 
-Six facts were stored by the save at position 6 and have been true since January 6, 2020. Two of them, the note and the status, were stored by the save at position 85 and are true from February 10. A table row with an `updated_at` column could only tell you that something in the row changed on February 10. Here every field carries its own dates, so you can see from one read that the name has not changed since the subject was first saved and that the note and the status changed together.
+Six facts were stored by the save at position 6 and have been true since January 6, 2020. Two of them, the note and the status, were stored by the save at position 85 and are true from February 10. A table row with an `updated_at` column could only tell you that something in the row changed on February 10. Here every field carries its own dates, so one read tells you that the current name fact was stored by the subject's first save, at position 6, and that the current note and status were stored together by save 85. To see every save in between, you read the subject's journal, which the last page did and [Journal and field history](/history) covers in full.
 
 ## Earlier values
 
@@ -280,7 +280,7 @@ id entityId attribute value recordedAt validFrom validTo createdBy retractedAt e
 [ true, true, true, true, true ]
 ```
 
-The first value is the fact's own ID, a 26-character ID that is new every time you run the program, so yours will differ. `validTo` is empty, so the status has no end. The SDK gives optional fields such as `validTo` as Effect `Option` values, and `Option.getOrNull` turns one into the value or `null`. The `true` says that `validFrom` equals `recordedAt`: when a save does not say from when a fact is true, the fact is true from the moment the store recorded it.
+The first value is the fact's own ID, a 26-character ID that is new every time you run the program, so yours will differ. `validTo` is empty, so the status has no end. The SDK gives optional fields such as `validTo` as Effect `Option` values, and `Option.getOrNull` turns one into the value or `null`. The `true` says that `validFrom` equals `recordedAt`: when a save does not say from when a fact is true, the store fills in the time of the save. In this in-memory store the two are the same number. On Datomic they can differ, because the default valid time is taken when the save is prepared and the record time is assigned when it commits. So when the business date matters, set `validFrom` yourself, as we do below.
 
 The third line shows that the SDK's fact has thirteen fields, six more than the playground's reply. The last line checks five of them, `createdBy`, `retractedAt`, `retractTxId`, `entityType` and `schemaVersion`, and all five are empty on this fact; we come back to them below the table. `entityId`, `attribute` and `validFrom` are the same in both places. The playground's other four fields differ in the SDK, and this table shows how; the last row is the one to remember when you move from the playground to the SDK:
 
@@ -291,7 +291,7 @@ The third line shows that the SDK's fact has thirteen fields, six more than the 
 | `assertionId`      | `id`                    | The same ID under another name.                                                                                                                |
 | `recordedPosition` | `txId` and `recordedAt` | The SDK fact names the save by its ID and time. The save's position is on its receipt, which [Saves and receipts](/saves-and-receipts) covers. |
 
-Those five fields were empty because our save gave no label and nothing has withdrawn the fact. `retractedAt` and `retractTxId` get a value when a save withdraws the fact, which [Corrections and retirements](/corrections-and-retirements) shows. `createdBy` holds the label of whoever made the save, when the save gives one. `entityType` and `schemaVersion` stay empty in every example on this page.
+Those five fields were empty because our save gave no label and nothing has withdrawn the fact. `retractedAt` and `retractTxId` get a value when a save withdraws the fact, which [Corrections and retirements](/corrections-and-retirements) shows. `createdBy` holds a label for whoever made the fact: the operation's own `createdBy` if it gives one, otherwise the `actor` the save gives. `entityType` and `schemaVersion` stay empty in every example on this page.
 
 Now save a second fact in a separate call and read the subject again:
 
@@ -343,7 +343,7 @@ $ api current "$S" | jq -c '[.records[].attribute | split("/")[0]] | unique'
 [":custom",":field",":file",":placement",":subject",":subtask",":task",":verification"]
 ```
 
-There is one namespace for each kind of record in the tree above: `:subject/` attributes on the root record, `:task/` attributes on tasks, `:placement/` on placements, and so on. So from any single fact you can tell what kind of record it is about without reading the record. Use this shape for every attribute you make, in lowercase letters, digits and hyphens. The Console's tools that save facts refuse a name in any other shape with the code `InvalidAttribute`.
+There is one namespace for each kind of record in the tree above: `:subject/` attributes on the root record, `:task/` attributes on tasks, `:placement/` on placements, and so on. So from any single fact you can tell what kind of record it is about without reading the record. We recommend this shape for every attribute you make. The Console's tools that save facts require it: a lowercase letter after the colon, then lowercase letters, digits and hyphens on both sides of the slash (the pattern `^:[a-z][a-z0-9-]*/[a-z0-9-]+$`). They also refuse names the system keeps for itself, such as `:subject/account` and anything under `:_`, `:triplex`, `:db/` or `:tenant/`. Either way the code is `InvalidAttribute`. The SDK itself is less strict, as the next example shows, so if you want a naming rule in your own application, check it there.
 
 The SDK does not check attribute names against a list, because there is no list to check against: an attribute exists as soon as a fact uses it. That is convenient until you make a typo. Here we save subject 2's status under a misspelled name, then list its attributes and read its status:
 

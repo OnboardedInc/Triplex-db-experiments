@@ -59,7 +59,8 @@ When a Claude Code session starts in this checkout, it runs `node examples/playg
   <text x="525" y="122" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">27 tools</text>
   <text x="525" y="146" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">20 read, 7 change data</text>
   <text x="525" y="176" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">same input schemas</text>
-  <text x="525" y="200" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">same replies</text>
+  <text x="525" y="200" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">same successful replies</text>
+  <text x="525" y="224" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">own error envelopes</text>
   <rect x="680" y="20" width="190" height="260" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
   <text x="775" y="110" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">Read gateway</text>
   <text x="775" y="134" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">Write gateway</text>
@@ -70,7 +71,7 @@ When a Claude Code session starts in this checkout, it runs `node examples/playg
   <line x1="640" y1="150" x2="676" y2="150" style="stroke:var(--vp-c-text-2);stroke-width:1.5" marker-end="url(#agent-arrow-1)"/>
 </svg>
 
-The agent is the top box. Its calls reach the same catalogue that the Console page and your `tool` function use, so a tool behaves the same way for the agent as it did for you on the earlier pages. The difference is in the left column: a change made over MCP is recorded with the actor `assistant`, and curl, the dashed arrow, cannot change anything at all.
+The agent is the top box. Its calls reach the same catalogue that the Console page and your `tool` function use, so a tool behaves the same way for the agent as it did for you on the earlier pages, and a successful call returns the same fields. A refused call is wrapped differently over MCP than over HTTP, as [MCP calls from the shell](#mcp-calls-from-the-shell) shows. The difference is in the left column: a change made over MCP is recorded with the actor `assistant`, and curl, the dashed arrow, cannot change anything at all.
 
 ### The write warning in each description
 
@@ -94,7 +95,7 @@ Six of the seven say it in words, so the warning reaches the agent even through 
 
 ### Permission rules for the twenty read tools
 
-Claude Code asks you before it calls a tool from an MCP server, unless you have allowed that tool. A good setting for the playground is to allow the twenty tools that only read, so the agent can investigate without asking, and to keep being asked about the seven that write. Claude Code names an MCP tool `mcp__<server>__<tool>`, and the catalogue gives you the names of the read tools:
+In an interactive Claude Code session with the default permission behaviour, Claude Code asks you before it calls a tool from an MCP server, unless you have allowed that tool. Other permission modes, other allow, ask and deny rules, and hooks all change that, so check the session's mode and rules before you rely on being asked. With the default behaviour, a good setting for the playground is to allow the twenty tools that only read, so the agent can investigate without asking, and to keep being asked about the seven that write. Claude Code names an MCP tool `mcp__<server>__<tool>`, and the catalogue gives you the names of the read tools:
 
 ```console
 $ curl --silent http://127.0.0.1:4187/api/catalogue \
@@ -115,7 +116,7 @@ Put that list under `permissions.allow` in the local Claude Code settings for th
 }
 ```
 
-You might wonder why we list twenty names instead of allowing the server as a whole. A rule with only the server's name, `mcp__triplex-playground-console`, allows all 27 tools. With the twenty names, every call in the session below runs without a prompt until the agent wants to save, and then Claude Code asks you.
+You might wonder why we list twenty names instead of allowing the server as a whole. A rule with only the server's name, `mcp__triplex-playground-console`, allows all 27 tools. With the twenty names and the default behaviour, every call in the session below runs without a prompt until the agent wants to save, and then Claude Code asks you.
 
 ## MCP calls from the shell
 
@@ -134,7 +135,7 @@ mcp_tool() {
 }
 ```
 
-`mcp_tool read_subject '{...}'` starts the Console's MCP server, sends it the three messages a client sends (`initialize`, the notice that initialization is done, and the `tools/call` itself), and prints the tool's reply. A refused call prints `isError: true` with the reply inside, so you can see it was refused. Each call starts a new server process, which takes a second or two; Claude Code keeps one process for the whole session. Because the call goes over MCP, anything it changes is recorded as `assistant`, exactly as the agent's changes are.
+`mcp_tool read_subject '{...}'` starts the Console's MCP server, sends it the three messages a client sends (`initialize`, the notice that initialization is done, and the `tools/call` itself), and prints the tool's reply. A refused call prints `isError: true` with the reply inside, so you can see it was refused. The shell function starts a new server process for every call. Claude Code instead starts the server when the session starts and manages that connection for the session, reconnecting if the process stops. Because the call goes over MCP, anything it changes is recorded as `assistant`, exactly as the agent's changes are.
 
 The drawing above claims that the agent gets the same reply you get with `tool`. You can check it: make the same read both ways, drop the `timing` field, which differs on every call, and compare:
 
@@ -145,7 +146,7 @@ $ diff <(tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subj
 same
 ```
 
-`diff` printed nothing and `echo` ran, so the two replies are identical. That means anything you work out with `tool` in your terminal can go into an agent's instructions unchanged, and anything the agent reports you can repeat with `tool`.
+`diff` printed nothing and `echo` ran, so the two replies are identical. That means the input of a read you work out with `tool` in your terminal can go into an agent's instructions unchanged, and a read the agent reports you can repeat with `tool`. Writes and refusals are where the two differ: a tool that changes data runs over MCP but not from `tool`, and a refused input comes back in a different envelope over MCP than over HTTP.
 
 ## The agent's session
 
@@ -314,7 +315,7 @@ $ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject
 {"position":76,"basis":"recorded at position 76, valid 2020-02-03T00:00:00.000Z","facts":[{"value":"Review","id":"01M8Z6HD8CE5S1DQ1VCZV325NM"}]}
 ```
 
-Compare the `id` with the field history above: it is the first row, the `Review` stored at position 6 and withdrawn at 85. The read at position 76 returned that same stored fact, not a copy or a value rebuilt from a log. A read at a position also returns the same fact every time it is made, for the reason given in [Storing a position with a decision](/pinned-reads#storing-a-position-with-a-decision). We check that after the agent's save.
+Compare the `id` with the field history above: it is the first row, the `Review` stored at position 6 and withdrawn at 85. The read at position 76 returned that same stored fact, not a copy or a value rebuilt from a log. Repeat this read on this database at the same position and valid time and it returns the same fact, for the reason given in [Storing a position with a decision](/pinned-reads#storing-a-position-with-a-decision); the one exception is a value removed on request since, which comes back as a marker. We check that after the agent's save.
 
 You might wonder why the agent looked up position 76 at all, since a `basis` can name a record time instead. It can, and the answer is the same `Review`, but read the `position` in the reply:
 
@@ -476,7 +477,7 @@ That precondition covers the time between steps 4 and 5, inside the call. It doe
 
 ### Auditing the agent's changes
 
-The agent will report what it did. You do not have to rely on that report, because every change is in the store's feed with the agent as its actor. In the setup, the feed had no commits by `assistant`. Ask it again for the commits made as `assistant` after position 89:
+The agent will report what it did. You do not have to rely on that report, because the agent's saves are in the store's feed with the actor `assistant`. That actor is shared by every MCP client, so it tells you a save came over MCP, not which agent or session made it; match the command ID from the save's receipt to find this one. Creating or publishing a version is recorded under `triplex/config-store` instead. In the setup, the feed had no commits by `assistant`. Ask it again for the commits made as `assistant` after position 89:
 
 ```console
 $ mcp_tool change_feed '{"actor":"assistant","after":89}' \
@@ -507,18 +508,19 @@ The pinned read returns `Review` with the same fact ID, `01M8Z6HD8CE5S1DQ1VCZV32
 
 ### A lost reply
 
-If the connection drops after the agent sends `save_facts`, the agent cannot tell whether the save committed. Sending the same call again is not safe: `save_facts` makes a new command ID for every call, so a second call saves a second time, as [Console and MCP tools](/console#tools-that-change-data) explains. Have the agent call `change_feed` with `actor` set to `assistant` and `after` set to the last position it read, as in the audit above. If its note is there, the save committed and there is nothing to resend.
+If the connection drops after the agent sends `save_facts`, the agent cannot tell whether the save committed. Sending the same call again is not safe: `save_facts` makes a new command ID for every call, so a second call saves a second time, as [Console and MCP tools](/console#tools-that-change-data) explains. Have the agent call `change_feed` with `actor` set to `assistant` and `after` set to the last position it read, as in the audit above, and follow `next` until it is `null`, because a filtered page can come back empty with a `next`. Look for a commit that changes this subject's note to the text it sent; a note alone could match another save, so check the subject and attribute too. If it is there, the save committed and there is nothing to resend. If it is not, that does not settle it while the first call could still reach the store, so wait and look again before deciding the save failed.
 
 ## Limits in 0.1
 
+<!-- recheck after DX-FIX1 -->
 These are the limits you are most likely to run into when an agent works on the playground. The right-hand column says what to do about each one.
 
 | Limit                                                                                                                     | What to do                                                                                                                                                          |
 | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The Console's MCP server runs over stdio only, from the checkout that started the playground.                             | Register it from that checkout, as above. Another machine cannot connect to it.                                                                                     |
-| `save_facts`, `correct_past_value` and `retire_fact` take no expected position and no command ID.                         | Check `head` before a save when other writers may be active, and check `change_feed` before you resend after a lost reply. `create_entity` does take a `commandId`. |
-| On the playground's subjects, `save_facts` takes text values of 1 to 500 characters, at most 20 fields per call.          | Save other kinds of value through the SDK or the local API.                                                                                                         |
-| Saves are valid from the playground's present, February 11, 2020, not from today's date.                                  | Use `correct_past_value` for a value that was true from an earlier date.                                                                                            |
+| `save_facts`, `correct_past_value` and `retire_fact` take no expected position and no command ID.                         | Each tool guards the state it read itself: it commits only if the record's facts have not changed since its own read. For a save that must rest on an earlier read of yours, use the local API's `save` with `expectedPosition`, or an SDK precondition. Check `change_feed` before you resend after a lost reply. `create_entity` does take a `commandId`. |
+| On the playground's subjects, `save_facts` takes text values of 1 to 500 characters, at most 20 fields per call.          | Save other kinds of value through the SDK, or with `create_entity` on an entity type with a published version. The local API's `save` takes text too, for its three fields. |
+| `save_facts` saves values valid from the playground's present, February 11, 2020; `create_entity` uses today's date unless you pass `validFrom`. | Use `correct_past_value` for a value that was true from an earlier date, and pass `validFrom` to `create_entity` on the playground. |
 | A read pinned by `recordedAt` reports the head as its `position`, not the position it read at.                            | Pin by `position` when the agent must quote where it read.                                                                                                          |
 | Some schema descriptions use the larger demo database as their example, such as `account-003` and subject numbers from 0. | Rely on the refusal messages, which state the playground's accounts and ranges.                                                                                     |
 | An input that does not match a tool's schema is refused as MCP text, not as an `error` object with a `code`.              | In a program, handle both forms.                                                                                                                                    |

@@ -6,7 +6,7 @@ description: How to read the store's commits in order, keep a cursor, resume aft
 
 By the end of this page you will be able to keep another system in step with Triplex, such as a search index, a cache or a queue of notifications, by reading only what changed since you last looked. You will also be able to stop your reader, start it again, and have it carry on from exactly where it stopped.
 
-If you have done this against an ordinary table, you probably polled for rows with an `updated_at` newer than the last one you saw. That works until two saves share a timestamp, or a save that started earlier commits after your query ran, and then a change goes missing without anyone noticing. Timestamps do collide here: on [Positions and pinned reads](/pinned-reads) we found 46 playground commits with the same record time. Triplex gives every commit the next position instead, and the **change feed** is the list of commits in position order. Read it from where you stopped, in order, and you see every commit exactly once.
+If you have done this against an ordinary table, you probably polled for rows with an `updated_at` newer than the last one you saw. That works until two saves share a timestamp, or a save that started earlier commits after your query ran, and then a change goes missing without anyone noticing. Timestamps do collide here: on [Positions and pinned reads](/pinned-reads) we found 46 playground commits with the same record time. Triplex gives every commit the next position instead, and the **change feed** is the list of commits in position order. Read it from where you stopped, in order, and you see each commit once, with none skipped. Two conditions come with that. The feed lists the commits that Triplex saves wrote to its journal, so data put into the database by other means, such as a bulk loader that writes rows directly, may not be in it, and a copy of such a store has to start from an import rather than from position 0. And a reader that stops after doing its work but before storing its cursor reads those commits again when it starts; [Restarting a reader](#restarting-a-reader) shows how to make that harmless.
 
 There are three ways to read the feed, and this page goes through all three: the SDK's `transactions` call, the playground's `feed` action and the Console's `change_feed` tool. They differ in the kind of cursor they take, and sending the wrong kind is the mistake to watch for. We start with the SDK, because its feed is the simplest.
 
@@ -489,7 +489,7 @@ $ api feed '{}' | jq -c '{entries: (.records | length), totalMs: (.timings.total
 {"entries":0,"totalMs":6}
 ```
 
-The first call waited the whole two seconds, because nothing was saved in that time, and then returned an empty page. A commit that arrives during the wait ends it early. A reader that loops with `waitMs` makes one request every two seconds while the store is quiet, instead of a steady stream of requests that return empty pages. Ask for a longer wait than the playground allows and the request is refused:
+The first call waited the whole two seconds, because nothing was saved in that time, and then returned an empty page. A new log entry at or after `fromT` that arrives during the wait ends it early. That entry need not be a Triplex commit, so a wait that ends early can still bring back only skipped entries. A reader that loops with `waitMs` makes one request every two seconds while the store is quiet, instead of a steady stream of requests that return empty pages. Ask for a longer wait than the playground allows and the request is refused:
 
 ```console
 $ api feed '{"waitMs":5000}' | jq -c '.error'
@@ -508,7 +508,7 @@ Here are the fields of a `feed` reply in one place. The first three are the ones
 | `operationId`          | The gateway's ID for the write.                                                                                            |
 | `stamp`, `stampStatus` | The record time in milliseconds, and `decided` once it is final.                                                           |
 | `changes`              | Each fact added or withdrawn: `op`, `entity`, `attribute`, `assertionId`, the valid interval and its `position`. No value. |
-| `position`             | The playground's current position when it answered, for comparison with the positions in the entries.                      |
+| `position`             | The playground's position, read immediately before it polled the log, for comparison with the positions in the entries. A commit returned by a wait can be newer. |
 
 ## Cursor mistakes in the playground
 
@@ -625,7 +625,7 @@ $ tool change_feed '{"after":85,"summary":true,"account":"deep-1"}' \
 {"after":85,"transactionsRead":4,"complete":true,"subjectsChanged":0}
 ```
 
-Four commits were read, 86 to 89, and none of them touched `deep-1`. A summary reads at most ten pages of 1,000 commits. When there is more than that, `complete` is `false` and the reply says which position to ask from next.
+Four commits were read, 86 to 89, and none of them touched `deep-1`. A summary reads at most ten pages of 1,000 commits. When it stops at that limit, `complete` is `false` and the reply says which position to ask from next. That can happen even when the tenth page happened to reach the head, in which case the next request comes back empty.
 
 A summary needs a starting point, and the tool refuses one without it:
 
@@ -650,13 +650,13 @@ The three feeds differ in their cursor and in what a change carries. Check the f
 |                     | SDK `transactions`            | Playground `feed`                  | Console `change_feed`                   |
 | ------------------- | ----------------------------- | ---------------------------------- | --------------------------------------- |
 | Cursor              | A position, `after`           | A log number, `fromT`, as a string | A position, `after`                     |
-| Where a page starts | Strictly after `after`        | At `fromT` itself                  | Strictly after `after`                  |
-| Cursor to send next | `next`                        | `nextT`                            | `next`                                  |
-| Up to date when     | There is no `next`            | `nextT` equals `fromT`             | `next` is `null`                        |
+| Where a page starts | Strictly after `after`        | At `fromT` itself                  | Strictly after `after`; with `entity`, strictly before `before`, newest first |
+| Cursor to send next | `next`                        | `nextT`                            | `next`; with `entity`, `nextBefore`     |
+| Up to date when     | There is no `next`, for a cursor from this database at or below the head | `nextT` equals `fromT`             | `next` is `null`, for a cursor from this database at or below the head |
 | Without a cursor    | Position 0, the beginning     | The end of the log                 | The latest `limit` commits              |
 | Values in changes   | Yes                           | No; read at the entry's position   | Yes                                     |
 | Page size           | 100 by default, at most 1,000 | 40                                 | 20 by default, at most 200              |
-| Longest wait        | 30,000 ms (ignored in memory) | 2,000 ms                           | 30,000 ms                               |
+| Longest wait        | 30,000 ms (ignored in memory) | 2,000 ms                           | 30,000 ms, and a waiting request returns at most one commit; `entity` and `summary` do not wait |
 | Filters             | None                          | None                               | `account`, `actor`, `entity`, `summary` |
 
 ## Known limits
@@ -665,7 +665,7 @@ The 0.1 tests measured the feed's order and speed, but not its recovery. These a
 
 - **Order.** The 0.1 tests used two databases: a fresh one of about 430 million Datomic records, and an aged copy of about one billion. On each, 1,260 changes were read back from the feed and checked against the order they were saved in. All of them matched.
 - **Speed.** The time from sending a save to a reader seeing it in the feed had a 99th percentile of 98.303 ms on the fresh database. On the aged database it was 30.6 ms with 256 readers, and 288.767 ms across the whole test workload.
-- **Not measured.** How long a reader takes to store its work and its cursor durably, and resuming a reader after a crash. The habits in [Restarting a reader](#restarting-a-reader) are how you protect yourself until those are measured.
+- **Not measured.** How long a reader takes to store its work and its cursor durably, and resuming a reader after a crash. The 0.1 tests measured how the feed delivers commits, not how a reader recovers. The habits in [Restarting a reader](#restarting-a-reader), storing the cursor with the work or making a repeated entry harmless, are what keep a reader correct after a crash, and a measurement would not replace them.
 - **Old cursors on the aged database.** The aged database's log starts with older, irregular entries, and replaying through them still needs a recovery check. Until it is done, do not rely on a cursor saved there before the aging load finished.
 
 [Measured results and known limits](/current-state) has the full numbers and the checks still to run.

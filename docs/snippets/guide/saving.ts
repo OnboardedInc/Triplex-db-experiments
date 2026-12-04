@@ -207,11 +207,21 @@ const session = Effect.gen(function* () {
   // #endregion command-empty
 
   // #region editors-read
+  // Opening the form keeps two things: the IDs of every fact still on record for the
+  // subject, whatever its dates, for the precondition; then the current facts to show.
+  const open = Effect.gen(function* () {
+    const onRecord = (yield* store.history(subject))
+      .filter((item) => Option.isNone(item.retractedAt))
+      .map((item) => item.id);
+    return { onRecord, facts: yield* store.entity(subject) };
+  });
   // Ana and Ben open the same subject's form.
-  const ana = yield* store.entity(subject);
-  const ben = yield* store.entity(subject);
+  const ana = yield* open;
+  const ben = yield* open;
   const roleIn = (read: typeof ana) =>
-    read.filter((item) => item.attribute === ":subject/role").map((item) => item.value.value);
+    read.facts
+      .filter((item) => item.attribute === ":subject/role")
+      .map((item) => item.value.value);
   console.log(roleIn(ana), roleIn(ben), yield* store.currentPosition());
   // #endregion editors-read
 
@@ -220,16 +230,14 @@ const session = Effect.gen(function* () {
   const saveRole = (read: typeof ana, role: string, commandId: string) =>
     store.transact(
       [
-        ...read
+        ...read.facts
           .filter((item) => item.attribute === ":subject/role")
           .map((item) => ({ op: "retract", id: item.id }) as const),
         fact(":subject/role", role),
       ],
       {
         commandId,
-        preconditions: [
-          { _tag: "EntityState", entityId: subject, tripleIds: read.map((item) => item.id) },
-        ],
+        preconditions: [{ _tag: "EntityState", entityId: subject, tripleIds: read.onRecord }],
       },
     );
   // #endregion save-role
@@ -248,7 +256,7 @@ const session = Effect.gen(function* () {
   // #endregion stale
 
   // #region fresh
-  const reread = yield* store.entity(subject);
+  const reread = yield* open;
   console.log(roleIn(reread));
   const guarded = yield* saveRole(reread, "Lead", "role-0002");
   console.log(guarded.position, yield* values(":subject/role"));

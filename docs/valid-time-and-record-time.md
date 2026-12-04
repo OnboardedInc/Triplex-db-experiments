@@ -6,13 +6,13 @@ description: How a fact says when it is true, how the store records when it lear
 
 Every fact we saved on the last page applied from the moment we saved it. In practice, the date something happens and the date you record it often differ: on Thursday you learn that a subject was approved on Monday, today you already know that a role changes next week, and an auditor asks what your system showed last month, before anyone fixed the data. By the end of this page you will be able to read a subject as of any date, read it as the store had it at any earlier moment, and see why those are two different questions.
 
-Triplex gives every fact two times. Its **valid time** is the stretch of dates when the fact is true in the world, and you set it. Its **record time** is the moment the store committed it, and the store sets it. In an ordinary table you would add an `effective_date` column for the first and an audit table for the second, and keep the two in step yourself. Here both come with every save, and every read can ask about either one.
+Triplex gives every fact two times. Its **valid time** is the stretch of dates when the fact is true in the world, and you set it. Its **record time** is the moment the store committed it, and the store sets it. In an ordinary table you would add an `effective_date` column for the first and an audit table for the second, and keep the two in step yourself. Here both come with every save, and a read of facts can ask about either one, or both.
 
 We start again with an empty in-memory store and subject 1.
 
 ## Times in milliseconds
 
-Every time in Triplex is a number: milliseconds since January 1, 1970 UTC, the same kind of number that `Date.now()` returns in JavaScript. The SDK examples on this page use two small helpers to move between calendar days and those numbers:
+In the SDK and the playground API, a time is a number: milliseconds since January 1, 1970 UTC, the same kind of number that `Date.now()` returns in JavaScript. (The Console's tools also take dates written as text, as you will see at the end of this page, and reads of the journal go by position instead of by time.) The SDK examples on this page use two small helpers to move between calendar days and those numbers:
 
 <<< @/snippets/guide/times.ts#helpers
 
@@ -96,7 +96,7 @@ Two saves, at positions 1 and 2. Now read four times: on January 20, one millise
 [ 'Active' ]
 ```
 
-The last millisecond of February 9 is still `Review`, and the first millisecond of February 10 is `Active`. That is the rule for every interval: the start is included and the end is not. Because the closed `Review` ends exactly where `Active` starts, no instant has two statuses and no instant has none. The read with no basis uses the current time as its valid time, which is long after February 10, so the open-ended `Active` applies.
+The last millisecond of February 9 is still `Review`, and the first millisecond of February 10 is `Active`. That is the rule for every interval: the start is included and the end is not. Because the closed `Review` ends exactly where `Active` starts, no instant from January 6 on has two statuses or none. Before January 6 the subject has no status at all, as the January 1 read showed. The read with no basis uses the current time as its valid time, which is long after February 10, so the open-ended `Active` applies.
 
 This picture shows the subject's status along valid time after the second save:
 
@@ -155,7 +155,7 @@ Most reads so far used everything the store holds now. But between the first sav
 
 Same subject, same date, two answers, and both are correct. As recorded by save 1, the status on February 11 was `Review`, because nothing said otherwise. As recorded by save 2, it is `Active`.
 
-This is the part that usually surprises newcomers, and it is what the two times are for. If a report ran between the two saves and said the status on February 11 was `Review`, that report was right according to the records at the time, and this read reproduces it exactly. The later save did not change what the earlier read returns.
+This is the part that usually surprises newcomers, and it is what the two times are for. If a report ran between the two saves and said the status on February 11 was `Review`, that report was right according to the records at the time, and this read, with the same date and the record time of save 1, gives the same answer. The later save did not change what the earlier read returns. To repeat a report like that, you need both of its times: the date it asked about and the moment of the records it used. For an exact repeat you keep a position in place of the record time, for a reason we come to under [Basis](#basis).
 
 Two dates and two record times make four combinations. This loop reads all four:
 
@@ -233,7 +233,7 @@ Try one more prediction. Leave out `validAt` and pass only `recordedAt`, so the 
 [ 'Active' ]
 ```
 
-As save 1 left the records, the subject is still in review today, because nothing had ended that `Review` yet. As save 2 left them, it is `Active`. This is the read you want for a question like "what did our system say this subject's status was, the morning before the second save?"
+As save 1 left the records, the subject is still in review today, because nothing had ended that `Review` yet. As save 2 left them, it is `Active`. Notice which date these reads ask about: today, whenever you run them, because `validAt` defaults to the current time. To ask what your system showed on the morning before the second save about that same morning, pass that morning as both `recordedAt` and `validAt`.
 
 The table below sets the two intervals side by side. Look at the second column: you set one of them, and the store sets the other.
 
@@ -251,7 +251,7 @@ The pair of times a read uses is called its **basis**. In the SDK it is the obje
 | `validAt`    | What was true on this date         | The current time           |
 | `recordedAt` | What the store held at this moment | Everything recorded so far |
 
-You might wonder what happens when two saves land in the same millisecond. Record times can tie, so every commit also gets a position, and positions never tie. When a read has to be exact, as when you reproduce a report, you keep the position and read by it instead of by the record time. [Positions and pinned reads](/pinned-reads) covers that, and the playground examples below already read by position.
+You might wonder what happens when two saves land in the same millisecond. Record times can tie, so every commit also gets a position, and positions never tie. When a read has to be exact, as when you reproduce a report, you keep the position and read by it instead of by the record time, and you keep the valid time the report used beside it, because without one the read uses the current time. A read at the same position and the same valid time returns the same facts later, with one exception: a protected value removed on request reads as a marker at every position. [Positions and pinned reads](/pinned-reads) covers that, and the playground examples below already read by position.
 
 ## Facts that start in the future
 
@@ -284,7 +284,7 @@ None of the three mistakes below produces an error, so you have to recognise the
 
 ### Leaving out validFrom
 
-If you leave out `validFrom`, the fact applies from the moment of the save. Save a note without it, and read it with no basis and as of February 11, 2020:
+If you leave out `validFrom`, the fact applies from the moment of the save. In the in-memory store that is exactly the save's record time. On Datomic the default is taken when the save is prepared, and the record time is assigned when it commits, so the two can differ; set `validFrom` yourself whenever the date matters. Save a note without it, and read it with no basis and as of February 11, 2020:
 
 <<< @/snippets/guide/times.ts#default
 
@@ -321,7 +321,7 @@ visible on March 15:    0
 rows in history:        1
 ```
 
-Nothing refused the save: it got position 6, and the fact is in the subject's history. But no date is on or after March 1 and also before February 1, so no read will ever return it. Check that `validTo` is later than `validFrom` before you save.
+Nothing refused the in-memory save: it got position 6, and the fact is in the subject's history. But no date is on or after March 1 and also before February 1, so no read of a date will ever return it. It also causes trouble later: the SDK's reader for the Datomic change feed refuses an interval whose `validTo` is not after its `validFrom`, so a program that follows the feed would fail at a save like this one. Check that `validTo` is later than `validFrom` before you save.
 
 ## Valid time in the playground
 
@@ -336,7 +336,7 @@ $ jq -n '1581379200000 / 1000 | todate'
 
 So when the guide says "current" for the playground, it means February 11, 2020, as recorded at the latest position. The Console's tools use the same date for now.
 
-To read any other date, use the `earlier` action. It takes a `validAt` in milliseconds and a `position` for the record time. Here is subject 1 on six dates, a week apart, all at the latest position, 89. The jq filter prints the date, the status and the note for each:
+To read any other date, use the `earlier` action. It takes a `validAt` in milliseconds, as a whole number of 0 or more, and a `position` for the record time. Here is subject 1 on six dates, a week apart, all at the latest position, 89. The jq filter prints the date, the status and the note for each:
 
 ```console
 $ for v in 1578268800000 1578873600000 1579478400000 1580083200000 1580688000000 1581292800000; do
@@ -373,11 +373,11 @@ $ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","posi
 {"code":"InvalidInput","message":"Invalid request.validAt"}
 ```
 
-Zero records for the whole subject is how you spot the first mistake: on a date in 1970 not even the subject's name applied. The second request is refused with HTTP status 400, because `validAt` has to be a whole number of milliseconds. Convert the date with jq first, as in [Times in milliseconds](#times-in-milliseconds).
+Zero records for the whole subject is how you spot the first mistake: on a date in 1970 not even the subject's name applied. The second request is refused with HTTP status 400, because `validAt` has to be a whole number of milliseconds, 0 or more. Convert the date with jq first, as in [Times in milliseconds](#times-in-milliseconds). In the SDK, check a time before you pass it: a negative or non-finite `validAt` or `recordedAt` is not an error you can catch like the others, it ends the read with a defect.
 
 ## Record time in the playground
 
-The playground's data was loaded week by week, and each save was recorded on the date its change became true. The subject's journal shows the position of each save that touched subject 1 and the date it was recorded:
+The playground's data was loaded week by week, and the weekly edits to subject 1 were recorded on the date each change became true. (The playground's other saves have record times of their own; the last seed save, at position 89, has the real time the playground started.) The subject's journal shows the position of each save that touched subject 1 and the date it was recorded:
 
 ```console
 $ api history "$S" | jq -c '.records[] | {position, recorded: (.instant / 1000 | todate[0:10])}'
@@ -438,7 +438,7 @@ The current view is also February 11, so both sides of `diff` ask about the same
 
 ## Both times in one Console tool
 
-The Console's `read_subject_at` tool puts three views of one date side by side: the current value, the value on that date as known now, and the value on that date as the store had it at an earlier moment. We call Console tools with the `tool` function from the first page. Ask about February 11, as the store had it on February 5:
+The Console's `read_subject_at` tool puts three views side by side: the current value, the value on a date you name as known now, and the value on that date as the store had it at an earlier moment. We call Console tools with the `tool` function from the first page. Ask about February 11, as the store had it on February 5:
 
 ```console
 $ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-11T00:00:00Z","attribute":":subject/status","recordedAt":"2020-02-05T00:00:00Z"}' \
@@ -446,7 +446,7 @@ $ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-11T00:00
 {"at":"2020-02-11T00:00:00.000Z","believedAsRecordedAt":"2020-02-05T00:00:00.000Z","differences":[{"fact":"pl:00000001 :subject/status","current":["Active"],"trueThenAsKnownNow":["Active"],"believedThen":["Review"]}]}
 ```
 
-The tool takes dates as text, so there is no conversion to do. `current` is the value now, which in the playground means February 11, 2020. `trueThenAsKnownNow` is February 11 using everything recorded so far. `believedThen` is February 11 as the store had it on February 5, when `Review` was the last status recorded. `differences` lists only the facts where the views disagree, and we limited it to the status with `attribute`.
+The tool takes `at` and `recordedAt` as text: an ISO date as here, or milliseconds written as a string such as `"1581379200000"`. A bare number is refused. `current` is the value now, which in the playground means February 11, 2020, whatever date you pass as `at`. `trueThenAsKnownNow` is February 11 using everything recorded so far. `believedThen` is February 11 as the store had it on February 5, when `Review` was the last status recorded. `differences` lists only the facts where the views disagree, and we limited it to the status with `attribute`. Passing `attribute` also adds the three views in full to the reply; without it you get only counts and `differences`.
 
 Leave out `recordedAt`, and the tool uses the same moment as `at`. That asks what the records said on February 11 about February 11:
 

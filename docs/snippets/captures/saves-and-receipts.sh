@@ -25,9 +25,6 @@ api history "$S" | jq -c '.records[0].changes[] | [.op, .attribute, .value.value
 api history "$S" | jq -c '.records[0].changes[] | select(.attribute == ":subject/status")
     | [.op, .value.value, (.validFrom / 1000 | todate[:10]), (.validTo | if . then . / 1000 | todate[:10] else . end)]'
 
-# Replacing a value: a field with several values on subject 1
-api current "$S" | jq -c '[.records[] | select(.attribute == ":custom/value") | .value]'
-
 # Saves through the playground API: required request fields
 curl --silent http://127.0.0.1:4186/openapi.json \
   | jq -c '.paths["/api/save"].post.requestBody.content["application/json"].schema.required'

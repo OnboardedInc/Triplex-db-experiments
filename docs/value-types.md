@@ -6,7 +6,7 @@ description: The eight value types, which one to pick for a field, how to read e
 
 Every value we read on the last page came back looking like text, even the progress count that is really an integer. A value can have one of eight types, and by the end of this page you will know which one to pick for a field, how to read each one back in TypeScript, and which values the store refuses. The last part matters from your first form submission onwards, because one refused value fails the whole save.
 
-Here is the main difference from what you may be used to. In a SQL table the column decides the type, and the database converts what you send to fit it. In Triplex each value carries its own type, and the store never converts anything. What you read back is exactly what you saved, type and all, and a value the store cannot keep exactly is refused instead of being rounded or trimmed.
+Here is the main difference from what you may be used to. In a SQL table the column decides the type, and the database converts what you send to fit it. In Triplex each value carries its own type, and the store does not convert a value to fit a column. What you read back has the type and the content you saved, and a value the store cannot keep exactly is refused instead of being rounded or trimmed. Two details on this page come close to a conversion, and we point each one out when we get to it: the `integer()` constructor writes decimal text in one standard form, and the Datomic store keeps a JSON document's keys in sorted order.
 
 ## Value types in the playground data
 
@@ -42,7 +42,7 @@ The values are the same and the types are gone. The API's `current` action retur
 
 In the SDK every value is a small object with a `type` and a `value`. `@triplex-build/triplex` exports one function per type to build them. Here are all eight, so you know where the page is going. The second column is the one to read when you are choosing a type for a field:
 
-| Type       | Pick it for                                                 | Build it with                                | What gets stored                                 |
+| Type       | Pick it for                                                 | Build it with                                | SDK value shape                                  |
 | ---------- | ----------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------ |
 | `string`   | Names, codes, notes, and calendar dates such as 2020-01-06  | `string("Review")`                           | `{"type":"string","value":"Review"}`             |
 | `number`   | Measurements and ratios, where a tiny rounding error is OK  | `number(0.5)`                                | `{"type":"number","value":0.5}`                  |
@@ -76,7 +76,7 @@ acct/deep-1/pl:00000001 {"type":"number","value":0.5}
 acct/deep-1/pl:00000002 {"type":"string","value":"half"}
 ```
 
-Both saves were accepted. An attribute has no type of its own until you give it one. That leaves room while a data model is still changing, but most of the time you want one type per field. An entity type fixes the value type of each attribute and makes the store refuse a save that breaks it. We define one in [Entity types and versions](/entity-types-and-versions).
+Both saves were accepted. An attribute has no type of its own until you give it one. That leaves room while a data model is still changing, but most of the time you want one type per field. An entity type declares the value type of each attribute, and you use it to check values before they reach a save: its typed helpers make TypeScript refuse a value of the wrong type, and its decoder checks input that arrives while the program runs. A plain `transact` call like the ones on this page is not checked against any type, so that check belongs in the code that builds the save. We define an entity type in [Entity types and versions](/entity-types-and-versions), and [Manage entity types in code](/entity-types-in-code#what-a-checked-save-checks) lists which checks happen where.
 
 ## Text
 
@@ -170,7 +170,7 @@ Math.round(-0.4) -> InvalidTripleError
 Number.MAX_VALUE -> saved
 ```
 
-Every finite number is accepted, including the largest one JavaScript has. If you round values before saving them, add `|| 0` after the rounding: `Math.round(-0.4) || 0` is an ordinary `0`.
+Every other finite number is accepted, including the largest one JavaScript has. If you round values before saving them, add `|| 0` after the rounding: `Math.round(-0.4) || 0` is an ordinary `0`.
 
 ## Exact integers
 
@@ -183,7 +183,7 @@ Floating-point numbers have a well-known problem with large whole numbers. Befor
 9007199254740993n
 ```
 
-The first line is off by one. JavaScript numbers stop being exact above 9,007,199,254,740,991, and they lose the last digit without any error. For a badge number, an account number or an amount in cents, that is a wrong value in your database with no error anywhere. This is why `integer` is a separate type. It takes a `bigint` or decimal text and stores decimal text, so every digit is kept:
+The first line is off by one. Above 9,007,199,254,740,991, JavaScript numbers can no longer hold every whole number, so a number such as 9,007,199,254,740,993 is rounded to a neighbour without any error, before Triplex ever sees it. For a badge number, an account number or an amount in cents, that is a wrong value in your database with no error anywhere. This is why `integer` is a separate type. It takes a `bigint` or decimal text and stores decimal text, so every digit is kept:
 
 <<< @/snippets/guide/value-types.ts#integer
 
@@ -199,7 +199,7 @@ That is why the playground's progress counts came back as `"6"`: an integer alwa
 9007199254740994n
 ```
 
-The `if` checks the type before using the value. TypeScript requires that check, because until then it only knows the value is one of the eight types. We come back to this in the section on reading values in TypeScript.
+The `if` checks the type before using the value. TypeScript requires that check before you can treat the value as text, because until then it only knows the value is one of the eight types, or a removed value with no content at all. We come back to this in the section on reading values in TypeScript.
 
 Because `integer` exists to be exact, its constructor will not take a JavaScript number at all, not even a small one, and it will not take a value that does not fit in a signed 64-bit integer:
 
@@ -246,7 +246,7 @@ Two limits apply outside saving and reading. The Console's `query` tool converts
 
 The store does not read `"true"` as `true`, for the same reason it does not read `"5"` as 5. Convert the input in your code, with something like `value === "true"`, and pass the result to `boolean()`.
 
-You might reach for a third value, the way a nullable column in SQL uses `NULL` for "nobody has answered yet". There is no third value, and no type has a `null` of its own. (A JSON document can contain `null`, but then the value is the document.) A subject that has no answer has no fact. Save `false` for subject 2, leave subject 3 alone, and read all three:
+You might reach for a third value, the way a nullable column in SQL uses `NULL` for "nobody has answered yet". There is no third value, and no type has a `null` of its own. (A `json` value can be `null` or contain `null`, but then it is a stored JSON value, not an empty field.) A subject that has no answer has no fact. Save `false` for subject 2, leave subject 3 alone, and read all three:
 
 <<< @/snippets/guide/value-types.ts#boolean-absent
 
@@ -341,7 +341,7 @@ A `ref` holds the ID of another record. You could store the same ID as text, and
 {"type":"string","value":"acct/deep-1/directory"}
 ```
 
-They look almost the same. The difference shows up when you read the whole subject. `reach` reads a record and every record it points to through `ref` values. Our subject points at the account's directory record, which has an `:account/name` fact of its own, so we ask `reach` whether it found that fact:
+They look almost the same. The difference shows up when you read the whole subject. `reach` reads a record and follows its `ref` values to the records they point to, all at one position. Our subject points at the account's directory record, which has an `:account/name` fact of its own, so we ask `reach` whether it found that fact:
 
 <<< @/snippets/guide/value-types.ts#reach
 
@@ -351,7 +351,7 @@ They look almost the same. The difference shows up when you read the whole subje
 
 It did, and it got there through the `ref`. The text copy of the same ID was not followed. So use `ref` when a fact means "this record is connected to that one", and `string` when the ID is only something to display.
 
-`reach` keeps following references from the records it finds, so one read can cover a chain of records. The playground's tasks show this. The Console's `read_subject` tool reads the same way, so ask it for the task we read at the start of the page:
+`reach` keeps following references from the records it finds, so one read can cover a chain of records. On Datomic the gateway answers a graph in one request as long as it stays within the gateway's budget of 5,000 records and a limit on rows. For a larger graph the gateway declines, and the SDK reads the graph level by level at the same position instead, so you get the same answer in more requests. The playground's tasks show this. The Console's `read_subject` tool reads the same way, so ask it for the task we read at the start of the page:
 
 ```console
 $ tool read_subject '{"root":"acct/deep-1/pl:00000001/placement:1/task:1"}' \
@@ -396,7 +396,7 @@ The Console shortens each record ID by leaving off the `acct/deep-1/` part. We a
 <text x="390" y="214" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-2)">Text values such as :task/started-on = 2020-01-06 are not followed</text>
 </svg>
 
-Follow the arrows marked `ref`. Each one is a `ref` fact, and the read went along it to the next record. The task's text facts, such as its start date, stay where they are. That is why the playground keeps the link from a task to its form as a `ref`: whoever reads the task gets the form's name and version in the same read, at the same moment, with no second request.
+Follow the arrows marked `ref`. Each one is a `ref` fact, and the read went along it to the next record. The task's text facts, such as its start date, stay where they are. That is why the playground keeps the link from a task to its form as a `ref`: a read that follows references, such as this `read_subject` call or the SDK's `reach`, gets the form's name and version in the same reply, read at the same position, with no second request. (The playground API's `current` action works differently: it reads a fixed list of the subject's own records and does not follow references.)
 
 You might also wonder whether a `ref` has to point at a record that exists. It does not:
 
@@ -408,7 +408,7 @@ a ref with an empty ID -> InvalidTripleError
 EntityId.make("") -> Error: Schema validation failed
 ```
 
-The store checks that a `ref` holds a non-empty ID and nothing more. It does not check that anything has been saved under that ID, the way a foreign key in SQL would. A `ref` to a missing record is followed and finds no facts, which matches what the last page showed: a record with no facts reads as empty. If your application needs the target to exist, check it before you save.
+The store checks that a `ref` holds a non-empty ID within the same limits as text, and nothing more. It does not check that anything has been saved under that ID, the way a foreign key in SQL would. A `ref` to a missing record is followed and finds no facts, which matches what the last page showed: a record with no facts reads as empty. If your application needs the target to exist, check it before you save.
 
 The last line shows where an empty ID is usually caught. `ref` takes an `EntityId`, which you make with `EntityId.make`, as the snippets on this page do, and `EntityId.make("")` throws in your own code before any save starts. The refusal at save is for the empty ID that arrives some other way, such as in a request body.
 
@@ -496,7 +496,7 @@ Both files are 19 bytes, so the size alone cannot tell them apart. The hash can:
 
 ## Reading values in TypeScript
 
-Every fact the SDK returns has a `value` of type `ReadValue`. TypeScript only lets you use `value.value` after you have checked `value.type`, which is the check we wrote for the integer and the instant. When you handle several types at once, a `switch` on `type` does the same job. This one turns any value into a line of text, and it runs over everything subject 1 holds by now:
+Every fact the SDK returns has a `value` of type `ReadValue`. Until you check `value.type`, TypeScript treats `value.value` as any of the eight kinds of content, or as `undefined` for a removed value, so you check the type before you use the value as text, a number or anything else. That is the check we wrote for the integer and the instant. When you handle several types at once, a `switch` on `type` does the same job. This one turns any value into a line of text, and it runs over everything subject 1 holds by now:
 
 <<< @/snippets/guide/value-types.ts#describe
 
@@ -569,19 +569,19 @@ false
 
 Read the three lines in order. The save failed with `InvalidTripleError`. The error's `value` property holds the value that was refused, which is how you find the bad field in a save of twenty. And the nickname is not there: `false` means no `:subject/nickname` fact exists, because a save is all or nothing. You never end up with half a form stored.
 
-The message names the store that refused the value: `memory/kv` is the in-memory store the examples use, and the Datomic store that 0.1 runs on applies the same rules and names itself `datomic`. The message does not say which rule the value broke, so here is the full list by type. Read down the right-hand column for anything your own data might contain:
+The message names the store that refused the value: `memory/kv` is the in-memory store the examples use, and the Datomic store that 0.1 runs on applies the same rules and names itself `datomic`. The message does not say which rule the value broke, so here are the rules by type. Read down the right-hand column for anything your own data might contain:
 
 | Type       | Refused                                                                                                                                     |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `string`   | Text over 1,048,576 bytes in UTF-8, text with a NUL character, text that is not well-formed Unicode such as half of an emoji                |
 | `number`   | `NaN`, infinity and negative zero                                                                                                           |
-| `integer`  | A JavaScript number, text with leading zeros or a plus sign such as `007`, a value outside signed 64 bits                                   |
+| `integer`  | A JavaScript number, text not in the one standard form (leading zeros or a plus sign, such as `007`; `integer()` rewrites these for you), a value outside signed 64 bits |
 | `boolean`  | Anything other than `true` or `false`, including the text `"true"` and `null`                                                               |
 | `datetime` | An Invalid Date or any other value that is not finite, negative zero, a value outside a `Date`'s range                                      |
 | `ref`      | An empty ID, and the same limits as `string`                                                                                                |
-| `json`     | `undefined`, functions, `Date` and other class instances, `bigint`, cycles, `NaN`, negative zero, arrays with gaps, nesting deeper than 128 |
-| `blob`     | A size that is negative or not a whole number, text fields outside the `string` limits                                                      |
-| Any        | `null` in place of a value, a type name outside the eight, or extra properties on the value object                                          |
+| `json`     | `undefined`, functions, symbols, `Date` and other class instances, `bigint`, cycles, `NaN`, infinity, negative zero, arrays with gaps, getters, properties that are not enumerable, keys or text the `string` rules refuse, nesting deeper than 128 |
+| `blob`     | A size that is negative, negative zero, not a whole number or above 9,007,199,254,740,991, a `filename` property set to `undefined`, text fields outside the `string` limits |
+| Any        | `null` in place of the value object (`json(null)` is a JSON value and is fine), a type name outside the eight, or extra properties on the value object |
 
 ## Value types in the playground API and the Console
 

@@ -207,7 +207,7 @@ The first body is 100,037 bytes, over the 96,000-byte limit, and is refused unre
 
 ### Timings on a refused request
 
-A refused reply still carries `timings`, and two of its fields tell you how far the request got. `traceId` is `null` when the HTTP server refused the request before any action ran, and `gatewayMs` is `null` when the request never reached the database gateway. Keep a jq filter in a variable that prints the code and those two facts:
+A refused reply still carries `timings`, and two of its fields tell you how far the request got. `traceId` is `null` when the HTTP server refused the request before any action ran. `gatewayMs` is the time the request spent in the database gateway, when the playground observed any; it is `null` when the request never reached the gateway, and also when no gateway timing was recorded for it. Keep a jq filter in a variable that prints the code and those two facts:
 
 ```sh
 seen='{code: .error.code, traced: (.timings.traceId != null), reachedGateway: (.timings.gatewayMs != null)}'
@@ -224,7 +224,7 @@ $ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","posi
 {"code":"BackendError","traced":true,"reachedGateway":true}
 ```
 
-Only the third request reached the database. That is the check to put in your logs. When `gatewayMs` is `null`, the database never saw the request, so nothing can have been written, whatever the code says. The reverse does not hold, as the refused saves further down show: a set `gatewayMs` means the action talked to the database, not that it wrote anything.
+Only the third request has a gateway timing, and here that matches how far each request got. It is a useful field for your logs, but it is a measurement, not a record of what the database did. A `null` can also mean the timing was not collected, so it does not prove that a save never reached the database; for a save whose outcome you do not know, look for its command ID whatever `gatewayMs` says. A set `gatewayMs` does not prove a write either, as the refused saves further down show: it means the action talked to the database, not that it wrote anything.
 
 ### Refusals from the read actions
 
@@ -242,7 +242,7 @@ $ api current '{"accountId":"wide-2","subjectId":"acct/wide-2/pl:00000001"}' | j
 {"ok":true,"position":89}
 ```
 
-[Journal and field history](/history) paged through the journal with two fields, `snapshotPosition` and `beforePosition`. They only make sense together, and sending one without the other gets its own code:
+[Journal and field history](/history) paged through the journal with two fields, `snapshotPosition` and `beforePosition`. `snapshotPosition` works on its own and pins the first page. `beforePosition` does not, and sending it without `snapshotPosition` gets its own code:
 
 ```console
 $ api history '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","beforePosition":60}' | jq -c '.error'
@@ -309,7 +309,7 @@ Same policy run ID, and from the other account it is "not found", not "forbidden
 
 ### Codes from the Datomic gateway
 
-Every code so far was chosen by the playground. The `native` action is different: it sends your Datalog straight to the Datomic read gateway, and when the gateway refuses, the playground passes the gateway's own code through, with HTTP status 400. Send a query that does not parse:
+Every code so far was chosen by the playground. The `native` action is different: it sends your Datalog straight to the Datomic read gateway, and when the gateway refuses the query or its basis with HTTP 400, 409 or 422, the playground passes the gateway's own code through, with HTTP status 400. Any other gateway failure comes back as `BackendError` with HTTP status 500. Send a query that does not parse:
 
 ```console
 $ api native '{"query":"[:find ?x :where"}' | jq -c '.error'
@@ -359,7 +359,7 @@ The fresh playground starts at 89 and the three refusals leave that position unc
 
 Each definite code tells you what to change. `StaleSave` and `FuturePosition` mean your read is out of date, so read `current` again and decide from what you see. `CommandReused` means your command ID already belongs to a save with different content, so this change needs an ID of its own. `PublishBusy` and `LoadBusy` mean another run is in progress, so wait and send the same request.
 
-The one that is not definite is `BackendError` from a `save`. The save may or may not have committed. Send the exact same request again, with the same `commandId`, `expectedPosition` and `changes`, while the same playground run is up (stopping the playground deletes its database, and with it the record of which command IDs were saved). If the first attempt committed, you get its receipt back with `duplicate: true`. If it did not, this attempt commits. Either way you end up with exactly one save. That is why the command ID is a required field of `save`.
+The one that is not definite is `BackendError` from a `save`. The save may or may not have committed. Send the exact same request again, with the same `commandId`, `expectedPosition` and `changes`, while the same playground run is up (stopping the playground deletes its database, and with it the record of which command IDs were saved). If the first attempt committed, you get its receipt back with `duplicate: true`, and no second save is made. If it did not, this attempt tries the save again, and it can still be refused like any other: with `StaleSave` if the subject's facts changed in the meantime, in which case you read again and decide, or with `BackendError` again if the gateway is still unreachable. So the same request, resent, saves at most once, and you keep resending it until you get a receipt or a definite refusal. That is why the command ID is a required field of `save`.
 
 ### Every code the local API returns
 
@@ -546,13 +546,14 @@ $ curl --silent http://127.0.0.1:4187/api/catalogue \
 Idempotency key; repeating it returns CommandAlreadyCommitted
 ```
 
-So a `create_entity` call with a `commandId` is safe to send again after a lost reply: if the first one committed, the second is refused with `CommandAlreadyCommitted` and nothing new is created. The other tools make up a new command ID on every call, so calling `save_facts` again after a lost reply saves a second time. Before you send one of those again, read the subject's journal to see whether the first call landed; [Console and MCP tools](/console) shows how, and [MCP client connections](/agents) covers the same case for agents.
+So a `create_entity` call with a `commandId` is safe to send again after a lost reply: if the first one committed, the second is refused with `CommandAlreadyCommitted` and nothing new is created. That refusal says the command ID is taken, not that it was taken by the entity you meant, so if your command IDs could ever be reused, read the entity it created and compare it with the values you sent before you treat the work as done. The other tools make up a new command ID on every call, so calling `save_facts` again after a lost reply can save a second time. Before you send one of those again, look in the subject's journal for the first call's change. Finding it settles the question. Not finding it does not, while the first call could still be on its way to the store, so wait and look again before you decide it failed; [Console and MCP tools](/console) shows how, and [MCP client connections](/agents) covers the same case for agents.
 
-The rest of what can go wrong in a Console save comes from reading the tools' code, because showing it would change the playground. `save_facts` commits only if the record's facts have not changed since the tool read them. If another save got in first, the call is refused with the store's own tag as the code, `TransactionConflictError`, and nothing is written: read the subject again and decide from what you see. `create_entity` handles that case itself by trying up to three times, and answers `Conflict` if every try loses. And because the Console passes store failures through by their tag, a save whose outcome is unknown on the Datomic store arrives as the code `WriteError`. That is the one Console code after which you have to check the journal before you do anything else.
+The rest of what can go wrong in a Console save comes from reading the tools' code, because showing it would change the playground. `save_facts` commits only if the record's facts have not changed since the tool read them. If another save got in first, the call is refused with the store's own tag as the code, `TransactionConflictError`, and nothing is written: read the subject again and decide from what you see. `create_entity` handles that case itself by trying up to three times, and answers `Conflict` if every try loses. And because the Console passes store failures through by their tag, a save whose outcome is unknown on the Datomic store arrives as the code `WriteError`. It is not the only code that can follow a write, though. Several write tools commit first and then read the result back or check it, and that later step can fail with a read error, a gateway code or `RemovalUnavailable` after the change has been committed. So after any error from a write tool whose outcome you are not sure of, check the journal, or the operation's receipt, before you send it again.
 
 ### Every code the Console tools return
 
-The table lists the codes by where they come from. The first rows are the server's own checks, which are the only ones with a status other than 400. As in the API's table, read the "Written?" column first. Only two rows can follow a write: `CommandAlreadyCommitted`, where the write happened earlier, and `WriteError`, where you have to look.
+<!-- recheck after DX-FIX1 -->
+The table lists the codes by where they come from. The first rows are the server's own checks, which are the only ones with a status other than 400. As in the API's table, read the "Written?" column first. It describes the tool's save. A write tool that has already committed can still fail afterwards while it reads its result back, with one of the read or gateway codes below, so for a write tool any code other than a definite refusal of the input means you have to look. The table lists the common codes; a tool can also return its own code or a gateway's code from the operation it ran, and the server answers HTTP 500 if something fails outside a tool.
 
 | HTTP | Code                       | Why it happens                                                                             | Written?    | What to do                                               |
 | ---- | -------------------------- | ------------------------------------------------------------------------------------------ | ----------- | -------------------------------------------------------- |
@@ -562,7 +563,7 @@ The table lists the codes by where they come from. The first rows are the server
 | 404  | `UnknownTool`              | There is no tool with that name.                                                           | No          | Check `GET /api/catalogue`.                              |
 | 404  | `NotFound`                 | The path under `/api/` is not a Console route.                                             | No          | Call `/api/tools/<name>`.                                |
 | 405  | `MethodNotAllowed`         | The call used a method other than `POST`.                                                  | No          | Send a `POST` with a JSON body.                          |
-| 400  | `InvalidInput`             | An input is missing, malformed or not allowed with another one, or the body is over 1 MiB. | No          | Fix the input. The message names it.                     |
+| 400  | `InvalidInput`             | An input is missing, malformed or not allowed with another one, or the body is over 1,048,576 characters as JavaScript counts them (UTF-16 code units, not bytes). | No          | Fix the input. The message names it.                     |
 | 400  | `Error`                    | The body is not JSON.                                                                      | No          | Send valid JSON.                                         |
 | 400  | `UnknownAccount`           | The account is not in the database.                                                        | No          | Use an account from `list_accounts`.                     |
 | 400  | `UnknownSubject`           | The subject number is outside the account's range.                                         | No          | Use a number in the range the message gives.             |
@@ -583,7 +584,7 @@ The table lists the codes by where they come from. The first rows are the server
 | 400  | `ConfigurationMoved`       | Another version was created while this one was prepared, twice in a row.                   | No          | Read the types again and retry.                          |
 | 400  | `TransactionConflictError` | Another save changed the record between the tool's read and its save.                      | No          | Read again and decide whether to save.                   |
 | 400  | `Conflict`                 | `create_entity` lost to another change three times in a row.                               | No          | Send the same call again.                                |
-| 400  | `CommandAlreadyCommitted`  | `create_entity` received a `commandId` that is already saved.                              | Yes, before | Treat the entity as created. Do not send it again.       |
+| 400  | `CommandAlreadyCommitted`  | `create_entity` received a `commandId` that is already saved.                              | Yes, before | Do not send it again. Read the entity it created and check it is the one you meant. |
 | 400  | `WriteError`               | A write tool's save failed in the store, possibly with an unknown outcome.                 | Look it up  | Read the subject's journal before calling again.         |
 | 400  | `QueryRefused`             | The query would read every record, or uses a clause this tool does not run.                | No          | Ask one subject, or use `ask_across_subjects`.           |
 | 400  | `DatalogValidationError`   | The query is malformed.                                                                    | No          | Fix the query. The message names the variable or clause. |
@@ -670,7 +671,7 @@ Now back to the three questions from the top of the page. For a save, the tag an
 
 <<< @/snippets/guide/error-codes-outcomes.ts#outcome
 
-Three tags mean the store refused the save before writing anything. One means the save is already stored. For everything else, the function says "look it up", and it is deliberately cautious. A plain `WriteError` can come from a definite refusal such as an empty command ID, but on the Datomic store it can also come from a save whose fate is not known, and the tag alone does not tell those apart. Looking the command ID up costs one read and is never wrong. Try the function on four real failures from the in-memory store:
+Three tags mean the store refused the save before writing anything. One means the save is already stored. For everything else, the function says "look it up", and it is deliberately cautious. A plain `WriteError` can come from a definite refusal such as an empty command ID, but on the Datomic store it can also come from a save whose fate is not known, and the tag alone does not tell those apart. Looking the command ID up with `transactionByCommand` is a read or two on the Datomic store. It tells you whether a save under that command ID was recorded; it does not tell you that the recorded save is the change you meant, which the recipe below checks as well. Try the function on four real failures from the in-memory store:
 
 <<< @/snippets/guide/error-codes-outcomes.ts#classify
 
@@ -697,13 +698,13 @@ Its `_tag` is `WriteError`, so `Effect.catchTag("WriteError", ...)` catches it t
 
 ### A save with an unknown outcome
 
-When the reply to a save is lost, you cannot tell whether the save committed. With a command ID you do not need to guess: look the command up, and use what you find or send the save again. This function does that:
+When the reply to a save is lost, you cannot tell whether the save committed. With a command ID you do not need to guess: look the command up, and use what you find or send the save again. What you find needs one check. A command ID says which save it was, not what the save contained, so a bug that reuses an ID for a different change would otherwise look like success. This function stores a description of the change in the save's `correlationId` and compares it when the lookup finds something:
 
 <<< @/snippets/guide/error-codes-outcomes.ts#recipe
 
-`Effect.catch` handles any failure, and `outcomeOf` decides what to do with it. A refusal stays a failure, because sending it again would be refused again. Anything else leads to a lookup by command ID.
+`Effect.catch` handles any failure, and `outcomeOf` decides what to do with it. A refusal stays a failure, because sending it again would be refused again. Anything else leads to a lookup by command ID. Here the description is the note's text; [Retries and command IDs](/retries-and-command-ids) builds a hash of the whole change instead.
 
-We cannot make the in-memory store lose a reply, so we simulate both ways it can happen. In the first, the save commits and then the reply is lost. In the second, the failure comes before the save reaches the store:
+We cannot make the in-memory store lose a reply, so we simulate both ways it can happen. In the first, the save commits and then the reply is lost. In the second, the failure comes before the save reaches the store. The third run is the mistake the check is there for: a different note sent with the first run's command ID:
 
 <<< @/snippets/guide/error-codes-outcomes.ts#recipe-runs
 
@@ -712,9 +713,10 @@ We cannot make the in-memory store lose a reply, so we simulate both ways it can
 position: 2
 { position: 3, how: 'sent again' }
 position: 3
+CommandReused position: 3
 ```
 
-Look at the positions. In the first case the save committed at position 2, the lookup found it, and nothing new was written: the store is still at 2. In the second case the lookup found nothing, the save was sent again, and it committed once, at 3. Both cases end with exactly one save, and the code did not need to know which case it was in. That is the whole reason to give every save a command ID.
+Look at the positions. In the first case the save committed at position 2, the lookup found it with the same description, and nothing new was written: the store is still at 2. In the second case the lookup found nothing, the save was sent again, and it committed once, at 3. Both end with one save of the change, and the code did not need to know which case it was in. The third is refused with `CommandReused` and writes nothing, instead of reporting someone else's save as its own. If the lookup finds nothing while the first attempt could still be on its way, sending again with the same command ID is still safe: whichever attempt commits first claims the ID, and the other is refused with `CommandAlreadyCommittedError`, which leads back to the lookup. That is the reason to give every save a command ID.
 
 ### SDK errors from saves and reads
 
@@ -725,7 +727,7 @@ These are the tags you will meet, with the page that showed each one. The "Writt
 | `InvalidTripleError`           | A save                | A value is outside what the store keeps exactly, as in [Value types](/value-types).                                           | No          | Fix the value. The error's `value` field holds it.             |
 | `TransactionConflictError`     | A save                | A precondition does not hold, as in [Saves and receipts](/saves-and-receipts).                                                | No          | Read again and build a new save from the fresh read.           |
 | `ConstraintViolationError`     | A save with `enforce` | The save breaks a rule of its entity type, as in [Manage entity types in code](/entity-types-in-code#saves-the-rules-refuse). | No          | Fix the record. `violations` lists each rule.                  |
-| `CommandAlreadyCommittedError` | A save                | The command ID already belongs to a committed save.                                                                           | Yes, before | Treat the save as done. `transactionId` is the original save.  |
+| `CommandAlreadyCommittedError` | A save                | The command ID already belongs to a committed save.                                                                           | Yes, before | Read the original save, `transactionId`, and check it is this change before treating the save as done. |
 | `WriteError`                   | A save                | Many causes, from an empty command ID to an unknown outcome. Check `reason`.                                                  | Look it up  | Look the command ID up with `transactionByCommand`.            |
 | `ReadError`                    | A read, or a save     | The store could not read, as in [Journal and field history](/history).                                                        | Look it up  | Retry a read. For a save, look the command ID up.              |
 | `DatalogValidationError`       | A query               | The query is malformed, as in [Questions across subjects](/questions).                                                        | Not a write | Fix the query. The message says where.                         |
@@ -740,7 +742,7 @@ The in-memory store cannot show the next few, because they come from talking to 
 With most database drivers, a timeout on a write leaves the question to you: the driver reports the timeout, and you work out whether the write happened. The Datomic store asks the gateway first. Every save is sent with an operation ID, and when the reply does not arrive, the store uses that ID to find out what happened:
 
 <svg role="img" viewBox="0 0 880 280" style="max-width:100%;height:auto" xmlns="http://www.w3.org/2000/svg">
-  <title>What the Datomic store does with the answer to a save: a 4xx is a refusal, and a 5xx or no answer leads to asking the gateway about the operation, which ends in a receipt, a fenced operation that is prepared again, or TransactionOutcomeUnknown after 45 seconds</title>
+  <title>What the Datomic store does with the answer to a save: a 4xx means nothing was written, though a conflict can be replayed, and a 5xx or no answer leads to asking the gateway about the operation, which ends in a receipt, a fenced operation that can be prepared again, or TransactionOutcomeUnknown after 45 seconds</title>
   <defs>
     <marker id="ec-arrow3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--vp-c-text-2)"/></marker>
   </defs>
@@ -756,7 +758,7 @@ With most database drivers, a timeout on a write leaves the question to you: the
   <line x1="430" y1="42" x2="476" y2="42" style="stroke:var(--vp-c-text-2);stroke-width:1.5" marker-end="url(#ec-arrow3)"/>
   <line x1="430" y1="132" x2="476" y2="132" style="stroke:var(--vp-c-text-2);stroke-width:1.5" marker-end="url(#ec-arrow3)"/>
   <rect x="480" y="20" width="390" height="44" rx="6" style="fill:none;stroke:var(--vp-c-divider);stroke-width:1.5"/>
-  <text x="675" y="47" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">Refused: a WriteError, and nothing was written</text>
+  <text x="675" y="47" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">Nothing written; a conflict may be replayed</text>
   <rect x="480" y="110" width="390" height="44" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
   <text x="675" y="137" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">Ask the gateway whether the operation committed</text>
   <line x1="675" y1="154" x2="148" y2="196" style="stroke:var(--vp-c-text-2);stroke-width:1.5" marker-end="url(#ec-arrow3)"/>
@@ -767,17 +769,17 @@ With most database drivers, a timeout on a write leaves the question to you: the
   <text x="147" y="244" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">You get the receipt.</text>
   <rect x="300" y="200" width="280" height="60" rx="6" style="fill:none;stroke:var(--vp-c-divider);stroke-width:1.5"/>
   <text x="440" y="224" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">It did not commit</text>
-  <text x="440" y="244" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">Fenced, then prepared again.</text>
+  <text x="440" y="244" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">Fenced; can be prepared again.</text>
   <rect x="595" y="200" width="275" height="60" rx="6" style="fill:none;stroke:var(--vp-c-brand-1);stroke-width:1.5"/>
   <text x="732" y="224" text-anchor="middle" style="font-size:13px;font-family:inherit;font-weight:600;fill:var(--vp-c-text-1)">No answer within 45 s</text>
   <text x="732" y="244" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">TransactionOutcomeUnknown</text>
 </svg>
 
-Start at the left. A 4xx answer is final: the gateway refused the save and nothing was written. The one exception is the gateway's 4xx report that the operation ID was already sent, which the store treats like a missing answer. Everything else goes through the box on the right, and only the bottom-right box reaches your code as an unknown outcome:
+Start at the left. A 4xx answer means the gateway refused this attempt and wrote nothing, and most 4xx refusals go straight to your code. Two kinds do not. A conflict (`CasConflict`, `CommandConflict`, and some clock conflicts) is a serialization conflict, which the store prepares again from a fresh read when the save is safe to replay, as described under `serialization-conflict` below. And the gateway's 4xx report that the operation ID was already sent is treated like a missing answer. A 5xx or no answer goes through the box on the right, and only the bottom-right box reaches your code as an unknown outcome:
 
 - **It committed.** You get the receipt as if the reply had never been lost.
-- **It did not commit.** The store fences the operation, which records its ID at the gateway so that it can never commit later, even if it is still on its way. Then it prepares the save again from a fresh read, the same way it does when another save got in first.
-- **No answer within 45 seconds.** The store gives up and fails with `TransactionOutcomeUnknown`. The window is `resolutionTimeoutMs` in `makeDatomicRuntime`. When you see this error, the gateway could not be reached for that long, and the lookup recipe above is the way through.
+- **It did not commit.** The store fences the operation, which records its ID at the gateway so that it can never commit later, even if it is still on its way. The fence can also find that the operation committed after all, which is the first case. A save that is safe to replay is then prepared again from a fresh read, the same way it does when another save got in first, as long as its retry allowance is not used up; otherwise it fails with `serialization-conflict`.
+- **No answer within 45 seconds.** The store gives up and fails with `TransactionOutcomeUnknown`. The window is `resolutionTimeoutMs` in `makeDatomicRuntime`, and it counts from when the save was first sent. The error means the store could not get a definite answer that matched this save before the deadline, whether because the gateway was unreachable or because its answers could not settle the question. It carries `commandId` when the save claimed exactly one command ID. The lookup recipe above is the way through.
 
 That is the same split the playground API uses, which is why the first diagram on this page applies at every layer.
 
@@ -788,7 +790,7 @@ Many `WriteError`s from the Datomic store carry a `reason` field that says which
 | `reason`                 | What it means                                                                                                             | Written? |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------- | -------- |
 | `outcome-unknown`        | `TransactionOutcomeUnknown`: the save could not be settled within the resolution window.                                  | Unknown  |
-| `serialization-conflict` | Another save got in while this one was being prepared, and the store's own replays ran out (12 by default, `maxRetries`). | No       |
+| `serialization-conflict` | Another save got in while this one was being prepared, or an attempt was fenced and never applied, and the store did not replay it: either the save is not marked safe to replay, or its replays ran out (12 by default, `maxRetries`, and at least 32 for a clock conflict). | No       |
 | `save-too-large`         | With the save-size rule on, the save has more than 1,000 facts.                                                           | No       |
 | `save-request-too-large` | With the save-size rule on, the request is over the 4 MiB limit the SDK and the gateway share.                            | No       |
 | `commit-order`           | The gateway refused the save with a code starting `CommitOrder`, about the order of this client's saves.                  | No       |

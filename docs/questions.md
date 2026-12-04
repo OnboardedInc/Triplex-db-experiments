@@ -207,7 +207,7 @@ $ ask '"result":"countByValue","of":":subject/status"' | jq -c '.groups[]'
 {"value":"Review","type":"string","subjects":10}
 ```
 
-Six and ten, which adds up to the sixteen we counted first, and with the shape in place there is no group without a value. A count by value stops at 1,000 different values and is refused with `GroupLimitExceeded` beyond that, so add a condition to narrow it.
+Six and ten, which adds up to the sixteen we counted first, and with the shape in place there is no group without a value. When the sweep answers it, a count by value is refused with `GroupLimitExceeded` once there would be more than 1,000 different values, so add a condition to narrow it. Do not rely on the order of the groups either; it is not fixed in 0.1.
 
 | `result`       | What comes back                                                                    |
 | -------------- | ---------------------------------------------------------------------------------- |
@@ -235,12 +235,13 @@ $ echo "$N" | jq -cR 'gsub("-";"+") | gsub("_";"/") | @base64d | fromjson | {rou
 
 Position 89 and the valid time 11 February 2020, in milliseconds. Every later page is read at that position and valid time, even when other saves have committed since the first page, so the pages add up to one list of one state. This is the same guarantee as the query cursor in [Positions and pinned reads](/pinned-reads), applied to a whole account.
 
-To read every page, keep asking until `next` is `null`. Here is that loop with four IDs per page:
+To read every page, keep asking until `next` is `null`. One reply needs handling on the way. A question that starts on the index can be moved to the sweep partway through, when a later index page is refused in a way that allows it; that reply has `route.restarted` set to `true` and starts the list again from the beginning, at the same position and valid time. When you see it, throw away the rows you collected from earlier pages and carry on from that reply. Here is the loop with four IDs per page, printing a line when that happens:
 
 ```console
 $ C=""
 $ while :; do
     R=$(ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"limit":4' "$C")
+    echo "$R" | jq -r 'select(.route.restarted) | "restarted on the sweep: discard the pages above"'
     echo "$R" | jq -c '[.rows[].id | ltrimstr("acct/deep-1/")]'
     C=$(echo "$R" | jq -r '.next // empty')
     [ -z "$C" ] && break
@@ -250,7 +251,7 @@ $ while :; do
 ["pl:00000014","pl:00000015"]
 ```
 
-Ten IDs over three pages, the same ten the count reported. The page size is not part of the question, so you can change `limit` between pages.
+Ten IDs over three pages, the same ten the count reported, and no restart. `askAll` in the SDK, at the end of this page, discards the earlier pages for you when a restart happens. The page size is not part of the question, so you can change `limit` between pages.
 
 The conditions are part of the question, though. A common slip is to reuse a cursor after editing the question, so try it: send the `Review` cursor with a question about `Active`:
 
@@ -334,7 +335,7 @@ No subject is in both lists. Commit 85 flipped every subject's status: the six i
 
 Read the top row from left to right: the same question gives a different answer at each position, and each of those answers stays fixed. The bottom band is about cost, not correctness. A condition on a declared attribute is answered from the index only from position 89; before that, the same question is answered by reading every subject. We come back to it in the next section.
 
-Because each of those answers stays fixed, a number you publish can be checked later. Store the position next to it, `89` next to "10 in review", and anyone can ask the same question at 89 next month and get 10 again, however many saves have committed since. With an ordinary table you would have to have saved a copy of the rows on the day.
+Because each of those answers stays fixed, a number you publish can be checked later. Store the position and the valid time next to it, `89` and 11 February 2020 next to "10 in review", and anyone can ask the same question with those two values next month and get 10 again, however many saves have committed since. Both values matter. The position fixes what was on record, and the valid time fixes which date the facts had to be true on; leave the valid time out and the Console uses its present, which on the playground stays at 11 February but in an ordinary service is the current clock, so the same position can give a different count tomorrow. The four counts further down show one position giving two different answers. With an ordinary table you would have to have saved a copy of the rows on the day.
 
 You will not always know a position. Someone asks "how many were in review on our records as of 10 February?", and what you have is a date. `recordedAt` takes that date, and the answer tells you which position it stood for:
 
@@ -344,7 +345,7 @@ $ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"res
 {"count":10,"position":88}
 ```
 
-Position 88, not 85. Four commits share the record time 10 February, as [Positions and pinned reads](/pinned-reads) showed, and a record time takes all of them. Keep the `88` from this reply rather than the date, and a later run of the report reads exactly the same commits.
+Position 88, not 85. Four commits share the record time 10 February, as [Positions and pinned reads](/pinned-reads) showed, and a record time takes all of them. Keep the `88` from this reply rather than the date, together with the reply's valid time, and a later run of the report reads exactly the same commits on the same date.
 
 A position after the last commit is refused, not quietly read at the head. This playground's last position is 89:
 
@@ -520,7 +521,7 @@ And this table compares the two routes. Read across a row to see what you give u
 
 ## Cost of a sweep
 
-On sixteen subjects the difference does not matter. The sweep reads every record of the kind, so its work grows with the account. The design estimate is 1.2 to 2.1 ms per subject for a deep account of 100,000 subjects at one billion records, which is two to three and a half minutes for one count.
+On sixteen subjects the difference does not matter. The sweep reads every record of the kind, so its work grows with the account. At one billion records, counting all 100,000 subjects of one deep account on the sweep took 23.005 and 23.157 seconds at the two valid times measured, as [Measured results and known limits](/current-state#questions-across-subjects-at-1-billion) reports. What a sweep costs depends on the question and on how many records it reads; the same page lists questions that took over 100 seconds.
 
 The sweep also lists more IDs than it reads. It walks every ID under the prefix and skips the ones the shape rejects, so the records filed under each subject still cost a step each, even though none of them is read:
 
@@ -571,7 +572,7 @@ $ while :; do
 
 Four pages of four subjects, and the count reaches 8, the same as the single call. The last page reads nothing; it only confirms there are no more IDs, and only then does `complete` turn `true`. A count with `complete: false` is a lower bound, never the answer. When a call stops at its ceiling, `stoppedBy` says `ceiling` and the same rule applies.
 
-The store also runs one sweep at a time per account. A second question on the same account waits for the first: the store answers it with `SweepBusy`, and the SDK, which the Console uses, waits and asks again.
+The store also runs one sweep at a time per account. A second question on the same account waits for the first: the store answers it with `SweepBusy`, and the SDK, which the Console uses, waits and asks again, up to a fixed number of times. If the first question is still running when those retries run out, the second is refused with `SweepBusy`, and you send it again later.
 
 If a question you ask often keeps going to the sweep, its attribute can be declared for the index. `indexed_attributes` with a kind lists the attributes it could add, and shows the call without running it:
 
@@ -585,7 +586,7 @@ Declaring is a change to the whole database, not a read, so we leave it alone he
 
 ## Forced routes
 
-`route` takes `auto` (the default), `index` or `sweep`. With `auto` you always get an answer if either route can give one. Forcing a route is for the cases where you would rather be refused. A request handler that must answer in milliseconds, for example, should never start reading every record because someone asked about an undeclared attribute. Force the index on `:subject/role`:
+`route` takes `auto` (the default), `index` or `sweep`. With `auto`, the question goes to the index first and moves to the sweep when the index refuses it in a way that allows that, such as a condition on an attribute that is not declared. Any other refusal comes back to you as an error, and a reply can still be partial, so check `complete` and `next` as before. Forcing a route is for the cases where you would rather be refused. A request handler that must answer in milliseconds, for example, should never start reading every record because someone asked about an undeclared attribute. Force the index on `:subject/role`:
 
 ```console
 $ ask '"where":[{"attribute":":subject/role","op":"prefix","value":"Crew-0"}],"result":"count","route":"index"' \
@@ -613,7 +614,7 @@ $ ask '"where":[{"attribute":":subject/status","op":"ne","value":"Review"}],"res
 {"code":"UnsupportedOperation","storeMessage":"op must be one of eq, in, range, prefix, exists, missing (not ne)"}
 ```
 
-`storeMessage` lists the operators the playground accepts. To count subjects whose status differs from `Review`, subtract the `Review` count from the total.
+`storeMessage` lists the operators the playground accepts. In this playground every subject has exactly one status, so subtracting the `Review` count from the total counts the subjects with some other status. In general the subtraction counts the subjects without a `Review` value: that includes subjects with no status at all, and leaves out a subject that holds `Review` alongside another value.
 
 **A question covers one account.** No question spans accounts, and the account must be one the database holds. A typo is refused with the list of accounts:
 
@@ -640,9 +641,9 @@ $ ask '"result":"count"' | jq -r '.factsMeaning'
 Stored facts only. Policy answers appear after they are stored.
 ```
 
-After you select **Apply policy to account**, a question about the policy answers counts only subjects whose answers have been stored. Wait for the run's `progress.state` to say `complete` before you count. [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) shows how to check the run's progress.
+The second sentence is about the answers that **Apply policy to account** stores, and it is easy to misread. The playground stores those answers on internal records of its own, outside the account's kinds, so a question across the account's subjects does not count them at all, whether or not the run has finished. To find out whether a run has stored every answer, poll it with the `release` action until `progress.state` is `complete`, as [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) shows.
 
-**A Datalog query does not read the whole store.** The Console's `query` tool runs Datalog against one subject or up to 16, as in [Positions and pinned reads](/pinned-reads). Aim it at the whole store and it refuses before reading anything:
+**A Datalog query does not read the whole store.** The Console's `query` tool runs Datalog against one subject or up to 16, as in [Positions and pinned reads](/pinned-reads). Aim it at the whole store with a pattern whose subject is a variable, which would mean reading every entity, and it refuses before reading anything:
 
 ```console
 $ tool query '{"query":{"find":["?s"],"where":[["?s",":subject/status","Review"]]},"from":"store"}' \
@@ -651,7 +652,7 @@ QueryRefused
 Refused. This question would read every record. This engine keeps facts by entity and has no index by attribute or value. The gateway would read rows until its limit of 100,000 rows or 16 MiB and answer QueryInputBudgetExceeded. Ask it of one subject, or of up to 16 subjects, or name the entity in every pattern.
 ```
 
-The message suggests the two ways out: name the subjects, or name the entity. When you do not know the subjects in advance, ask with `ask_across_subjects` instead.
+The message suggests the two ways out: name up to 16 subjects, or keep `"from":"store"` and name the entity in every pattern, which the Console does run. When you do not know the subjects in advance, ask with `ask_across_subjects` instead.
 
 ## Questions from the SDK
 

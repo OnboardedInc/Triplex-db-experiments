@@ -6,7 +6,7 @@ description: What attributes, entity types and configuration versions are, how a
 
 Up to now a subject could hold any fact with any attribute, and nothing said which attributes a review, or any other type of record, should have. This page adds that description. By the end you will be able to define a type of record, save a set of those definitions as a configuration version, measure a new version against the data you already have before anything uses it, put it into use, and go back to the earlier one. None of those steps rewrites a stored fact, and putting a version into use, or going back, is one call made while the program runs.
 
-If you come from SQL, you are used to the rules living in the table. A column has to exist before you can store a value in it, and changing a rule means `ALTER TABLE`, a deploy, and often a backfill of the old rows; the previous rules survive only in your migration files. Triplex keeps the rules apart from the facts. A set of rules is saved as a **configuration version** in the same database, it is never edited afterwards, and it is put into use by pointing a name at it. Publishing a version changes one name and nothing else, so going back to the earlier rules is the same call with the earlier version's ID.
+If you come from SQL, you are used to the rules living in the table. A column has to exist before you can store a value in it, and changing a rule is an `ALTER TABLE`, usually shipped as a migration alongside the code that needs it and sometimes followed by a backfill of the old rows. The earlier rules are kept, if anywhere, in your migration history. Triplex keeps the rules apart from the facts. A set of rules is saved as a **configuration version** in the same database as the facts, it is never edited afterwards, and it is put into use by pointing a name at it. Publishing a version changes one name and nothing else, so going back to the earlier rules is the same call with the earlier version's ID.
 
 This page is about the ideas, so its examples are short. They are one SDK session against an in-memory store, kept in `docs/snippets/guide/entity-types-and-versions-session.ts`, so positions count up from 1 as we go. Run the file with the same `pnpm -s exec tsx` command as every SDK example in this guide, and it prints the output blocks of this page in order. Along the way we also take a few read-only looks at the playground with the `tool` helper from the [Introduction](/getting-started). The two pages after this one show the two ways to manage entity types in practice: in code, and at runtime.
 
@@ -75,7 +75,7 @@ Two saves, at positions 1 and 2, and zero versions. A SQL database refuses an `I
 
 This is deliberate. The facts never depend on the rules, so you can store data before its shape is settled. As the rest of this page shows, it is also what lets you change the rules without touching a stored fact. The cost is that checking is something each save has to ask for. How a save asks, and what goes wrong when one forgets, is on [Manage entity types in code](/entity-types-in-code).
 
-You might wonder what `entityType: "Review"` on a fact is for, if nothing checks it. It is how the rules find their records: the check of a save, and the report on stored data that we run later on this page, both look up the records of a type by this name on their facts. A fact saved without it is outside every type's rules.
+You might wonder what `entityType: "Review"` on a fact is for, if nothing checks it. It is how the rules find their records: the check of a save, and the report on stored data that we run later on this page, both look up the records of a type by this name on their facts. A record none of whose current facts carries the name is outside that type's rules. Once one fact names the type, though, the rules see the whole record, including any facts on it saved without `entityType`.
 
 ## Configuration versions
 
@@ -183,7 +183,7 @@ $ tool list_releases '{}' | jq -c '{refs, total}'
 {"refs":{"test":null,"live":null},"total":0}
 ```
 
-Both names point at nothing, and the total is 0. In 0.1 the Console works with `test` and `live` only, and a version that is reached only through another name does not appear in it.
+Both names point at nothing, and the total is 0. In 0.1 the Console works with `test` and `live` only: it starts from the versions those two names point at and follows each one back through its parent. The playground's two versions are reached by neither name, so the Console does not show them.
 
 ## Publishing a version
 
@@ -285,7 +285,7 @@ ObjectChanged entity-schema Review
 
 Each line is the change, then what sort of definition changed (`attribute`, or `entity-schema`, which is the SDK's name for an entity type definition), then its key. Here one attribute was added and one type changed. This is the list you would review before publishing, the way you would read a migration before running it. It is calculated from the two stored versions, so nobody has to keep a separate migration file in step with the code. Because each version is a complete set, a definition you leave out of the next version shows up in this list as `ObjectRemoved`; [Manage entity types in code](/entity-types-in-code) shows that happening.
 
-You can also ask what each version makes of the data you already have. `GraphConstraint.evaluate` checks a version's rules against the stored facts and lists every gap, without saving anything. We run it for both versions:
+You can also ask what each version makes of the data you already have. `GraphConstraint.evaluate` checks a version's rules about the shape of each record (which attributes are required, how many values each may hold, uniqueness and references) against the facts stored at a position you choose, and lists every record that breaks one, without saving anything. It does not check that each stored value has its attribute's value type; that is a separate check, `EntityValidation.revalidate`, shown on [Manage entity types in code](/entity-types-in-code#checking-values-from-outside-your-program). We run `evaluate` for both versions:
 
 <<< @/snippets/guide/entity-types-and-versions-session.ts#evaluate
 
@@ -336,7 +336,7 @@ The store records the value you give it and does not look it up. That allows a m
 undefined
 ```
 
-The save committed at position 8 and recorded the string `reviews-2`. Looking that string up as a version finds nothing, and no error warned us when we saved. Pass `snapshot.id`, read from `live` at the moment you save, so that the save records the version that is in use when it is written. An ID kept in a constant records the right ID until the next publish, and the wrong one after it.
+The save committed at position 8 and recorded the string `reviews-2`. Looking that string up as a version finds nothing, and no error warned us when we saved. Pass `snapshot.id` instead, and take it from the same lookup of `live` that gave you the rules you are applying, so the ID on the save names the rules you actually used. The store does not compare the ID with `live` when it commits. If someone publishes between your lookup and your save, the save still records the version you looked up, which is correct: those were the rules it was written under. An ID kept in a constant is different, because it goes on naming the old version after every later publish while the rest of your code may have moved on.
 
 Recording a version is also not the same as being checked against it. `configSnapshot` only labels the save; the check is a separate option, `enforce`. Review 4 has no reviewer, which `reviews-2` requires, and it was stored anyway. [Manage entity types in code](/entity-types-in-code) shows how to derive both options from the same version, so that a save records exactly the rules it was checked under.
 
@@ -466,7 +466,7 @@ This table puts the comparison with a SQL schema change in one place. The right-
 | A new required field                   | `ALTER TABLE`, then a default or a backfill for old rows | A new version; old records stay as they are, and `evaluate` lists the gaps     |
 | The stored data                        | Rewritten by the migration                               | Not touched: review 1 still holds the facts saved at position 1                |
 | Tables and columns                     | Added or changed                                         | None: a version writes only records under `_triplex/config/`                   |
-| Putting the change into use            | A deploy that runs the migration                         | Publishing, three facts on one name, with 2 reviews stored or 504              |
+| Putting the change into use            | Running the migration, usually as part of a deploy       | Publishing: two facts on one name the first time, three after that, with 2 reviews stored or 504 |
 | Going back                             | A down migration                                         | Publishing the earlier version again                                           |
 | Which rules a record was written under | Not recorded                                             | In the save's journal entry, when the save passes the configuration version ID |
 
