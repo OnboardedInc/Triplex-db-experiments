@@ -158,6 +158,7 @@ export interface StackOptions {
   memoryScale?: 1 | 2 | 4;
   removal?: boolean;
   consoleQuestions?: boolean;
+  sweepShapes?: "all";
   releaseProfile?: boolean;
   reducedServerStartup?: boolean;
   writerProbe?: { ordered: boolean; attempt: string };
@@ -440,6 +441,9 @@ export class Stack {
               "TX2_CROSS_INDEX=1",
               ...(role === "read" ? ["-e", "TX2_ID_LISTS=1", "-e", "TX2_SWEEP=1"] : []),
             ]
+          : []),
+        ...(role === "read" && this.#opts.sweepShapes
+          ? ["-e", `TX2_SWEEP_SHAPES=${this.#opts.sweepShapes}`]
           : []),
         ...(probe
           ? [

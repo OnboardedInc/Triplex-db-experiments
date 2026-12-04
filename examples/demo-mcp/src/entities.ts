@@ -17,7 +17,7 @@ import { Effect } from "effect";
 import { compile, snapshotFor, tagOf } from "./config.ts";
 import { DemoError } from "./errors.ts";
 import { configOf, kebab, setCreatedCounts } from "./releases.ts";
-import { currentActor, parseInstant, type Demo } from "./store.ts";
+import { currentActor, parseInstant, type Connection, type Demo } from "./store.ts";
 
 export type Basis = {
   validAt?: string | number | undefined;
@@ -35,6 +35,19 @@ export function parseBasisInstant(value: string | number, name: string) {
   );
 }
 
+// [DX-FIX1] Why: a comparison link and the entity read it opens use the same connection floor.
+// Rejected: refusing comparisons before the seed marker, which can have historical facts.
+export function recordTimeRangeError(connection: Connection, recordedAt: number) {
+  const first = Number(connection.clocks?.["seedRecordedAt"] ?? NaN);
+  if (!Number.isFinite(first) || recordedAt >= first) return;
+  const last =
+    connection.lastRecordedAtBringUp ?? Number(connection.clocks?.["lastRecordedAt"] ?? NaN);
+  return new DemoError(
+    "RecordTimeOutOfRange",
+    `This database's record time runs from ${iso(first)} to ${iso(last)}. The loader ran its record clock about a year ahead.`,
+  );
+}
+
 /** A basis resolved to what the gateway takes: an exact position (head when none given) or a record time, and a valid time. */
 export async function resolveBasis(demo: Demo, basis: Basis = {}) {
   if (basis.position !== undefined && basis.recordedAt !== undefined)
@@ -43,15 +56,8 @@ export async function resolveBasis(demo: Demo, basis: Basis = {}) {
     basis.validAt === undefined ? demo.validNow() : parseBasisInstant(basis.validAt, "validAt");
   if (basis.recordedAt !== undefined) {
     const recordedAt = parseBasisInstant(basis.recordedAt, "recordedAt");
-    const first = Number(demo.connection.clocks?.["seedRecordedAt"] ?? NaN);
-    const last =
-      demo.connection.lastRecordedAtBringUp ??
-      Number(demo.connection.clocks?.["lastRecordedAt"] ?? NaN);
-    if (Number.isFinite(first) && recordedAt < first)
-      throw new DemoError(
-        "RecordTimeOutOfRange",
-        `This database's record time runs from ${iso(first)} to ${iso(last)}. The loader ran its record clock about a year ahead.`,
-      );
+    const outOfRange = recordTimeRangeError(demo.connection, recordedAt);
+    if (outOfRange) throw outOfRange;
     return {
       wire: { recordedAt, validAt },
       words: `recorded at ${iso(recordedAt)}, valid ${basis.validAt === undefined ? "now" : iso(validAt)}`,

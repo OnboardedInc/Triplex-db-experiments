@@ -190,7 +190,9 @@ test("record-time cursors and tool links retain exact fractional cuts", async ()
       believedBasis: { recordedPosition: 98, validAt },
       readBasis: { recordedPosition: 99, validAt },
     },
+    demo,
   );
+  assert.ok(path);
   const url = new URL(path, "https://example.invalid");
   assert.deepEqual(Object.fromEntries(url.searchParams), {
     recorded: "98",
@@ -207,6 +209,96 @@ test("record-time cursors and tool links retain exact fractional cuts", async ()
 test("version attribute names start with a letter after the slash", () => {
   assert.equal(releaseAttributeKey.test(":subject/note"), true);
   assert.equal(releaseAttributeKey.test(":subject/1"), false);
+});
+
+test("a comparison before the Console's seed-clock floor keeps its answer without a link", async () => {
+  const root = "acct/example/pl:00000001";
+  const attribute = ":subject/note";
+  const cuts: unknown[] = [];
+  let rowReads = 0;
+  const demo = Object.assign(Object.create(Demo.prototype) as Demo, {
+    connection: { roster: [], clocks: { seedRecordedAt: 1000, lastRecordedAt: 1200 } },
+    head: async () => ({ position: 7 }),
+    validNow: () => 1100,
+    reader: {
+      readDemandWorld: async (_scope: string, entity: string, cut: unknown) => {
+        assert.equal(entity, root);
+        cuts.push(cut);
+        return {
+          entities: 1,
+          triples: [
+            {
+              entityId: root,
+              attribute,
+              value: { type: "string", value: "Seeded value" },
+              validFrom: 0,
+              validTo: Option.none(),
+              recordedAt: 998,
+            },
+          ],
+        };
+      },
+      rows: async () => {
+        rowReads++;
+        return [];
+      },
+    },
+  });
+  const older = { root, at: 999, attribute };
+  for (const request of [older, { ...older, recordedAt: 999 }]) {
+    const reply = await runTool("read_subject_at", request, "console", demo);
+    assert.equal(Object.hasOwn(reply, "consoleUrl"), false);
+    assert.deepEqual((reply as { believedBasis: unknown }).believedBasis, {
+      recordedAt: 999,
+      validAt: 999,
+    });
+    assert.equal(
+      (reply as { believedThen: { value: string }[] }).believedThen[0]?.value,
+      "Seeded value",
+    );
+  }
+  assert.equal(cuts.length, 6);
+  assert.deepEqual(cuts[2], { recordedAt: 999, validAt: 999 });
+  assert.deepEqual(cuts[5], cuts[2]);
+
+  await assert.rejects(
+    runTool(
+      "read_entity",
+      { entity: root, basis: { recordedAt: 999, validAt: 999 } },
+      "console",
+      demo,
+    ),
+    (error) => errorOf(error).error.code === "RecordTimeOutOfRange",
+  );
+  assert.equal(rowReads, 0);
+  const atFloor = (await runTool(
+    "read_subject_at",
+    { ...older, recordedAt: 1000 },
+    "console",
+    demo,
+  )) as {
+    consoleUrl: string;
+  };
+  const linked = new URL(atFloor.consoleUrl).searchParams;
+  assert.equal(linked.get("recordedAtMs"), "1000");
+  assert.equal(linked.get("validAtMs"), "999");
+  await runTool(
+    "read_entity",
+    {
+      entity: root,
+      basis: {
+        recordedAt: Number(linked.get("recordedAtMs")),
+        validAt: Number(linked.get("validAtMs")),
+      },
+    },
+    "console",
+    demo,
+  );
+  assert.equal(rowReads, 1);
+  const pinned = (await runTool("read_subject_at", { ...older, position: 7 }, "console", demo)) as {
+    consoleUrl: string;
+  };
+  assert.equal(new URL(pinned.consoleUrl).searchParams.get("recorded"), "7");
 });
 
 test("move_live accepts either version ID spelling or matching IDs", async (t) => {

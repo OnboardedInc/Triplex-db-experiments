@@ -8,7 +8,14 @@ import { statSync } from "node:fs";
 import { z } from "zod";
 import { evaluateDerivation } from "./derive.ts";
 import { runQuery } from "./query.ts";
-import { createEntity, listEntities, readEntity, resolveBasis, typingFor } from "./entities.ts";
+import {
+  createEntity,
+  listEntities,
+  readEntity,
+  recordTimeRangeError,
+  resolveBasis,
+  typingFor,
+} from "./entities.ts";
 import {
   askAcross,
   describeKind,
@@ -74,7 +81,11 @@ export type Tool<S extends Shape = Shape> = {
   destructive?: true;
   run: (demo: Demo, input: z.infer<z.ZodObject<S>>) => Promise<object>;
   /** The console route that shows the same thing (path and query, no origin). */
-  route: (input: z.infer<z.ZodObject<S>>, output: Record<string, unknown>) => string;
+  route: (
+    input: z.infer<z.ZodObject<S>>,
+    output: Record<string, unknown>,
+    demo: Demo,
+  ) => string | undefined;
 };
 const tool = <S extends Shape>(t: Tool<S>) => t as unknown as Tool;
 
@@ -584,7 +595,7 @@ export const tools: Tool[] = [
     group: "Time",
     sentences: ["What did we believe about subject 0 on 1 June 2025, and what do we know now?"],
     description:
-      "Both time axes: what we now believe was true on a date (valid time), and what the store believed about that date at a record time or an exact position (default: the same date), with the facts that differ from today. Give account and subject, or root.",
+      "Both time axes: what we now believe was true on a date (valid time), and what the store believed about that date at a record time or an exact position (default: the same date), with the facts that differ from today. Give account and subject, or root. A successful comparison before the connection's advertised record-time range returns its results without a Console link.",
     input: {
       ...subjectRef,
       at: z.union([z.string(), z.number()]).describe("ISO date-time or epoch milliseconds"),
@@ -608,7 +619,13 @@ export const tools: Tool[] = [
         throw new DemoError("InvalidInput", "Give recordedAt or position, not both");
       return d.readSubjectAt(a, a.at, a.attribute, a.recordedAt, a.position);
     },
-    route: (a, out) => {
+    route: (a, out, d) => {
+      const believed = out["believedBasis"] as ReadCut;
+      if (
+        believed.recordedAt !== undefined &&
+        recordTimeRangeError(d.connection, believed.recordedAt)
+      )
+        return;
       const extra = {
         ...timeComparisonParams(out),
         asSubject: 1,
@@ -1306,10 +1323,11 @@ export async function runTool(
     out["timing"] = { ...(out["timing"] as object), consoleMs: out["consoleMs"] };
     delete out["consoleMs"];
   }
+  const route = t.route(input as never, out, demo);
   return {
     ...out,
     database: databaseOf(demo),
-    consoleUrl: consoleOrigin() + t.route(input as never, out),
+    ...(route === undefined ? {} : { consoleUrl: consoleOrigin() + route }),
   };
 }
 

@@ -285,6 +285,7 @@ export async function local(
     roundtrip?: string;
     "clean-clone"?: string;
     "release-console"?: boolean;
+    "questions-proof"?: boolean;
     "capture-hosted"?: boolean;
     "hosted-fallback"?: boolean;
     data?: string;
@@ -297,6 +298,7 @@ export async function local(
   manager: Manager,
 ) {
   const holder = options.holder;
+  const questionsProof = options["questions-proof"] === true;
   // [DX-INT1] Why: the integrated playground diagnostic owns its own portable slot and image.
   // Rejected: using another builder's holder identity or cached image.
   // [DX-FIX1] Why: each release gate needs its own portable reservation. Rejected: borrowing another holder (it would identify the wrong owner).
@@ -309,7 +311,8 @@ export async function local(
           (options["clean-clone"] || options.snapshot)) ||
         ((holder === "DX-SUBJ1" || holder === "DX-LBL1" || holder === "DX-FIX1") &&
           options.portable &&
-          (options["clean-clone"] || options.snapshot || options.roundtrip))),
+          (options["clean-clone"] || options.snapshot || options.roundtrip)) ||
+        (holder === "DX-FIX1" && options.portable && questionsProof)),
   );
   assert(
     (process.env.TX2_DOCKER_HOST ?? DOCKER_HOST) === DOCKER_HOST,
@@ -317,6 +320,20 @@ export async function local(
   );
   assert(options.out, "Pass a fresh evidence directory");
   const checkout = options["clean-clone"];
+  assert(
+    !questionsProof ||
+      (holder === "DX-FIX1" &&
+        options.portable &&
+        !checkout &&
+        !options.snapshot &&
+        !options.roundtrip &&
+        !options.browser &&
+        !options.writer &&
+        !options["server-startup"] &&
+        !options["release-console"] &&
+        !options["capture-hosted"]),
+    "Use --questions-proof with the dedicated portable DX-FIX1 slot",
+  );
   // [DX-BLD1] Why: run the published small fixture on the real CLI inside a private slot.
   // Rejected: an unreserved portable run on the lab daemon.
   if (checkout)
@@ -499,6 +516,39 @@ export async function local(
       network: [],
       image: [],
     });
+    if (questionsProof) {
+      // [DX-FIX1] Why: exercise the complete Questions proof on a fresh indexed toy in an owned slot.
+      // Rejected: using a resident toy or changing the release profile's question settings.
+      const stack = new Stack({
+        ...stackOptions,
+        removal: true,
+        consoleQuestions: true,
+        sweepShapes: "all",
+      });
+      try {
+        const head = git(["rev-parse", "HEAD"]);
+        assert.equal(git(["status", "--porcelain"]), "", "Questions proof needs committed source");
+        const ready = await stack.start(false);
+        const owner = readOwner(slot);
+        assert.equal(owner?.holder, holder);
+        assert.equal(owner?.pid, process.pid);
+        const { runQuestionsProof } = await import("./questions-proof.ts");
+        await runQuestionsProof({
+          out,
+          head,
+          slot: slot.slot,
+          prefix,
+          ready,
+          signal: shutdown.signal,
+        });
+        assert.equal(git(["rev-parse", "HEAD"]), head);
+        assert.equal(git(["status", "--porcelain"]), "");
+      } finally {
+        const cleanup = await stack.stop();
+        await writeFile(join(out, "cleanup.json"), JSON.stringify(cleanup) + "\n", { flag: "wx" });
+      }
+      return;
+    }
     if (options.roundtrip || checkout) {
       const head = git(["rev-parse", "HEAD"]);
       assert(head, "Round trip needs an exact source head");
