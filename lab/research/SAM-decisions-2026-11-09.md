@@ -1571,3 +1571,9 @@ Orchestrator's reading: automatic policy evaluation (answers produced when facts
 > Before we commit to this date/time zone thing, can you do some research and just make sure that we're not missing best practices here or whatever, about how we should be doing it? I think we should figure that out before I commit to anything around date, time, and zones. How do other databases do this and stuff like that?
 >
 > I think there should be no limit for version 0.1.1 on the number of steps away. That's just part of good database design. We shouldn't restrict them. Maybe we put a default limit of 5 hops or something but you can overwrite that or something. I don't know. I don't think we should enforce it though. I think they should just make a better database design.
+
+## 2026-12-04 18:44 EST: dates, times and zones approved (verbatim)
+
+> Okay yeah, this makes sense to me. Sure, that all looks good to me.
+
+Approved by this message (the orchestrator's proposal of 18:43): two time types for values a policy reads (the existing instant; a new zoned date-time of wall-clock time plus an IANA zone name, RFC 9557 text form); no bare calendar dates; record time and valid time stay instants; calendar steps in a rule happen in a named zone (the policy's, a reachable record's, or the value's own), with the account's zone as the default; a zoned value without a zone is refused; "30 days" means calendar days in the zone; no business days or holidays in 0.1.1; no enforced limit on references, default 5, overridable, with path length and estimated reach reported at publish.
