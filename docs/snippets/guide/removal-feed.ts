@@ -56,7 +56,7 @@ const session = Effect.gen(function* () {
     {
       op: "assert",
       entityId: subject,
-      attribute: ":person/national-id",
+      attribute: ":subject/national-id",
       value: string("AB-123-456"),
     },
   ]);
@@ -71,7 +71,7 @@ const session = Effect.gen(function* () {
     op: "erase",
     tripleId: id,
     entityId: subject,
-    attribute: ":person/national-id",
+    attribute: ":subject/national-id",
     erasureSeq: 1,
   });
   console.log("after the removal:", [...copy.values()]);

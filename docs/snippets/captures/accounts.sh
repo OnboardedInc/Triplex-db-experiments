@@ -3,13 +3,13 @@
 # Run from the repository root against a freshly started playground (read-only: nothing here saves).
 api()  { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4186/api/$1"; }
 tool() { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4187/api/tools/$1"; }
-S='{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}'
+S='{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}'
 
 # Section "Accounts": the five accounts
-api accounts '{}' | jq -c '.records[] | {id, name, shape, people}'
+api accounts '{}' | jq -c '.records[] | {id, name, shape, subjects}'
 
 # Section "Accounts": the subject's reference to its account
-api current "$S" | jq -c '.records[] | select(.attribute == ":person/account") | {entityId, attribute, value}'
+api current "$S" | jq -c '.records[] | select(.attribute == ":subject/account") | {entityId, attribute, value}'
 
 # Section "Accounts": the account's directory record
 tool read_subject '{"root":"acct/deep-1/directory"}' | jq -c '.facts[] | {attribute, value}'
@@ -19,7 +19,7 @@ tool read_subject '{"account":"wide-2","subject":1}' | jq -c '.facts[] | {entity
 
 # Section "One database for every account": the same position from three accounts
 for a in deep-1 wide-2 small-5; do
-  api people '{"accountId":"'$a'","limit":1}' | jq -c '{account: "'$a'", position}'
+  api subjects '{"accountId":"'$a'","limit":1}' | jq -c '{account: "'$a'", position}'
 done
 
 # Section "One database for every account": one commit, five accounts
@@ -36,13 +36,13 @@ tool change_feed '{"after":82,"limit":7,"account":"small-3"}' | jq -c '{position
 # Section "One database for every account": two accounts read at the same three positions
 for p in 84 85 86; do
   for a in deep-1 wide-2; do
-    tool read_subject '{"account":"'$a'","subject":1,"attribute":":person/status","basis":{"position":'$p'}}' \
+    tool read_subject '{"account":"'$a'","subject":1,"attribute":":subject/status","basis":{"position":'$p'}}' \
       | jq -r '"\(.position)  \(.subjectId)  \(.facts[0].value)"'
   done
 done
 
 # Section "The account in an ID": subject 1 of wide-2
-api people '{"accountId":"wide-2","limit":2}' | jq -c '.records[]'
+api subjects '{"accountId":"wide-2","limit":2}' | jq -c '.records[]'
 
 # Section "The account in an ID": kinds of record in deep-1
 tool list_kinds '{"account":"deep-1"}' | jq -c '.kinds[] | {prefix, shape, label, ids}'
@@ -63,10 +63,10 @@ tool list_ids '{"account":"small-3","prefix":"pl:","limit":4}' | jq -c '{ids: [.
 tool list_ids '{"account":"wide-2","prefix":"pl:0000001","limit":20}' | jq -c '[.ids[] | sub("acct/wide-2/"; "")]'
 
 # Section "What the playground checks": a subject of deep-1 asked for under wide-2
-api current '{"accountId":"wide-2","personId":"acct/deep-1/pl:00000001"}' | jq -c '.error'
+api current '{"accountId":"wide-2","subjectId":"acct/deep-1/pl:00000001"}' | jq -c '.error'
 
 # Section "What the playground checks": an account name with a capital letter
-api people '{"accountId":"Deep-1","limit":2}' | jq -c '.error'
+api subjects '{"accountId":"Deep-1","limit":2}' | jq -c '.error'
 
 # Section "What the playground checks": the Console with an unknown account and subject 0
 tool list_kinds '{"account":"nope"}' | jq -c '.error'
@@ -95,6 +95,6 @@ tool list_ids '{"account":"deep-1","prefix":"pl:00000001","limit":1000}' | jq -c
 tool list_ids '{"account":"deep-1","prefix":"pl:00000001/","limit":1000}' \
   | jq -c '[.ids[] | sub("^acct/deep-1/pl:00000001/"; "") | split("/") | map(sub(":.*"; "")) | join("/")] | group_by(.) | map({(.[0]): length}) | add'
 
-# Section "Kinds of ID": the examples in the table
-api current "$S" | jq -c '.records[] | select(.attribute == ":person/account") | {assertionId, recordedPosition}'
+# Section "IDs and who assigns them": the examples in the table
+api current "$S" | jq -c '.records[] | select(.attribute == ":subject/account") | {assertionId, recordedPosition}'
 tool change_feed '{"after":78,"limit":1}' | jq -c '.transactions[] | {position, txId, commandId}'

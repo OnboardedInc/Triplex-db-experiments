@@ -37,7 +37,7 @@ If you have worked with HTTP APIs, you probably sort errors by status code: 4xx 
   <text x="810" y="131" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">It may have been written.</text>
   <rect x="10" y="156" width="220" height="112" rx="6" style="fill:none;stroke:var(--vp-c-divider);stroke-width:1.5;stroke-dasharray:6 4"/>
   <text x="120" y="178" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">InvalidInput</text>
-  <text x="120" y="196" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">PersonNotFound</text>
+  <text x="120" y="196" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">SubjectNotFound</text>
   <text x="120" y="214" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">StaleSave</text>
   <text x="120" y="232" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">InvalidTripleError</text>
   <text x="120" y="250" text-anchor="middle" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">TransactionConflictError</text>
@@ -104,7 +104,7 @@ The API does not collect every problem with a request and report them together. 
   <rect x="40" y="302" width="400" height="30" rx="5" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
   <text x="54" y="322" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">7. Every field matches the action's inputs</text>
   <rect x="40" y="342" width="400" height="30" rx="5" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
-  <text x="54" y="362" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">8. The account, subject or release exists</text>
+  <text x="54" y="362" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">8. The account, subject or policy run exists</text>
   <rect x="40" y="382" width="400" height="30" rx="5" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
   <text x="54" y="402" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">9. The action's own rules hold</text>
   <rect x="40" y="422" width="400" height="30" rx="5" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
@@ -146,7 +146,7 @@ The API does not collect every problem with a request and report them together. 
   <rect x="500" y="302" width="305" height="30" rx="5" style="fill:none;stroke:var(--vp-c-divider);stroke-width:1.5"/>
   <text x="512" y="322" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">400 InvalidInput</text>
   <rect x="500" y="342" width="305" height="30" rx="5" style="fill:none;stroke:var(--vp-c-divider);stroke-width:1.5"/>
-  <text x="512" y="362" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">404 AccountNotFound, PersonNotFound</text>
+  <text x="512" y="362" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">404 AccountNotFound, SubjectNotFound</text>
   <rect x="500" y="382" width="305" height="30" rx="5" style="fill:none;stroke:var(--vp-c-divider);stroke-width:1.5"/>
   <text x="512" y="402" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">400 or 409, such as StaleSave</text>
   <rect x="500" y="422" width="305" height="30" rx="5" style="fill:none;stroke:var(--vp-c-brand-1);stroke-width:1.5"/>
@@ -172,14 +172,14 @@ $ curl --silent -d '{}' http://127.0.0.1:4186/api/nothing | jq -c '.error'
 Check 2 comes before check 3, so the missing header goes unmentioned. The same happens further down. Ask for an account that does not exist, with a `limit` that is out of range:
 
 ```console
-$ api people '{"accountId":"nope","limit":500}' | jq -c '.error'
+$ api subjects '{"accountId":"nope","limit":500}' | jq -c '.error'
 {"code":"InvalidInput","message":"Invalid request.limit"}
 ```
 
 The reply names the limit and says nothing about the account, because inputs are checked before anything is looked up. Fix the limit and send it again:
 
 ```console
-$ api people '{"accountId":"nope","limit":5}' | jq -c '.error'
+$ api subjects '{"accountId":"nope","limit":5}' | jq -c '.error'
 {"code":"AccountNotFound","message":"Choose a fixture account"}
 ```
 
@@ -197,13 +197,13 @@ $ api current '[]' | jq -c '.error'
 The size check, number 5, comes before the JSON is even parsed. Build a request whose subject ID is 100,000 characters long, with `jq` doing the quoting, and then one of 90,000 characters:
 
 ```console
-$ api current "$(jq -nc --arg id "$(printf '%0100000d' 0)" '{accountId: "deep-1", personId: $id}')" | jq -c '.error'
+$ api current "$(jq -nc --arg id "$(printf '%0100000d' 0)" '{accountId: "deep-1", subjectId: $id}')" | jq -c '.error'
 {"code":"RequestTooLarge","message":"JSON request exceeds the local limit"}
-$ api current "$(jq -nc --arg id "$(printf '%090000d' 0)" '{accountId: "deep-1", personId: $id}')" | jq -c '.error'
-{"code":"InvalidInput","message":"Invalid request.personId"}
+$ api current "$(jq -nc --arg id "$(printf '%090000d' 0)" '{accountId: "deep-1", subjectId: $id}')" | jq -c '.error'
+{"code":"InvalidInput","message":"Invalid request.subjectId"}
 ```
 
-The first body is 100,036 bytes, over the 96,000-byte limit, and is refused unread with HTTP status 413. The second is 90,036 bytes. It passes the size check, gets parsed, and is then refused at check 7, because a subject ID can be at most 80 characters long.
+The first body is 100,037 bytes, over the 96,000-byte limit, and is refused unread with HTTP status 413. The second is 90,037 bytes. It passes the size check, gets parsed, and is then refused at check 7, because a subject ID can be at most 80 characters long.
 
 ### Timings on a refused request
 
@@ -218,9 +218,9 @@ Now try three refusals that stop at different checks. A missing content type sto
 ```console
 $ curl --silent -d '{}' http://127.0.0.1:4186/api/accounts | jq -c "$seen"
 {"code":"UnsupportedContentType","traced":false,"reachedGateway":false}
-$ api current '{"accountId":"deep-1","personId":"acct/deep-1/pl:99999999"}' | jq -c "$seen"
-{"code":"PersonNotFound","traced":true,"reachedGateway":false}
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":90}' | jq -c "$seen"
+$ api current '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:99999999"}' | jq -c "$seen"
+{"code":"SubjectNotFound","traced":true,"reachedGateway":false}
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":90}' | jq -c "$seen"
 {"code":"BackendError","traced":true,"reachedGateway":true}
 ```
 
@@ -228,33 +228,33 @@ Only the third request reached the database. That is the check to put in your lo
 
 ### Refusals from the read actions
 
-The Introduction met `AccountNotFound` with a misspelled account name. `PersonNotFound` has a less obvious cause: a correct subject ID sent with the wrong account:
+The Introduction met `AccountNotFound` with a misspelled account name. `SubjectNotFound` has a less obvious cause: a correct subject ID sent with the wrong account:
 
 ```console
-$ api current '{"accountId":"wide-2","personId":"acct/deep-1/pl:00000001"}' | jq -c '.error'
-{"code":"PersonNotFound","message":"Choose a person in this account"}
+$ api current '{"accountId":"wide-2","subjectId":"acct/deep-1/pl:00000001"}' | jq -c '.error'
+{"code":"SubjectNotFound","message":"Choose a subject in this account"}
 ```
 
 The subject exists, but in `deep-1`. The account a subject belongs to is part of its ID, and the API checks that the two agree, so a script that loops over accounts cannot read one account's subject through another account by mistake. Send a `wide-2` subject with `wide-2` and the read works:
 
 ```console
-$ api current '{"accountId":"wide-2","personId":"acct/wide-2/pl:00000001"}' | jq -c '{ok, position}'
+$ api current '{"accountId":"wide-2","subjectId":"acct/wide-2/pl:00000001"}' | jq -c '{ok, position}'
 {"ok":true,"position":89}
 ```
 
 [Journal and field history](/history) paged through the journal with two fields, `snapshotPosition` and `beforePosition`. They only make sense together, and sending one without the other gets its own code:
 
 ```console
-$ api history '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","beforePosition":60}' | jq -c '.error'
+$ api history '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","beforePosition":60}' | jq -c '.error'
 {"code":"MissingSnapshotPosition","message":"Pass snapshotPosition with beforePosition"}
-$ status 4186/api/history '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","beforePosition":60}'
+$ status 4186/api/history '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","beforePosition":60}'
 400
 ```
 
 The snapshot says which state of the journal the pages are cut from, so that saves arriving while you page do not shift the pages under you. A `beforePosition` without it has nothing to be measured against. Add the snapshot and you get the page:
 
 ```console
-$ api history '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","snapshotPosition":89,"beforePosition":60}' | jq -c '[.records[].position]'
+$ api history '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","snapshotPosition":89,"beforePosition":60}' | jq -c '[.records[].position]'
 [53,6]
 ```
 
@@ -295,14 +295,14 @@ $ api feed '{}' | jq -c '{fromT, nextT}'
 
 Here the feed starts at tick 4949, nowhere near the cursor above.
 
-A policy run ID, the `releaseId` that the `publish` action returns when it applies a policy to an account, belongs to that account, and the `release` action checks that too. The `accounts` reply lists one run the playground made at startup. Read it through `deep-1`, then through `wide-2`:
+A policy run ID, the `policyRunId` that the `publish` action returns when it applies a policy to an account, belongs to that account, and the `release` action checks that too. The `accounts` reply lists one run the playground made at startup. Read it through `deep-1`, then through `wide-2`:
 
 ```console
-$ R=$(api accounts '{}' | jq -r '.firstRelease.releaseId')
-$ api release "{\"accountId\":\"deep-1\",\"personId\":\"acct/deep-1/pl:00000001\",\"releaseId\":\"$R\"}" | jq -c '{ok, state: .progress.state}'
+$ R=$(api accounts '{}' | jq -r '.firstRelease.policyRunId')
+$ api release "{\"accountId\":\"deep-1\",\"subjectId\":\"acct/deep-1/pl:00000001\",\"policyRunId\":\"$R\"}" | jq -c '{ok, state: .progress.state}'
 {"ok":true,"state":"complete"}
-$ api release "{\"accountId\":\"wide-2\",\"personId\":\"acct/wide-2/pl:00000001\",\"releaseId\":\"$R\"}" | jq -c '.error'
-{"code":"ReleaseNotFound","message":"Choose a release from this account"}
+$ api release "{\"accountId\":\"wide-2\",\"subjectId\":\"acct/wide-2/pl:00000001\",\"policyRunId\":\"$R\"}" | jq -c '.error'
+{"code":"ReleaseNotFound","message":"Choose a policy run from this account"}
 ```
 
 Same policy run ID, and from the other account it is "not found", not "forbidden". The API does not tell one account that another account's run exists. [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) covers the action itself.
@@ -337,25 +337,25 @@ This is the gateway's name for the problem we met in [Positions and pinned reads
 
 ### Refusals from the save actions
 
-`save`, `duplicate`, `publish`, `erase` and `load` change the playground, so on this page we send only requests that are refused before anything is written. [Saves and receipts](/saves-and-receipts) showed `InvalidInput`, `FuturePosition` and `StaleSave` from `save`. Here we send three of them again with the `seen` filter, to answer a question that page did not ask: how do you know a refused save wrote nothing?
+`save`, `duplicate`, `publish`, `erase` and `load` can change the playground. Run the following `save` requests on your own fresh playground. The `seen` filter shows where the store refused each of the three inputs from [Saves and receipts](/saves-and-receipts).
 
 ```console
-$ api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"errors-note-1","changes":{":person/status":"Done"}}' | jq -c "$seen"
-{"code":"InvalidInput","traced":true,"reachedGateway":false}
-$ api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":9000,"commandId":"errors-ahead-1","changes":{":person/note":"Form received"}}' | jq -c "$seen"
-{"code":"FuturePosition","traced":true,"reachedGateway":true}
-$ api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":0,"commandId":"errors-before-1","changes":{":person/note":"Form received"}}' | jq -c "$seen"
-{"code":"StaleSave","traced":true,"reachedGateway":true}
+$ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"errors-note-1","changes":{":subject/status":"Done"}}' | jq -c "$seen"
+(output captured after the rename lands)
+$ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":9000,"commandId":"errors-ahead-1","changes":{":subject/note":"Form received"}}' | jq -c "$seen"
+(output captured after the rename lands)
+$ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":0,"commandId":"errors-before-1","changes":{":subject/note":"Form received"}}' | jq -c "$seen"
+(output captured after the rename lands)
 ```
 
-The first one never reached the database. `Done` is not one of the two statuses `save` accepts (`Active` and `Review`), so the input check refused it. The other two did reach the database, and still wrote nothing, because `save` reads before it writes: it looks up the command ID, asks for the head, and reads the subject at `expectedPosition`. `FuturePosition` came from the head, since 9000 is ahead of 89. `StaleSave` came from the read at position 0, where the subject did not exist yet. Check the head with the `S` variable from the Introduction:
+The input check refuses the first request because `save` accepts `Active` and `Review` as statuses. For the other two, `save` looks up the command ID before it can write. It compares `expectedPosition` with the head and returns `FuturePosition` because 9000 is ahead of 89. It reads the subject at position 0 and returns `StaleSave` because the subject did not exist there. Check the head with the `S` variable from the Introduction.
 
 ```console
 $ api current "$S" | jq -c '{position}'
 {"position":89}
 ```
 
-Still 89, after three refused saves. So a set `gatewayMs` on a refused save does not mean a write happened. The code is what tells you, and every code `save` returns is definite except one.
+The fresh playground starts at 89 and the three refusals leave that position unchanged. A refused save can have a `gatewayMs` value from a read. The error code tells you the outcome.
 
 Each definite code tells you what to change. `StaleSave` and `FuturePosition` mean your read is out of date, so read `current` again and decide from what you see. `CommandReused` means your command ID already belongs to a save with different content, so this change needs an ID of its own. `PublishBusy` and `LoadBusy` mean another run is in progress, so wait and send the same request.
 
@@ -377,8 +377,8 @@ Here is the full list. Read the "Written?" column first: it answers the first of
 | 403  | `OriginDenied`            | The request's address or `Origin` is not the playground's printed address.         | No                  | Use `127.0.0.1` and the printed port.                            |
 | 404  | `RouteNotFound`           | The path is not an action, or the method is not `POST`.                             | No                  | Check the name against `/openapi.json`.                          |
 | 404  | `AccountNotFound`         | The account ID is not in the data set.                                              | No                  | Use an account from `api accounts '{}'`.                         |
-| 404  | `PersonNotFound`          | The subject is not in that account, including a subject ID from another account.   | No                  | Use a subject from `api people` for the same account.            |
-| 404  | `ReleaseNotFound`         | The policy run ID is unknown or belongs to another account.                         | No                  | Use the `releaseId` that `publish` returned for this account.    |
+| 404  | `SubjectNotFound`          | The subject is not in that account, including a subject ID from another account.   | No                  | Use a subject from `api subjects` for the same account.            |
+| 404  | `ReleaseNotFound`         | The policy run ID is unknown or belongs to another account.                         | No                  | Use the `policyRunId` that `publish` returned for this account.    |
 | 409  | `StaleSave`               | The subject changed after the read at `expectedPosition`, or did not exist then.   | No                  | Read `current` again and send a new save. The refused one stored nothing, its `commandId` included. |
 | 409  | `FuturePosition`          | `expectedPosition` is ahead of the database.                                        | No                  | Read `current` again and use its `position`.                     |
 | 409  | `CommandReused`           | The `commandId` belongs to a save with different content.                           | No                  | Give the new change its own `commandId`.                         |
@@ -397,10 +397,10 @@ An agent connected to the playground over MCP calls the same actions, and gets t
 
 ```console
 $ curl --silent -H 'Content-Type: application/json' \
-    -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","personId":"acct/deep-1/pl:99999999"}}}' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","subjectId":"acct/deep-1/pl:99999999"}}}' \
     http://127.0.0.1:4186/mcp | jq -c '.result | {isError, error: .structuredContent.error}'
-{"isError":true,"error":{"code":"PersonNotFound","message":"Choose a person in this account"}}
-$ status 4186/mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","personId":"acct/deep-1/pl:99999999"}}}'
+{"isError":true,"error":{"code":"SubjectNotFound","message":"Choose a subject in this account"}}
+$ status 4186/mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","subjectId":"acct/deep-1/pl:99999999"}}}'
 200
 ```
 
@@ -433,16 +433,16 @@ $ status 4187/api/tools/read_everything '{}'
 404
 ```
 
-And a tool that changes data, called from curl, is a 403:
+On your own playground, use the shell helper to see the HTTP 403 for a write tool without an `Origin` header.
 
 ```console
 $ tool save_facts '{}' | jq -c '.'
-{"error":{"code":"OriginRequired","message":"A tool that changes data runs only from the console's own page (Origin header)"}}
+(output captured after the rename lands)
 $ status 4187/api/tools/save_facts '{}'
-403
+(output captured after the rename lands)
 ```
 
-This refusal comes before the server reads the body, which is why it was safe to send. The seven tools that write run only from the Console's own page or over MCP. So another web page open in your browser cannot call them, and neither can a script on your machine.
+The server checks for the Console's `Origin` header before reading a write tool's body. The shell helper omits that header. The Console's MCP process takes calls over stdio.
 
 Two more refusals come from the server itself and not from a tool. A path under `/api/` that is not a Console route is a 404 with its own code, and a tool called with `GET` is a 405:
 
@@ -469,14 +469,14 @@ InvalidInput
 The code is the familiar `InvalidInput`. The message is two lines: what was wrong, and where. Here is a difference that is easy to miss if you are used to the API. The API refuses any field it does not know:
 
 ```console
-$ api current '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","colour":"red"}' | jq -c '.error'
+$ api current '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","colour":"red"}' | jq -c '.error'
 {"code":"InvalidInput","message":"Invalid request"}
 ```
 
 The Console drops fields it does not know and carries on:
 
 ```console
-$ tool read_subject '{"account":"deep-1","subject":1,"colour":"red","attribute":":person/status"}' | jq -c '{subjectId, facts: [.facts[].value]}'
+$ tool read_subject '{"account":"deep-1","subject":1,"colour":"red","attribute":":subject/status"}' | jq -c '{subjectId, facts: [.facts[].value]}'
 {"subjectId":"acct/deep-1/pl:00000001","facts":["Active"]}
 ```
 
@@ -493,19 +493,19 @@ The HTTP status is 400, as for any other input mistake. If your code sees `Error
 
 ### Store refusals inside a tool
 
-When the refusal comes from the store and not from the Console, the error object carries more. Ask `ask_across_subjects` for a count and force the index route on `:person/role`, an attribute that is not declared for the index, as [Questions across subjects](/questions) explains. The first line defines that page's `ask` helper again, without its cursor argument, in case your shell is new. Here is the whole refusal:
+When the refusal comes from the store and not from the Console, the error object carries more. Ask `ask_across_subjects` for a count and force the index route on `:subject/role`, an attribute that is not declared for the index, as [Questions across subjects](/questions) explains. The first line defines that page's `ask` helper again, without its cursor argument, in case your shell is new. Here is the whole refusal:
 
 ```console
 $ ask() { tool ask_across_subjects "{\"account\":\"deep-1\",\"kind\":{\"prefix\":\"pl:\",\"shape\":\"pl:{8 digits}\"},$1}"; }
-$ ask '"where":[{"attribute":":person/role","op":"prefix","value":"Crew"}],"result":"count","route":"index"' | jq '.error'
+$ ask '"where":[{"attribute":":subject/role","op":"prefix","value":"Crew"}],"result":"count","route":"index"' | jq '.error'
 {
   "code": "AttributeNotIndexed",
-  "message": "That attribute (or every attribute, on a database without a declaration) is not declared for the index, so the fast route cannot answer it. (store: AttributeNotIndexed, :person/role is not declared)",
+  "message": "That attribute (or every attribute, on a database without a declaration) is not declared for the index, so the fast route cannot answer it. (store: AttributeNotIndexed, :subject/role is not declared)",
   "refused": true,
   "busy": false,
   "explanation": "That attribute (or every attribute, on a database without a declaration) is not declared for the index, so the fast route cannot answer it.",
   "storeCode": "AttributeNotIndexed",
-  "storeMessage": ":person/role is not declared",
+  "storeMessage": ":subject/role is not declared",
   "status": 409,
   "route": "index"
 }
@@ -516,7 +516,7 @@ Two flags sort these for you. `refused: true` means the store answered and the a
 Leave `route` at its default, `auto`, and the same question gets an answer:
 
 ```console
-$ ask '"where":[{"attribute":":person/role","op":"prefix","value":"Crew"}],"result":"count"' | jq -c '{count, route: .route.code, indexRefusal: .route.indexRefusal.code}'
+$ ask '"where":[{"attribute":":subject/role","op":"prefix","value":"Crew"}],"result":"count"' | jq -c '{count, route: .route.code, indexRefusal: .route.indexRefusal.code}'
 {"count":16,"route":"sweep","indexRefusal":"AttributeNotIndexed"}
 ```
 

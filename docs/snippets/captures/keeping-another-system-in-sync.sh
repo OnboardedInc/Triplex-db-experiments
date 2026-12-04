@@ -3,7 +3,7 @@
 # Read-only against a fresh playground (API 4186, Console 4187). Uses the helpers from docs/getting-started.md.
 api()  { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4186/api/$1"; }
 tool() { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4187/api/tools/$1"; }
-S='{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}'
+S='{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}'
 
 # Every `text` block on the page, from "The first run" (#entry) to "Keying the copy by subject and field"
 # (#keyed-by-field), is printed in page order by one run of this file against the in-memory store:
@@ -18,11 +18,11 @@ tool change_feed '{"after":84,"limit":1}' \
     | jq -c '{after, next, transactions: [.transactions[] | {position, commandId, actor, changes: (.changes | length)}]}'
 # Following the playground: subject 1's status changes in that commit
 tool change_feed '{"after":84,"limit":1}' \
-    | jq -c '.transactions[0].changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":person/status") | {op, value, validFrom, validTo}'
+    | jq -c '.transactions[0].changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":subject/status") | {op, value, validFrom, validTo}'
 # Reading a subject at the position a change names: positions 84 and 85
-tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":84}}' \
+tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":84}}' \
     | jq -c '{basis, status: [.facts[] | .value]}'
-tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":85}}' \
+tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":85}}' \
     | jq -c '{basis, status: [.facts[] | .value]}'
 # Following one account: from 84
 tool change_feed '{"after":84,"account":"deep-1"}' | jq -c '{positions: [.transactions[].position], read, next}'

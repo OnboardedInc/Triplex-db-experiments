@@ -44,10 +44,10 @@ tool change_feed '{"after":88,"limit":1}' | jq -c '.transactions[0] | {position,
 
 # Section "Changes in the playground feed": subject 1's status changes at position 85
 api feed '{"fromT":"4930"}' \
-    | jq -c '.records[0].transaction.changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":person/status") | {op, assertionId, validFrom: (.validFrom / 1000 | todate[0:10]), validTo: (if .validTo then (.validTo / 1000 | todate[0:10]) else null end)}'
+    | jq -c '.records[0].transaction.changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":subject/status") | {op, assertionId, validFrom: (.validFrom / 1000 | todate[0:10]), validTo: (if .validTo then (.validTo / 1000 | todate[0:10]) else null end)}'
 
 # Section "Changes in the playground feed": the value, read at that position
-tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":85}}' \
+tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":85}}' \
     | jq -c '.facts[] | {id, value, validFrom: .validFrom[0:10], validTo}'
 
 # Section "Long polling with `waitMs`": a two-second long poll at the end of the log
@@ -80,7 +80,7 @@ tool change_feed '{"after":85}' | jq -c '[.transactions[] | {position, actor}]'
 
 # Section "The feed in the Console": position 85's status changes for subject 1, with values
 tool change_feed '{"after":84,"limit":1}' \
-    | jq -c '.transactions[0].changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":person/status") | {op, value, validFrom: .validFrom[0:10], validTo: (.validTo | if . then .[0:10] else null end)}'
+    | jq -c '.transactions[0].changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":subject/status") | {op, value, validFrom: .validFrom[0:10], validTo: (.validTo | if . then .[0:10] else null end)}'
 
 # Section "Filtering by account and actor": commits counted by actor
 tool change_feed '{"after":0,"limit":200}' | jq -c '{read, actors: ([.transactions[].actor] | group_by(.) | map({actor: .[0], commits: length}))}'

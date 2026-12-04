@@ -50,7 +50,7 @@ Before the follower runs, look at what one entry holds. This reads the first ent
 
 ```text
 1 intake-1 1
-assert acct/deep-1/pl:00000001 :person/status { type: 'string', value: 'Review' } 1578268800000
+assert acct/deep-1/pl:00000001 :subject/status { type: 'string', value: 'Review' } 1578268800000
 ```
 
 Position 1, the save's command ID `intake-1`, and one change: an assert on subject 1's status, with the value and its valid-from date (January 6, 2020, in milliseconds). A database trigger would hand you the old and new row of one table. The entry hands you the facts the commit added and withdrew, each with its own ID and valid interval, and that is all the copy needs.
@@ -297,7 +297,7 @@ One commit, at position 85, with 96 changes. It is one of the weekly edits the p
 
 ```console
 $ tool change_feed '{"after":84,"limit":1}' \
-    | jq -c '.transactions[0].changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":person/status") | {op, value, validFrom, validTo}'
+    | jq -c '.transactions[0].changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":subject/status") | {op, value, validFrom, validTo}'
 {"op":"retract","value":"Review","validFrom":"2020-01-06T00:00:00.000Z","validTo":null}
 {"op":"assert","value":"Review","validFrom":"2020-01-06T00:00:00.000Z","validTo":"2020-02-10T00:00:00.000Z"}
 {"op":"assert","value":"Active","validFrom":"2020-02-10T00:00:00.000Z","validTo":null}
@@ -312,10 +312,10 @@ Some followers do not copy facts one at a time. A search index usually wants the
 Read subject 1's status at position 84, before the commit, and at 85, the commit's own position:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":84}}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":84}}' \
     | jq -c '{basis, status: [.facts[] | .value]}'
 {"basis":"recorded at position 84, valid now","status":["Review"]}
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":85}}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":85}}' \
     | jq -c '{basis, status: [.facts[] | .value]}'
 {"basis":"recorded at position 85, valid now","status":["Active"]}
 ```
@@ -439,13 +439,13 @@ Early on we keyed the copy by assertion ID and promised to try the obvious alter
 
 ```text
 keyed by field [
-  [ 'pl:00000002 :person/status', 'Active' ],
-  [ 'pl:00000003 :person/status', 'Review' ],
-  [ 'pl:00000001 :person/status', 'Active' ]
+  [ 'pl:00000002 :subject/status', 'Active' ],
+  [ 'pl:00000003 :subject/status', 'Review' ],
+  [ 'pl:00000001 :subject/status', 'Active' ]
 ]
 keyed by field [
-  [ 'pl:00000002 :person/status', 'Active' ],
-  [ 'pl:00000003 :person/status', 'Review' ]
+  [ 'pl:00000002 :subject/status', 'Active' ],
+  [ 'pl:00000003 :subject/status', 'Review' ]
 ]
    9 retract f7 pl:00000001
 keyed by assertion ID [ 'Active' ] in step true

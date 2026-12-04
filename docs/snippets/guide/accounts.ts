@@ -16,10 +16,10 @@ const session = Effect.gen(function* () {
   const inWide = EntityId.make("acct/wide-2/pl:00000001");
 
   const deep = yield* store.transact([
-    { op: "assert", entityId: inDeep, attribute: ":person/status", value: string("Review") },
+    { op: "assert", entityId: inDeep, attribute: ":subject/status", value: string("Review") },
   ]);
   const wide = yield* store.transact([
-    { op: "assert", entityId: inWide, attribute: ":person/status", value: string("Active") },
+    { op: "assert", entityId: inWide, attribute: ":subject/status", value: string("Active") },
   ]);
   console.log(deep.position, wide.position);
   // #endregion two
@@ -33,8 +33,8 @@ const session = Effect.gen(function* () {
 
   // #region together
   const both = yield* store.transact([
-    { op: "assert", entityId: inDeep, attribute: ":person/note", value: string("Checked") },
-    { op: "assert", entityId: inWide, attribute: ":person/note", value: string("Checked") },
+    { op: "assert", entityId: inDeep, attribute: ":subject/note", value: string("Checked") },
+    { op: "assert", entityId: inWide, attribute: ":subject/note", value: string("Checked") },
   ]);
   console.log(
     both.position,
@@ -46,7 +46,7 @@ const session = Effect.gen(function* () {
   // We read deep-1's subject, then a save in wide-2 moves the shared position.
   const seen = yield* store.entity(inDeep);
   const elsewhere = yield* store.transact([
-    { op: "assert", entityId: inWide, attribute: ":person/note", value: string("Called back") },
+    { op: "assert", entityId: inWide, attribute: ":subject/note", value: string("Called back") },
   ]);
 
   // A save to deep-1 that requires the subject to be exactly as we read it.
@@ -56,7 +56,7 @@ const session = Effect.gen(function* () {
     ],
   };
   const mine = yield* store.transact(
-    [{ op: "assert", entityId: inDeep, attribute: ":person/role", value: string("Lead") }],
+    [{ op: "assert", entityId: inDeep, attribute: ":subject/role", value: string("Lead") }],
     asRead,
   );
   console.log(seen.length, elsewhere.position, mine.position);
@@ -65,7 +65,7 @@ const session = Effect.gen(function* () {
   // #region busy-again
   const again = yield* Effect.flip(
     store.transact(
-      [{ op: "assert", entityId: inDeep, attribute: ":person/role", value: string("Crew") }],
+      [{ op: "assert", entityId: inDeep, attribute: ":subject/role", value: string("Crew") }],
       asRead,
     ),
   );
@@ -77,7 +77,7 @@ const session = Effect.gen(function* () {
     {
       op: "assert",
       entityId: EntityId.make("acct/no-such-account/pl:00000001"),
-      attribute: ":person/status",
+      attribute: ":subject/status",
       value: string("Review"),
     },
   ]);
@@ -87,7 +87,7 @@ const session = Effect.gen(function* () {
   // #region query
   const everyone = yield* store.query({
     find: ["?subject", "?status"],
-    where: [["?subject", ":person/status", "?status"]],
+    where: [["?subject", ":subject/status", "?status"]],
   });
   console.log(everyone.results);
   // #endregion query
@@ -136,7 +136,7 @@ const session = Effect.gen(function* () {
   const note = (id: string): TransactOp => ({
     op: "assert",
     entityId: EntityId.make(id),
-    attribute: ":person/note",
+    attribute: ":subject/note",
     value: string("From the host"),
   });
 
@@ -152,13 +152,13 @@ const session = Effect.gen(function* () {
   // #region retract
   // The assertion ID of wide-2's status, the fact we saved at position 2.
   const facts = yield* store.entity(inWide);
-  const status = facts.find((fact) => fact.attribute === ":person/status")!;
+  const status = facts.find((fact) => fact.attribute === ":subject/status")!;
   const refused = yield* Effect.flip(saveFor(caller, [{ op: "retract", id: status.id }]));
   console.log(refused.message);
 
-  // A retract by pattern: every current :person/status fact, in every account.
+  // A retract by pattern: every current :subject/status fact, in every account.
   const byPattern = yield* Effect.flip(
-    saveFor(caller, [{ op: "retract-pattern", pattern: { attribute: ":person/status" } }]),
+    saveFor(caller, [{ op: "retract-pattern", pattern: { attribute: ":subject/status" } }]),
   );
   console.log(byPattern.message);
   // #endregion retract

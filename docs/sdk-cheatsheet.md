@@ -110,7 +110,7 @@ const subject = EntityId.make("acct/deep-1/pl:00000001");
 const program = Effect.gen(function* () {
   const store = yield* Triples;
   const receipt = yield* store.transact(
-    [{ op: "assert", entityId: subject, attribute: ":person/status", value: string("Review") }],
+    [{ op: "assert", entityId: subject, attribute: ":subject/status", value: string("Review") }],
     { commandId: "cheatsheet-1", actor: "docs" },
   );
   const facts = yield* store.entity(subject);

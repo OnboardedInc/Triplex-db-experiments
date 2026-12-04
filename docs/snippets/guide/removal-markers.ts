@@ -38,7 +38,7 @@ const session = Effect.gen(function* () {
       {
         op: "assert",
         entityId: subject,
-        attribute: ":person/protected-code",
+        attribute: ":subject/protected-code",
         // @ts-expect-error A marker is a read value. It is not a value you can save.
         value: marker,
       },

@@ -9,7 +9,7 @@ const status = (number: number, value: string) =>
   ({
     op: "assert",
     entityId: subject(number),
-    attribute: ":person/status",
+    attribute: ":subject/status",
     value: string(value),
   }) as const;
 // #endregion helpers

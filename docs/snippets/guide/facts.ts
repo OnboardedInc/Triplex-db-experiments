@@ -8,7 +8,7 @@ const session = Effect.gen(function* () {
   const subject = EntityId.make("acct/deep-1/pl:00000001");
 
   yield* store.transact([
-    { op: "assert", entityId: subject, attribute: ":person/status", value: string("Review") },
+    { op: "assert", entityId: subject, attribute: ":subject/status", value: string("Review") },
   ]);
 
   const facts = yield* store.entity(subject);
@@ -33,7 +33,7 @@ const session = Effect.gen(function* () {
     {
       op: "assert",
       entityId: subject,
-      attribute: ":person/note",
+      attribute: ":subject/note",
       value: string("Waiting for a form"),
     },
   ]);
@@ -48,20 +48,20 @@ const session = Effect.gen(function* () {
     {
       op: "assert",
       entityId: subject,
-      attribute: ":person/role",
+      attribute: ":subject/role",
       value: string("Crew-11n2gnj"),
       validFrom: Date.UTC(2020, 0, 6),
     },
   ]);
 
-  const role = (yield* store.entity(subject)).find((fact) => fact.attribute === ":person/role")!;
+  const role = (yield* store.entity(subject)).find((fact) => fact.attribute === ":subject/role")!;
   console.log(new Date(role.validFrom).toISOString(), role.recordedAt > role.validFrom);
   // #endregion valid-from
 
   // #region other
   const other = EntityId.make("acct/deep-1/pl:00000002");
   yield* store.transact([
-    { op: "assert", entityId: other, attribute: ":person/status", value: string("Active") },
+    { op: "assert", entityId: other, attribute: ":subject/status", value: string("Active") },
   ]);
   console.log((yield* store.entity(other)).length, (yield* store.entity(subject)).length);
   // #endregion other
@@ -74,13 +74,13 @@ const session = Effect.gen(function* () {
 
   // #region typo
   yield* store.transact([
-    { op: "assert", entityId: other, attribute: ":person/stauts", value: string("Review") },
+    { op: "assert", entityId: other, attribute: ":subject/stauts", value: string("Review") },
   ]);
 
   const saved = yield* store.entity(other);
   console.log(saved.map((fact) => fact.attribute));
   console.log(
-    saved.filter((fact) => fact.attribute === ":person/status").map((fact) => fact.value.value),
+    saved.filter((fact) => fact.attribute === ":subject/status").map((fact) => fact.value.value),
   );
   // #endregion typo
 

@@ -9,10 +9,10 @@ const session = Effect.gen(function* () {
   const setStatus = (value: string) =>
     Effect.gen(function* () {
       const live = yield* store.entity(subject);
-      const old = live.filter((fact) => fact.attribute === ":person/status");
+      const old = live.filter((fact) => fact.attribute === ":subject/status");
       const receipt = yield* store.transact([
         ...old.map((fact) => ({ op: "retract", id: fact.id }) as const),
-        { op: "assert", entityId: subject, attribute: ":person/status", value: string(value) },
+        { op: "assert", entityId: subject, attribute: ":subject/status", value: string(value) },
       ]);
       return receipt.position;
     });
@@ -20,8 +20,8 @@ const session = Effect.gen(function* () {
 
   // #region save
   const first = yield* store.transact([
-    { op: "assert", entityId: subject, attribute: ":person/note", value: string("Log-1") },
-    { op: "assert", entityId: subject, attribute: ":person/status", value: string("Review") },
+    { op: "assert", entityId: subject, attribute: ":subject/note", value: string("Log-1") },
+    { op: "assert", entityId: subject, attribute: ":subject/status", value: string("Review") },
   ]);
   console.log(first.position);
   // #endregion save

@@ -2,7 +2,7 @@
 
 Triplex 0.1 uses one Datomic database for all accounts, backed by PostgreSQL with synchronous commit on. Synchronous commit makes PostgreSQL wait for the commit record to reach durable storage before acknowledging it. A profile is the set of settings that run together, such as the writer's commit mode and the read gateway's cache size. The processes are described in [Architecture](/architecture).
 
-Declare protected fields before saving values to them. The declaration lists the fields covered by the removal policy. For example, declare `:person/protected-code` before the first protected write to it. `TX2_PROTECTION_UNSEALED_FOR_TESTS` is a test override. Protection is described in [Protected fields and removal on request](/removal).
+Declare protected fields before saving values to them. The declaration lists the fields covered by the removal policy. For example, declare `:subject/protected-code` before the first protected write to it. `TX2_PROTECTION_UNSEALED_FOR_TESTS` is a test override. Protection is described in [Protected fields and removal on request](/removal).
 
 The playground starts the profile's switches with an invented fixture and a smaller CPU and cache budget for its read gateway. The server session uses the measured reader placement and cache. The playground's options are listed in [Playground settings](/settings).
 

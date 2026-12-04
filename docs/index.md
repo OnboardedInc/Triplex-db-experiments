@@ -43,7 +43,7 @@ If you would rather click around first, you can be looking at a subject in a min
 
 1. Start the playground with `pnpm playground start` and find the address labeled **Triplex Console**.
 2. Open `/accounts/deep-1/subjects/1` at that address. The Console opens `acct/deep-1/pl:00000001`, the subject's root record.
-3. Find `:person/note`, change its value and look at the receipt. A receipt confirms a save and gives you its position in the order of commits.
+3. Find `:subject/note`, change its value and look at the receipt. A receipt confirms a save and gives you its position in the order of commits.
 
 [Console and MCP tools](/console) goes through the rest of the screens.
 

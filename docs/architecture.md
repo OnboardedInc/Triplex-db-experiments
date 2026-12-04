@@ -61,8 +61,8 @@ Everything Datomic stores is a **datom**. A datom is one small statement with fi
 Take the subject we follow through the guide. Its status today is `Active`:
 
 ```console
-$ api current "$S" | jq -c '.records[] | select(.attribute == ":person/status")'
-{"entityId":"acct/deep-1/pl:00000001","attribute":":person/status","value":"Active","validFrom":1581292800000,"validTo":null,"assertionId":"01M8WVQVBHK0RG5QHRZR6KRRKR","recordedPosition":85}
+$ api current "$S" | jq -c '.records[] | select(.attribute == ":subject/status")'
+{"entityId":"acct/deep-1/pl:00000001","attribute":":subject/status","value":"Active","validFrom":1581292800000,"validTo":null,"assertionId":"01M8Z58HNNPM9RATE7YG87K0Z8","recordedPosition":85}
 ```
 
 The status used to be `Review`. In an SQL table that change is an `UPDATE`: the row now says `Active`, and `Review` is gone unless you built an audit table yourself. Suppose instead that an application kept the status directly in Datomic. After the same change the database would hold three datoms. This table is an illustration of the model and not a read from the playground. Look at the last two columns:
@@ -96,11 +96,11 @@ A PostgreSQL query sees a snapshot too, but the snapshot ends with the transacti
 We can check the consequence in the playground. A Triplex pinned read is built on an `as-of` view, as we will see in the second part. Read the status at position 76 twice:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76}' \
-    | jq -c '{position, status: [.records[] | select(.attribute == ":person/status") | .value]}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":76}' \
+    | jq -c '{position, status: [.records[] | select(.attribute == ":subject/status") | .value]}'
 {"position":76,"status":["Review"]}
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76}' \
-    | jq -c '{position, status: [.records[] | select(.attribute == ":person/status") | .value]}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":76}' \
+    | jq -c '{position, status: [.records[] | select(.attribute == ":subject/status") | .value]}'
 {"position":76,"status":["Review"]}
 ```
 
@@ -284,7 +284,7 @@ You can see the transactor's absence from the read path in the playground. Every
 
 ```console
 $ api current "$S" | jq -c '.timings | {gatewayMs, transactorMs, peerWaitMs}'
-{"gatewayMs":14.144775390625,"transactorMs":null,"peerWaitMs":null}
+{"gatewayMs":4.227783203125,"transactorMs":null,"peerWaitMs":null}
 ```
 
 The read took some milliseconds in the gateway, and your number will differ. `transactorMs` and `peerWaitMs` are `null` because no transaction was involved. The gateway answered from its own memory and from storage. This is why reads scale separately from writes, and why they keep working while the transactor is busy.
@@ -293,7 +293,7 @@ It also tells you where read latency comes from. A read whose segments are all i
 
 ```console
 $ ask() { tool ask_across_subjects "{\"account\":\"deep-1\",\"kind\":{\"prefix\":\"pl:\",\"shape\":\"pl:{8 digits}\"},$1}"; }
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Active"}],"result":"count"' \
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Active"}],"result":"count"' \
     | jq -c '{count, route: .route.code, examined: .route.pages[0].examined, segmentsLoaded: .route.storage.segmentsLoaded}'
 {"count":6,"route":"index","examined":1954,"segmentsLoaded":0}
 ```
@@ -361,15 +361,15 @@ The row text begins with the assertion ID and the valid interval and then carrie
 | Column              | Value in this fact               |
 | ------------------- | -------------------------------- |
 | `recorded_position` | `85`                             |
-| `id`                | `01M8WVQVBHK0RG5QHRZR6KRRKR`     |
+| `id`                | `01M8Z58HNNPM9RATE7YG87K0Z8`     |
 | `entity_id`         | `acct/deep-1/pl:00000001`        |
-| `attribute`         | `:person/status`                 |
+| `attribute`         | `:subject/status`                 |
 | `value_type`        | `string`                         |
 | `value_string`      | `Active`                         |
 | `recorded_at`       | `1581292800000`                  |
 | `valid_from`        | `1581292800000`                  |
 | `valid_to`          | none, the fact is open-ended     |
-| `tx_id`             | `_tx/01M8WVQVBGCXD2T517SDGJ55ES` |
+| `tx_id`             | `_tx/01M8Z58HNNPM9RATE7YG87K0Z4` |
 
 Three consequences follow, and each is something you can use.
 
@@ -392,7 +392,7 @@ $ api native '{"query":"[:find ?text :in $ $rules :where [?p :triplex.entity/id 
 The gateway refuses it. Its query route accepts a fixed set of logical attribute names, one per part of a fact, and translates them onto the rows. It does not expose the stored texts. Ask the same thing with those names, `:f/subject`, `:f/attr`, `:f.v/string` and `:f/valid-from`:
 
 ```console
-$ api native '{"query":"[:find ?status ?from :in $ $rules :where [?p :triplex.entity/id \"acct/deep-1/pl:00000001\"] [?f :f/subject ?p] [?f :f/attr ?attr] [?attr :triplex.attr/key \":person/status\"] [?f :f.v/string ?status] [?f :f/valid-from ?from]]"}' \
+$ api native '{"query":"[:find ?status ?from :in $ $rules :where [?p :triplex.entity/id \"acct/deep-1/pl:00000001\"] [?f :f/subject ?p] [?f :f/attr ?attr] [?attr :triplex.attr/key \":subject/status\"] [?f :f.v/string ?status] [?f :f/valid-from ?from]]"}' \
     | jq -c '{records, position, route}'
 {"records":[[{"t":"string","v":"Active"},{"t":"double","v":1581292800000}],[{"t":"string","v":"Review"},{"t":"double","v":1578268800000}]],"position":89,"route":"history"}
 ```
@@ -492,8 +492,8 @@ There are four more details to know about a save.
 
 ```console
 $ api history "$S" \
-    | jq -c '.records[0] | {txId, position, commandId, changes: [.changes[] | select(.attribute == ":person/status") | {op, tripleId, value: .value.value, validFrom, validTo}]}'
-{"txId":"_tx/01M8WVQVBGCXD2T517SDGJ55ES","position":85,"commandId":"seed:edit-1581292800000:0","changes":[{"op":"retract","tripleId":"01M8WVQP9MVP69VADDF63B2CMB","value":"Review","validFrom":1578268800000,"validTo":null},{"op":"assert","tripleId":"01M8WVQVBHK0RG5QHRZR6KRRKQ","value":"Review","validFrom":1578268800000,"validTo":1581292800000},{"op":"assert","tripleId":"01M8WVQVBHK0RG5QHRZR6KRRKR","value":"Active","validFrom":1581292800000,"validTo":null}]}
+    | jq -c '.records[0] | {txId, position, commandId, changes: [.changes[] | select(.attribute == ":subject/status") | {op, tripleId, value: .value.value, validFrom, validTo}]}'
+{"txId":"_tx/01M8Z58HNNPM9RATE7YG87K0Z4","position":85,"commandId":"seed:edit-1581292800000:0","changes":[{"op":"retract","tripleId":"01M8Z58CW45XEYDHRTQXCR6RDW","value":"Review","validFrom":1578268800000,"validTo":null},{"op":"assert","tripleId":"01M8Z58HNNPM9RATE7YG87K0Z7","value":"Review","validFrom":1578268800000,"validTo":1581292800000},{"op":"assert","tripleId":"01M8Z58HNNPM9RATE7YG87K0Z8","value":"Active","validFrom":1581292800000,"validTo":null}]}
 ```
 
 This is what "the status became Active on February 10" looks like when it is stored. The save retracted the open-ended `Review` row. It asserted a new `Review` row that ends on February 10, and an `Active` row that starts then. One row out and two rows in, in one transaction.
@@ -559,17 +559,17 @@ Each band is a Datomic view, and the boxes inside a band are the rows that view 
 Here are the four reads as the playground returns them, in the order A, B, C, D:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76,"validAt":1578268800000}' \
-    | jq -c '{position, validAt, status: [.records[] | select(.attribute == ":person/status") | {value, validFrom, validTo, recordedPosition}]}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":76,"validAt":1578268800000}' \
+    | jq -c '{position, validAt, status: [.records[] | select(.attribute == ":subject/status") | {value, validFrom, validTo, recordedPosition}]}'
 {"position":76,"validAt":1578268800000,"status":[{"value":"Review","validFrom":1578268800000,"validTo":null,"recordedPosition":6}]}
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76,"validAt":1581379200000}' \
-    | jq -c '{position, validAt, status: [.records[] | select(.attribute == ":person/status") | {value, validFrom, validTo, recordedPosition}]}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":76,"validAt":1581379200000}' \
+    | jq -c '{position, validAt, status: [.records[] | select(.attribute == ":subject/status") | {value, validFrom, validTo, recordedPosition}]}'
 {"position":76,"validAt":1581379200000,"status":[{"value":"Review","validFrom":1578268800000,"validTo":null,"recordedPosition":6}]}
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":85,"validAt":1578268800000}' \
-    | jq -c '{position, validAt, status: [.records[] | select(.attribute == ":person/status") | {value, validFrom, validTo, recordedPosition}]}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":85,"validAt":1578268800000}' \
+    | jq -c '{position, validAt, status: [.records[] | select(.attribute == ":subject/status") | {value, validFrom, validTo, recordedPosition}]}'
 {"position":85,"validAt":1578268800000,"status":[{"value":"Review","validFrom":1578268800000,"validTo":1581292800000,"recordedPosition":85}]}
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":85,"validAt":1581379200000}' \
-    | jq -c '{position, validAt, status: [.records[] | select(.attribute == ":person/status") | {value, validFrom, validTo, recordedPosition}]}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":85,"validAt":1581379200000}' \
+    | jq -c '{position, validAt, status: [.records[] | select(.attribute == ":subject/status") | {value, validFrom, validTo, recordedPosition}]}'
 {"position":85,"validAt":1581379200000,"status":[{"value":"Active","validFrom":1581292800000,"validTo":null,"recordedPosition":85}]}
 ```
 
@@ -580,7 +580,7 @@ A view of the past costs more than the present. An `as-of` view has to look past
 Here is a mistake that is easy to make with positions: asking for one that does not exist yet.
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":500}' | jq -c '.error'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":500}' | jq -c '.error'
 {"code":"BackendError","message":"The playground database could not complete the action"}
 ```
 
@@ -609,7 +609,7 @@ The **index** route is the composite index that Datomic does not have. For the a
 The **sweep** answers everything else. Ask about an attribute nobody declared:
 
 ```console
-$ ask '"where":[{"attribute":":person/role","op":"prefix","value":"Crew"}],"result":"count"' \
+$ ask '"where":[{"attribute":":subject/role","op":"prefix","value":"Crew"}],"result":"count"' \
     | jq -c '{count, route: .route.code, why: .route.indexRefusal.code, subjectsExamined: .progress.subjectsExamined}'
 {"count":16,"route":"sweep","why":"AttributeNotIndexed","subjectsExamined":16}
 ```
@@ -670,8 +670,8 @@ Here is the first entry of that call, shortened with jq to the status changes of
 
 ```console
 $ api feed '{"fromT":"4930"}' \
-    | jq -c '.records[0] | {t, positions: .transaction.positions, changes: [.transaction.changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":person/status") | {op, assertionId, position}]}'
-{"t":"4930","positions":["85"],"changes":[{"op":"retract","assertionId":"01M8WVQP9MVP69VADDF63B2CMB","position":"85"},{"op":"assert","assertionId":"01M8WVQVBHK0RG5QHRZR6KRRKQ","position":"85"},{"op":"assert","assertionId":"01M8WVQVBHK0RG5QHRZR6KRRKR","position":"85"}]}
+    | jq -c '.records[0] | {t, positions: .transaction.positions, changes: [.transaction.changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":subject/status") | {op, assertionId, position}]}'
+{"t":"4930","positions":["85"],"changes":[{"op":"retract","assertionId":"01M8Z58CW45XEYDHRTQXCR6RDW","position":"85"},{"op":"assert","assertionId":"01M8Z58HNNPM9RATE7YG87K0Z7","position":"85"},{"op":"assert","assertionId":"01M8Z58HNNPM9RATE7YG87K0Z8","position":"85"}]}
 ```
 
 These are the same three changes as in the journal entry for position 85: one row out and two rows in. The feed is not a second record that could drift from the first. It is the log entry that the save itself wrote.
@@ -697,14 +697,14 @@ Nothing is refused, because 85 is a valid log number. It is a very early one, so
 
 [Entity types and versions](/entity-types-and-versions) added rules about what a record may contain. Nothing new is needed in storage to hold them. A **configuration version** is stored as facts, through an ordinary save, so it has a receipt and a position and it appears in the journal and the feed like any other commit. Its ID, the configuration version ID, is a hash of its content, so a version cannot be changed after it is saved. A name such as `live` points at a version, and publishing a version, which moves the name, is another save.
 
-You can see the position of a version the playground created while it loaded its data, in a run of its account action **Apply policy to account**. The reply keeps older field names: `firstRelease` is that run, and `releaseId` is its policy run ID:
+The playground uses **Apply policy to account** while loading the fixture. The `accounts` reply returns that run as `firstRelease`. Its `policyRunId` identifies the run.
 
 ```console
-$ api accounts '{}' | jq -c '.firstRelease | {releaseId, receipt: .receipt.position}'
-{"releaseId":"sha256-24947946a45f4d477f16885ffada3d8bdcfacb23cd69930019b94ef9e53167c2-77","receipt":77}
+$ api accounts '{}' | jq -c '.firstRelease | {policyRunId, activationPosition, lastAnswerWritePosition}'
+{"policyRunId":"sha256-5d0d2ec0d94d5e98b57bff8c923fc097c9107de46ee61d6eb206bdb5a161e189-77","activationPosition":77,"lastAnswerWritePosition":78}
 ```
 
-The version was committed at position 77, and the playground puts that position at the end of the policy run ID, after the configuration version ID.
+The policy was selected at position 77, which is the last part of the policy run ID. The last batch of answers was stored at position 78.
 
 Storing versions as facts is what ties a configuration to a position. A typed save records the version it was written under. Publishing is a commit with a position of its own. So for any position you can establish which rules were live, and a pinned read at that position returns the data those rules were applied to. Changing the rules never rewrites a stored fact, which is why publishing an earlier version again is one save that moves a name.
 
@@ -736,7 +736,7 @@ Removal at one billion records under live traffic is verification work for 0.2, 
 
 ### Accounts in one shared database
 
-Datomic has no boundary inside a database, so an account in Triplex is a convention that the store uses in specific places. The convention is the ID: every ID in an account starts with `acct/<account>/`. A subject also carries a fact that names its account record. For subject 1 that fact is `:person/account`, with the value `acct/deep-1/directory`.
+Datomic has no boundary inside a database, so an account in Triplex is a convention that the store uses in specific places. The convention is the ID: every ID in an account starts with `acct/<account>/`. A subject also carries a fact that names its account record. For subject 1 that fact is `:subject/account`, with the value `acct/deep-1/directory`.
 
 It helps to be exact about which parts of the store use the account and which do not:
 
@@ -750,8 +750,8 @@ It helps to be exact about which parts of the store use the account and which do
 The right-hand column is the important one. A gateway accepts any well-formed request from a caller that can reach it. The check you saw in [Accounts and IDs](/accounts) is made by the playground service, in front of the SDK:
 
 ```console
-$ api current '{"accountId":"wide-2","personId":"acct/deep-1/pl:00000001"}' | jq -c '.error'
-{"code":"PersonNotFound","message":"Choose a person in this account"}
+$ api current '{"accountId":"wide-2","subjectId":"acct/deep-1/pl:00000001"}' | jq -c '.error'
+{"code":"SubjectNotFound","message":"Choose a subject in this account"}
 ```
 
 The playground compared the account in the request with the account in the ID and refused. A host that uses the SDK and the gateways directly has to make the same check itself, before every read and every save, and has to keep the gateways unreachable from anything but the host. In the playground both gateways listen on the loopback address only.

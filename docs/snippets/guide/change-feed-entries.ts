@@ -11,7 +11,7 @@ const status = (number: number, value: string, validFrom: number, validTo?: numb
   ({
     op: "assert",
     entityId: subject(number),
-    attribute: ":person/status",
+    attribute: ":subject/status",
     value: string(value),
     validFrom,
     ...(validTo === undefined ? {} : { validTo }),

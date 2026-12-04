@@ -18,7 +18,7 @@ const session = Effect.gen(function* () {
   const status = (basis?: TemporalBasis) =>
     Effect.map(store.entity(subject, basis), (facts) =>
       facts
-        .filter((fact) => fact.attribute === ":person/status")
+        .filter((fact) => fact.attribute === ":subject/status")
         .map((fact) => (fact.value.type === "string" ? fact.value.value : fact.value.type)),
     );
   // #endregion reader
@@ -28,7 +28,7 @@ const session = Effect.gen(function* () {
     {
       op: "assert",
       entityId: subject,
-      attribute: ":person/status",
+      attribute: ":subject/status",
       value: string("Review"),
       validFrom: day(1, 6),
     },
@@ -57,7 +57,7 @@ const session = Effect.gen(function* () {
     {
       op: "assert",
       entityId: subject,
-      attribute: ":person/status",
+      attribute: ":subject/status",
       value: string("Review"),
       validFrom: day(1, 6),
       validTo: day(2, 10),
@@ -65,7 +65,7 @@ const session = Effect.gen(function* () {
     {
       op: "assert",
       entityId: subject,
-      attribute: ":person/status",
+      attribute: ":subject/status",
       value: string("Active"),
       validFrom: day(2, 10),
     },
@@ -101,7 +101,7 @@ const session = Effect.gen(function* () {
   // Name a record time after the save that wrote it.
   const save = (time: number) => (time === first.instant ? "save 1" : "save 2");
   const facts = (yield* store.history(subject))
-    .filter((fact) => fact.attribute === ":person/status")
+    .filter((fact) => fact.attribute === ":subject/status")
     .toSorted((a, b) => a.recordedAt - b.recordedAt || a.validFrom - b.validFrom);
   for (const fact of facts) {
     const value = fact.value.type === "string" ? fact.value.value : fact.value.type;
@@ -125,12 +125,12 @@ const session = Effect.gen(function* () {
 
   // #region default
   yield* store.transact([
-    { op: "assert", entityId: subject, attribute: ":person/note", value: string("Form received") },
+    { op: "assert", entityId: subject, attribute: ":subject/note", value: string("Form received") },
   ]);
   const notes = (basis?: TemporalBasis) =>
     Effect.map(
       store.entity(subject, basis),
-      (facts) => facts.filter((fact) => fact.attribute === ":person/note").length,
+      (facts) => facts.filter((fact) => fact.attribute === ":subject/note").length,
     );
   console.log(yield* notes());
   console.log(yield* notes({ validAt: day(2, 11) }));
@@ -146,14 +146,14 @@ const session = Effect.gen(function* () {
   const role = (basis?: TemporalBasis) =>
     Effect.map(store.entity(subject, basis), (facts) =>
       facts
-        .filter((fact) => fact.attribute === ":person/role")
+        .filter((fact) => fact.attribute === ":subject/role")
         .map((fact) => (fact.value.type === "string" ? fact.value.value : fact.value.type)),
     );
   const plan = yield* store.transact([
     {
       op: "assert",
       entityId: subject,
-      attribute: ":person/role",
+      attribute: ":subject/role",
       value: string("Crew"),
       validFrom: day(1, 6),
       validTo: nextWeek,
@@ -161,7 +161,7 @@ const session = Effect.gen(function* () {
     {
       op: "assert",
       entityId: subject,
-      attribute: ":person/role",
+      attribute: ":subject/role",
       value: string("Lead"),
       validFrom: nextWeek,
     },
@@ -179,7 +179,7 @@ const session = Effect.gen(function* () {
     {
       op: "assert",
       entityId: subject,
-      attribute: ":person/role",
+      attribute: ":subject/role",
       value: string("Crew"),
       validFrom: day(1, 6),
     },
@@ -194,14 +194,14 @@ const session = Effect.gen(function* () {
     {
       op: "assert",
       entityId: subject,
-      attribute: ":person/phase",
+      attribute: ":subject/phase",
       value: string("Training"),
       validFrom: day(3, 1),
       validTo: day(2, 1),
     },
   ]);
   const phases = (facts: readonly { attribute: string }[]) =>
-    facts.filter((fact) => fact.attribute === ":person/phase").length;
+    facts.filter((fact) => fact.attribute === ":subject/phase").length;
   console.log("saved at position", backwards.position);
   console.log("visible on February 15:", phases(yield* store.entity(subject, { validAt: day(2, 15) })));
   console.log("visible on March 15:   ", phases(yield* store.entity(subject, { validAt: day(3, 15) })));

@@ -17,14 +17,14 @@ You point at a subject by its ID, which is an ordinary string. The playground's 
 ```console
 $ api current "$S" \
     | jq -c '.records[] | select(.entityId == "acct/deep-1/pl:00000001") | {attribute, value}'
-{"attribute":":person/account","value":"acct/deep-1/directory"}
-{"attribute":":person/first-name","value":"Vexari"}
-{"attribute":":person/last-name","value":"03EWC01"}
-{"attribute":":person/name","value":"Vexari 03EWC01"}
-{"attribute":":person/note","value":"Log-11a2vw8"}
-{"attribute":":person/protected-code","value":"SYNTHETIC-PRIVATE-0uexr60"}
-{"attribute":":person/role","value":"Crew-11n2gnj"}
-{"attribute":":person/status","value":"Active"}
+{"attribute":":subject/account","value":"acct/deep-1/directory"}
+{"attribute":":subject/first-name","value":"Vexari"}
+{"attribute":":subject/last-name","value":"03EWC01"}
+{"attribute":":subject/name","value":"Vexari 03EWC01"}
+{"attribute":":subject/note","value":"Log-11a2vw8"}
+{"attribute":":subject/protected-code","value":"SYNTHETIC-PRIVATE-0uexr60"}
+{"attribute":":subject/role","value":"Crew-11n2gnj"}
+{"attribute":":subject/status","value":"Active"}
 ```
 
 Each line is one fact. The attribute is the name of the field, and the value is what the subject has in it, so the last line says that this subject's status is `Active`.
@@ -32,10 +32,10 @@ Each line is one fact. The attribute is the name of the field, and the value is 
 Change the ID and you are reading a different subject. Here is subject 2, cut down to its name and status:
 
 ```console
-$ api current '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000002"}' \
-    | jq -c '.records[] | select(.attribute == ":person/name" or .attribute == ":person/status") | {attribute, value}'
-{"attribute":":person/name","value":"Vexari 0X0D6Z7"}
-{"attribute":":person/status","value":"Review"}
+$ api current '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000002"}' \
+    | jq -c '.records[] | select(.attribute == ":subject/name" or .attribute == ":subject/status") | {attribute, value}'
+{"attribute":":subject/name","value":"Vexari 0X0D6Z7"}
+{"attribute":":subject/status","value":"Review"}
 ```
 
 Subject 2 has the same attributes with values of its own: a different name, and `Review` where subject 1 has `Active`. Nothing in the store requires every subject to have these attributes. They have them because the playground saved them, and we come back to what that means in [Attribute names](#attribute-names).
@@ -45,8 +45,8 @@ Subject 2 has the same attributes with values of its own: a different name, and 
 Now look at one fact with all of its fields. This is subject 1's status again, without the part of the filter that trimmed it:
 
 ```console
-$ api current "$S" | jq -c '.records[] | select(.attribute == ":person/status")'
-{"entityId":"acct/deep-1/pl:00000001","attribute":":person/status","value":"Active","validFrom":1581292800000,"validTo":null,"assertionId":"01M8WVQVBHK0RG5QHRZR6KRRKR","recordedPosition":85}
+$ api current "$S" | jq -c '.records[] | select(.attribute == ":subject/status")'
+{"entityId":"acct/deep-1/pl:00000001","attribute":":subject/status","value":"Active","validFrom":1581292800000,"validTo":null,"assertionId":"01M8Z58HNNPM9RATE7YG87K0Z8","recordedPosition":85}
 ```
 
 If you are used to tables, think of a fact as a single cell stored together with its row ID and its column name. A fact also has fields that a cell never has. Here they all are; the last four rows are the ones a table does not give you:
@@ -54,17 +54,17 @@ If you are used to tables, think of a fact as a single cell stored together with
 | Field              | In our example               | What it tells you                                                              |
 | ------------------ | ---------------------------- | ------------------------------------------------------------------------------ |
 | `entityId`         | `acct/deep-1/pl:00000001`    | The record the fact is about. For the subject's own facts, the subject's ID.   |
-| `attribute`        | `:person/status`             | The name of the field.                                                         |
+| `attribute`        | `:subject/status`             | The name of the field.                                                         |
 | `value`            | `Active`                     | The value.                                                                     |
 | `validFrom`        | `1581292800000`              | When the value starts to be true, in milliseconds since January 1, 1970 UTC.   |
 | `validTo`          | `null`                       | When the value stops being true. `null` means it has no end yet.               |
-| `assertionId`      | `01M8WVQVBHK0RG5QHRZR6KRRKR` | The ID of this one stored fact. No other fact has it.                          |
+| `assertionId`      | `01M8Z58HNNPM9RATE7YG87K0Z8` | The ID of this one stored fact. No other fact has it.                          |
 | `recordedPosition` | `85`                         | The position of the save that stored the fact, counted across the whole store. |
 
 The first three fields are the statement itself: this subject's status is `Active`. The other four say when the value is true, which stored fact this is, and which save stored it. Milliseconds are hard to read, so have jq turn `validFrom` into a date:
 
 ```console
-$ api current "$S" | jq -r '.records[] | select(.attribute == ":person/status") | .validFrom / 1000 | todate'
+$ api current "$S" | jq -r '.records[] | select(.attribute == ":subject/status") | .validFrom / 1000 | todate'
 2020-02-10T00:00:00Z
 ```
 
@@ -82,14 +82,14 @@ Now do the same for all eight of the subject's facts, and add the position of th
 ```console
 $ api current "$S" \
     | jq -c '.records[] | select(.entityId == "acct/deep-1/pl:00000001") | {attribute, recordedPosition, validFrom: (.validFrom / 1000 | todate)}'
-{"attribute":":person/account","recordedPosition":6,"validFrom":"2020-01-06T00:00:00Z"}
-{"attribute":":person/first-name","recordedPosition":6,"validFrom":"2020-01-06T00:00:00Z"}
-{"attribute":":person/last-name","recordedPosition":6,"validFrom":"2020-01-06T00:00:00Z"}
-{"attribute":":person/name","recordedPosition":6,"validFrom":"2020-01-06T00:00:00Z"}
-{"attribute":":person/note","recordedPosition":85,"validFrom":"2020-02-10T00:00:00Z"}
-{"attribute":":person/protected-code","recordedPosition":6,"validFrom":"2020-01-06T00:00:00Z"}
-{"attribute":":person/role","recordedPosition":6,"validFrom":"2020-01-06T00:00:00Z"}
-{"attribute":":person/status","recordedPosition":85,"validFrom":"2020-02-10T00:00:00Z"}
+{"attribute":":subject/account","recordedPosition":6,"validFrom":"2020-01-06T00:00:00Z"}
+{"attribute":":subject/first-name","recordedPosition":6,"validFrom":"2020-01-06T00:00:00Z"}
+{"attribute":":subject/last-name","recordedPosition":6,"validFrom":"2020-01-06T00:00:00Z"}
+{"attribute":":subject/name","recordedPosition":6,"validFrom":"2020-01-06T00:00:00Z"}
+{"attribute":":subject/note","recordedPosition":85,"validFrom":"2020-02-10T00:00:00Z"}
+{"attribute":":subject/protected-code","recordedPosition":6,"validFrom":"2020-01-06T00:00:00Z"}
+{"attribute":":subject/role","recordedPosition":6,"validFrom":"2020-01-06T00:00:00Z"}
+{"attribute":":subject/status","recordedPosition":85,"validFrom":"2020-02-10T00:00:00Z"}
 ```
 
 Six facts were stored by the save at position 6 and have been true since January 6, 2020. Two of them, the note and the status, were stored by the save at position 85 and are true from February 10. A table row with an `updated_at` column could only tell you that something in the row changed on February 10. Here every field carries its own dates, so you can see from one read that the name has not changed since the subject was first saved and that the note and the status changed together.
@@ -100,21 +100,21 @@ On the last page, the `earlier` action told us that at position 46 our subject's
 
 ```console
 $ api earlier "$S" \
-    | jq -c '.records[] | select(.attribute == ":person/status") | {value, validTo, assertionId, recordedPosition}'
-{"value":"Review","validTo":null,"assertionId":"01M8WVQP9MVP69VADDF63B2CMB","recordedPosition":6}
+    | jq -c '.records[] | select(.attribute == ":subject/status") | {value, validTo, assertionId, recordedPosition}'
+{"value":"Review","validTo":null,"assertionId":"01M8Z58CW45XEYDHRTQXCR6RDW","recordedPosition":6}
 ```
 
-Compare its `assertionId` with the one from the current read. The `Review` fact ends in `CMB` and the `Active` fact ends in `KRRKR`, so they are two separate facts. The save at position 85 did not edit the `Review` fact into an `Active` one. And `validTo` is `null`: as the store stood at position 46, nobody had said the status would ever change.
+Compare its `assertionId` with the one from the current read. The `Review` fact ID ends in `R6RDW` and the `Active` fact ID ends in `7K0Z8`. The save at position 85 stored `Active` as a separate fact. At position 46, `validTo` was `null`, so the `Review` fact had no end date.
 
 You might wonder what save 85 did with the `Review` fact, since `current` no longer returns it. `earlier` takes a `position` and a `validAt` of your choice, so we can ask today's store, at position 89, what the status was on January 6:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":89,"validAt":1578268800000}' \
-    | jq -c '.records[] | select(.attribute == ":person/status") | {value, validTo, assertionId, recordedPosition}'
-{"value":"Review","validTo":1581292800000,"assertionId":"01M8WVQVBHK0RG5QHRZR6KRRKQ","recordedPosition":85}
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":89,"validAt":1578268800000}' \
+    | jq -c '.records[] | select(.attribute == ":subject/status") | {value, validTo, assertionId, recordedPosition}'
+{"value":"Review","validTo":1581292800000,"assertionId":"01M8Z58HNNPM9RATE7YG87K0Z7","recordedPosition":85}
 ```
 
-The value is still `Review`, but this is a third fact. Its ID ends in `KRRKQ`, save 85 stored it, and it has an end: `1581292800000`, the same number as the `Active` fact's `validFrom`. So save 85 did three things to the status. It withdrew the open-ended `Review` fact from save 6, stored `Review` again with an end of February 10, and stored `Active` from February 10. The `Review` period now has an end, and `Active` takes over at exactly that moment, with no gap and no overlap. This is the first fact on this page whose `validTo` is not `null`.
+This third fact also has the value `Review`. Its ID ends in `7K0Z7`. Save 85 stored it with a `validTo` of `1581292800000`, which equals the `Active` fact's `validFrom`. So save 85 did three things to the status. It withdrew the open-ended `Review` fact from save 6, stored `Review` again with an end of February 10, and stored `Active` from February 10. The `Review` period now has an end, and `Active` takes over at exactly that moment, with no gap and no overlap. This is the first fact on this page with a `validTo` date.
 
 <svg role="img" viewBox="0 0 760 250" style="max-width:100%;height:auto" font-family="inherit" font-size="13" xmlns="http://www.w3.org/2000/svg">
 <title>The same status as a table row and as facts. The table row holds only Active. The store holds three status facts: Review from save 6, now withdrawn; Review ending February 10 from save 85; and Active from February 10 from save 85.</title>
@@ -247,7 +247,7 @@ Not every subject is this big. Run the same count for the first subject of three
 
 ```console
 $ for a in deep-1 wide-2 small-3; do
-    api current '{"accountId":"'$a'","personId":"acct/'$a'/pl:00000001"}' \
+    api current '{"accountId":"'$a'","subjectId":"acct/'$a'/pl:00000001"}' \
         | jq -c --arg a "$a" '{account: $a, records: ([.records[].entityId] | unique | length), facts: (.records | length)}'
 done
 {"account":"deep-1","records":131,"facts":168}
@@ -266,7 +266,7 @@ The examples in this section run against an empty in-memory store, as on the las
 <<< @/snippets/guide/facts.ts#first
 
 ```text
-1 :person/status { type: 'string', value: 'Review' }
+1 :subject/status { type: 'string', value: 'Review' }
 ```
 
 We get one fact back, with its value typed as on the last page. The SDK's fact has the same parts as the playground's. Print its ID and subject, then the end of its valid time and whether it became true at the moment it was recorded, and last the names of all its fields:
@@ -274,7 +274,7 @@ We get one fact back, with its value typed as on the last page. The SDK's fact h
 <<< @/snippets/guide/facts.ts#shape
 
 ```text
-01M8YYYVX1978D17VC0C92JKW2 acct/deep-1/pl:00000001
+01M8Z5FJQ09DXA253ZTN6FP4QC acct/deep-1/pl:00000001
 null true
 id entityId attribute value recordedAt validFrom validTo createdBy retractedAt entityType schemaVersion txId retractTxId
 [ true, true, true, true, true ]
@@ -298,11 +298,11 @@ Now save a second fact in a separate call and read the subject again:
 <<< @/snippets/guide/facts.ts#second
 
 ```text
-:person/note = Waiting for a form
-:person/status = Review
+:subject/note = Waiting for a form
+:subject/status = Review
 ```
 
-The subject has two facts, and we never declared a table or a column for either of them. The attribute `:person/note` exists because a fact uses it. Saving a different attribute added a fact and left the status alone. If you save `:person/status` a second time instead, you do not replace the first status: you get two. [Saves and receipts](/saves-and-receipts) shows that and how to replace a value in one save.
+The subject has two facts, and we never declared a table or a column for either of them. The attribute `:subject/note` exists because a fact uses it. Saving a different attribute added a fact and left the status alone. If you save `:subject/status` a second time instead, you do not replace the first status: you get two. [Saves and receipts](/saves-and-receipts) shows that and how to replace a value in one save.
 
 The playground's facts are true from January 6, 2020 because the saves that stored them said so. Give `validFrom` on the operation and the fact is true from that date, while `recordedAt` still says when the store was told:
 
@@ -336,25 +336,25 @@ You get one list of facts per ID, in the order you asked. The ID with no facts g
 
 ## Attribute names
 
-Every attribute name in the playground has the same shape: a colon, a namespace, a slash and a name, as in `:person/status`. The namespace says what kind of record the attribute describes. Here are all the namespaces in subject 1's reply:
+Every attribute name in the playground has the same shape: a colon, a namespace, a slash and a name, as in `:subject/status`. The namespace says what kind of record the attribute describes. Here are all the namespaces in subject 1's reply:
 
 ```console
 $ api current "$S" | jq -c '[.records[].attribute | split("/")[0]] | unique'
-[":custom",":field",":file",":person",":placement",":subtask",":task",":verification"]
+[":custom",":field",":file",":placement",":subject",":subtask",":task",":verification"]
 ```
 
-There is one namespace for each kind of record in the tree above: `:person/` attributes on the root record, `:task/` attributes on tasks, `:placement/` on placements, and so on. So from any single fact you can tell what kind of record it is about without reading the record. Use this shape for every attribute you make, in lowercase letters, digits and hyphens. The Console's tools that save facts refuse a name in any other shape with the code `InvalidAttribute`.
+There is one namespace for each kind of record in the tree above: `:subject/` attributes on the root record, `:task/` attributes on tasks, `:placement/` on placements, and so on. So from any single fact you can tell what kind of record it is about without reading the record. Use this shape for every attribute you make, in lowercase letters, digits and hyphens. The Console's tools that save facts refuse a name in any other shape with the code `InvalidAttribute`.
 
 The SDK does not check attribute names against a list, because there is no list to check against: an attribute exists as soon as a fact uses it. That is convenient until you make a typo. Here we save subject 2's status under a misspelled name, then list its attributes and read its status:
 
 <<< @/snippets/guide/facts.ts#typo
 
 ```text
-[ ':person/status', ':person/stauts' ]
+[ ':subject/status', ':subject/stauts' ]
 [ 'Active' ]
 ```
 
-The save succeeded with no error. Subject 2 now has a `:person/status` and a `:person/stauts`, and a read of the status still finds `Active`, because the `Review` we meant to save went to the misspelled attribute. To avoid this, keep your attribute names as constants in one place in your code, the way the playground keeps its `:person/` names in one object, and build every operation from those constants. To clean up a fact saved under a wrong name, withdraw it, as shown in [Corrections and retirements](/corrections-and-retirements).
+The save succeeded with no error. Subject 2 now has a `:subject/status` and a `:subject/stauts`, and a read of the status still finds `Active`, because the `Review` we meant to save went to the misspelled attribute. To avoid this, keep your attribute names as constants in one place in your code, the way the playground keeps its `:subject/` names in one object, and build every operation from those constants. To clean up a fact saved under a wrong name, withdraw it, as shown in [Corrections and retirements](/corrections-and-retirements).
 
 ## Unknown subjects and refused requests
 
@@ -378,15 +378,15 @@ To the store, a subject with no facts and a subject that was never saved read th
 The playground's API does that check for you, because its invented data has a fixed list of subjects. Ask `current` for the same subject 17:
 
 ```console
-$ api current '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000017"}' | jq -c '.error'
-{"code":"PersonNotFound","message":"Choose a person in this account"}
+$ api current '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000017"}' | jq -c '.error'
+{"code":"SubjectNotFound","message":"Choose a subject in this account"}
 ```
 
-The playground answers with HTTP status 404 and the code `PersonNotFound`. You get the same answer if you pass `current` the ID of a related record, such as the first placement, because `current` takes only the ID of a subject's root record:
+The playground answers with HTTP status 404 and the code `SubjectNotFound`. You get the same answer if you pass `current` the ID of a related record, such as the first placement, because `current` takes only the ID of a subject's root record:
 
 ```console
-$ api current '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001/placement:1"}' | jq -c '.error'
-{"code":"PersonNotFound","message":"Choose a person in this account"}
+$ api current '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001/placement:1"}' | jq -c '.error'
+{"code":"SubjectNotFound","message":"Choose a subject in this account"}
 ```
 
 For a placement or a task on its own, use `read_entity` as we did above, or the SDK's `entity`.
@@ -394,8 +394,8 @@ For a placement or a task on its own, use `read_entity` as we did above, or the 
 The other mistake that is easy to make is to keep the subject ID and change only the account, for example when you copy a request and edit one field. Subject IDs include their account, so subject 1 of `deep-1` is not in `wide-2`:
 
 ```console
-$ api current '{"accountId":"wide-2","personId":"acct/deep-1/pl:00000001"}' | jq -c '.error'
-{"code":"PersonNotFound","message":"Choose a person in this account"}
+$ api current '{"accountId":"wide-2","subjectId":"acct/deep-1/pl:00000001"}' | jq -c '.error'
+{"code":"SubjectNotFound","message":"Choose a subject in this account"}
 ```
 
 The answer is the same 404. The account in `accountId` and the `acct/.../` part of the ID must match, so change both together. Every refusal has the same `code` and `message` fields, and [Error codes](/error-codes) lists them all.

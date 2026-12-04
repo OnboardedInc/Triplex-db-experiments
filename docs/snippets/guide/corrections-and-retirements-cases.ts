@@ -8,7 +8,7 @@ const statusFact = (value: string, validFrom: number, validTo?: number) =>
   ({
     op: "assert",
     entityId: subject,
-    attribute: ":person/status",
+    attribute: ":subject/status",
     value: string(value),
     validFrom,
     ...(validTo === undefined ? {} : { validTo }),
@@ -29,7 +29,7 @@ const history = Effect.gen(function* () {
   const status = (basis?: TemporalBasis) =>
     Effect.map(store.entity(subject, basis), (facts) =>
       facts
-        .filter((fact) => fact.attribute === ":person/status")
+        .filter((fact) => fact.attribute === ":subject/status")
         .map((fact) => (fact.value.type === "string" ? fact.value.value : fact.value.type)),
     );
   return { store, status, second };
@@ -96,7 +96,7 @@ const wholeSubject = Effect.gen(function* () {
 
   // Someone adds a note to the subject before we save.
   yield* store.transact([
-    { op: "assert", entityId: subject, attribute: ":person/note", value: string("Called") },
+    { op: "assert", entityId: subject, attribute: ":subject/note", value: string("Called") },
   ]);
 
   const correction = [
@@ -176,7 +176,7 @@ const crossing = Effect.gen(function* () {
   const overlapping = (yield* store.history(subject))
     .filter(
       (fact) =>
-        fact.attribute === ":person/status" &&
+        fact.attribute === ":subject/status" &&
         Option.isNone(fact.retractedAt) &&
         fact.validFrom < to &&
         Option.match(fact.validTo, { onNone: () => true, onSome: (end) => end > from }),
@@ -259,7 +259,7 @@ const unmatched = Effect.gen(function* () {
   if (!active) throw new Error("No status covers February 11");
   const refused = yield* Effect.flip(
     store.transact(
-      [{ op: "assert", entityId: subject, attribute: ":person/note", value: string("Approved") }],
+      [{ op: "assert", entityId: subject, attribute: ":subject/note", value: string("Approved") }],
       { preconditions: [{ _tag: "TripleLive", id: active.id }] },
     ),
   );
@@ -271,7 +271,7 @@ const unmatched = Effect.gen(function* () {
   // The same save, guarded by the subject's whole set of live facts instead.
   const live = (yield* store.history(subject)).filter((fact) => Option.isNone(fact.retractedAt));
   const saved = yield* store.transact(
-    [{ op: "assert", entityId: subject, attribute: ":person/note", value: string("Approved") }],
+    [{ op: "assert", entityId: subject, attribute: ":subject/note", value: string("Approved") }],
     {
       preconditions: [
         { _tag: "EntityState", entityId: subject, tripleIds: live.map((fact) => fact.id) },

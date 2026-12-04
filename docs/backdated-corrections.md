@@ -394,7 +394,7 @@ First look at February 5 as things stand. The Console's `read_subject_at` return
 ```console
 $ api current "$S" | jq -c '{position}'
 {"position":89}
-$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-05T00:00:00Z","attribute":":person/status"}' \
+$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-05T00:00:00Z","attribute":":subject/status"}' \
     | jq -c '{current: [.current[].value], trueThenAsKnownNow: [.trueThenAsKnownNow[].value], believedThen: [.believedThen[].value]}'
 {"current":["Active"],"trueThenAsKnownNow":["Review"],"believedThen":["Review"]}
 ```
@@ -408,7 +408,7 @@ The `tool` function cannot run `correct_past_value`. A tool that changes data ru
 ```json
 {
   "entity": "acct/deep-1/pl:00000001",
-  "attribute": ":person/status",
+  "attribute": ":subject/status",
   "value": "Active",
   "validFrom": "2020-02-03T00:00:00Z"
 }
@@ -423,7 +423,7 @@ The tool finds the fact that covers February 3, withdraws it, puts it back endin
 The correction ends on February 10, where the `Review` fact it replaced ended, so the `Active` fact that starts on February 10 is left alone. Now ask about February 5 again, and this time give the "on file" view the position from before the correction, 89:
 
 ```console
-$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-05T00:00:00Z","attribute":":person/status","position":89}' \
+$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-05T00:00:00Z","attribute":":subject/status","position":89}' \
     | jq -c '{current: [.current[].value], trueThenAsKnownNow: [.trueThenAsKnownNow[].value], believedThen: [.believedThen[].value]}'
 ```
 

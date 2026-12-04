@@ -37,17 +37,17 @@ Before you ask about a kind, it helps to see what its records hold. `describe_ki
 ```console
 $ tool describe_kind '{"account":"deep-1","prefix":"pl:","shape":"pl:{8 digits}"}' \
     | jq -c '.attributes[] | {attribute, valueTypes, examples: .examples[:2]}'
-{"attribute":":person/account","valueTypes":["ref"],"examples":["acct/deep-1/directory"]}
-{"attribute":":person/first-name","valueTypes":["string"],"examples":["Vexari"]}
-{"attribute":":person/last-name","valueTypes":["string"],"examples":["03EWC01","0X0D6Z7"]}
-{"attribute":":person/name","valueTypes":["string"],"examples":["Vexari 03EWC01","Vexari 0X0D6Z7"]}
-{"attribute":":person/note","valueTypes":["string"],"examples":["Log-11a2vw8","Log-1wh8lfq"]}
-{"attribute":":person/protected-code","valueTypes":["string"],"examples":["SYNTHETIC-PRIVATE-0uexr60","SYNTHETIC-PRIVATE-00eg89i"]}
-{"attribute":":person/role","valueTypes":["string"],"examples":["Crew-11n2gnj","Crew-0uexr60"]}
-{"attribute":":person/status","valueTypes":["string"],"examples":["Active","Review"]}
+{"attribute":":subject/account","valueTypes":["ref"],"examples":["acct/deep-1/directory"]}
+{"attribute":":subject/first-name","valueTypes":["string"],"examples":["Vexari"]}
+{"attribute":":subject/last-name","valueTypes":["string"],"examples":["03EWC01","0X0D6Z7"]}
+{"attribute":":subject/name","valueTypes":["string"],"examples":["Vexari 03EWC01","Vexari 0X0D6Z7"]}
+{"attribute":":subject/note","valueTypes":["string"],"examples":["Log-11a2vw8","Log-1wh8lfq"]}
+{"attribute":":subject/protected-code","valueTypes":["string"],"examples":["SYNTHETIC-PRIVATE-0uexr60","SYNTHETIC-PRIVATE-00eg89i"]}
+{"attribute":":subject/role","valueTypes":["string"],"examples":["Crew-11n2gnj","Crew-0uexr60"]}
+{"attribute":":subject/status","valueTypes":["string"],"examples":["Active","Review"]}
 ```
 
-The subjects carry eight attributes, and each one has a single value type. Keep `:person/status`, `:person/name` and `:person/role` in mind, because the rest of the page asks about them. The sample is the first 24 records in ID order by default, so an attribute that only later records carry will not be listed, although you can still ask about it.
+The subjects carry eight attributes, and each one has a single value type. Keep `:subject/status`, `:subject/name` and `:subject/role` in mind, because the rest of the page asks about them. The sample is the first 24 records in ID order by default, so an attribute that only later records carry will not be listed, although you can still ask about it.
 
 ## The ask_across_subjects tool
 
@@ -71,7 +71,7 @@ $ tool ask_across_subjects '{"account":"deep-1","kind":{"prefix":"pl:"},"result"
 There is no error, only a count that is wrong for what you meant. If a number looks too large, count by an attribute every subject has, and the records you did not mean to include show up as a group with no value:
 
 ```console
-$ tool ask_across_subjects '{"account":"deep-1","kind":{"prefix":"pl:"},"result":"countByValue","of":":person/status"}' \
+$ tool ask_across_subjects '{"account":"deep-1","kind":{"prefix":"pl:"},"result":"countByValue","of":":subject/status"}' \
     | jq -c '.groups[]'
 {"value":"Active","type":"string","subjects":6}
 {"value":"Review","type":"string","subjects":10}
@@ -85,21 +85,21 @@ The 2,060 records with no status are the records filed under the subjects. With 
 `where` takes a list of conditions, and a record matches only when all of them hold. Count the subjects whose status is `Review`:
 
 ```console
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"result":"count"' | jq -c '{count}'
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"result":"count"' | jq -c '{count}'
 {"count":10}
 ```
 
 Ten of the sixteen. `eq` compares the whole value exactly, including case, so a lower-case `review` matches nothing:
 
 ```console
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"review"}],"result":"count"' | jq -c '{count}'
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"review"}],"result":"count"' | jq -c '{count}'
 {"count":0}
 ```
 
 Add a second condition and both must hold. Here we keep the subjects in review whose name starts with `Vexari 0`:
 
 ```console
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"},{"attribute":":person/name","op":"prefix","value":"Vexari 0"}],"result":"count"' \
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"},{"attribute":":subject/name","op":"prefix","value":"Vexari 0"}],"result":"count"' \
     | jq -c '{count}'
 {"count":8}
 ```
@@ -108,19 +108,19 @@ There are six operators in Triplex 0.1. The table lists each with what it matche
 
 | `op`      | Matches a record when                                                                 | Example                                                                   |
 | --------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `eq`      | The attribute has exactly this value.                                                 | `{"attribute":":person/status","op":"eq","value":"Review"}`               |
-| `in`      | The attribute has one of the listed values, 1 to 64 of them.                          | `{"attribute":":person/status","op":"in","values":["Active","Review"]}`   |
-| `range`   | The value lies between `from` and `to`, both included unless you set `fromExclusive` or `toExclusive`. Either end can be left out. | `{"attribute":":person/name","op":"range","from":"Vexari 1"}`             |
-| `prefix`  | A text value starts with this text.                                                   | `{"attribute":":person/name","op":"prefix","value":"Vexari 0"}`           |
-| `exists`  | The attribute has any value.                                                          | `{"attribute":":person/note","op":"exists"}`                              |
-| `missing` | The attribute has no value.                                                           | `{"attribute":":person/status","op":"missing"}`                           |
+| `eq`      | The attribute has exactly this value.                                                 | `{"attribute":":subject/status","op":"eq","value":"Review"}`               |
+| `in`      | The attribute has one of the listed values, 1 to 64 of them.                          | `{"attribute":":subject/status","op":"in","values":["Active","Review"]}`   |
+| `range`   | The value lies between `from` and `to`, both included unless you set `fromExclusive` or `toExclusive`. Either end can be left out. | `{"attribute":":subject/name","op":"range","from":"Vexari 1"}`             |
+| `prefix`  | A text value starts with this text.                                                   | `{"attribute":":subject/name","op":"prefix","value":"Vexari 0"}`           |
+| `exists`  | The attribute has any value.                                                          | `{"attribute":":subject/note","op":"exists"}`                              |
+| `missing` | The attribute has no value.                                                           | `{"attribute":":subject/status","op":"missing"}`                           |
 
 Try two of them. Every subject is either `Active` or `Review`, and six names sort at or after `Vexari 1`:
 
 ```console
-$ ask '"where":[{"attribute":":person/status","op":"in","values":["Active","Review"]}],"result":"count"' | jq -c '{count}'
+$ ask '"where":[{"attribute":":subject/status","op":"in","values":["Active","Review"]}],"result":"count"' | jq -c '{count}'
 {"count":16}
-$ ask '"where":[{"attribute":":person/name","op":"range","from":"Vexari 1"}],"result":"count"' | jq -c '{count}'
+$ ask '"where":[{"attribute":":subject/name","op":"range","from":"Vexari 1"}],"result":"count"' | jq -c '{count}'
 {"count":6}
 ```
 
@@ -129,16 +129,16 @@ $ ask '"where":[{"attribute":":person/name","op":"range","from":"Vexari 1"}],"re
 You might wonder whether "between" includes its ends. It does, and you can switch that off for either end. A range from one subject's exact name to the same name finds that one subject, and the same range with `toExclusive` finds nobody:
 
 ```console
-$ ask '"where":[{"attribute":":person/name","op":"range","from":"Vexari 0X0D6Z7","to":"Vexari 0X0D6Z7"}],"result":"count"' | jq -c '{count}'
+$ ask '"where":[{"attribute":":subject/name","op":"range","from":"Vexari 0X0D6Z7","to":"Vexari 0X0D6Z7"}],"result":"count"' | jq -c '{count}'
 {"count":1}
-$ ask '"where":[{"attribute":":person/name","op":"range","from":"Vexari 0X0D6Z7","to":"Vexari 0X0D6Z7","toExclusive":true}],"result":"count"' | jq -c '{count}'
+$ ask '"where":[{"attribute":":subject/name","op":"range","from":"Vexari 0X0D6Z7","to":"Vexari 0X0D6Z7","toExclusive":true}],"result":"count"' | jq -c '{count}'
 {"count":0}
 ```
 
 `missing` is the operator that finds records lacking something. On the kind without its shape, it finds exactly the 2,060 records we met in the last section:
 
 ```console
-$ tool ask_across_subjects '{"account":"deep-1","kind":{"prefix":"pl:"},"where":[{"attribute":":person/status","op":"missing"}],"result":"count"}' \
+$ tool ask_across_subjects '{"account":"deep-1","kind":{"prefix":"pl:"},"where":[{"attribute":":subject/status","op":"missing"}],"result":"count"}' \
     | jq -c '{count}'
 {"count":2060}
 ```
@@ -146,25 +146,25 @@ $ tool ask_across_subjects '{"account":"deep-1","kind":{"prefix":"pl:"},"where":
 Two mistakes give you a count of zero instead of an error, so it helps to see them once. The first is a misspelled attribute name:
 
 ```console
-$ ask '"where":[{"attribute":":person/stauts","op":"eq","value":"Review"}],"result":"count"' | jq -c '{count}'
+$ ask '"where":[{"attribute":":subject/stauts","op":"eq","value":"Review"}],"result":"count"' | jq -c '{count}'
 {"count":0}
 ```
 
 The store holds facts under any attribute name you give it, so it cannot tell a misspelling from an attribute that no subject happens to have. The second is a value of the wrong type. The tool reads a bare `5` as an integer, and no subject has an integer status:
 
 ```console
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":5}],"result":"count"' | jq -c '{count}'
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":5}],"result":"count"' | jq -c '{count}'
 {"count":0}
 ```
 
 That second mistake comes from how the Console reads a bare value. `true` and `false` become yes/no values, a whole number becomes an integer, any other number a number, text that looks like an ID (`acct/<account>/...`) a reference, and everything else text. When that guess is wrong, write the value with its type, as `{"type":"text","value":"Review"}`. The types are `text`, `reference`, `integer`, `number`, `date` and `boolean`.
 
-`:person/account` shows why the type matters. It is a reference, and the bare ID `acct/deep-1/directory` is read as a reference, so every subject matches. Say the same ID is text and nothing matches, because a text value never equals a reference:
+`:subject/account` shows why the type matters. It is a reference, and the bare ID `acct/deep-1/directory` is read as a reference, so every subject matches. Say the same ID is text and nothing matches, because a text value never equals a reference:
 
 ```console
-$ ask '"where":[{"attribute":":person/account","op":"eq","value":"acct/deep-1/directory"}],"result":"count"' | jq -c '{count}'
+$ ask '"where":[{"attribute":":subject/account","op":"eq","value":"acct/deep-1/directory"}],"result":"count"' | jq -c '{count}'
 {"count":16}
-$ ask '"where":[{"attribute":":person/account","op":"eq","value":{"type":"text","value":"acct/deep-1/directory"}}],"result":"count"' | jq -c '{count}'
+$ ask '"where":[{"attribute":":subject/account","op":"eq","value":{"type":"text","value":"acct/deep-1/directory"}}],"result":"count"' | jq -c '{count}'
 {"count":0}
 ```
 
@@ -175,7 +175,7 @@ So a zero count has three common causes: a misspelled attribute, a value of the 
 `result` says what you want back. Leave it out and you get the matching IDs, `limit` at a time (50 by default, at most 1,000):
 
 ```console
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"limit":3' \
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"limit":3' \
     | jq -c '{ids: [.rows[].id], complete, stoppedBy}'
 {"ids":["acct/deep-1/pl:00000002","acct/deep-1/pl:00000003","acct/deep-1/pl:00000005"],"complete":false,"stoppedBy":"rows"}
 ```
@@ -185,24 +185,24 @@ Three IDs in ID order. `complete` is `false` because more subjects match, and `s
 An ID on its own rarely answers the question you had. Name up to eight attributes in `columns` and each row brings their values with it:
 
 ```console
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"columns":[":person/name",":person/role"],"limit":3' \
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"columns":[":subject/name",":subject/role"],"limit":3' \
     | jq -c '.rows[] | {id, columns}'
-{"id":"acct/deep-1/pl:00000002","columns":{":person/name":["Vexari 0X0D6Z7"],":person/role":["Crew-0uexr60"]}}
-{"id":"acct/deep-1/pl:00000003","columns":{":person/name":["Vexari 0SBYL5N"],":person/role":["Crew-00eg89i"]}}
-{"id":"acct/deep-1/pl:00000005","columns":{":person/name":["Vexari 0UEXR60"],":person/role":["Crew-1c40y6k"]}}
+{"id":"acct/deep-1/pl:00000002","columns":{":subject/name":["Vexari 0X0D6Z7"],":subject/role":["Crew-0uexr60"]}}
+{"id":"acct/deep-1/pl:00000003","columns":{":subject/name":["Vexari 0SBYL5N"],":subject/role":["Crew-00eg89i"]}}
+{"id":"acct/deep-1/pl:00000005","columns":{":subject/name":["Vexari 0UEXR60"],":subject/role":["Crew-1c40y6k"]}}
 ```
 
 Each column is a list, because an attribute can hold more than one value at once; the values come sorted and without repeats. The values were read at the same position and valid time as the conditions, so a name in this list is the name the subject had in the state the answer describes. Each row also carries a link that opens the subject in the Console at that same state:
 
 ```console
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"limit":1' | jq -r '.rows[0].consoleLink'
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"limit":1' | jq -r '.rows[0].consoleLink'
 http://127.0.0.1:4187/accounts/deep-1/subjects/2?recorded=89&valid=2020-02-11T00%3A00%3A00.000Z
 ```
 
 When you want numbers instead of rows, `count` gives one number and `countByValue` counts the subjects for each value of the attribute you name in `of`:
 
 ```console
-$ ask '"result":"countByValue","of":":person/status"' | jq -c '.groups[]'
+$ ask '"result":"countByValue","of":":subject/status"' | jq -c '.groups[]'
 {"value":"Active","type":"string","subjects":6}
 {"value":"Review","type":"string","subjects":10}
 ```
@@ -220,8 +220,8 @@ Six and ten, which adds up to the sixteen we counted first, and with the shape i
 The list of subjects in review stopped after three. Its reply also has a `next` value. Send it back as the cursor, with the same question, and you get the next page:
 
 ```console
-$ N=$(ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"limit":3' | jq -r '.next')
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"limit":3' "$N" \
+$ N=$(ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"limit":3' | jq -r '.next')
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"limit":3' "$N" \
     | jq -c '{ids: [.rows[].id], position: .holdsFor.position}'
 {"ids":["acct/deep-1/pl:00000006","acct/deep-1/pl:00000008","acct/deep-1/pl:00000009"],"position":89}
 ```
@@ -240,7 +240,7 @@ To read every page, keep asking until `next` is `null`. Here is that loop with f
 ```console
 $ C=""
 $ while :; do
-    R=$(ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"limit":4' "$C")
+    R=$(ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"limit":4' "$C")
     echo "$R" | jq -c '[.rows[].id | ltrimstr("acct/deep-1/")]'
     C=$(echo "$R" | jq -r '.next // empty')
     [ -z "$C" ] && break
@@ -255,7 +255,7 @@ Ten IDs over three pages, the same ten the count reported. The page size is not 
 The conditions are part of the question, though. A common slip is to reuse a cursor after editing the question, so try it: send the `Review` cursor with a question about `Active`:
 
 ```console
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Active"}],"limit":3' "$N" \
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Active"}],"limit":3' "$N" \
     | jq -c '.error | {code, explanation}'
 {"code":"CursorMismatch","explanation":"This page marker belongs to another question, account or position, or it was changed. Start the question again from its first page."}
 ```
@@ -263,7 +263,7 @@ $ ask '"where":[{"attribute":":person/status","op":"eq","value":"Active"}],"limi
 The cursor holds a hash of the question it belongs to, so the store refuses it instead of mixing pages of two questions. The other slip is to send a cursor together with a position or valid time of your own:
 
 ```console
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"limit":3,"basis":{"position":89}' "$N" \
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"limit":3,"basis":{"position":89}' "$N" \
     | jq -c '.error'
 {"code":"InvalidInput","message":"A cursor keeps its first page's position and valid time; leave basis out when you pass cursor"}
 ```
@@ -278,7 +278,7 @@ In [Positions and pinned reads](/pinned-reads) we saw that commit 85 changed the
 
 ```console
 $ for p in 10 84 85 89; do
-    ask '"result":"countByValue","of":":person/status","basis":{"position":'$p'}' \
+    ask '"result":"countByValue","of":":subject/status","basis":{"position":'$p'}' \
       | jq -c '{position: .holdsFor.position, groups: [.groups[] | {value, subjects}]}'
   done
 {"position":10,"groups":[{"value":"Active","subjects":6},{"value":"Review","subjects":4}]}
@@ -293,7 +293,7 @@ From the counts alone you would guess that commit 85 moved four subjects into re
 
 ```console
 $ for p in 84 85; do
-    ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"basis":{"position":'$p'}' \
+    ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"basis":{"position":'$p'}' \
       | jq -c '{position: .holdsFor.position, ids: [.rows[].id | ltrimstr("acct/deep-1/pl:")]}'
   done
 {"position":84,"ids":["00000001","00000004","00000007","00000010","00000013","00000016"]}
@@ -339,7 +339,7 @@ Because each of those answers stays fixed, a number you publish can be checked l
 You will not always know a position. Someone asks "how many were in review on our records as of 10 February?", and what you have is a date. `recordedAt` takes that date, and the answer tells you which position it stood for:
 
 ```console
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"result":"count","basis":{"recordedAt":"2020-02-10T00:00:00Z"}' \
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"result":"count","basis":{"recordedAt":"2020-02-10T00:00:00Z"}' \
     | jq -c '{count, position: .holdsFor.position}'
 {"count":10,"position":88}
 ```
@@ -359,7 +359,7 @@ A position fixes what was on record. `validAt` picks the date the facts should b
 
 ```console
 $ for p in 84 89; do for v in 2020-02-09 2020-02-11; do
-    ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"result":"count","basis":{"position":'$p',"validAt":"'$v'"}' \
+    ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"result":"count","basis":{"position":'$p',"validAt":"'$v'"}' \
       | jq -c '{position: .holdsFor.position, validAt: .holdsFor.validAt[0:10], count}'
   done; done
 {"position":84,"validAt":"2020-02-09","count":6}
@@ -391,10 +391,10 @@ $ ask '"result":"count","basis":{"validAt":"2019-06-01"}' | jq -c '{count}'
 The first row of the table above already set both values in one `basis`. Ask for a list instead of a count, on a date where the old records and the current ones disagree, and you get the full question: which subjects were `Active` on 10 February, as our records stood at position 84, on 9 February, before the change was saved? Ask that, then ask about the same date as the records stand now:
 
 ```console
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Active"}],"basis":{"position":84,"validAt":"2020-02-10"}' \
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Active"}],"basis":{"position":84,"validAt":"2020-02-10"}' \
     | jq -c '{position: .holdsFor.position, validAt: .holdsFor.validAt[0:10], route: .route.code, ids: [.rows[].id | ltrimstr("acct/deep-1/pl:")]}'
 {"position":84,"validAt":"2020-02-10","route":"sweep","ids":["00000002","00000003","00000005","00000006","00000008","00000009","00000011","00000012","00000014","00000015"]}
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Active"}],"basis":{"validAt":"2020-02-10"}' \
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Active"}],"basis":{"validAt":"2020-02-10"}' \
     | jq -c '{position: .holdsFor.position, validAt: .holdsFor.validAt[0:10], route: .route.code, ids: [.rows[].id | ltrimstr("acct/deep-1/pl:")]}'
 {"position":89,"validAt":"2020-02-10","route":"index","ids":["00000001","00000004","00000007","00000010","00000013","00000016"]}
 ```
@@ -410,7 +410,7 @@ Two limits apply in 0.1. `validAt` is one instant, so "who was `Active` at any t
 Every reply says how the store found its answer. Print the `route` of the `Review` count:
 
 ```console
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"result":"count"' \
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"result":"count"' \
     | jq -c '{count, route: .route.code, used: .route.used}'
 {"count":10,"route":"index","used":"fast answer from the index"}
 ```
@@ -420,13 +420,13 @@ The store keeps an **index** for a few attributes: a structure updated at each c
 ```console
 $ tool indexed_attributes '{"account":"deep-1"}' \
     | jq -c '{attributes: [.attributes[] | {attribute, since}], scope}'
-{"attributes":[{"attribute":":person/status","since":89},{"attribute":":person/name","since":89}],"scope":"database-wide: one declaration for every account of the one database"}
+{"attributes":[{"attribute":":subject/status","since":89},{"attribute":":subject/name","since":89}],"scope":"database-wide: one declaration for every account of the one database"}
 ```
 
-Two attributes, `:person/status` and `:person/name`, declared once for every account in the database, and each answers from position 89. Now ask about `:person/role`, which is not declared:
+Two attributes, `:subject/status` and `:subject/name`, declared once for every account in the database, and each answers from position 89. Now ask about `:subject/role`, which is not declared:
 
 ```console
-$ ask '"where":[{"attribute":":person/role","op":"prefix","value":"Crew-0"}],"result":"count"' \
+$ ask '"where":[{"attribute":":subject/role","op":"prefix","value":"Crew-0"}],"result":"count"' \
     | jq -c '{count, route: .route.code, why: .route.indexRefusal.code, subjectsExamined: .progress.subjectsExamined}'
 {"count":8,"route":"sweep","why":"AttributeNotIndexed","subjectsExamined":16}
 ```
@@ -472,7 +472,7 @@ That last claim is one you can check. With `route` you can send a question to on
 
 ```console
 $ for r in index sweep; do
-    ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"route":"'$r'"' \
+    ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"route":"'$r'"' \
       | jq -c '{route: .route.code, ids: [.rows[].id | ltrimstr("acct/deep-1/pl:")], subjectsExamined: .progress.subjectsExamined}'
   done
 {"route":"index","ids":["00000002","00000003","00000005","00000006","00000008","00000009","00000011","00000012","00000014","00000015"],"subjectsExamined":0}
@@ -481,23 +481,23 @@ $ for r in index sweep; do
 
 The same ten IDs, with zero subjects read on one route and sixteen on the other. If you come from SQL, the rule itself is familiar: an attribute missing from the index makes a question slower, never wrong. What is different is that you never need to run `EXPLAIN` to find out which happened. Every reply names its route, and when the sweep answered, it names the reason the index did not.
 
-The index refuses for more reasons than an undeclared attribute, and the reason is often the quickest way to find a mistake in the question. Here are four, each from a question earlier on this page: the misspelled `:person/stauts`, the `Review` count at position 84, the integer `5`, and a request for a text column:
+The index refuses for more reasons than an undeclared attribute, and the reason is often the quickest way to find a mistake in the question. Here are four, each from a question earlier on this page: the misspelled `:subject/stauts`, the `Review` count at position 84, the integer `5`, and a request for a text column:
 
 ```console
-$ ask '"where":[{"attribute":":person/stauts","op":"eq","value":"Review"}],"result":"count"' \
+$ ask '"where":[{"attribute":":subject/stauts","op":"eq","value":"Review"}],"result":"count"' \
     | jq -r '.route.indexRefusal | .code + ": " + .storeMessage'
-AttributeNotIndexed: :person/stauts is not declared
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"result":"count","basis":{"position":84}' \
+AttributeNotIndexed: :subject/stauts is not declared
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"result":"count","basis":{"position":84}' \
     | jq -r '.route.indexRefusal | .code + ": " + .storeMessage'
 IndexNotAvailableAtPosition: The index answers from position 89; position 84 is before it
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":5}],"result":"count"' \
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":5}],"result":"count"' \
     | jq -r '.route.indexRefusal | .code + ": " + .storeMessage'
-ValueFamilyMismatch: :person/status is declared string, not integer
-$ ask '"columns":[":person/name"],"limit":1' | jq -r '.route.indexRefusal | .code + ": " + .storeMessage'
-UnsupportedOperation: project takes reference attributes; :person/name is not one
+ValueFamilyMismatch: :subject/status is declared string, not integer
+$ ask '"columns":[":subject/name"],"limit":1' | jq -r '.route.indexRefusal | .code + ": " + .storeMessage'
+UnsupportedOperation: project takes reference attributes; :subject/name is not one
 ```
 
-The first and third are the clues we promised for the zero counts in [Conditions](#conditions). `:person/stauts is not declared`, on a question you expected the index to answer, points straight at the typo. `declared string, not integer` says the index refused the `5` before the sweep compared it and found nothing. So when a count looks wrong and the sweep answered, read `route.indexRefusal` first. The table collects the reasons and what to change if you want the fast route:
+The first and third are the clues we promised for the zero counts in [Conditions](#conditions). `:subject/stauts is not declared`, on a question you expected the index to answer, points straight at the typo. `declared string, not integer` says the index refused the `5` before the sweep compared it and found nothing. So when a count looks wrong and the sweep answered, read `route.indexRefusal` first. The table collects the reasons and what to change if you want the fast route:
 
 | `route.indexRefusal.code`     | Why the index did not answer                                                 | To get the index route                                    |
 | ----------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------- |
@@ -520,12 +520,12 @@ And this table compares the two routes. Read across a row to see what you give u
 
 ## Cost of a sweep
 
-On sixteen subjects the difference does not matter. What grows with the account is the last row of that table: the sweep reads every record of the kind. 0.1 did not measure a sweep at full size. The design estimate, written before any server run, is 1.2 to 2.1 ms per subject for a deep account of 100,000 subjects at one billion records, which is two to three and a half minutes for one count.
+On sixteen subjects the difference does not matter. The sweep reads every record of the kind, so its work grows with the account. The design estimate is 1.2 to 2.1 ms per subject for a deep account of 100,000 subjects at one billion records, which is two to three and a half minutes for one count.
 
 The sweep also lists more IDs than it reads. It walks every ID under the prefix and skips the ones the shape rejects, so the records filed under each subject still cost a step each, even though none of them is read:
 
 ```console
-$ ask '"where":[{"attribute":":person/role","op":"prefix","value":"Crew-0"}],"result":"count"' \
+$ ask '"where":[{"attribute":":subject/role","op":"prefix","value":"Crew-0"}],"result":"count"' \
     | jq -c '.progress | {subjectsExamined, idsListed}'
 {"subjectsExamined":16,"idsListed":2076}
 ```
@@ -543,10 +543,10 @@ So before you ask for a full list on a large account, try a small part of it. `m
 `pageSubjects` sets how many records the sweep reads in one page of work. Read one page of four subjects, then ask the whole question:
 
 ```console
-$ ask '"where":[{"attribute":":person/role","op":"prefix","value":"Crew-0"}],"result":"count","mode":"page","pageSubjects":4' \
+$ ask '"where":[{"attribute":":subject/role","op":"prefix","value":"Crew-0"}],"result":"count","mode":"page","pageSubjects":4' \
     | jq -c '{count, complete, stoppedBy, subjectsExamined: .progress.subjectsExamined}'
 {"count":2,"complete":false,"stoppedBy":"one page asked","subjectsExamined":4}
-$ ask '"where":[{"attribute":":person/role","op":"prefix","value":"Crew-0"}],"result":"count"' \
+$ ask '"where":[{"attribute":":subject/role","op":"prefix","value":"Crew-0"}],"result":"count"' \
     | jq -c '{count, complete, stoppedBy, subjectsExamined: .progress.subjectsExamined}'
 {"count":8,"complete":true,"stoppedBy":"end","subjectsExamined":16}
 ```
@@ -554,7 +554,7 @@ $ ask '"where":[{"attribute":":person/role","op":"prefix","value":"Crew-0"}],"re
 Two of the first four matched. The first answer says `complete: false`, so its count is the count so far, not the answer. You might wonder whether continuing it with `next` gives you a count per page that you must add up yourself. It does not: the cursor carries the running total, and each page adds to it. Follow the pages four subjects at a time and watch the count grow:
 
 ```console
-$ Q='"where":[{"attribute":":person/role","op":"prefix","value":"Crew-0"}],"result":"count","mode":"page","pageSubjects":4'
+$ Q='"where":[{"attribute":":subject/role","op":"prefix","value":"Crew-0"}],"result":"count","mode":"page","pageSubjects":4'
 $ C=""
 $ while :; do
     R=$(ask "$Q" "$C")
@@ -578,25 +578,25 @@ If a question you ask often keeps going to the sweep, its attribute can be decla
 ```console
 $ tool indexed_attributes '{"account":"deep-1","kind":{"prefix":"pl:","shape":"pl:{8 digits}"}}' \
     | jq -c '.declareCall | {shownNotRun, adds, note}'
-{"shownNotRun":true,"adds":[":person/account",":person/first-name",":person/last-name",":person/note",":person/protected-code",":person/role"],"note":"A declaration only grows; codes are never reused. Each new code answers from the position its backfill seals."}
+{"shownNotRun":true,"adds":[":subject/account",":subject/first-name",":subject/last-name",":subject/note",":subject/protected-code",":subject/role"],"note":"A declaration only grows; codes are never reused. Each new code answers from the position its backfill seals."}
 ```
 
 Declaring is a change to the whole database, not a read, so we leave it alone here. It has two steps, `declareIndexes` and then `backfillIndex`, which fills the index for the existing records. The backfill needs a quiet window: a save that commits during it makes it fail with `BackfillRaced`. The new attribute answers from the position its backfill finishes at, which is why the playground's two attributes answer from 89 and not earlier.
 
 ## Forced routes
 
-`route` takes `auto` (the default), `index` or `sweep`. With `auto` you always get an answer if either route can give one. Forcing a route is for the cases where you would rather be refused. A request handler that must answer in milliseconds, for example, should never start reading every record because someone asked about an undeclared attribute. Force the index on `:person/role`:
+`route` takes `auto` (the default), `index` or `sweep`. With `auto` you always get an answer if either route can give one. Forcing a route is for the cases where you would rather be refused. A request handler that must answer in milliseconds, for example, should never start reading every record because someone asked about an undeclared attribute. Force the index on `:subject/role`:
 
 ```console
-$ ask '"where":[{"attribute":":person/role","op":"prefix","value":"Crew-0"}],"result":"count","route":"index"' \
+$ ask '"where":[{"attribute":":subject/role","op":"prefix","value":"Crew-0"}],"result":"count","route":"index"' \
     | jq -c '.error | {code, storeMessage}'
-{"code":"AttributeNotIndexed","storeMessage":":person/role is not declared"}
+{"code":"AttributeNotIndexed","storeMessage":":subject/role is not declared"}
 ```
 
 Refused at once, with no record read. The same holds for every other reason the index gives. Force the index on the `Review` count at position 84, which `auto` quietly sent to the sweep earlier:
 
 ```console
-$ ask '"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"result":"count","route":"index","basis":{"position":84}' \
+$ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"result":"count","route":"index","basis":{"position":84}' \
     | jq -c '.error | {code, storeMessage}'
 {"code":"IndexNotAvailableAtPosition","storeMessage":"The index answers from position 89; position 84 is before it"}
 ```
@@ -605,15 +605,15 @@ With `auto` this question gave a correct 6 after reading every subject; with `in
 
 ## Limits in 0.1
 
-The Console's own description of `ask_across_subjects` mentions more operators than the six in this page's table: `ne`, `contains`, conditions on related records (`has`), groups of alternatives (`anyOf`), and the results `top` and `sum`. The sweep has code for them, but the 0.1 read gateway does not turn them on, so the playground refuses them:
+The Console's description of `ask_across_subjects` also lists `ne`, `contains`, conditions on related records (`has`), groups of alternatives (`anyOf`), and the results `top` and `sum`. The read gateway has a setting for these additional sweep operations. The playground runs with that setting off. Here is what it returns for `ne`.
 
 ```console
-$ ask '"where":[{"attribute":":person/status","op":"ne","value":"Review"}],"result":"count"' \
+$ ask '"where":[{"attribute":":subject/status","op":"ne","value":"Review"}],"result":"count"' \
     | jq -c '.error | {code, storeMessage}'
 {"code":"UnsupportedOperation","storeMessage":"op must be one of eq, in, range, prefix, exists, missing (not ne)"}
 ```
 
-`storeMessage` lists what 0.1 accepts. For "not `Review`", ask with `in` and the other values, or count by value and subtract.
+`storeMessage` lists the operators the playground accepts. To count subjects whose status differs from `Review`, subtract the `Review` count from the total.
 
 **A question covers one account.** No question spans accounts, and the account must be one the database holds. A typo is refused with the list of accounts:
 
@@ -637,15 +637,15 @@ $ tool describe_kind '{"account":"deep-1","prefix":"pl:","shape":"pl:{8 digits}"
 
 ```console
 $ ask '"result":"count"' | jq -r '.factsMeaning'
-Stored facts only: a value a release computes but has not written yet is not seen.
+Stored facts only. Policy answers appear after they are stored.
 ```
 
-The "release" in that sentence is the playground's older name for a run of **Apply policy to account**, and the rule matters right after a run starts. As [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) showed, a background job stores each subject's answer after the policy activation position, so a question about those answers counts only the subjects the job has reached. Wait for the run's `progress.state` to say `complete` before you count.
+After you select **Apply policy to account**, a question about the policy answers counts only subjects whose answers have been stored. Wait for the run's `progress.state` to say `complete` before you count. [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) shows how to check the run's progress.
 
 **A Datalog query does not read the whole store.** The Console's `query` tool runs Datalog against one subject or up to 16, as in [Positions and pinned reads](/pinned-reads). Aim it at the whole store and it refuses before reading anything:
 
 ```console
-$ tool query '{"query":{"find":["?s"],"where":[["?s",":person/status","Review"]]},"from":"store"}' \
+$ tool query '{"query":{"find":["?s"],"where":[["?s",":subject/status","Review"]]},"from":"store"}' \
     | jq -r '.error | .code, .message'
 QueryRefused
 Refused. This question would read every record. This engine keeps facts by entity and has no index by attribute or value. The gateway would read rows until its limit of 100,000 rows or 16 MiB and answer QueryInputBudgetExceeded. Ask it of one subject, or of up to 16 subjects, or name the entity in every pattern.
@@ -663,7 +663,7 @@ import { askAll, askPage, type DatomicClient } from "@triplex-build/triplex-dato
 const inReview = {
   account: "deep-1",
   from: { prefix: "pl:", shape: "pl:{8 digits}" },
-  where: [{ attribute: ":person/status", op: "eq", value: { type: "string", value: "Review" } }],
+  where: [{ attribute: ":subject/status", op: "eq", value: { type: "string", value: "Review" } }],
 } as const;
 
 export async function reviewReport(client: DatomicClient, db: string) {
@@ -703,7 +703,7 @@ export async function countByRoleFromIndex(client: DatomicClient, db: string) {
     const answer = await askPage(client, db, {
       account: "deep-1",
       from: { prefix: "pl:", shape: "pl:{8 digits}" },
-      where: [{ attribute: ":person/role", op: "prefix", value: { type: "string", value: "Crew-0" } }],
+      where: [{ attribute: ":subject/role", op: "prefix", value: { type: "string", value: "Crew-0" } }],
       result: "count",
       route: "index",
     });

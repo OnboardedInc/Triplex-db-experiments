@@ -42,14 +42,14 @@ const session = Effect.gen(function* () {
   mark("string");
   // #region string
   console.log(string("Review"));
-  yield* store.transact([fact(":person/status", string("Review"))]);
-  yield* show(":person/status");
+  yield* store.transact([fact(":subject/status", string("Review"))]);
+  yield* show(":subject/status");
   // #endregion string
 
   mark("text-exact");
   // #region text-exact
   for (const status of ["Review", "review", "Review "]) {
-    const found = yield* store.match({ attribute: ":person/status", value: string(status) });
+    const found = yield* store.match({ attribute: ":subject/status", value: string(status) });
     console.log(JSON.stringify(status), found.length);
   }
   // #endregion text-exact
@@ -59,9 +59,9 @@ const session = Effect.gen(function* () {
   const composed: string = "Jos\u00e9";
   const decomposed: string = "Jose\u0301";
   console.log(composed, decomposed, composed === decomposed);
-  yield* store.transact([fact(":person/first-name", string(composed))]);
+  yield* store.transact([fact(":subject/first-name", string(composed))]);
   for (const name of [decomposed, decomposed.normalize("NFC")]) {
-    const found = yield* store.match({ attribute: ":person/first-name", value: string(name) });
+    const found = yield* store.match({ attribute: ":subject/first-name", value: string(name) });
     console.log(name.length, "characters ->", found.length, "found");
   }
   // #endregion text-normalize
@@ -69,18 +69,18 @@ const session = Effect.gen(function* () {
   mark("same-five");
   // #region same-five
   yield* store.transact([
-    fact(":person/badge", string("5")),
-    fact(":person/badge", integer(5n), second),
+    fact(":subject/badge", string("5")),
+    fact(":subject/badge", integer(5n), second),
   ]);
-  const badges = yield* store.match({ attribute: ":person/badge", value: integer(5n) });
+  const badges = yield* store.match({ attribute: ":subject/badge", value: integer(5n) });
   console.log(badges.map((item) => item.entityId));
   // #endregion same-five
 
   mark("no-column-type");
   // #region no-column-type
-  yield* store.transact([fact(":person/score", number(0.5))]);
-  yield* store.transact([fact(":person/score", string("half"), second)]);
-  for (const item of yield* store.match({ attribute: ":person/score" })) {
+  yield* store.transact([fact(":subject/score", number(0.5))]);
+  yield* store.transact([fact(":subject/score", string("half"), second)]);
+  for (const item of yield* store.match({ attribute: ":subject/score" })) {
     console.log(item.entityId, JSON.stringify(item.value));
   }
   // #endregion no-column-type
@@ -88,7 +88,7 @@ const session = Effect.gen(function* () {
   mark("attempt");
   // #region attempt
   const attempt = (label: string, value: TripleValue) =>
-    store.transact([fact(":person/example", value, third)]).pipe(
+    store.transact([fact(":subject/example", value, third)]).pipe(
       Effect.match({
         onSuccess: () => console.log(label, "-> saved"),
         onFailure: (error) => console.log(label, "->", error._tag),
@@ -108,7 +108,7 @@ const session = Effect.gen(function* () {
 
   mark("number");
   // #region number
-  yield* show(":person/score");
+  yield* show(":subject/score");
   console.log(0.1 + 0.2);
   // #endregion number
 
@@ -135,14 +135,14 @@ const session = Effect.gen(function* () {
 
   mark("integer");
   // #region integer
-  yield* store.transact([fact(":person/badge-number", integer(9007199254740993n))]);
-  yield* show(":person/badge-number");
+  yield* store.transact([fact(":subject/badge-number", integer(9007199254740993n))]);
+  yield* show(":subject/badge-number");
   // #endregion integer
 
   mark("integer-arithmetic");
   // #region integer-arithmetic
   const [badgeNumber] = (yield* store.entity(subject)).filter(
-    (item) => item.attribute === ":person/badge-number",
+    (item) => item.attribute === ":subject/badge-number",
   );
   if (badgeNumber?.value.type === "integer") {
     console.log(BigInt(badgeNumber.value.value) + 1n);
@@ -171,23 +171,23 @@ const session = Effect.gen(function* () {
 
   mark("money");
   // #region money
-  yield* store.transact([fact(":person/hourly-rate-cents", integer(1999n))]);
-  yield* show(":person/hourly-rate-cents");
+  yield* store.transact([fact(":subject/hourly-rate-cents", integer(1999n))]);
+  yield* show(":subject/hourly-rate-cents");
   // #endregion money
 
   mark("boolean");
   // #region boolean
-  yield* store.transact([fact(":person/verified", boolean(true))]);
-  yield* show(":person/verified");
+  yield* store.transact([fact(":subject/verified", boolean(true))]);
+  yield* show(":subject/verified");
   yield* attempt('"true" from a request body', JSON.parse('{"type":"boolean","value":"true"}'));
   // #endregion boolean
 
   mark("boolean-absent");
   // #region boolean-absent
-  yield* store.transact([fact(":person/verified", boolean(false), second)]);
+  yield* store.transact([fact(":subject/verified", boolean(false), second)]);
   for (const id of [subject, second, third]) {
     const answers = (yield* store.entity(id)).filter(
-      (item) => item.attribute === ":person/verified",
+      (item) => item.attribute === ":subject/verified",
     );
     console.log(
       id,
@@ -199,14 +199,14 @@ const session = Effect.gen(function* () {
 
   mark("datetime");
   // #region datetime
-  yield* store.transact([fact(":person/started-at", datetime(new Date("2020-01-06T09:30:00Z")))]);
-  yield* show(":person/started-at");
+  yield* store.transact([fact(":subject/started-at", datetime(new Date("2020-01-06T09:30:00Z")))]);
+  yield* show(":subject/started-at");
   // #endregion datetime
 
   mark("datetime-read");
   // #region datetime-read
   const [startedAt] = (yield* store.entity(subject)).filter(
-    (item) => item.attribute === ":person/started-at",
+    (item) => item.attribute === ":subject/started-at",
   );
   if (startedAt?.value.type === "datetime") {
     console.log(new Date(startedAt.value.value).toISOString());
@@ -240,11 +240,11 @@ const session = Effect.gen(function* () {
   // #region ref
   yield* store.transact([
     fact(":account/name", string("Quorvex 1"), directory),
-    fact(":person/account", ref(directory)),
-    fact(":person/account-text", string("acct/deep-1/directory")),
+    fact(":subject/account", ref(directory)),
+    fact(":subject/account-text", string("acct/deep-1/directory")),
   ]);
-  yield* show(":person/account");
-  yield* show(":person/account-text");
+  yield* show(":subject/account");
+  yield* show(":subject/account-text");
   // #endregion ref
 
   mark("reach");
@@ -269,9 +269,9 @@ const session = Effect.gen(function* () {
   mark("json");
   // #region json
   yield* store.transact([
-    fact(":person/preferences", json({ shifts: ["day", "night"], remote: false })),
+    fact(":subject/preferences", json({ shifts: ["day", "night"], remote: false })),
   ]);
-  yield* show(":person/preferences");
+  yield* show(":subject/preferences");
   // #endregion json
 
   mark("json-undefined");
@@ -290,21 +290,21 @@ const session = Effect.gen(function* () {
   mark("json-or-facts");
   // #region json-or-facts
   yield* store.transact([
-    fact(":person/shift", string("day")),
-    fact(":person/shift", string("night")),
+    fact(":subject/shift", string("day")),
+    fact(":subject/shift", string("night")),
   ]);
   const night = string("night");
   const bySubject = (found: readonly { entityId: string }[]) => found.map((item) => item.entityId);
-  console.log(bySubject(yield* store.match({ attribute: ":person/shift", value: night })));
-  console.log(bySubject(yield* store.match({ attribute: ":person/preferences", value: night })));
+  console.log(bySubject(yield* store.match({ attribute: ":subject/shift", value: night })));
+  console.log(bySubject(yield* store.match({ attribute: ":subject/preferences", value: night })));
   // #endregion json-or-facts
 
   mark("blob");
   // #region blob
   yield* store.transact([
-    fact(":person/form", blob("sha256-2f6a", "application/pdf", 48211, "form.pdf")),
+    fact(":subject/form", blob("sha256-2f6a", "application/pdf", 48211, "form.pdf")),
   ]);
-  yield* show(":person/form");
+  yield* show(":subject/form");
   // #endregion blob
 
   mark("blob-edges");
@@ -320,12 +320,12 @@ const session = Effect.gen(function* () {
     `sha256-${createHash("sha256").update(bytes).digest("hex")}`;
   const upload = new TextEncoder().encode("signed form, page 1");
   yield* store.transact([
-    fact(":person/signed-form", blob(hashOf(upload), "text/plain", upload.length, "signed.txt")),
+    fact(":subject/signed-form", blob(hashOf(upload), "text/plain", upload.length, "signed.txt")),
   ]);
 
   // Later: is the file we hold the one the subject had?
   const [signed] = (yield* store.entity(subject)).filter(
-    (item) => item.attribute === ":person/signed-form",
+    (item) => item.attribute === ":subject/signed-form",
   );
   if (signed?.value.type === "blob") {
     const held = new TextEncoder().encode("signed form, page 2");
@@ -367,12 +367,12 @@ const session = Effect.gen(function* () {
   mark("whole-save");
   // #region whole-save
   const refused = yield* Effect.flip(
-    store.transact([fact(":person/nickname", string("Vex")), fact(":person/code", string("a\0b"))]),
+    store.transact([fact(":subject/nickname", string("Vex")), fact(":subject/code", string("a\0b"))]),
   );
   console.log(refused._tag, "|", refused.message);
   if (refused._tag === "InvalidTripleError") console.log(refused.value);
   const facts = yield* store.entity(subject);
-  console.log(facts.some((item) => item.attribute === ":person/nickname"));
+  console.log(facts.some((item) => item.attribute === ":subject/nickname"));
   // #endregion whole-save
 });
 

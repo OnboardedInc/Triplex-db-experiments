@@ -65,8 +65,8 @@ The decision record points at position 76, inside the stretch where the status w
 On February 3 the check read subject 1 at the head, which was position 76 at the time. We cannot go back to that morning, but the playground's `earlier` action reads at any position and valid time we give it, so we can repeat the check's read by asking for position 76 and February 3. 1580688000000 is February 3, 2020, in milliseconds. The jq filter applies the check's rule to the reply and prints the record the check would write:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
-    | jq -c '{outcome: (if any(.records[]; .attribute == ":person/status" and .value == "Review") then "hold start" else "clear" end), position, validAt}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
+    | jq -c '{outcome: (if any(.records[]; .attribute == ":subject/status" and .value == "Review") then "hold start" else "clear" end), position, validAt}'
 {"outcome":"hold start","position":76,"validAt":1580688000000}
 ```
 
@@ -77,7 +77,7 @@ You need both numbers. The position alone does not say which date the read asked
 The check did not run for one subject only. It ran over all 16 subjects of `deep-1`, and a position names the state of the whole database, so the same number covers every subject in the run. The Console's `query` tool, which you met in [Positions and pinned reads](/pinned-reads), reads all 16 at one position. Ask which subjects had status `Review` at position 76 on February 3, and keep only the subject numbers:
 
 ```console
-$ tool query '{"query":{"find":["?s"],"where":[["?s",":person/status","Review"]],"orderBy":[{"variable":"?s","direction":"asc"}]},"from":{"subjects":{"account":"deep-1","subjects":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}},"basis":{"position":76,"validAt":"2020-02-03"}}' \
+$ tool query '{"query":{"find":["?s"],"where":[["?s",":subject/status","Review"]],"orderBy":[{"variable":"?s","direction":"asc"}]},"from":{"subjects":{"account":"deep-1","subjects":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}},"basis":{"position":76,"validAt":"2020-02-03"}}' \
     | jq -c '{position, held: [.bindings[]["?s"] | split(":")[1] | tonumber]}'
 {"position":76,"held":[1,4,7,10,13,16]}
 ```
@@ -90,20 +90,20 @@ Now the subject moves on. The journal lists every save that changed subject 1, s
 
 ```console
 $ api history "$S" | jq -c '.records[] | select(.position > 76) | {position, fields: ([.changes[] | select(.op == "assert") | .attribute] | unique)}'
-{"position":85,"fields":[":person/note",":person/status"]}
+{"position":85,"fields":[":subject/note",":subject/status"]}
 ```
 
 One save, commit 85, changed both the note and the status. A read at the head shows the result:
 
 ```console
-$ api current "$S" | jq -c '{position, status: [.records[] | select(.attribute == ":person/status") | .value]}'
+$ api current "$S" | jq -c '{position, status: [.records[] | select(.attribute == ":subject/status") | .value]}'
 {"position":89,"status":["Active"]}
 ```
 
 Subject 1 is `Active` now. Run the check again today and you get a different list altogether:
 
 ```console
-$ tool query '{"query":{"find":["?s"],"where":[["?s",":person/status","Review"]],"orderBy":[{"variable":"?s","direction":"asc"}]},"from":{"subjects":{"account":"deep-1","subjects":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}}}' \
+$ tool query '{"query":{"find":["?s"],"where":[["?s",":subject/status","Review"]],"orderBy":[{"variable":"?s","direction":"asc"}]},"from":{"subjects":{"account":"deep-1","subjects":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}}}' \
     | jq -c '{position, held: [.bindings[]["?s"] | split(":")[1] | tonumber]}'
 {"position":89,"held":[2,3,5,6,8,9,11,12,14,15]}
 ```
@@ -115,9 +115,9 @@ Today's check would hold ten subjects, and subject 1 is not among them. In a tab
 With the stored position and valid time, the March question has an exact answer. Send the same request the check made. This time we print how much came back, the status, and the fields whose values have changed since, which `earlier` lists in its `diff`:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
-    | jq -c '{facts: (.records | length), entities: ([.records[].entityId] | unique | length), status: [.records[] | select(.attribute == ":person/status") | .value], changedSince: [.diff[].attribute]}'
-{"facts":168,"entities":131,"status":["Review"],"changedSince":[":person/note",":person/status"]}
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
+    | jq -c '{facts: (.records | length), entities: ([.records[].entityId] | unique | length), status: [.records[] | select(.attribute == ":subject/status") | .value], changedSince: [.diff[].attribute]}'
+{"facts":168,"entities":131,"status":["Review"],"changedSince":[":subject/note",":subject/status"]}
 ```
 
 There are three things to notice. The status is `Review`, which is why the start was held. The read returned 168 facts across 131 entities, not only the status you asked about. And `changedSince` names the two fields that differ from today, the note and the status, which are the two fields commit 85 changed.
@@ -125,7 +125,7 @@ There are three things to notice. The status is `Review`, which is why the start
 The 131 entities are subject 1's own record and everything stored under it. To see what they are, group them by kind. The jq filter takes the last part of each entity ID, such as `task:1`, and keeps the word before the colon:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
     | jq -c '[.records[].entityId] | unique | map(split("/")[-1] | split(":")[0]) | group_by(.) | map({(.[0]): length}) | add'
 {"custom":7,"field":76,"file":2,"pl":1,"placement":2,"subtask":31,"task":6,"verification":6}
 ```
@@ -137,7 +137,7 @@ One subject record, two placements, six tasks with their subtasks, form fields, 
 The read tells you what the check saw. You can also run the check's rule against that state and get back the fact the outcome rested on. The Console's `evaluate_derivation` tool evaluates a rule, which Triplex calls a derivation, for one subject. A derivation has a name, a query, and the variables that identify each result. Our rule holds every subject whose status is `Review`. To keep the commands readable we put it in a shell variable first:
 
 ```sh
-RULE='{"name":"hold-start","query":{"find":["?s"],"where":[["?s",":person/status","Review"]]},"identity":["?s"]}'
+RULE='{"name":"hold-start","query":{"find":["?s"],"where":[["?s",":subject/status","Review"]]},"identity":["?s"]}'
 ```
 
 Evaluate it for subject 1 at the stored position and valid time:
@@ -145,10 +145,10 @@ Evaluate it for subject 1 at the stored position and valid time:
 ```console
 $ tool evaluate_derivation '{"derivation":'"$RULE"',"root":"acct/deep-1/pl:00000001","basis":{"position":76,"validAt":"2020-02-03"}}' \
     | jq -c '{basis, held: [.candidates[].identity["?s"]], because: [.candidates[].sources[] | {factId, attribute, position}]}'
-{"basis":"recorded at position 76, valid 2020-02-03T00:00:00.000Z","held":["acct/deep-1/pl:00000001"],"because":[{"factId":"01M8WVQP9MVP69VADDF63B2CMB","attribute":":person/status","position":6}]}
+{"basis":"recorded at position 76, valid 2020-02-03T00:00:00.000Z","held":["acct/deep-1/pl:00000001"],"because":[{"factId":"01M8Z58CW45XEYDHRTQXCR6RDW","attribute":":subject/status","position":6}]}
 ```
 
-The rule holds subject 1 again, and `because` names the one fact it rested on: the `Review` status with assertion ID `01M8WVQP9MVP69VADDF63B2CMB`, stored by commit 6 when the subject was created. That is a precise answer to "why": this fact, stored by that save, made the rule hold the subject.
+The rule holds subject 1 again, and `because` names the one fact it rested on: the `Review` status with assertion ID `01M8Z58CW45XEYDHRTQXCR6RDW`, stored by commit 6 when the subject was created. That is a precise answer to "why": this fact, stored by that save, made the rule hold the subject.
 
 The tool can also compare two positions. Leave out `basis`, so the rule runs at the head and today's valid time, and pass the stored position as `compareToPosition`:
 
@@ -165,10 +165,10 @@ Both sides of that comparison used today's date, because the tool evaluates both
 ```console
 $ tool evaluate_derivation '{"derivation":'"$RULE"',"root":"acct/deep-1/pl:00000001","basis":{"validAt":"2020-02-03"},"compareToPosition":76}' \
     | jq -c '{basis, held: [.candidates[].identity["?s"]], reconcile: .reconcile.counts, because: [.candidates[].sources[] | {factId, position}]}'
-{"basis":"recorded latest, valid 2020-02-03T00:00:00.000Z","held":["acct/deep-1/pl:00000001"],"reconcile":{"added":0,"removed":0,"changed":1,"unchanged":0},"because":[{"factId":"01M8WVQVBHK0RG5QHRZR6KRRKQ","position":85}]}
+{"basis":"recorded latest, valid 2020-02-03T00:00:00.000Z","held":["acct/deep-1/pl:00000001"],"reconcile":{"added":0,"removed":0,"changed":1,"unchanged":0},"because":[{"factId":"01M8Z58HNNPM9RATE7YG87K0Z7","position":85}]}
 ```
 
-The rule still holds subject 1 for February 3, so nothing recorded since contradicts the decision. This is the part that usually surprises readers: `reconcile` counts the result as changed, not unchanged, and `because` shows why. Today the hold rests on a different fact, `01M8WVQVBHK0RG5QHRZR6KRRKQ`, stored by commit 85. That commit ended the `Review` status on February 10, and to do that it withdrew the original fact and stored a copy with an end date, as you saw in [Saves and receipts](/saves-and-receipts). So the answer is the same, but the fact behind it is one that did not exist on February 3. We come back to this in [Storing only the date](#storing-only-the-date).
+The rule still holds subject 1 for February 3, so nothing recorded since contradicts the decision. This is the part that usually surprises readers: `reconcile` counts the result as changed, not unchanged, and `because` shows why. Today the hold rests on a different fact, `01M8Z58HNNPM9RATE7YG87K0Z7`, stored by commit 85. That commit ended the `Review` status on February 10, and to do that it withdrew the original fact and stored a copy with an end date, as you saw in [Saves and receipts](/saves-and-receipts). So the answer is the same, but the fact behind it is one that did not exist on February 3. We come back to this in [Storing only the date](#storing-only-the-date).
 
 The comparison only runs one way. Put the stored position in `basis` and a later position in `compareToPosition`, and the tool refuses:
 
@@ -183,12 +183,12 @@ $ tool evaluate_derivation '{"derivation":'"$RULE"',"root":"acct/deep-1/pl:00000
 A position fixes the facts, not the rule. If the rule changes between February and March, rerunning today's rule at position 76 answers a different question from the one the check asked. The tool gives every rule an ID computed from its name, query and identity, so you can keep the rule's ID beside the position too. Here is our rule and a broader version that holds any subject whose status is not `Active`, both evaluated at position 76. The jq filter shortens each ID to its first 23 characters:
 
 ```console
-$ for R in "$RULE" '{"name":"hold-start","query":{"find":["?s"],"where":[["?s",":person/status","?status"],["not",["?s",":person/status","Active"]]]},"identity":["?s"]}'; do
+$ for R in "$RULE" '{"name":"hold-start","query":{"find":["?s"],"where":[["?s",":subject/status","?status"],["not",["?s",":subject/status","Active"]]]},"identity":["?s"]}'; do
     tool evaluate_derivation '{"derivation":'"$R"',"root":"acct/deep-1/pl:00000001","basis":{"position":76,"validAt":"2020-02-03"}}' \
       | jq -c '{rule: .derivation.id[0:23], held: [.candidates[].identity["?s"]]}'
   done
-{"rule":"sha256-7b4b1bd3bf4d7533","held":["acct/deep-1/pl:00000001"]}
-{"rule":"sha256-e9f7cbea5c8f1cdc","held":["acct/deep-1/pl:00000001"]}
+{"rule":"sha256-b869ea07eb381fca","held":["acct/deep-1/pl:00000001"]}
+{"rule":"sha256-538341602a617f05","held":["acct/deep-1/pl:00000001"]}
 ```
 
 Both versions hold subject 1, but their IDs differ, so a decision record that keeps the rule's ID tells you which version made the decision. The ID also covers the configuration version that `live` points at in the Console, which the reply names in `derivation.pinnedTo`. On the playground that is `null`, and once a version is published the same rule gets a new ID.
@@ -196,7 +196,7 @@ Both versions hold subject 1, but their IDs differ, so a decision record that ke
 If you write the broader rule with `or` instead, listing the statuses to hold, the tool refuses it before it reads anything:
 
 ```console
-$ tool evaluate_derivation '{"derivation":{"name":"hold-start","query":{"find":["?s"],"where":[["or",[["?s",":person/status","Review"],["?s",":person/status","Blocked"]]]]},"identity":["?s"]},"root":"acct/deep-1/pl:00000001","basis":{"position":76,"validAt":"2020-02-03"}}' \
+$ tool evaluate_derivation '{"derivation":{"name":"hold-start","query":{"find":["?s"],"where":[["or",[["?s",":subject/status","Review"],["?s",":subject/status","Blocked"]]]]},"identity":["?s"]},"root":"acct/deep-1/pl:00000001","basis":{"position":76,"validAt":"2020-02-03"}}' \
     | jq -c '.error'
 {"code":"QueryRefused","message":"A derivation here uses patterns, comparisons and not only: Triplex's provenance follows those clauses."}
 ```
@@ -209,11 +209,11 @@ A read at one position returns the same facts every time, and you can check that
 
 ```console
 $ for i in 1 2; do
-    api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
+    api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
       | jq -c '.records' | shasum -a 256
   done
-db7613bfbe5957ea09f7298b99a3b30a758cd0d1620bf8f11470ee9fddf410cd  -
-db7613bfbe5957ea09f7298b99a3b30a758cd0d1620bf8f11470ee9fddf410cd  -
+b7fd03b7457bce1048e0213a4b060528a45b1576cb3bf91c125c9262f96ef55c  -
+b7fd03b7457bce1048e0213a4b060528a45b1576cb3bf91c125c9262f96ef55c  -
 ```
 
 The hashes match, over all 168 facts. We hashed only `records` because the rest of the reply changes between requests: `timings` is different every time, and `currentPosition` and `diff` describe the head, which moves whenever anyone saves. The read at the stored position does not move.
@@ -223,10 +223,10 @@ That makes a hash useful in its own right. Compute one when the decision is made
 The answer does not depend on which route you read it by, either. The playground's `earlier` action asks the Datomic read gateway for rows by entity ID, through its `/v1/db/{db}/read` route. The Console's `read_subject` starts from the subject and follows its references, through a different route that its reply names in `timing`. Ask each one for the status at the stored position and valid time:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
-    | jq -c '[.records[] | select(.attribute == ":person/status") | .value]'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
+    | jq -c '[.records[] | select(.attribute == ":subject/status") | .value]'
 ["Review"]
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":76,"validAt":"2020-02-03"}}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":76,"validAt":"2020-02-03"}}' \
     | jq -c '{status: [.facts[].value], routes: [.timing.calls[].route]}'
 {"status":["Review"],"routes":["/v2/db/{db}/reach"]}
 ```
@@ -236,7 +236,7 @@ Both say `Review`, while the head is 13 commits past position 76. This holds bec
 The mistake that usually shows up here comes from storage. If your decisions table keeps the position in a `bigint` column, your database driver may hand it back as a string. node-postgres, for one, returns PostgreSQL `bigint` columns as strings unless you configure it otherwise, and the string goes into the request unchanged:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":"76","validAt":"2020-02-03"}}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":"76","validAt":"2020-02-03"}}' \
     | jq -r '.error.code, .error.message'
 InvalidInput
 ✖ Invalid input: expected number, received string
@@ -250,12 +250,12 @@ The message names the field. Convert the stored value to a number before you sen
 There is a simpler-looking design that this page has been steering away from: keep only the date of the decision, and later read that date with today's records. Read the status for February 3 both ways, and this time print the whole fact, not only its value:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":76,"validAt":"2020-02-03"}}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":76,"validAt":"2020-02-03"}}' \
     | jq -c '.facts[] | {value, validTo, recordedAt, id}'
-{"value":"Review","validTo":null,"recordedAt":"2020-01-06T00:00:00.000Z","id":"01M8WVQP9MVP69VADDF63B2CMB"}
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"validAt":"2020-02-03"}}' \
+{"value":"Review","validTo":null,"recordedAt":"2020-01-06T00:00:00.000Z","id":"01M8Z58CW45XEYDHRTQXCR6RDW"}
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"validAt":"2020-02-03"}}' \
     | jq -c '.facts[] | {value, validTo, recordedAt, id}'
-{"value":"Review","validTo":"2020-02-10T00:00:00.000Z","recordedAt":"2020-02-10T00:00:00.000Z","id":"01M8WVQVBHK0RG5QHRZR6KRRKQ"}
+{"value":"Review","validTo":"2020-02-10T00:00:00.000Z","recordedAt":"2020-02-10T00:00:00.000Z","id":"01M8Z58HNNPM9RATE7YG87K0Z7"}
 ```
 
 Both say `Review`, so for this question the date alone happens to give the right value. The facts are not the same, though. The read at position 76 returns the fact the check saw: `Review` with no end date, recorded on January 6. The read by date returns the copy that commit 85 recorded on February 10, which ends on February 10. On February 3 that fact did not exist yet. A read by date alone tells you what the store holds today about February 3, and today the store knows things the check could not have known.
@@ -315,16 +315,16 @@ That difference becomes a different value as soon as someone corrects the past. 
 
 Follow the dashed line at February 3 down through the three rows. The check's read and today's read both cross `Review`. After the correction, a read by date alone crosses `Active`. The top row does not change, because the correction is a later commit and a read at position 76 includes nothing after commit 76.
 
-You can make the correction yourself. This step changes your playground, so run it only if you are happy to restart the playground afterwards, with `pnpm playground stop` and `pnpm playground start`, to get the original data back. Open subject 1 in the Console at `http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001` and click **Change a fact**. Choose **Change the value**, pick the attribute `:person/status`, enter `Active` as the new value, set **Valid from** to **a past date (a correction)** with January 20, 2020, and click **Commit**. An agent connected to the Console can make the same correction with the `correct_past_value` tool and these inputs:
+You can make the correction yourself. This step changes your playground, so run it only if you are happy to restart the playground afterwards, with `pnpm playground stop` and `pnpm playground start`, to get the original data back. Open subject 1 in the Console at `http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001` and click **Change a fact**. Choose **Change the value**, pick the attribute `:subject/status`, enter `Active` as the new value, set **Valid from** to **a past date (a correction)** with January 20, 2020, and click **Commit**. An agent connected to the Console can make the same correction with the `correct_past_value` tool and these inputs:
 
 ```json
-{"entity":"acct/deep-1/pl:00000001","attribute":":person/status","value":"Active","validFrom":"2020-01-20T00:00:00Z"}
+{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status","value":"Active","validFrom":"2020-01-20T00:00:00Z"}
 ```
 
 Now ask the Console's `read_subject_at` tool about February 3. It reads the status three ways in one reply: `current` is the value today, `trueThenAsKnownNow` is the value on February 3 as the store holds it today, which is what a read by date alone returns, and `believedThen` is the value on February 3 as the store held it at the position you give:
 
 ```console
-$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-03T00:00:00Z","attribute":":person/status","position":76}' \
+$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-03T00:00:00Z","attribute":":subject/status","position":76}' \
     | jq -c '.differences[] | {current, trueThenAsKnownNow, believedThen}'
 (output captured after the rename lands)
 ```

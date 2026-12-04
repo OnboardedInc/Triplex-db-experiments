@@ -115,7 +115,7 @@ Put that list under `permissions.allow` in `.claude/settings.local.json` in the 
 }
 ```
 
-You might wonder why we list twenty names instead of allowing the server as a whole. A rule with only the server's name, `mcp__triplex-playground-console`, allows every tool it serves, including the seven that write. With the twenty names, every call in the session below runs without a prompt until the agent wants to save, and then Claude Code asks you.
+You might wonder why we list twenty names instead of allowing the server as a whole. A rule with only the server's name, `mcp__triplex-playground-console`, allows all 27 tools. With the twenty names, every call in the session below runs without a prompt until the agent wants to save, and then Claude Code asks you.
 
 ## MCP calls from the shell
 
@@ -139,8 +139,8 @@ mcp_tool() {
 The drawing above claims that the agent gets the same reply you get with `tool`. You can check it: make the same read both ways, drop the `timing` field, which differs on every call, and compare:
 
 ```console
-$ diff <(tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status"}' | jq -S 'del(.timing)') \
-       <(mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status"}' | jq -S 'del(.timing)') \
+$ diff <(tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status"}' | jq -S 'del(.timing)') \
+       <(mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status"}' | jq -S 'del(.timing)') \
     && echo same
 same
 ```
@@ -201,18 +201,18 @@ Look at the message. It does more than say the subject is unknown: it gives the 
 Now the current status. `root` names the subject by its ID, and `attribute` keeps one field:
 
 ```console
-$ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status"}' \
+$ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status"}' \
     | jq -c '{subjectId, position, facts: [.facts[] | {value, validFrom, id}]}'
-{"subjectId":"acct/deep-1/pl:00000001","position":89,"facts":[{"value":"Active","validFrom":"2020-02-10T00:00:00.000Z","id":"01M8WVQVBHK0RG5QHRZR6KRRKR"}]}
+{"subjectId":"acct/deep-1/pl:00000001","position":89,"facts":[{"value":"Active","validFrom":"2020-02-10T00:00:00.000Z","id":"01M8Z58HNNPM9RATE7YG87K0Z8"}]}
 ```
 
 `Active`, true since February 10, read at position 89. The `id` is the ID of the stored fact. An agent that quotes this ID in its answer lets you check exactly which fact it read, rather than taking its word for the value.
 
-The reply carries one more field the agent can pass on to you, a link to the same subject in the Console:
+The reply carries a link to the same subject in the Console. The command keeps the path so you can open it under your Console's address.
 
 ```console
-$ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status"}' | jq -c '{position, consoleUrl}'
-{"position":89,"consoleUrl":"http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1"}
+$ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status"}' | jq -c '{position, consolePath: (.consoleUrl | sub("^https?://[^/]+"; ""))}'
+{"position":89,"consolePath":"/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1"}
 ```
 
 An agent that includes `consoleUrl` in its report gives you a page to open, so you can look at the subject yourself instead of reading the agent's summary of it.
@@ -238,11 +238,11 @@ Over MCP both forms arrive as a tool result with `isError` set and the reply as 
 To explain the change, the agent reads the history of the status field:
 
 ```console
-$ mcp_tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":person/status"}' \
+$ mcp_tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status"}' \
     | jq -c '.rows[] | {value, validFrom: .validFrom[0:10], validTo: (.validTo // "open")[0:10], recordedPosition, retiredPosition, id}'
-{"value":"Review","validFrom":"2020-01-06","validTo":"open","recordedPosition":6,"retiredPosition":85,"id":"01M8WVQP9MVP69VADDF63B2CMB"}
-{"value":"Review","validFrom":"2020-01-06","validTo":"2020-02-10","recordedPosition":85,"retiredPosition":null,"id":"01M8WVQVBHK0RG5QHRZR6KRRKQ"}
-{"value":"Active","validFrom":"2020-02-10","validTo":"open","recordedPosition":85,"retiredPosition":null,"id":"01M8WVQVBHK0RG5QHRZR6KRRKR"}
+{"value":"Review","validFrom":"2020-01-06","validTo":"open","recordedPosition":6,"retiredPosition":85,"id":"01M8Z58CW45XEYDHRTQXCR6RDW"}
+{"value":"Review","validFrom":"2020-01-06","validTo":"2020-02-10","recordedPosition":85,"retiredPosition":null,"id":"01M8Z58HNNPM9RATE7YG87K0Z7"}
+{"value":"Active","validFrom":"2020-02-10","validTo":"open","recordedPosition":85,"retiredPosition":null,"id":"01M8Z58HNNPM9RATE7YG87K0Z8"}
 ```
 
 You read rows like these on [Journal and field history](/history#field-history). For the agent, they answer "why is it `Active` now": the save at position 85 withdrew the open-ended `Review` and replaced it with two facts, `Review` until February 10 and `Active` from then on. If the status were a column in a table, the agent would find `Active` and nothing else, and the honest answer to your request would be that the old status cannot be seen.
@@ -269,9 +269,9 @@ These are the same six saves that `api history` listed in the setup, now with th
 `read_subject_at` reads one date two ways: as the store had it at a position, and as the store has it now. It also adds the current value for comparison:
 
 ```console
-$ mcp_tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-03T00:00:00Z","attribute":":person/status","position":76}' \
+$ mcp_tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-03T00:00:00Z","attribute":":subject/status","position":76}' \
     | jq -c '{at, believedAsRecordedAt, differences}'
-{"at":"2020-02-03T00:00:00.000Z","believedAsRecordedAt":"position 76","differences":[{"fact":"pl:00000001 :person/status","current":["Active"],"trueThenAsKnownNow":["Review"],"believedThen":["Review"]}]}
+{"at":"2020-02-03T00:00:00.000Z","believedAsRecordedAt":"position 76","differences":[{"fact":"pl:00000001 :subject/status","current":["Active"],"trueThenAsKnownNow":["Review"],"believedThen":["Review"]}]}
 ```
 
 The first half of the request is answered in one reply. `believedThen` is `Review`: that is what the store said on February 3. `trueThenAsKnownNow` is also `Review`, so nothing recorded since has changed what the status was on that date. `current` is `Active`.
@@ -279,9 +279,9 @@ The first half of the request is answered in one reply. `believedThen` is `Revie
 The two middle views agree here, but they do not have to. Change one thing, the date, to February 10, and keep the position:
 
 ```console
-$ mcp_tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-10T00:00:00Z","attribute":":person/status","position":76}' \
+$ mcp_tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-10T00:00:00Z","attribute":":subject/status","position":76}' \
     | jq -c '{at, believedAsRecordedAt, differences}'
-{"at":"2020-02-10T00:00:00.000Z","believedAsRecordedAt":"position 76","differences":[{"fact":"pl:00000001 :person/status","current":["Active"],"trueThenAsKnownNow":["Active"],"believedThen":["Review"]}]}
+{"at":"2020-02-10T00:00:00.000Z","believedAsRecordedAt":"position 76","differences":[{"fact":"pl:00000001 :subject/status","current":["Active"],"trueThenAsKnownNow":["Active"],"believedThen":["Review"]}]}
 ```
 
 Now they differ. At position 76 the store held a `Review` with no end date, so a read of February 10 at that position returns `Review`. The save at position 85, recorded on February 10, ended that `Review` and recorded that the subject was `Active` from that day. A decision taken at position 76 about February 10 would have rested on information that was later replaced, and this reply shows the agent that in one call. This drawing shows both reads:
@@ -309,9 +309,9 @@ Follow each dashed line down. On February 3 both rows say `Review`, which is the
 An agent can also read the subject itself pinned to position 76, to see which stored fact the answer rests on:
 
 ```console
-$ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":76,"validAt":"2020-02-03T00:00:00Z"}}' \
+$ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":76,"validAt":"2020-02-03T00:00:00Z"}}' \
     | jq -c '{position, basis, facts: [.facts[] | {value, id}]}'
-{"position":76,"basis":"recorded at position 76, valid 2020-02-03T00:00:00.000Z","facts":[{"value":"Review","id":"01M8WVQP9MVP69VADDF63B2CMB"}]}
+{"position":76,"basis":"recorded at position 76, valid 2020-02-03T00:00:00.000Z","facts":[{"value":"Review","id":"01M8Z58CW45XEYDHRTQXCR6RDW"}]}
 ```
 
 Compare the `id` with the field history above: it is the first row, the `Review` stored at position 6 and withdrawn at 85. The read at position 76 returned that same stored fact, not a copy or a value rebuilt from a log. A read at a position also returns the same fact every time it is made, for the reason given in [Storing a position with a decision](/pinned-reads#storing-a-position-with-a-decision). We check that after the agent's save.
@@ -319,9 +319,9 @@ Compare the `id` with the field history above: it is the first row, the `Review`
 You might wonder why the agent looked up position 76 at all, since a `basis` can name a record time instead. It can, and the answer is the same `Review`, but read the `position` in the reply:
 
 ```console
-$ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"recordedAt":"2020-02-03T00:00:00Z","validAt":"2020-02-03T00:00:00Z"}}' \
+$ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"recordedAt":"2020-02-03T00:00:00Z","validAt":"2020-02-03T00:00:00Z"}}' \
     | jq -c '{position, basis, facts: [.facts[] | {value, id}]}'
-{"position":89,"basis":"recorded at 2020-02-03T00:00:00.000Z, valid 2020-02-03T00:00:00.000Z","facts":[{"value":"Review","id":"01M8WVQP9MVP69VADDF63B2CMB"}]}
+{"position":89,"basis":"recorded at 2020-02-03T00:00:00.000Z, valid 2020-02-03T00:00:00.000Z","facts":[{"value":"Review","id":"01M8Z58CW45XEYDHRTQXCR6RDW"}]}
 ```
 
 The fact is the same, but `position` is 89, the head, not the position the read was made at. Only the `basis` text says what was read. An agent that quotes `position` from this reply as its evidence quotes the wrong number. When the agent needs a position to put in its report, it should read by `position`, as above.
@@ -331,7 +331,7 @@ The fact is the same, but `position` is 89, the head, not the position the read 
 The second half of the request is a question across subjects. `deep-1` has 16 subjects, and the `query` tool accepts up to 16 subjects read together at one position, so the agent can ask in Datalog which of them are in `Review`:
 
 ```console
-$ mcp_tool query '{"query":{"find":["?s"],"where":[["?s",":person/status","Review"]]},"from":{"subjects":{"account":"deep-1","subjects":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}}}' \
+$ mcp_tool query '{"query":{"find":["?s"],"where":[["?s",":subject/status","Review"]]},"from":{"subjects":{"account":"deep-1","subjects":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}}}' \
     | jq -c '{pulled, total, ids: [.bindings[]."?s" | ltrimstr("acct/deep-1/")]}'
 {"pulled":{"subjects":16,"account":"deep-1","facts":160,"entities":32,"identicalPosition":89},"total":10,"ids":["pl:00000002","pl:00000003","pl:00000005","pl:00000006","pl:00000008","pl:00000009","pl:00000011","pl:00000012","pl:00000014","pl:00000015"]}
 ```
@@ -341,7 +341,7 @@ Ten subjects. `pulled` says how: all 16 subjects were read in one request at the
 An agent that does not know the 16-subject limit is likely to send the same question to the whole store. Change `from` to `"store"`:
 
 ```console
-$ mcp_tool query '{"query":{"find":["?s"],"where":[["?s",":person/status","Review"]]},"from":"store"}'
+$ mcp_tool query '{"query":{"find":["?s"],"where":[["?s",":subject/status","Review"]]},"from":"store"}'
 {"isError":true,"reply":{"error":{"code":"QueryRefused","message":"Refused. This question would read every record. This engine keeps facts by entity and has no index by attribute or value. The gateway would read rows until its limit of 100,000 rows or 16 MiB and answer QueryInputBudgetExceeded. Ask it of one subject, or of up to 16 subjects, or name the entity in every pattern."}}}
 ```
 
@@ -350,7 +350,7 @@ The Console refused the question before sending anything to the database. An age
 For an account of any size, the tool to use is `ask_across_subjects`, from [Questions across subjects](/questions). The agent asks for a count, now:
 
 ```console
-$ mcp_tool ask_across_subjects '{"account":"deep-1","kind":{"prefix":"pl:","shape":"pl:{8 digits}"},"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"result":"count"}' \
+$ mcp_tool ask_across_subjects '{"account":"deep-1","kind":{"prefix":"pl:","shape":"pl:{8 digits}"},"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"result":"count"}' \
     | jq -c '{count, complete, position: .holdsFor.position, validAt: .holdsFor.validAt, route: .route.code}'
 {"count":10,"complete":true,"position":89,"validAt":"2020-02-11T00:00:00.000Z","route":"index"}
 ```
@@ -358,7 +358,7 @@ $ mcp_tool ask_across_subjects '{"account":"deep-1","kind":{"prefix":"pl:","shap
 Ten, the same as the query. Then it changes one thing, the `basis`, to ask about February 3 as the store had it at position 76:
 
 ```console
-$ mcp_tool ask_across_subjects '{"account":"deep-1","kind":{"prefix":"pl:","shape":"pl:{8 digits}"},"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"result":"count","basis":{"position":76,"validAt":"2020-02-03T00:00:00Z"}}' \
+$ mcp_tool ask_across_subjects '{"account":"deep-1","kind":{"prefix":"pl:","shape":"pl:{8 digits}"},"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"result":"count","basis":{"position":76,"validAt":"2020-02-03T00:00:00Z"}}' \
     | jq -c '{count, complete, position: .holdsFor.position, validAt: .holdsFor.validAt, route: .route.code}'
 {"count":6,"complete":true,"position":76,"validAt":"2020-02-03T00:00:00.000Z","route":"sweep"}
 ```
@@ -368,12 +368,12 @@ Six subjects were in `Review` on February 3, and ten are now. Each answer states
 Six then and ten now reads as if four more subjects went into `Review`. The counts cannot tell you that. Drop `"result":"count"` and the agent gets the subjects themselves, each with a Console link pinned to the same position and date:
 
 ```console
-$ mcp_tool ask_across_subjects '{"account":"deep-1","kind":{"prefix":"pl:","shape":"pl:{8 digits}"},"where":[{"attribute":":person/status","op":"eq","value":"Review"}],"basis":{"position":76,"validAt":"2020-02-03T00:00:00Z"}}' \
-    | jq -c '{position: .holdsFor.position, ids: [.rows[].id | ltrimstr("acct/deep-1/")], firstLink: .rows[0].consoleLink}'
-{"position":76,"ids":["pl:00000001","pl:00000004","pl:00000007","pl:00000010","pl:00000013","pl:00000016"],"firstLink":"http://127.0.0.1:4187/accounts/deep-1/subjects/1?recorded=76&valid=2020-02-03T00%3A00%3A00.000Z"}
+$ mcp_tool ask_across_subjects '{"account":"deep-1","kind":{"prefix":"pl:","shape":"pl:{8 digits}"},"where":[{"attribute":":subject/status","op":"eq","value":"Review"}],"basis":{"position":76,"validAt":"2020-02-03T00:00:00Z"}}' \
+    | jq -c '{position: .holdsFor.position, ids: [.rows[].id | ltrimstr("acct/deep-1/")], firstPath: (.rows[0].consoleLink | sub("^https?://[^/]+"; ""))}'
+{"position":76,"ids":["pl:00000001","pl:00000004","pl:00000007","pl:00000010","pl:00000013","pl:00000016"],"firstPath":"/accounts/deep-1/subjects/1?recorded=76&valid=2020-02-03T00%3A00%3A00.000Z"}
 ```
 
-Compare this list with the ten from `query`. No subject is on both. The six that were in `Review` on February 3 have all left it, and the ten in `Review` now all entered it after that date. That is a finding worth putting in the note, and the agent could only make it because both lists were read from stated positions. The link opens subject 1 in the Console at position 76 and February 3, so whoever reads the agent's report sees exactly what the agent saw.
+Compare this list with the ten from `query`. No subject is on both. The six that were in `Review` on February 3 have all left it, and the ten in `Review` now all entered it after that date. That is a finding worth putting in the note, and the agent could only make it because both lists were read from stated positions. Open the path under your Console's address to see subject 1 at position 76 and February 3.
 
 The agent now has everything it needs for its report. What is left is the note.
 
@@ -390,11 +390,11 @@ $ mcp_tool save_facts '{"entity":"acct/deep-1/pl:00000001","changes":{":f/live":
 
 `save_facts`, `correct_past_value` and `retire_fact` refuse any field name that is not a plain `:namespace/name`, and any name in the namespaces that Triplex and Datomic keep for themselves, such as `:f/` and `:db/`. They also refuse, with the code `Reserved`, any entity whose ID starts with `_triplex/` or `_tx/`, which is where Triplex keeps its own records. So whatever field an agent tries after misreading the schema, it cannot change the facts Triplex uses to track its own data.
 
-The second is a field that holds a reference. `:person/account` is the reference that ties our subject to its account. The agent tries to point it at another account:
+The Console also reserves `:subject/account`, the reference that ties a subject to its account. The agent tries to change it.
 
 ```console
-$ mcp_tool save_facts '{"entity":"acct/deep-1/pl:00000001","changes":{":person/account":"acct/deep-2/directory"}}'
-{"isError":true,"reply":{"error":{"code":"InvalidAttribute","message":":person/account holds ref values; an untyped entity's save takes text only"}}}
+$ mcp_tool save_facts '{"entity":"acct/deep-1/pl:00000001","changes":{":subject/account":"acct/deep-2/directory"}}'
+{"isError":true,"reply":{"error":{"code":"InvalidAttribute","message":"Use a plain attribute such as :task/field-0 or :review/outcome"}}}
 ```
 
 Refused as well, so a careless save through these tools cannot move a subject to another account or break its link to its own. You might wonder whether any of these refused calls changed something anyway. Ask for the head:
@@ -411,15 +411,15 @@ Still 89, and no transactions since the playground finished starting.
 Now the agent records what it found. First it reads the note the subject has now, so it knows what its save replaces:
 
 ```console
-$ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/note"}' \
+$ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' \
     | jq -c '{position, facts: [.facts[] | {value, validFrom, id}]}'
-{"position":89,"facts":[{"value":"Log-11a2vw8","validFrom":"2020-02-10T00:00:00.000Z","id":"01M8WVQVBHK0RG5QHRZR6KRRKP"}]}
+{"position":89,"facts":[{"value":"Log-11a2vw8","validFrom":"2020-02-10T00:00:00.000Z","id":"01M8Z58HNNPM9RATE7YG87K0Z6"}]}
 ```
 
 One note, `Log-11a2vw8`, true since February 10. `save_facts` takes the entity and the fields to change. This is the first call in the session that changes the playground, so Claude Code asks you before it runs:
 
 ```console
-$ mcp_tool save_facts '{"entity":"acct/deep-1/pl:00000001","changes":{":person/note":"Checked the hold of 2020-02-03: status was Review at position 76"}}' \
+$ mcp_tool save_facts '{"entity":"acct/deep-1/pl:00000001","changes":{":subject/note":"Checked the hold of 2020-02-03: status was Review at position 76"}}' \
     | jq -c '{validFrom, receipt, readback, readbackMatches, position}'
 (output captured after the rename lands)
 ```
@@ -470,7 +470,7 @@ Here is everything that happened inside that one call, and where each refusal on
   <text x="490" y="358" style="font-size:13px;font-family:inherit;fill:var(--vp-c-brand-1)">Reply: receipt, readback, readbackMatches</text>
 </svg>
 
-Read the right-hand column from the top. The `:f/live` save stopped at step 3 and the `:person/account` save at step 4, and the schema refusal you got from `read_subject` happens at step 1 for every tool. None of them got as far as step 5, which is the only step that writes. Step 5 is also where the store guards the agent's save against a save made by someone else at the same moment. The commit carries a precondition that the entity's live facts are still the ones read at step 4. If the Console page or another agent changed the subject in between, the commit is refused with `TransactionConflictError` and nothing is written.
+Read the right-hand column from the top. Both refused saves stopped at step 3. The schema refusal you got from `read_subject` happens at step 1 for every tool. None of them got as far as step 5, which is the only step that writes. Step 5 is also where the store guards the agent's save against a save made by someone else at the same moment. The commit carries a precondition that the entity's live facts are still the ones read at step 4. If the Console page or another agent changed the subject in between, the commit is refused with `TransactionConflictError` and nothing is written.
 
 That precondition covers the time between steps 4 and 5, inside the call. It does not cover the time since the agent's own earlier read at position 89. `save_facts` has no input for the position the agent last read at, so a change made by someone else between the agent's read and its save is not detected, and the agent's save lands on top of it. The earlier value is not lost, because the save withdraws it and keeps it in history, but the agent would not know it had been there. If that matters for your task, have the agent call `database_summary` right before it saves and compare `head` with the position it read at, or save through the local API's `save`, which takes an `expectedPosition` and refuses with `StaleSave`, as on [Saves and receipts](/saves-and-receipts#preconditions).
 
@@ -498,12 +498,12 @@ The agent's save is at the top, made as `assistant`, above the six saves made by
 Last, the claim from earlier: a read pinned to a position returns the same answer after later saves. Repeat the read at position 76:
 
 ```console
-$ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":76,"validAt":"2020-02-03T00:00:00Z"}}' \
+$ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":76,"validAt":"2020-02-03T00:00:00Z"}}' \
     | jq -c '{position, basis, facts: [.facts[] | {value, id}]}'
 (output captured after the rename lands)
 ```
 
-The same `Review` with the same fact ID, `01M8WVQP9MVP69VADDF63B2CMB`, as before the save. The evidence the agent gave for its finding reads the same after its own save, so anyone who checks the report later gets the answer the agent got.
+The same `Review` with the same fact ID, `01M8Z58CW45XEYDHRTQXCR6RDW`, as before the save. The evidence the agent gave for its finding reads the same after its own save, so anyone who checks the report later gets the answer the agent got.
 
 ### A lost reply
 

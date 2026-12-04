@@ -118,22 +118,22 @@ The refusal lists all five accounts and their numbers, so an agent that borrows 
 Most tools are about one subject, and they all let you name it in the same two ways. You can give the subject's ID as `root`, which is what we have done so far:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/note"}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' \
     | jq -c '{subjectId, position, facts: [.facts[] | {attribute, value}]}'
-{"subjectId":"acct/deep-1/pl:00000001","position":89,"facts":[{"attribute":":person/note","value":"Log-11a2vw8"}]}
+{"subjectId":"acct/deep-1/pl:00000001","position":89,"facts":[{"attribute":":subject/note","value":"Log-11a2vw8"}]}
 ```
 
 Or you can give the account and the subject's number in it, which is shorter to type and easier to say to an agent:
 
 ```console
-$ tool read_subject '{"account":"deep-1","subject":1,"attribute":":person/note"}' | jq -c '{subjectId, position}'
+$ tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note"}' | jq -c '{subjectId, position}'
 {"subjectId":"acct/deep-1/pl:00000001","position":89}
 ```
 
 Same subject, same position. The account can be a number too: the playground's five accounts are numbered 1 to 5 in the order `list_accounts` returns them, so `1` is `deep-1`:
 
 ```console
-$ tool read_subject '{"account":1,"subject":1,"attribute":":person/note"}' | jq -c '{subjectId, position}'
+$ tool read_subject '{"account":1,"subject":1,"attribute":":subject/note"}' | jq -c '{subjectId, position}'
 {"subjectId":"acct/deep-1/pl:00000001","position":89}
 ```
 
@@ -180,7 +180,7 @@ $ tool read_subject '{"root":"acct/deep-1/pl:00000001"}' | jq -c '[.facts[].enti
 ["directory","pl:00000001"]
 ```
 
-Two records. One is the subject's own root, `pl:00000001`, and the other is the account's `directory` record, which the root points at through `:person/account`. The tool shortens each record ID by dropping the account part, `acct/deep-1/`, because every record here is in the same account. Tools that work on one record rather than a whole subject, such as `field_history` and `save_facts`, take the full record ID as `entity`.
+Two records. One is the subject's own root, `pl:00000001`, and the other is the account's `directory` record, which the root points at through `:subject/account`. The tool shortens each record ID by dropping the account part, `acct/deep-1/`, because every record here is in the same account. Tools that work on one record rather than a whole subject, such as `field_history` and `save_facts`, take the full record ID as `entity`.
 
 When you give `field_history` an account and subject without specifying `kind`, it defaults to `task` and reads the first task's field. Pass `kind: "root"` to read a field on the subject's own record.
 
@@ -189,7 +189,7 @@ When you give `field_history` an account and subject without specifying `kind`, 
 Every tool's reply is that tool's own answer plus the same few fields added by the Console. Look at the top-level fields of the read we made a moment ago:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/note"}' | jq -c 'keys'
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' | jq -c 'keys'
 ["account","consoleUrl","database","entities","factCount","facts","position","subject","subjectId","timing"]
 ```
 
@@ -215,7 +215,7 @@ Three subjects and thirty facts, and still two requests: all three subjects come
 `database` says which database answered:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/note"}' | jq -c '.database | {label, workingCopy}'
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' | jq -c '.database | {label, workingCopy}'
 {"label":"Playground (working copy)","workingCopy":true}
 ```
 
@@ -226,14 +226,14 @@ The same Console code can be pointed at other databases, so a pasted answer alwa
 The last field, `consoleUrl`, is a link to the same answer in the browser. It depends on how you asked. Name the subject by `root` and it points at the subject's record page:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/note"}' | jq -r '.consoleUrl'
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' | jq -r '.consoleUrl'
 http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1
 ```
 
 Name it by account and number and the link follows that form:
 
 ```console
-$ tool read_subject '{"account":"deep-1","subject":1,"attribute":":person/note"}' | jq -r '.consoleUrl'
+$ tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note"}' | jq -r '.consoleUrl'
 http://127.0.0.1:4187/accounts/deep-1/subjects/1
 ```
 
@@ -242,7 +242,7 @@ Both open the same subject. Look at what neither link contains: a position. Both
 To get a link that holds on to what was read, pin the read. Take the `position` from the reply and send it back as `basis`, the way [Positions and pinned reads](/pinned-reads) did with the local API:
 
 ```console
-$ tool read_subject '{"account":"deep-1","subject":1,"attribute":":person/note","basis":{"position":89}}' \
+$ tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note","basis":{"position":89}}' \
     | jq -c '{position, consoleUrl}'
 {"position":89,"consoleUrl":"http://127.0.0.1:4187/accounts/deep-1/subjects/1?position=89"}
 ```
@@ -250,7 +250,7 @@ $ tool read_subject '{"account":"deep-1","subject":1,"attribute":":person/note",
 Now the link ends in `?position=89`, and it opens position 89 however far the playground moves on. Change one thing and pin an older position:
 
 ```console
-$ tool read_subject '{"account":"deep-1","subject":1,"attribute":":person/note","basis":{"position":46}}' \
+$ tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note","basis":{"position":46}}' \
     | jq -c '{position, value: .facts[0].value, consoleUrl}'
 {"position":46,"value":"Log-0sbyl5n","consoleUrl":"http://127.0.0.1:4187/accounts/deep-1/subjects/1?position=46"}
 ```
@@ -269,9 +269,9 @@ http://127.0.0.1:4187/accounts/deep-1?subjects=1%2C2%2C3&position=89
 [Error codes](/error-codes#input-checks-in-the-console) showed the two rules the Console applies to inputs: a value of the wrong type is refused with a message that names the field, and a field the tool does not know is dropped without a word. The local API does the opposite with unknown fields and refuses them. Here is what the second rule costs you when the dropped field is one you meant to send. Misspell `attribute` and compare with the correct spelling:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","atribute":":person/note"}' | jq -c '{facts: (.facts | length)}'
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","atribute":":subject/note"}' | jq -c '{facts: (.facts | length)}'
 {"facts":10}
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/note"}' | jq -c '{facts: (.facts | length)}'
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' | jq -c '{facts: (.facts | length)}'
 {"facts":1}
 ```
 
@@ -280,11 +280,11 @@ The misspelled field was dropped without a word, so the first call read everythi
 The other quiet mistake is an attribute without its leading colon:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":"person/note"}' | jq -c '{facts, error}'
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":"subject/note"}' | jq -c '{facts, error}'
 {"facts":[],"error":null}
 ```
 
-`person/note` is a valid name for an attribute that this subject does not have, so the answer is a correct empty list. Attribute names always start with a colon.
+The tool accepts `subject/note` as an input string. The stored attribute is `:subject/note`, so the reply has no matching facts.
 
 Where the inputs contradict each other, the tools do refuse. A `basis` can name a position or a record time, but not both, because the two could point at different states:
 
@@ -396,6 +396,8 @@ Every screen is made from tool calls, and nothing else. The page asks the Consol
 | Ask across subjects          | `ask_across_subjects`                |
 | Configuration                | `list_releases` and `move_live`      |
 
+The Console uses **Create version** when you define an entity type. In **Configuration**, choose **Publish version** to publish a version for new saves, or **Publish this version again** for a previously published version that is now inactive.
+
 Above every answer there is an answer line: **Position**, **Store**, **Round trip**, sometimes **Console**, and the number of requests. They are the reply fields from earlier, shown as labels. Hold the pointer over the request count to see each gateway route, the same list `.timing.calls` gave us:
 
 | Label         | Reply field          | What it measures                                              |
@@ -463,13 +465,13 @@ Next the agent asks what tools there are, with `tools/list`:
 
 ```console
 $ mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq -c '[.result.tools[].name]'
-["accounts","people","current","earlier","history","feed","save","duplicate","publish","release","erase","native","load"]
+["accounts","subjects","current","earlier","history","feed","save","duplicate","publish","release","erase","native","load"]
 ```
 
 These are the 13 actions you have been calling with `api`, under the same names. Now call one the way an agent would, with `tools/call`:
 
 ```console
-$ mcp '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}}}' \
+$ mcp '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}}}' \
     | jq -c '.result | {isError, ok: .structuredContent.ok, position: .structuredContent.position, content: [.content[].type]}'
 {"isError":false,"ok":true,"position":89,"content":["text"]}
 ```
@@ -477,9 +479,9 @@ $ mcp '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"current",
 The `arguments` are exactly the body you would send to `api current`, and `structuredContent` is exactly the reply `api current` gives, with `ok`, `position` and the rest. `content` holds the same reply again as text, for agents that read only text. Change one thing and ask for a subject that does not exist:
 
 ```console
-$ mcp '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","personId":"acct/deep-1/pl:99999999"}}}' \
+$ mcp '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","subjectId":"acct/deep-1/pl:99999999"}}}' \
     | jq -c '.result | {isError, error: .structuredContent.error}'
-{"isError":true,"error":{"code":"PersonNotFound","message":"Choose a person in this account"}}
+{"isError":true,"error":{"code":"SubjectNotFound","message":"Choose a subject in this account"}}
 ```
 
 A refused action is still a normal MCP result. `isError` is `true`, which tells the agent the call did not work, and the error code is the one from [Error codes](/error-codes). The mistake that does produce an MCP-level error is calling a tool by a name this server does not have, such as a Console tool:
@@ -495,7 +497,7 @@ Most agents start an MCP server as a child process and talk to it over standard 
 
 ```console
 $ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
-    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}}}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}}}' \
     | node examples/playground/cli.ts mcp \
     | jq -c 'if .id == 1 then {id, tools: (.result.tools | length)} else {id, position: .result.structuredContent.position} end'
 {"id":1,"tools":13}

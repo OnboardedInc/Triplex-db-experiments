@@ -5,7 +5,7 @@ set -euo pipefail
 
 api()  { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4186/api/$1"; }
 tool() { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4187/api/tools/$1"; }
-S='{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}'
+S='{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}'
 run() { pnpm -s exec tsx --tsconfig docs/snippets/tsconfig.json "$@"; }
 
 # Main session: sections "The starting history" through "What you had on record before the correction",
@@ -48,9 +48,9 @@ api current "$S" | jq -c '{position, validAt}'
 
 # Section "Corrections and retirements in the Console": a change tool called with curl.
 # The Console refuses it before reading the body, so nothing is written.
-tool correct_past_value '{"entity":"acct/deep-1/pl:00000001","attribute":":person/status","value":"Active","validFrom":"2020-02-03T00:00:00Z"}' \
+tool correct_past_value '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status","value":"Active","validFrom":"2020-02-03T00:00:00Z"}' \
   | jq -c '.error'
 
 # Section "Corrections and retirements in the Console": the playground's status rows (a read-only tool).
-tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":person/status"}' \
+tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status"}' \
   | jq -c '.rows[] | {value, validFrom, validTo, recordedPosition, retiredPosition}'

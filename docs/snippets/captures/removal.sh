@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Commands behind every output block on docs/removal.md, in page order.
 # Run from the repository root with the playground up (API on 4186, Console on 4187).
-# Every playground command here is read-only or refused before it writes.
+# Run commands marked NEEDS-WRITABLE only on your own playground.
 set -euo pipefail
 
 api()  { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4186/api/$1"; }
@@ -21,12 +21,12 @@ rm -rf "$run"
 
 # Protected values in questions
 tool describe_kind '{"account":"deep-1","prefix":"pl:","shape":"pl:{8 digits}","sample":2}' \
-    | jq -c '{protectedAttributesDeclared, field: (.attributes[] | select(.attribute == ":person/protected-code") | {attribute, protected, filterable, examples})}'
-ask '"where":[{"attribute":":person/protected-code","op":"eq","value":"SYNTHETIC-PRIVATE-0uexr60"}]' \
+    | jq -c '{protectedAttributesDeclared, field: (.attributes[] | select(.attribute == ":subject/protected-code") | {attribute, protected, filterable, examples})}'
+ask '"where":[{"attribute":":subject/protected-code","op":"eq","value":"SYNTHETIC-PRIVATE-0uexr60"}]' \
     | jq -c '[.rows[].id]'
-ask '"where":[{"attribute":":person/protected-code","op":"prefix","value":"SYNTHETIC-PRIVATE-0"}]' \
+ask '"where":[{"attribute":":subject/protected-code","op":"prefix","value":"SYNTHETIC-PRIVATE-0"}]' \
     | jq -c '[.rows[].id]'
-ask '"where":[{"attribute":":person/protected-code","op":"prefix","value":"SYNTHETIC-PRIVATE-0u"}]' \
+ask '"where":[{"attribute":":subject/protected-code","op":"prefix","value":"SYNTHETIC-PRIVATE-0u"}]' \
     | jq -c '[.rows[].id]'
 
 # Removal requests
@@ -40,5 +40,7 @@ pnpm -s exec tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/remo
 
 # The removal example in the playground
 api accounts '{}' | jq -c '.removalExample'
-api erase '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000002"}' | jq -c 'del(.timings)'
+# NEEDS-WRITABLE
+api erase '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000002"}' | jq -c 'del(.timings)'
+# NEEDS-WRITABLE
 tool remove_on_request '{"account":"deep-1","subject":2}' | jq -c '.error'

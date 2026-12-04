@@ -21,10 +21,10 @@ curl --silent http://127.0.0.1:4187/api/catalogue \
 tool read_subject '{"account":"account-003","subject":12}' | jq -c '.error'
 
 # Naming a subject: by root, and by account and number
-tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/note"}' \
+tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' \
     | jq -c '{subjectId, position, facts: [.facts[] | {attribute, value}]}'
-tool read_subject '{"account":"deep-1","subject":1,"attribute":":person/note"}' | jq -c '{subjectId, position}'
-tool read_subject '{"account":1,"subject":1,"attribute":":person/note"}' | jq -c '{subjectId, position}'
+tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note"}' | jq -c '{subjectId, position}'
+tool read_subject '{"account":1,"subject":1,"attribute":":subject/note"}' | jq -c '{subjectId, position}'
 # Naming a subject: both ways at once
 tool read_subject '{"account":"deep-1","subject":1,"root":"acct/deep-1/pl:00000002"}' | jq -c '.error'
 # Naming a subject: subject numbers start at 1
@@ -36,30 +36,30 @@ tool read_subject '{"root":"acct/deep-1/pl:00000001"}' | jq -c '{entities, factC
 tool read_subject '{"root":"acct/deep-1/pl:00000001"}' | jq -c '[.facts[].entity] | unique'
 
 # Reply fields: top-level fields
-tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/note"}' | jq -c 'keys'
+tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' | jq -c 'keys'
 # Reply fields: timing
 tool read_subject '{"root":"acct/deep-1/pl:00000001"}' | jq -c '.timing | {requests, routes: [.calls[].route]}'
 tool read_many_subjects '{"account":"deep-1","subjects":[1,2,3]}' \
     | jq -c '{totalFacts, requests: .timing.requests, routes: [.timing.calls[].route]}'
 # Reply fields: database
-tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/note"}' | jq -c '.database | {label, workingCopy}'
+tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' | jq -c '.database | {label, workingCopy}'
 
 # Console links: the two forms, unpinned
-tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/note"}' | jq -r '.consoleUrl'
-tool read_subject '{"account":"deep-1","subject":1,"attribute":":person/note"}' | jq -r '.consoleUrl'
+tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' | jq -r '.consoleUrl'
+tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note"}' | jq -r '.consoleUrl'
 # Console links: pinned at the latest position, then at an older one
-tool read_subject '{"account":"deep-1","subject":1,"attribute":":person/note","basis":{"position":89}}' \
+tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note","basis":{"position":89}}' \
     | jq -c '{position, consoleUrl}'
-tool read_subject '{"account":"deep-1","subject":1,"attribute":":person/note","basis":{"position":46}}' \
+tool read_subject '{"account":"deep-1","subject":1,"attribute":":subject/note","basis":{"position":46}}' \
     | jq -c '{position, value: .facts[0].value, consoleUrl}'
 # Console links: read_many_subjects always carries its position
 tool read_many_subjects '{"account":"deep-1","subjects":[1,2,3]}' | jq -r '.consoleUrl'
 
 # Input checks: a misspelled optional field, then the correct spelling
-tool read_subject '{"root":"acct/deep-1/pl:00000001","atribute":":person/note"}' | jq -c '{facts: (.facts | length)}'
-tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/note"}' | jq -c '{facts: (.facts | length)}'
+tool read_subject '{"root":"acct/deep-1/pl:00000001","atribute":":subject/note"}' | jq -c '{facts: (.facts | length)}'
+tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' | jq -c '{facts: (.facts | length)}'
 # Input checks: an attribute without its leading colon
-tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":"person/note"}' | jq -c '{facts, error}'
+tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":"subject/note"}' | jq -c '{facts, error}'
 # Input checks: a basis that names two states
 tool read_subject '{"root":"acct/deep-1/pl:00000001","basis":{"position":46,"recordedAt":"2020-01-10T00:00:00Z"}}' \
     | jq -c '.error'
@@ -86,15 +86,15 @@ mcp() { curl --silent -H 'Content-Type: application/json' -d "$1" http://127.0.0
 mcp '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}' \
     | jq -c '.result | {protocolVersion, serverInfo}'
 mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq -c '[.result.tools[].name]'
-mcp '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}}}' \
+mcp '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}}}' \
     | jq -c '.result | {isError, ok: .structuredContent.ok, position: .structuredContent.position, content: [.content[].type]}'
 # Agents over MCP: a refusal, and a Console tool name sent to the wrong server
-mcp '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","personId":"acct/deep-1/pl:99999999"}}}' \
+mcp '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","subjectId":"acct/deep-1/pl:99999999"}}}' \
     | jq -c '.result | {isError, error: .structuredContent.error}'
 mcp '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"read_subject","arguments":{}}}' | jq -c '.error'
 # Agents over MCP: the same server over standard input and output
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
-    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}}}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"current","arguments":{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}}}' \
     | node examples/playground/cli.ts mcp \
     | jq -c 'if .id == 1 then {id, tools: (.result.tools | length)} else {id, position: .result.structuredContent.position} end'
 # The Console's MCP server, started where no playground runs.

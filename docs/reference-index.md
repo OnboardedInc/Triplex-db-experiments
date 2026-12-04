@@ -119,7 +119,7 @@ Here is every term the guide introduced, in alphabetical order, with what it mea
 | Actor                        | A name you give a save to say who made it. It shows in the journal next to the save.                                                                                          | [Saves and receipts](/saves-and-receipts)                   |
 | Apply policy to account      | The playground's account action, `publish` in the API. One commit selects a policy for one account; the reply carries the named subject's answer, and a background job stores an answer for every subject, all calculated from the facts at the policy activation position. | [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) |
 | Assertion ID                 | The ID of one stored fact. A correction, retirement or withdrawal names the fact it replaces by this ID.                                                                      | [Subjects and facts](/concepts)                             |
-| Attribute                    | The name of a field, such as `:person/status`. A field history, a correction and a retirement each name the attribute they apply to.                                         | [Subjects and facts](/concepts)                             |
+| Attribute                    | The name of a field, such as `:subject/status`. A field history, a correction and a retirement each name the attribute they apply to.                                         | [Subjects and facts](/concepts)                             |
 | Basis                        | The valid time and record time a read is made at. Two reads with the same basis return the same facts.                                                                       | [Valid time and record time](/valid-time-and-record-time)   |
 | Change feed                  | Every commit, in the order they happened. A program that copies changes elsewhere reads it and keeps its place with a cursor.                                                 | [Change feed](/change-feed)                                 |
 | Command ID                   | Your name for one intended change. The store commits each command ID once, so resending a save after a lost reply cannot save twice.                                          | [Saves and receipts](/saves-and-receipts)                   |
@@ -140,7 +140,7 @@ Here is every term the guide introduced, in alphabetical order, with what it mea
 | Marker                       | What a read returns in place of a removed value, at the current position and at every earlier one. It keeps the type, the dates and when the value was removed, but never the text. | [Protected fields and removal on request](/removal#reads-after-a-removal) |
 | Pinned read                  | A read at a position you choose. It returns the same answer no matter how many saves come after; a removal on request is the one exception.                                  | [Positions and pinned reads](/pinned-reads)                 |
 | Policy activation position   | The position of the commit that selects a policy for an account. Every answer of that run is calculated from the facts at this position.                                     | [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) |
-| Policy run ID                | The ID of one run of Apply policy to account: the configuration version ID, a hyphen and the policy activation position. The API calls it `releaseId`.                       | [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) |
+| Policy run ID                | The `policyRunId` identifies one run of Apply policy to account. It contains the configuration version ID, a hyphen and the policy activation position.                        | [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) |
 | Position                     | The number of a commit. Every reply says which position it was read at, so you can store it next to a decision and read the same state later.                                | [Positions and pinned reads](/pinned-reads)                 |
 | Precondition                 | A check a save makes before it commits. It refuses a save built on a read that another save has since made stale.                                                             | [Saves and receipts](/saves-and-receipts)                   |
 | Protected field              | An attribute whose values the store can remove on request. It holds text only and must be declared on a database before that database's first save.                         | [Protected fields and removal on request](/removal)         |
@@ -163,7 +163,7 @@ The guide used three ways to talk to the store: the playground's actions with `a
 | To                                    | Playground action             | Console tool                                     | SDK                                                 |
 | ------------------------------------- | ----------------------------- | ------------------------------------------------ | --------------------------------------------------- |
 | List the accounts                     | `accounts`                    | `list_accounts`                                  | -                                                   |
-| List the subjects in an account       | `people`                      | `find_subjects`                                  | -                                                   |
+| List the subjects in an account       | `subjects`                      | `find_subjects`                                  | -                                                   |
 | Read a subject's current facts        | `current`                     | `read_subject`                                   | `store.entity(id)`, `store.reach(id)`               |
 | Read the facts for an earlier date    | `earlier` with `validAt`      | `read_subject_at`                                | `store.entity(id, { validAt })`                     |
 | Read at an earlier position           | `earlier` with `position`     | `read_subject` with `basis.position`             | `client.rows(db, { entityIds, basis })` on Datomic  |
@@ -179,7 +179,7 @@ The guide used three ways to talk to the store: the playground's actions with `a
 | Apply policy to account               | `publish`, then `release`     | -                                                | -                                                   |
 | Remove protected values               | `erase`                       | `remove_on_request`                              | `client.erase(db, commandId, selectors)` on Datomic |
 
-The two Datalog entries are not the same language. The Console's `query` tool takes Triplex's JSON form with `find` and `where`, the one [Positions and pinned reads](/pinned-reads) and [Questions across subjects](/questions) used, and you write attributes such as `:person/status` directly. `native` passes Datomic's own query language to the read gateway, written with the gateway's names for the parts of a stored fact (`:f/subject`, `:f/attr`, `:f.v/string`). Use `query` when you want an answer. Use `native` when you want to see how Triplex stored something; [How a fact is stored](/architecture#how-a-fact-is-stored) on the Architecture page runs one and explains the names.
+The two Datalog entries are not the same language. The Console's `query` tool takes Triplex's JSON form with `find` and `where`, the one [Positions and pinned reads](/pinned-reads) and [Questions across subjects](/questions) used, and you write attributes such as `:subject/status` directly. `native` passes Datomic's own query language to the read gateway, written with the gateway's names for the parts of a stored fact (`:f/subject`, `:f/attr`, `:f.v/string`). Use `query` when you want an answer. Use `native` when you want to see how Triplex stored something; [How a fact is stored](/architecture#how-a-fact-is-stored) on the Architecture page runs one and explains the names.
 
 Which of the three to use is mostly a question of where your code runs. Application code uses the SDK. A shell script, or an agent that should save with its own command IDs, uses the playground's actions. For looking around, reading a field's history or asking across subjects, the Console's tools do the most in one call.
 
@@ -189,11 +189,11 @@ You might wonder whether two of these surfaces can ever disagree about a fact. T
 
 ```console
 $ api current "$S" \
-    | jq -c '{position} + (.records[] | select(.attribute == ":person/note") | {value, assertionId, validFrom})'
-{"position":89,"value":"Log-11a2vw8","assertionId":"01M8WVQVBHK0RG5QHRZR6KRRKP","validFrom":1581292800000}
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/note"}' \
+    | jq -c '{position} + (.records[] | select(.attribute == ":subject/note") | {value, assertionId, validFrom})'
+{"position":89,"value":"Log-11a2vw8","assertionId":"01M8Z58HNNPM9RATE7YG87K0Z6","validFrom":1581292800000}
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' \
     | jq -c '{position} + (.facts[0] | {value, id, validFrom})'
-{"position":89,"value":"Log-11a2vw8","id":"01M8WVQVBHK0RG5QHRZR6KRRKP","validFrom":"2020-02-10T00:00:00.000Z"}
+{"position":89,"value":"Log-11a2vw8","id":"01M8Z58HNNPM9RATE7YG87K0Z6","validFrom":"2020-02-10T00:00:00.000Z"}
 ```
 
 Same position, same value, and the same assertion ID, so this is one stored fact seen twice. If you committed a change from the Console's browser page on the previous page, your position and note will be different from these, but your two lines will still match each other. Only the spelling differs: the API calls the ID `assertionId` and gives dates in milliseconds, and the Console calls it `id` and gives dates as ISO text. Because the answers agree, you can start an investigation with `api` in a script, find something odd, and open the same fact in the Console without wondering whether you are looking at different data.
@@ -230,7 +230,7 @@ $ tool current "$S" | jq -c '.error'
 {"code":"UnknownTool","message":"No tool named current"}
 ```
 
-Both refuse before reading anything, and the API's message points at the list of names it does have, which we read in the next section. The inputs differ as well. The API names a subject by `accountId` and `personId`, while Console tools take `root`, or `account` and a subject number. Give the API the Console's form:
+Both refuse before reading anything, and the API's message points at the list of names it does have, which we read in the next section. The inputs differ as well. The API names a subject by `accountId` and `subjectId`, while Console tools take `root`, or `account` and a subject number. Give the API the Console's form:
 
 ```console
 $ api current '{"account":"deep-1","subject":1}' | jq -c '.error'
@@ -240,10 +240,10 @@ $ api current '{"account":"deep-1","subject":1}' | jq -c '.error'
 When a field's value is wrong, the API's message names that field. Here the fields themselves are unknown to `current`, so the message names only `request`, the body as a whole. Dates differ in the same way. The API's `earlier` takes a date as a number of milliseconds and refuses ISO text, and the Console's `read_subject_at` takes a date as text and refuses a number:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","validAt":"2020-01-20"}' \
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","validAt":"2020-01-20"}' \
     | jq -c '.error'
 {"code":"InvalidInput","message":"Invalid request.validAt"}
-$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","at":1579478400000}' \
+$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","at":1579478400000}' \
     | jq -c '.error'
 {"code":"InvalidInput","message":"✖ Invalid input: expected string, received number\n  → at at"}
 ```
@@ -251,7 +251,7 @@ $ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","attribute":":person/s
 `1579478400000` is January 20, 2020, in milliseconds. The Console's message comes from a different checker, so it reads differently, but its last line names the field the same way: `at`. You might wonder whether the Console wants ISO text or only text. It wants text, and milliseconds written as text are fine. Put quotes around the same number and send it again:
 
 ```console
-$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","at":"1579478400000"}' \
+$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","at":"1579478400000"}' \
     | jq -c '{position, at}'
 {"position":89,"at":"2020-01-20T00:00:00.000Z"}
 ```
@@ -260,7 +260,7 @@ The tool read the number as a date and answers for January 20, 2020, giving the 
 
 | What you pass         | Playground API                                     | Console tools                                                                           |
 | --------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| A subject             | `accountId` and `personId`, the full subject ID    | `root`, the full subject ID, or `account` and `subject`, a number                       |
+| A subject             | `accountId` and `subjectId`, the full subject ID    | `root`, the full subject ID, or `account` and `subject`, a number                       |
 | A date                | Milliseconds since 1970, as a number               | Text: ISO such as `2020-01-20`, or milliseconds in quotes. The `basis` of `read_subject` also accepts a number. |
 | A position            | `position` on `earlier`                            | `basis.position` on `read_subject`, or `position` on `read_subject_at`                 |
 | The refusal           | `ok: false` and `error`, with HTTP 400 to 503      | `error` only, with HTTP 400 for a bad input                                             |
@@ -277,7 +277,7 @@ The [Introduction](/getting-started) printed the 13 action names from `/openapi.
 ```console
 $ curl --silent http://127.0.0.1:4186/openapi.json \
     | jq -c '.paths["/api/save"].post.requestBody.content["application/json"].schema.properties.changes.properties'
-{":person/role":{"type":"string","minLength":1,"maxLength":160},":person/status":{"type":"string","enum":["Active","Review"]},":person/note":{"type":"string","minLength":1,"maxLength":500}}
+{":subject/role":{"type":"string","minLength":1,"maxLength":160},":subject/status":{"type":"string","enum":["Active","Review"]},":subject/note":{"type":"string","minLength":1,"maxLength":500}}
 ```
 
 Three fields: a role of up to 160 characters, a status of `Active` or `Review`, and a note of up to 500 characters. That is the complete list for `save`. To save any other field, use the Console's `save_facts` or the SDK. Now look up a limit and test it. The feed's schema says how long a poll may wait:
@@ -415,21 +415,22 @@ These apply to Triplex 0.1 wherever it runs:
 
 ### Limits of the playground
 
-These belong to the playground and its Console. You usually meet them as a refusal, or as a page that stops before the end of the list. You do not have to wait for that, because most of them are bounds on inputs, and the two lists from [Lists the playground serves](#lists-the-playground-serves) carry them. This prints each bound in the API's OpenAPI document. It leaves out `accountId` and `personId`, which every action shares, and the position fields, whose only maximum is the largest integer JavaScript holds exactly:
+These belong to the playground and its Console. You usually meet them as a refusal, or as a page that stops before the end of the list. You do not have to wait for that, because most of them are bounds on inputs, and the two lists from [Lists the playground serves](#lists-the-playground-serves) carry them. This prints the bounds in the API's OpenAPI document apart from the lengths of `accountId` and `subjectId` and the position fields, whose only maximum is JavaScript's largest safe integer.
 
 ```console
 $ curl --silent http://127.0.0.1:4186/openapi.json \
     | jq -r '.paths | to_entries[] | (.key | ltrimstr("/api/")) as $action
         | .value.post.requestBody.content["application/json"].schema.properties | to_entries[]
-        | select(.key != "accountId" and .key != "personId")
+        | select(.key != "accountId" and .key != "subjectId")
         | select((.value.maximum // .value.maxLength // 1e16) < 1e15)
         | "\($action) \(.key): \(.value.maximum // .value.maxLength)"'
-people limit: 200
+subjects limit: 200
 feed fromT: 19
 feed waitMs: 2000
 save commandId: 100
 duplicate commandId: 100
 publish label: 80
+release policyRunId: 140
 release releaseId: 140
 native query: 8000
 load savesPerSecond: 8
@@ -469,17 +470,17 @@ ask_across_subjects pageSubjects: 10000
 
 Read the defaults before the maximums. `change_feed` returns 20 transactions unless you ask for more, and `field_history` 40 rows, so a short answer does not mean the list ended.
 
-Not every limit is in these lists, though. How many rows a page holds when you leave out `limit`, and a few checks made inside a tool, are only in the code. One of them is tighter than its list says: `change_feed` accepts a `limit` up to 1,000, but without `summary` it returns at most 200 transactions a page. The `people` action is an example. Its schema says only that `limit` may be 200 at most. `wide-2` has 160 subjects, so leave `limit` out and see where the page stops:
+Not every limit is in these lists, though. How many rows a page holds when you leave out `limit`, and a few checks made inside a tool, are only in the code. One of them is tighter than its list says: `change_feed` accepts a `limit` up to 1,000, but without `summary` it returns at most 200 transactions a page. The `subjects` action is an example. Its schema says only that `limit` may be 200 at most. `wide-2` has 160 subjects, so leave `limit` out and see where the page stops:
 
 ```console
-$ api people '{"accountId":"wide-2"}' | jq -c '{returned: (.records | length), nextOffset}'
+$ api subjects '{"accountId":"wide-2"}' | jq -c '{returned: (.records | length), nextOffset}'
 {"returned":100,"nextOffset":100}
 ```
 
 A page holds 100 subjects by default, and `nextOffset` says there is more. When a Console tool cuts a list short, it tells you in the reply. Ask `field_history` for one row of subject 1's note:
 
 ```console
-$ tool field_history '{"account":"deep-1","subject":1,"kind":"root","attribute":":person/note","limit":1}' \
+$ tool field_history '{"account":"deep-1","subject":1,"kind":"root","attribute":":subject/note","limit":1}' \
     | jq -c '{rowsShown, totalRows}'
 {"rowsShown":"the newest 1 of 11","totalRows":11}
 ```
@@ -490,13 +491,13 @@ You got 1 row and learned that there are 11, without a second call. The `kind` i
 | ----------------------------------------- | ------------------------------------------------------ | ----------------- |
 | Request body to an action                 | 96,000 bytes, refused with `RequestTooLarge`           | No                |
 | Request body to a Console tool            | 1 MiB                                                  | No                |
-| Subjects per `people` page                | 100 by default, 200 at most with `limit`               | The 200 only      |
+| Subjects per `subjects` page                | 100 by default, 200 at most with `limit`               | The 200 only      |
 | Saves per `history` page                  | 24                                                     | No                |
 | Log entries per `feed` page               | 40, with `waitMs` up to 2,000                          | The `waitMs` only |
 | Transactions per `change_feed` page       | 20 by default, 200 at most, 1,000 with `summary`       | Says 1,000        |
 | Rows returned by `native`                 | 200, with `truncated` set when there were more         | No                |
 | Length of a `native` query                | 8,000 characters                                       | Yes               |
-| Fields the `save` action can change       | `:person/note`, `:person/role` and `:person/status`    | Yes               |
+| Fields the `save` action can change       | `:subject/note`, `:subject/role` and `:subject/status`    | Yes               |
 | Changes in one `save_facts` call          | 20                                                     | No                |
 | Subjects in one `read_many_subjects` call | 16                                                     | Yes               |
 | Rows from `field_history`                 | 40 by default, newest first, and 2,000 at most         | Yes               |

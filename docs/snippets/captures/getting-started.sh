@@ -22,28 +22,28 @@ curl --silent http://127.0.0.1:4186/health; echo
 api accounts '{}' | jq -c '.records[]'
 
 # The local API: a deep subject and a wide subject
-api current '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}' | jq '.records | length'
-api current '{"accountId":"wide-2","personId":"acct/wide-2/pl:00000001"}' | jq '.records | length'
+api current '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}' | jq '.records | length'
+api current '{"accountId":"wide-2","subjectId":"acct/wide-2/pl:00000001"}' | jq '.records | length'
 
 # The local API: first three subjects
-api people '{"accountId":"deep-1","limit":3}' | jq -c '.records[]'
+api subjects '{"accountId":"deep-1","limit":3}' | jq -c '.records[]'
 
 # The local API: the next three, and the last page
-api people '{"accountId":"deep-1","limit":3,"offset":3}' | jq -c '{ids: [.records[].id], nextOffset}'
-api people '{"accountId":"deep-1","limit":3,"offset":15}' | jq -c '{ids: [.records[].id], nextOffset}'
+api subjects '{"accountId":"deep-1","limit":3,"offset":3}' | jq -c '{ids: [.records[].id], nextOffset}'
+api subjects '{"accountId":"deep-1","limit":3,"offset":15}' | jq -c '{ids: [.records[].id], nextOffset}'
 
 # The local API: the S variable (no output block; later sections use it)
-S='{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}'
+S='{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}'
 
 # The local API: every action
 curl --silent http://127.0.0.1:4186/openapi.json | jq -r '.paths | to_entries[] | "\(.key)  \(.value.post.summary)"'
 
 # Replies: top-level fields
-api people '{"accountId":"deep-1","limit":3}' | jq -c 'keys'
-api people '{"accountId":"deep-1","limit":3}' | jq -c '{ok, position, receipt, nextOffset}'
+api subjects '{"accountId":"deep-1","limit":3}' | jq -c 'keys'
+api subjects '{"accountId":"deep-1","limit":3}' | jq -c '{ok, position, receipt, nextOffset}'
 
 # Replies: timings
-api people '{"accountId":"deep-1","limit":3}' | jq -c '.timings | keys'
+api subjects '{"accountId":"deep-1","limit":3}' | jq -c '.timings | keys'
 
 # Refused requests: no content type (full reply, then the status code)
 curl --silent -d '{}' http://127.0.0.1:4186/api/accounts; echo
@@ -53,15 +53,15 @@ curl --silent -o /dev/null -w '%{http_code}\n' -d '{}' http://127.0.0.1:4186/api
 curl --silent -H 'Content-Type: application/json' -d '{}' http://localhost:4186/api/accounts | jq -c '.error'
 
 # Refused requests: input checks
-api people '{"accountId":"deep-1","limit":500}' | jq -c '.error'
-api people '{"accountId":"deep-1","limt":3}' | jq -c '.error'
+api subjects '{"accountId":"deep-1","limit":500}' | jq -c '.error'
+api subjects '{"accountId":"deep-1","limt":3}' | jq -c '.error'
 
 # Refused requests: double quotes around the JSON
-api people "{"accountId":"deep-1"}" | jq -c '.error'
+api subjects "{"accountId":"deep-1"}" | jq -c '.error'
 
 # Refused requests: a misspelled action and a misspelled account
-api person "$S" | jq -c '.error'
-api people '{"accountId":"deep1"}' | jq -c '.error'
+api subject "$S" | jq -c '.error'
+api subjects '{"accountId":"deep1"}' | jq -c '.error'
 
 # Reading an earlier state: the earlier action
 api earlier "$S" | jq -c '{position, validAt, currentPosition}'
@@ -75,32 +75,32 @@ api history "$S" \
 api current "$S" | jq '.validAt'
 
 # Choosing the position: either side of save 85
-api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":84,"validAt":1581379200000}' \
-    | jq -c '{position, status: (.records[] | select(.attribute == ":person/status") | .value)}'
-api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":85,"validAt":1581379200000}' \
-    | jq -c '{position, status: (.records[] | select(.attribute == ":person/status") | .value)}'
+api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":84,"validAt":1581379200000}' \
+    | jq -c '{position, status: (.records[] | select(.attribute == ":subject/status") | .value)}'
+api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":85,"validAt":1581379200000}' \
+    | jq -c '{position, status: (.records[] | select(.attribute == ":subject/status") | .value)}'
 
 # Choosing the position: before save 6
-api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":5,"validAt":1581379200000}' \
+api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":5,"validAt":1581379200000}' \
     | jq -c '{position, facts: (.records | length)}'
 
 # Choosing the position: a position the store has not reached
-api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":500}' | jq -c '.error'
+api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":500}' | jq -c '.error'
 
 # Choosing the date: latest position, January 6
-api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":89,"validAt":1578268800000}' \
-    | jq -c '{position, status: (.records[] | select(.attribute == ":person/status") | .value)}'
+api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":89,"validAt":1578268800000}' \
+    | jq -c '{position, status: (.records[] | select(.attribute == ":subject/status") | .value)}'
 
 # Choosing the date: a date written as text
-api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","validAt":"2020-01-06"}' | jq -c '.error'
+api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","validAt":"2020-01-06"}' | jq -c '.error'
 
 # Choosing the date: converting with jq
 jq -n '"2020-01-06T00:00:00Z" | fromdate * 1000'
 
 # The Console tools: the same fact through both doors
-api current "$S" | jq -c '.records[] | select(.attribute == ":person/status") | {value, assertionId}'
-tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status"}' | jq -c '.facts[] | {value, id}'
-tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status"}' | jq -r '.consoleUrl'
+api current "$S" | jq -c '.records[] | select(.attribute == ":subject/status") | {value, assertionId}'
+tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status"}' | jq -c '.facts[] | {value, id}'
+tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status"}' | jq -r '.consoleUrl'
 
 # The Console tools: the catalogue
 curl --silent http://127.0.0.1:4187/api/catalogue | jq -c '{tools: (.tools | length), changing: [.tools[] | select(.changes) | .name]}'
@@ -109,7 +109,7 @@ curl --silent http://127.0.0.1:4187/api/catalogue | jq -c '{tools: (.tools | len
 tool save_facts '{}' | jq -c '.error'
 
 # The Console tools: a subject the account does not have
-api current '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000017"}' | jq -c '.error'
+api current '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000017"}' | jq -c '.error'
 tool read_subject '{"root":"acct/deep-1/pl:00000017"}' | jq -c '{subjectId, factCount, position}'
 
 # The TypeScript SDK: first program
@@ -117,7 +117,7 @@ pnpm -s exec tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/firs
 
 # The TypeScript SDK: an empty store of its own
 pnpm -s exec tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/getting-started-empty.ts
-api people '{"accountId":"deep-1","limit":1}' | jq '.position'
+api subjects '{"accountId":"deep-1","limit":1}' | jq '.position'
 
 # The TypeScript SDK: forgetting the provide step
 pnpm -s exec tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/getting-started-no-layer.ts 2>&1 | grep '^Error'

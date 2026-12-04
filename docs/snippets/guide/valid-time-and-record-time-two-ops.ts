@@ -9,7 +9,7 @@ const session = Effect.gen(function* () {
   const status = (basis?: TemporalBasis) =>
     Effect.map(store.entity(subject, basis), (facts) =>
       facts
-        .filter((fact) => fact.attribute === ":person/status")
+        .filter((fact) => fact.attribute === ":subject/status")
         .map((fact) => (fact.value.type === "string" ? fact.value.value : fact.value.type)),
     );
 
@@ -17,7 +17,7 @@ const session = Effect.gen(function* () {
     {
       op: "assert",
       entityId: subject,
-      attribute: ":person/status",
+      attribute: ":subject/status",
       value: string("Review"),
       validFrom: day(1, 6),
     },
@@ -34,7 +34,7 @@ const session = Effect.gen(function* () {
     {
       op: "assert",
       entityId: subject,
-      attribute: ":person/status",
+      attribute: ":subject/status",
       value: string("Active"),
       validFrom: day(2, 10),
     },

@@ -6,7 +6,7 @@ set -euo pipefail
 
 api()  { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4186/api/$1"; }
 tool() { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4187/api/tools/$1"; }
-S='{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}'
+S='{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}'
 
 # Sections "The rate on file from January" through "Pay runs to correct", "What is stored after the correction",
 # and "A record time that names a day". One run prints those blocks in page order:
@@ -31,17 +31,17 @@ pnpm -s exec tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/back
 
 # Section "Backdated corrections in the Console": the state before the correction (read-only).
 api current "$S" | jq -c '{position}'
-tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-05T00:00:00Z","attribute":":person/status"}' \
+tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-05T00:00:00Z","attribute":":subject/status"}' \
   | jq -c '{current: [.current[].value], trueThenAsKnownNow: [.trueThenAsKnownNow[].value], believedThen: [.believedThen[].value]}'
 
 # NEEDS-WRITABLE: section "Backdated corrections in the Console", the correction itself.
 # This changes the playground. The page tells the reader to use the Console's Change a fact sheet or an MCP agent;
 # this curl replays the same tool call with the Origin header the Console's own page sends. Expect position 90.
 toolw() { curl --silent -H 'Content-Type: application/json' -H 'Origin: http://127.0.0.1:4187' -d "$2" "http://127.0.0.1:4187/api/tools/$1"; }
-toolw correct_past_value '{"entity":"acct/deep-1/pl:00000001","attribute":":person/status","value":"Active","validFrom":"2020-02-03T00:00:00Z"}' \
+toolw correct_past_value '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status","value":"Active","validFrom":"2020-02-03T00:00:00Z"}' \
   | jq -c '{correctedFrom, correctedUntil, position, beliefs}'
 
 # NEEDS-WRITABLE: section "Backdated corrections in the Console", February 5 again after the correction,
 # with the "on file" view at position 89. Run after the correction above.
-tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-05T00:00:00Z","attribute":":person/status","position":89}' \
+tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-05T00:00:00Z","attribute":":subject/status","position":89}' \
   | jq -c '{current: [.current[].value], trueThenAsKnownNow: [.trueThenAsKnownNow[].value], believedThen: [.believedThen[].value]}'

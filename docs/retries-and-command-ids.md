@@ -36,8 +36,8 @@ The first attempt committed and we were told `Timeout`. The retry committed too,
 <<< @/snippets/guide/retries-and-command-ids.ts#no-id-journal
 
 ```text
-1 [ ':person/status', ':person/note' ]
-2 [ ':person/status', ':person/note' ]
+1 [ ':subject/status', ':subject/note' ]
+2 [ ':subject/status', ':subject/note' ]
 ```
 
 Anything that reads the journal or the [change feed](/change-feed), such as a job that emails the reviewer when a form arrives, would now run twice.
@@ -61,7 +61,7 @@ Now the same scenario in a new store, with a command ID that belongs to the subm
 ```text
 Timeout
 CommandAlreadyCommittedError
-Command form-7f3a already committed as _tx/01M8YZ46F09WZGE1V6J4BPNR6T
+Command form-7f3a already committed as _tx/01M8Z5M4NDVM03ZZV0BNMV8QK9
 [ 'Form received' ] 1
 ```
 
@@ -110,7 +110,7 @@ The `duplicate` flag tells you which case happened. Send the form a third time, 
 
 ```text
 {
-  txId: '_tx/01M8YZ46F09WZGE1V6J4BPNR6T',
+  txId: '_tx/01M8Z5M4NDVM03ZZV0BNMV8QK9',
   position: 1,
   duplicate: true
 }
@@ -125,12 +125,12 @@ The other way a request can fail is before it reaches the store at all. This tim
 ```text
 Timeout null
 {
-  txId: '_tx/01M8YZ46F5QZ0KMVKFWBN4620X',
+  txId: '_tx/01M8Z5M4NKH0KAXYS9ZND3E8J5',
   position: 2,
   duplicate: false
 }
 {
-  txId: '_tx/01M8YZ46F5QZ0KMVKFWBN4620X',
+  txId: '_tx/01M8Z5M4NKH0KAXYS9ZND3E8J5',
   position: 2,
   duplicate: true
 }
@@ -149,7 +149,7 @@ You met `transactionByCommand` in [Saves and receipts](/saves-and-receipts). It 
   position: 1,
   actor: 'form-handler',
   commandId: 'form-7f3a',
-  changes: [ 'assert :person/status', 'assert :person/note' ]
+  changes: [ 'assert :subject/status', 'assert :subject/note' ]
 }
 null
 ```
@@ -166,7 +166,7 @@ You might read `null` as "the first attempt failed". It means something narrower
 
 ```text
 {
-  txId: '_tx/01M8YZ46F09WZGE1V6J4BPNR6T',
+  txId: '_tx/01M8Z5M4NDVM03ZZV0BNMV8QK9',
   position: 1,
   duplicate: true
 }
@@ -284,7 +284,7 @@ There is no expiry. The store keeps a command ID for as long as the database exi
 
 ```text
 1007 {
-  txId: '_tx/01M8YZ46F09WZGE1V6J4BPNR6T',
+  txId: '_tx/01M8Z5M4NDVM03ZZV0BNMV8QK9',
   position: 1,
   duplicate: true
 }
@@ -332,14 +332,14 @@ The `save` action also does the work of `saveOnceChecked` for you. Its descripti
 
 ```console
 $ curl --silent http://127.0.0.1:4186/openapi.json | jq -r '.paths["/api/save", "/api/duplicate"].post.description'
-Atomically edit a person at the observed position. Resend the exact request with the same commandId to recover the receipt.
+Atomically edit a subject at the observed position. Resend the exact request with the same commandId to recover the receipt.
 Submit the same save request twice and return both receipts. The second request reuses the first transaction.
 ```
 
 `duplicate` takes the same body as `save` and sends it twice, so you can watch a retry without writing a loop. The next requests save to the playground. The other pages print values from a playground that nobody has changed, so if you follow along, run these last, or stop and start the playground afterwards to put its data back. Each attempt in the reply has its receipt and its `duplicate` flag:
 
 ```sh
-api duplicate '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-retry-1","changes":{":person/note":"Form received",":person/status":"Review"}}' \
+api duplicate '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-retry-1","changes":{":subject/note":"Form received",":subject/status":"Review"}}' \
   | jq -c '.attempts[]'
 ```
 
@@ -362,7 +362,7 @@ api history "$S" | jq -c '.records[0] | {position, actor, commandId, correlation
 Now send the exact request again, this time through `save`:
 
 ```sh
-api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-retry-1","changes":{":person/note":"Form received",":person/status":"Review"}}' \
+api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-retry-1","changes":{":subject/note":"Form received",":subject/status":"Review"}}' \
   | jq -c '{duplicate, position, receipt}'
 ```
 
@@ -375,7 +375,7 @@ The reply has `duplicate: true` and the first save's receipt. Look at the reques
 You might wonder whether the order of the fields in `changes` makes a different request. It does not. The playground sorts the fields before it hashes them, so the same request with the status first is still the same request:
 
 ```sh
-api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-retry-1","changes":{":person/status":"Review",":person/note":"Form received"}}' \
+api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-retry-1","changes":{":subject/status":"Review",":subject/note":"Form received"}}' \
   | jq -c '{duplicate, position}'
 ```
 
@@ -386,7 +386,7 @@ api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPo
 Now change the note and keep the command ID:
 
 ```sh
-api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-retry-1","changes":{":person/note":"Form rejected",":person/status":"Review"}}' \
+api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-retry-1","changes":{":subject/note":"Form rejected",":subject/status":"Review"}}' \
   | jq -c '.error'
 ```
 
@@ -399,7 +399,7 @@ That is `CommandReused`, with HTTP status 409, and nothing was written. This is 
 The mistake that leads here most often is reading again before a retry. The hash includes `expectedPosition`, so a retry that first reads `current` and sends the newer position no longer matches the original request, even with the same changes:
 
 ```sh
-api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":90,"commandId":"docs-retry-1","changes":{":person/note":"Form received",":person/status":"Review"}}' \
+api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":90,"commandId":"docs-retry-1","changes":{":subject/note":"Form received",":subject/status":"Review"}}' \
   | jq -c '.error'
 ```
 
@@ -407,12 +407,12 @@ api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPo
 (output captured after the rename lands)
 ```
 
-`CommandReused` again. This is the playground's form of the rebuilt-retry mistake from the fingerprint section, and the fix is the same: keep the request you sent and resend it byte for byte.
+`CommandReused` again. This is the playground's form of the rebuilt-retry mistake from the fingerprint section, and the fix is the same: keep the request you sent and resend it with the original expected position and changes.
 
-One refusal in this section is safe to try on any playground, because the API checks the request before it does anything else. A playground command ID may contain only letters, digits, `:`, `_` and `-`, up to 100 characters. Send one with a space:
+The API checks a command ID before saving. A playground command ID may contain only letters, digits, `:`, `_` and `-`, up to 100 characters. Send one with a space:
 
 ```console
-$ api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"form 7f3a","changes":{":person/note":"Form received"}}' \
+$ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"form 7f3a","changes":{":subject/note":"Form received"}}' \
     | jq -c '.error'
 {"code":"InvalidInput","message":"Invalid request.commandId"}
 ```

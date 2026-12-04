@@ -22,7 +22,7 @@ const session = Effect.gen(function* () {
     {
       op: "assert",
       entityId: subject,
-      attribute: ":person/status",
+      attribute: ":subject/status",
       value: string("Review"),
       validFrom: day(1, 6),
     },
@@ -33,7 +33,7 @@ const session = Effect.gen(function* () {
   // #region decide
   const statusQuery: DatalogQuery = {
     find: ["?status"],
-    where: [[subject, ":person/status", "?status"]],
+    where: [[subject, ":subject/status", "?status"]],
   };
   const read = yield* store.queryAll(statusQuery, {
     basis: { validAt: day(2, 3) },
@@ -89,11 +89,11 @@ const session = Effect.gen(function* () {
   const before = yield* store.currentPosition();
   // Another part of the application saves at exactly the wrong moment.
   yield* store.transact([
-    { op: "retract-pattern", pattern: { entityId: subject, attribute: ":person/status" } },
+    { op: "retract-pattern", pattern: { entityId: subject, attribute: ":subject/status" } },
     {
       op: "assert",
       entityId: subject,
-      attribute: ":person/status",
+      attribute: ":subject/status",
       value: string("Active"),
       validFrom: day(2, 10),
     },

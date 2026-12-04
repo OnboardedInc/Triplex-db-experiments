@@ -15,7 +15,7 @@ const status = (n: number, value: string, validFrom = day(1, 6), validTo?: numbe
   ({
     op: "assert",
     entityId: subject(n),
-    attribute: ":person/status",
+    attribute: ":subject/status",
     value: string(value),
     validFrom,
     ...(validTo === undefined ? {} : { validTo }),
@@ -66,7 +66,7 @@ const apply = (entry: TransactionRecord) => {
 const inReview = () => {
   const now = Date.now();
   return [...copy.rows.values()]
-    .filter((row) => row.attribute === ":person/status" && row.value === "Review")
+    .filter((row) => row.attribute === ":subject/status" && row.value === "Review")
     .filter((row) => row.validFrom <= now && (row.validTo === undefined || now < row.validTo))
     .map((row) => short(row.subject))
     .sort();
@@ -202,7 +202,7 @@ const session = Effect.gen(function* () {
   // The copy keeps valid intervals, so it can answer for any date, not only today.
   const statusOn = (n: number, date: number) =>
     [...copy.rows.values()]
-      .filter((row) => row.subject === subject(n) && row.attribute === ":person/status")
+      .filter((row) => row.subject === subject(n) && row.attribute === ":subject/status")
       .filter((row) => row.validFrom <= date && (row.validTo === undefined || date < row.validTo))
       .map((row) => row.value);
   console.log("2020-01-20", statusOn(1, day(1, 20)), "2020-03-01", statusOn(1, day(3, 1)));

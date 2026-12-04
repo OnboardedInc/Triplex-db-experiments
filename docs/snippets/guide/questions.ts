@@ -10,8 +10,8 @@ const session = Effect.gen(function* () {
     statuses.flatMap((status, index) => {
       const entityId = EntityId.make(`acct/deep-1/pl:0000000${index + 1}`);
       return [
-        { op: "assert", entityId, attribute: ":person/status", value: string(status) },
-        { op: "assert", entityId, attribute: ":person/name", value: string(`Vexari ${index + 1}`) },
+        { op: "assert", entityId, attribute: ":subject/status", value: string(status) },
+        { op: "assert", entityId, attribute: ":subject/name", value: string(`Vexari ${index + 1}`) },
       ] as const;
     }),
   );
@@ -22,8 +22,8 @@ const session = Effect.gen(function* () {
     {
       find: ["?subject", "?name"],
       where: [
-        ["?subject", ":person/status", "Review"],
-        ["?subject", ":person/name", "?name"],
+        ["?subject", ":subject/status", "Review"],
+        ["?subject", ":subject/name", "?name"],
       ],
       orderBy: [{ variable: "?subject", direction: "asc" }],
     },
@@ -36,7 +36,7 @@ const session = Effect.gen(function* () {
   // #region count
   const counts = yield* store.queryAll({
     find: ["?status", "?subjects"],
-    where: [["?subject", ":person/status", "?status"]],
+    where: [["?subject", ":subject/status", "?status"]],
     aggregate: [["count", "?subject", "?subjects"]],
   });
   console.log(counts.results);
@@ -46,7 +46,7 @@ const session = Effect.gen(function* () {
   const malformed = yield* Effect.flip(
     store.queryAll({
       find: ["?status"],
-      where: [["?subject", ":person/status", "?status"]],
+      where: [["?subject", ":subject/status", "?status"]],
       aggregate: [["count", "?subject", "?subjects"]],
     }),
   );

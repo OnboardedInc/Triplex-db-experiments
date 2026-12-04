@@ -4,7 +4,7 @@
 set -euo pipefail
 api()  { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4186/api/$1"; }
 tool() { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4187/api/tools/$1"; }
-S='{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}'
+S='{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}'
 
 # Values in the playground: the task's facts with their types (Console read_entity)
 tool read_entity '{"entity":"acct/deep-1/pl:00000001/placement:1/task:1"}' \

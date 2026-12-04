@@ -77,7 +77,7 @@ On the fresh small data set, `current` for `acct/deep-1/pl:00000001` returns the
 ## Save and receipt recovery
 
 1. Send `POST /api/save` with the subject, the position returned by `current` as `expectedPosition`, and a new `commandId` for each intended save.
-2. Set `changes`, for example `{":person/note":"Synthetic-gate-edit",":person/status":"Review"}`. The playground's own live check, `examples/playground/live-gate.ts`, sends this save to a fresh playground and gets both values back in `records`, with the save's receipt at position `90`.
+2. Set `changes`, for example `{":subject/note":"Synthetic-gate-edit",":subject/status":"Review"}`. The playground's own live check, `examples/playground/live-gate.ts`, sends this save to a fresh playground and gets both values back in `records`, with the save's receipt at position `90`.
 3. Send the same JSON again to recover the receipt. To see both replies together, use `POST /api/duplicate` with a fresh `commandId` and the latest `expectedPosition`. The live check gets `duplicate: false` and `duplicate: true` with the same receipt at position `91`.
 
 Each field of the request and the receipt is explained in [Saves and receipts](/saves-and-receipts).

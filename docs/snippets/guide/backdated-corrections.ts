@@ -28,7 +28,7 @@ const storeWithClock = KvTriples.layerBackend.pipe(
 
 // #region helpers
 const subject = EntityId.make("acct/deep-1/pl:00000001");
-const rateAttribute = ":person/hourly-rate-cents";
+const rateAttribute = ":subject/hourly-rate-cents";
 
 // A moment in 2020 (UTC) in milliseconds, and back again for printing.
 const at = (month: number, date: number, hour = 0, minute = 0) =>

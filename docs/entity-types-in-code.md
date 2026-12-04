@@ -679,7 +679,7 @@ Everything on this page is an SDK call your own code makes. The other way to do 
 |                                   | In code (this page)                                            | At runtime, in the Console                                              |
 | --------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | Who changes the rules             | Engineers, in a pull request                                   | Operators, or customers defining their own record types                 |
-| When a change takes effect        | After a deploy creates and publishes the version               | When someone presses **Create version** and then **Publish version**, with no deploy |
+| When a change takes effect        | After a deploy creates and publishes the version               | When someone publishes the version, either with **Also publish this version** when creating it or with **Publish version** afterwards |
 | What checks a value               | The TypeScript compiler, and `TypeSchema` for outside input    | The Console's `create_entity`, before it saves                          |
 | What a new version contains       | The full list of types your code builds it from               | The version `test` points at, with one type replaced                    |
 | Changing an attribute's value type | Allowed; the old facts keep their old type                    | Refused with `AttributeTypeFixed`                                       |

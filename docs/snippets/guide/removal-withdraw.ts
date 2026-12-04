@@ -13,7 +13,7 @@ const session = Effect.gen(function* () {
     {
       op: "assert",
       entityId: subject,
-      attribute: ":person/protected-code",
+      attribute: ":subject/protected-code",
       value: string("AB-123-456"),
     },
   ]);

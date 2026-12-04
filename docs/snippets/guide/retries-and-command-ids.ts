@@ -10,7 +10,7 @@ const fact = (attribute: string, value: string) =>
   ({ op: "assert", entityId: subject, attribute, value: string(value) }) as const;
 
 // The form submission our handler saves: a status and a note, in one save.
-const form = [fact(":person/status", "Review"), fact(":person/note", "Form received")];
+const form = [fact(":subject/status", "Review"), fact(":subject/note", "Form received")];
 
 // The current text values of one field of subject 1.
 const values = (attribute: string) =>
@@ -38,7 +38,7 @@ const withoutCommandIds = Effect.gen(function* () {
   const lost = yield* Effect.flip(replyLost(store.transact(form)));
   console.log(lost._tag);
   const retry = yield* store.transact(form);
-  console.log(retry.position, yield* values(":person/note"));
+  console.log(retry.position, yield* values(":subject/note"));
   // #endregion no-id
 
   // #region no-id-journal
@@ -51,12 +51,12 @@ const withoutCommandIds = Effect.gen(function* () {
   // #region new-id-per-attempt
   // The mistake: a fresh command ID made inside the code that sends.
   const sendNote = () =>
-    store.transact([fact(":person/note", "Called back")], {
+    store.transact([fact(":subject/note", "Called back")], {
       commandId: `note-${crypto.randomUUID()}`,
     });
   yield* Effect.flip(replyLost(sendNote()));
   const resent = yield* sendNote();
-  console.log(resent.position, yield* values(":person/note"));
+  console.log(resent.position, yield* values(":subject/note"));
   // #endregion new-id-per-attempt
 });
 
@@ -70,7 +70,7 @@ const session = Effect.gen(function* () {
   const retry = yield* Effect.flip(send);
   console.log(retry._tag);
   console.log(retry.message);
-  console.log(yield* values(":person/note"), yield* store.currentPosition());
+  console.log(yield* values(":subject/note"), yield* store.currentPosition());
   // #endregion with-id
 
   // #region save-once
@@ -98,7 +98,7 @@ const session = Effect.gen(function* () {
   // #endregion save-once-run
 
   // #region never-sent
-  const checked = [fact(":person/note", "Form checked")];
+  const checked = [fact(":subject/note", "Form checked")];
   // This time the request fails before it reaches the store.
   const neverSent = yield* Effect.flip(
     Effect.andThen(Effect.fail(new Timeout()), saveOnce(checked, "form-8b21")),
@@ -120,9 +120,9 @@ const session = Effect.gen(function* () {
   // #endregion lookup
 
   // #region different-body
-  const rejected = [fact(":person/status", "Review"), fact(":person/note", "Form rejected")];
+  const rejected = [fact(":subject/status", "Review"), fact(":subject/note", "Form rejected")];
   console.log(yield* saveOnce(rejected, "form-7f3a"));
-  console.log(yield* values(":person/note"));
+  console.log(yield* values(":subject/note"));
   // #endregion different-body
 
   // #region fingerprint
@@ -154,7 +154,7 @@ const session = Effect.gen(function* () {
   // #endregion fingerprint
 
   // #region fingerprint-run
-  const approved = [fact(":person/note", "Form approved")];
+  const approved = [fact(":subject/note", "Form approved")];
   console.log(yield* saveOnceChecked(approved, "form-9c40"));
   console.log(yield* saveOnceChecked(approved, "form-9c40"));
   const reused = yield* Effect.flip(saveOnceChecked(rejected, "form-9c40"));
@@ -163,7 +163,7 @@ const session = Effect.gen(function* () {
 
   // #region fingerprint-rebuilt
   // The note carries the time the operations were built.
-  const stamped = () => [fact(":person/note", `Form approved at ${new Date().toISOString()}`)];
+  const stamped = () => [fact(":subject/note", `Form approved at ${new Date().toISOString()}`)];
   const firstAttempt = stamped();
   console.log(yield* saveOnceChecked(firstAttempt, "form-b7e2"));
   yield* Effect.sleep("10 millis"); // the retry goes out a moment later
@@ -177,7 +177,7 @@ const session = Effect.gen(function* () {
   // #region double-click
   const before = yield* store.currentPosition();
   const click = store
-    .transact([fact(":person/note", "Clicked twice")], { commandId: "form-d1c2" })
+    .transact([fact(":subject/note", "Clicked twice")], { commandId: "form-d1c2" })
     .pipe(
       Effect.map((receipt) => `committed at ${receipt.position}`),
       Effect.catchTag("CommandAlreadyCommittedError", (refused) => Effect.succeed(refused._tag)),
@@ -190,9 +190,9 @@ const session = Effect.gen(function* () {
   const read = yield* store.entity(subject);
   const edit = [
     ...read
-      .filter((item) => item.attribute === ":person/note")
+      .filter((item) => item.attribute === ":subject/note")
       .map((item) => ({ op: "retract", id: item.id }) as const),
-    fact(":person/note", "Form approved by the reviewer"),
+    fact(":subject/note", "Form approved by the reviewer"),
   ];
   const guarded = (commandId: string) =>
     store.transact(edit, {
@@ -203,12 +203,12 @@ const session = Effect.gen(function* () {
     });
   yield* Effect.flip(replyLost(guarded("form-e5f6")));
   // Someone else changes the role before the retry goes out.
-  yield* store.transact([fact(":person/role", "Lead")]);
+  yield* store.transact([fact(":subject/role", "Lead")]);
   const resend = yield* Effect.flip(guarded("form-e5f6"));
   console.log(resend._tag);
   if (resend._tag === "CommandAlreadyCommittedError") {
     const first = yield* store.transaction(resend.transactionId);
-    console.log(first?.position, yield* values(":person/note"));
+    console.log(first?.position, yield* values(":subject/note"));
   }
   // #endregion stale-retry
 
@@ -222,7 +222,7 @@ const session = Effect.gen(function* () {
   const busy = EntityId.make("acct/deep-1/pl:00000003");
   for (let i = 0; i < 1000; i++) {
     yield* store.transact([
-      { op: "assert", entityId: busy, attribute: ":person/note", value: string(`Log-${i}`) },
+      { op: "assert", entityId: busy, attribute: ":subject/note", value: string(`Log-${i}`) },
     ]);
   }
   console.log(yield* store.currentPosition(), yield* saveOnce(form, "form-7f3a"));
@@ -232,7 +232,7 @@ const session = Effect.gen(function* () {
   const second = EntityId.make("acct/deep-1/pl:00000002");
   const elsewhere = yield* Effect.flip(
     store.transact(
-      [{ op: "assert", entityId: second, attribute: ":person/note", value: string("Form received") }],
+      [{ op: "assert", entityId: second, attribute: ":subject/note", value: string("Form received") }],
       { commandId: "form-7f3a" },
     ),
   );

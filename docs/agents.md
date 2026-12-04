@@ -74,19 +74,19 @@ Each row is one way for a client to reach the gateway. The first two go through 
 
 1. List the tools with `tools/list`. The input schema in the reply lists the fields that each
    tool accepts. The live playground returned 13 actions and the Console returned 27 tools.
-2. Call `current` on either playground connection with these arguments. The `personId` field
+2. Call `current` on either playground connection with these arguments. The `subjectId` field
    holds the subject ID.
 
    ```json
-   { "accountId": "deep-1", "personId": "acct/deep-1/pl:00000001" }
+   { "accountId": "deep-1", "subjectId": "acct/deep-1/pl:00000001" }
    ```
 
-3. Check `structuredContent.ok`, `structuredContent.position` and the `:person/note` row in
+3. Check `structuredContent.ok`, `structuredContent.position` and the `:subject/note` row in
    `structuredContent.records`. A refused call sets `isError` and includes an error code.
 4. Call `read_subject` on Console MCP to read the same note by its root record ID.
 
    ```json
-   { "root": "acct/deep-1/pl:00000001", "attribute": ":person/note" }
+   { "root": "acct/deep-1/pl:00000001", "attribute": ":subject/note" }
    ```
 
 5. Find the note in `facts` in the Console's JSON text reply. Keep the returned `position` and
@@ -95,7 +95,7 @@ Each row is one way for a client to reach the gateway. The first two go through 
 ## A save through playground MCP and receipt recovery
 
 1. Read `current`. Send its `position` as `expectedPosition` to `save` with a new `commandId`
-   and your `changes`. The lab run saved `{":person/note":"MCP docs note"}`.
+   and your `changes`. The lab run saved `{":subject/note":"MCP docs note"}`.
 2. Check `structuredContent.ok` and the saved note in `structuredContent.records`. Keep
    `structuredContent.receipt`. Its `txId` identifies the save, and its `position` is the save's
    number in the commit sequence.
@@ -116,7 +116,7 @@ Each row is one way for a client to reach the gateway. The first two go through 
 ```json
 {
   "entity": "acct/deep-1/pl:00000001",
-  "changes": { ":person/note": "Console MCP docs note" }
+  "changes": { ":subject/note": "Console MCP docs note" }
 }
 ```
 

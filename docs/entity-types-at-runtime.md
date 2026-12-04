@@ -111,7 +111,7 @@ The SDK checks the shape of a name and nothing more. Try an attribute key with a
 accepted
 ```
 
-Both were accepted. `:certification/issued_on` is a valid keyword for the SDK, and the SDK reserves no namespaces. The Console refuses both: its keys allow only lowercase letters, digits and hyphens, and `:subject/` is one of the namespaces it reserves. The Console's full list is under [Names the Console refuses](#names-the-console-refuses). If your product lets customers name their own attributes, decide on rules like these and check them before you call the SDK.
+Both were accepted. `:certification/issued_on` is a valid keyword for the SDK, and the SDK reserves no namespaces. The Console refuses both examples. It allows lowercase letters, digits and hyphens in keys, and it reserves `:subject/account`. The Console's full list is under [Names the Console refuses](#names-the-console-refuses). If your product lets customers name their own attributes, decide on rules like these and check them before you call the SDK.
 
 ## Create a version on test
 
@@ -214,7 +214,7 @@ Publishing is one call, `config.setRef("live", id)`. Publish `certifications-1`,
 <<< @/snippets/guide/entity-types-at-runtime-http.ts#publish
 
 ```text
-201 {"id":"certification:01M8Z1FVT283C0QYF9Y9SMRDFS","type":"Certification","attributes":{":certification/expires":"2027-06-30",":certification/name":"Forklift",":certification/status":"valid"}}
+201 {"id":"certification:01M8Z5KFDPE77RV83FEZCZ06QK","type":"Certification","attributes":{":certification/expires":"2027-06-30",":certification/name":"Forklift",":certification/status":"valid"}}
 [ 'get', 'post' ]
 ```
 
@@ -268,7 +268,7 @@ Back in the REST file, create `certifications-2`, publish it, and save a certifi
 <<< @/snippets/guide/entity-types-at-runtime-http.ts#next
 
 ```text
-201 {"id":"certification:01M8Z1FVVRBQQAV1MENR8P22YG","type":"Certification","attributes":{":certification/issuer":"Red Cross",":certification/name":"First aid",":certification/status":"pending"}}
+201 {"id":"certification:01M8Z5KFF6DSV9V9CFXSTF54A7","type":"Certification","attributes":{":certification/issuer":"Red Cross",":certification/name":"First aid",":certification/status":"pending"}}
 ```
 
 The request that was refused in the last section is accepted now, by the same handler, one commit after publishing. You might wonder what happened to the Forklift certification, which was saved before issuers existed. Read it:
@@ -276,7 +276,7 @@ The request that was refused in the last section is accepted now, by the same ha
 <<< @/snippets/guide/entity-types-at-runtime-http.ts#old-record
 
 ```text
-200 {"id":"certification:01M8Z1FVT283C0QYF9Y9SMRDFS","type":"Certification","attributes":{":certification/expires":"2027-06-30",":certification/name":"Forklift",":certification/status":"valid"}}
+200 {"id":"certification:01M8Z5KFDPE77RV83FEZCZ06QK","type":"Certification","attributes":{":certification/expires":"2027-06-30",":certification/name":"Forklift",":certification/status":"valid"}}
 ```
 
 It is exactly as it was. There was no migration to run against it and no default to backfill, because a record that never had an optional attribute is complete without it. Adding an optional attribute costs the records you already have nothing. A new required attribute is different, and [Manage entity types in code](/entity-types-in-code#publishing-the-next-version) shows how saves to older records behave then.
@@ -288,7 +288,7 @@ Say the issuer turns out to be a mistake, and you want the rules of `certificati
 <<< @/snippets/guide/entity-types-at-runtime-http.ts#back
 
 ```text
-200 {"id":"certification:01M8Z1FVVRBQQAV1MENR8P22YG","type":"Certification","attributes":{":certification/name":"First aid",":certification/status":"pending"}}
+200 {"id":"certification:01M8Z5KFF6DSV9V9CFXSTF54A7","type":"Certification","attributes":{":certification/name":"First aid",":certification/status":"pending"}}
 :certification/issuer :certification/name :certification/status
 ```
 
@@ -301,7 +301,7 @@ While `certifications-1` is published, clients keep saving. A replace, `PUT`, se
 <<< @/snippets/guide/entity-types-at-runtime-http.ts#replace-old
 
 ```text
-200 {"id":"certification:01M8Z1FVT283C0QYF9Y9SMRDFS","type":"Certification","attributes":{":certification/expires":"2027-06-30",":certification/name":"Forklift",":certification/status":"expired"}}
+200 {"id":"certification:01M8Z5KFDPE77RV83FEZCZ06QK","type":"Certification","attributes":{":certification/expires":"2027-06-30",":certification/name":"Forklift",":certification/status":"expired"}}
 409 {"code":"constraint_violation","message":"Transaction would introduce or worsen 4 graph constraint violations","path":"$[\":certification/name\"]"}
 ```
 
@@ -312,7 +312,7 @@ Publish `certifications-2` again, and First aid comes back with its issuer, and 
 <<< @/snippets/guide/entity-types-at-runtime-http.ts#back-again
 
 ```text
-200 {"id":"certification:01M8Z1FVVRBQQAV1MENR8P22YG","type":"Certification","attributes":{":certification/issuer":"Red Cross",":certification/name":"First aid",":certification/status":"pending"}}
+200 {"id":"certification:01M8Z5KFF6DSV9V9CFXSTF54A7","type":"Certification","attributes":{":certification/issuer":"Red Cross",":certification/name":"First aid",":certification/status":"pending"}}
 ```
 
 ### Which version each save was checked under
@@ -337,7 +337,7 @@ One change behaves differently from the others. [Entity types and versions](/ent
 ```text
 10 [ 'attribute :certification/expires', 'entity-schema Certification' ]
 409 {"code":"data_shape_conflict","message":"Stored string value is incompatible with configured number storage","path":"$.attributes[\":certification/expires\"]"}
-200 {"id":"certification:01M8Z1FVVRBQQAV1MENR8P22YG","type":"Certification","attributes":{":certification/issuer":"Red Cross",":certification/name":"First aid",":certification/status":"pending"}}
+200 {"id":"certification:01M8Z5KFF6DSV9V9CFXSTF54A7","type":"Certification","attributes":{":certification/issuer":"Red Cross",":certification/name":"First aid",":certification/status":"pending"}}
 409 data_shape_conflict
 ```
 
@@ -346,7 +346,7 @@ The SDK committed the version at position 10 without complaint. Once it was publ
 <<< @/snippets/guide/entity-types-at-runtime-http.ts#retype-back
 
 ```text
-200 {"id":"certification:01M8Z1FVT283C0QYF9Y9SMRDFS","type":"Certification","attributes":{":certification/expires":"2027-06-30",":certification/name":"Forklift",":certification/status":"expired"}}
+200 {"id":"certification:01M8Z5KFDPE77RV83FEZCZ06QK","type":"Certification","attributes":{":certification/expires":"2027-06-30",":certification/name":"Forklift",":certification/status":"expired"}}
 ```
 
 That is why the Console refuses this change with `AttributeTypeFixed`, and why you should refuse it too when you define types from the SDK. Keep an attribute's value type for its whole life. When a value needs a new type, give it a new key, such as `:certification/expires-at`, and save the values under that key.
@@ -357,10 +357,10 @@ The Console does the same steps from its pages and its tools, on the playground'
 
 ```console
 $ tool list_entity_types '{}' | jq -c '{refs, types, note}'
-{"refs":{"test":null,"live":null},"types":[],"note":"No release on live yet. Define the first entity type."}
+{"refs":{"test":null,"live":null},"types":[],"note":"No configuration version on live yet. Define the first entity type."}
 ```
 
-`test` and `live` point at nothing, so on a fresh playground the Console has no version and no type. The note keeps an older word: a "release" in a Console reply is a configuration version. (The playground's own versions, which we read in [Applying a policy to an account](#applying-a-policy-to-an-account), are reached through a name per account that the Console does not follow.)
+`test` and `live` point at nothing, so on a fresh playground the Console has no version and no type. The playground's own versions, which we read in [Applying a policy to an account](#applying-a-policy-to-an-account), are reached through a name per account that the Console does not follow.
 
 Try to define a type from your terminal:
 
@@ -373,7 +373,7 @@ Refused with HTTP 403 before the Console read the body, so nothing was written. 
 
 ### Create a version
 
-Open **Entity types** in the sidebar and press **New entity type**. The form asks for a name and one row per attribute, with its key, its value type, and whether it is required, holds many values, or is unique. An enum row asks for its values and a reference row for the type it points at. Below the rows are a label for the version and a switch that publishes the version as soon as it is created. The switch starts on; turn it off to leave the new version on `test`. Before you press **Create version**, the form lists what will be committed: which attributes are new, which are already in the version on `test`, and which other types carry over unchanged. A section under that list shows the exact tool call the form will send.
+Open **Entity types** in the sidebar and press **+ New entity type**. The form asks for a name and one row per attribute, with its key, its value type, and whether it is required, holds many values, or is unique. An enum row asks for its values and a reference row for the type it points at. Below the rows are **Version label** and **Also publish this version**. The switch starts on. Turn it off to leave the new version on `test`. Before you press **Create version**, **What the version will contain** lists new attributes, attributes already in the version on `test`, and types that carry over unchanged. A section under that list shows the exact tool call the form will send.
 
 Creating a version from the Console is one tool call, `define_entity_type`, which defines one type and creates a version that contains it. The page sends this:
 
@@ -404,23 +404,23 @@ Three things differ from the SDK session above. The first version the Console cr
 
 ### Inspect and compare
 
-The **Configuration** page lists every version, newest first, with where `test` and `live` point and the types each version contains. Its tool is `list_releases`, which keeps an older name for versions:
+The **Versions** tab on the **Configuration** page shows versions newest first, the versions selected by `test` and `live`, and the types each version contains. Its tool is `list_releases`, which keeps an older name for versions:
 
 ```text
 (output captured after the rename lands)
 ```
 
-`describe_entity_type` with `"ref": "test"` shows a type as the version on `test` defines it: its attributes, the rules generated from them, and for each rule whether the Console checks it on this database. **Compare** on a version's row, or `list_releases` with two configuration version IDs in `compare`, lists what changed between them, the same list `changesBetween` gave us.
+`describe_entity_type` with `"ref": "test"` shows a type as the version on `test` defines it: its attributes, the rules generated from them, and for each rule whether the Console checks it on this database. **Compare** on an inactive version's row compares it with the published version. Give `list_releases` two configuration version IDs in `compare` to choose both versions. The result lists the same changes as `changesBetween`.
 
 ### Publish a version
 
-**Publish version** on a version's row asks you to confirm, and names the version `live` points at now and the types the new one contains. Publishing is one tool call, `move_live`; the tool keeps an older name, and so does its `snapshotId` argument, which takes the configuration version ID:
+**Publish version** on a version's row asks you to confirm. The dialog names the version new typed saves will use and the types it contains. Publishing is one tool call, `move_live`. Give it the configuration version ID as `versionId`. It also accepts `snapshotId`.
 
 ```text
 (output captured after the rename lands)
 ```
 
-`move_live` refuses an ID that is not in the list with `UnknownRelease`, and a version that `live` already names with `AlreadyLive`. To publish an earlier version again, press **Publish version** on its row; the call is the same with an earlier ID, and nothing else changes.
+`move_live` refuses an ID that is not in the list with `UnknownRelease`, and a version that `live` already names with `AlreadyLive`. To publish a previously published version again, press **Publish this version again** on its row. The call is the same with that version's ID. The currently published version has no publish button.
 
 ### Create records
 
@@ -434,7 +434,7 @@ The Console numbers records within their type and account, so the first certific
 
 ```console
 $ tool list_entities '{"type":"Certification","account":"deep-1"}' | jq -c '.error'
-{"code":"NoRelease","message":"No release on live yet. Define an entity type first."}
+{"code":"NoRelease","message":"No published configuration version yet. Define an entity type first."}
 ```
 
 ### Names the Console refuses
@@ -447,9 +447,9 @@ The Console checks names more strictly than the SDK, because its records share I
 | `Reserved`           | The type name is `Subject`.                                                                                          | Subject is the starter type; its definition follows the loader's data                                                           |
 | `Reserved`           | The name's lowercase form is an ID prefix of the imported data: `Pl`, `Wk`, `I9`, `Sec`, `Doc`, `Page`, `Directory`. | Page would number its entities like the loader's page entities                                                                  |
 | `InvalidInput`       | An attribute key is not a lowercase keyword made of letters, digits and hyphens.                                     | :certification/issued_on: an attribute key is a lowercase keyword such as :review/outcome                                       |
-| `Reserved`           | An attribute key starts with `:_`, `:subject/`, `:tenant/`, `:triplex`, `:f/`, `:db/` or `:console/`.                | :subject/owner: attributes beginning :_, :subject/, :tenant/, :triplex, :f/, :db/ or :console/ are reserved                     |
+| `Reserved`           | An attribute key is `:subject/account` or `:subject/member`, or starts with `:_`, `:tenant/`, `:triplex`, `:f/`, `:db/` or `:console/`. | :subject/account: :subject/account, :subject/member and attributes beginning :_, :tenant/, :triplex, :f/, :db/ or :console/ are reserved |
 | `AttributeTypeFixed` | An attribute that exists asks for a different value type.                                                            | :certification/expires already exists with another value type; in Triplex the attribute owns its type. Add a new attribute key. |
-| `UnknownType`        | A `ref` attribute points at a type that is not in the version.                                                       | :certification/holder: refTarget Worker is not a type in the release, followed by the known types in brackets                   |
+| `UnknownType`        | A `ref` attribute points at a type that is not in the version.                                                       | :certification/holder: refTarget Worker is not a type in the version, followed by the known types in parentheses                   |
 | `InvalidInput`       | A type has no attributes, or more than 40.                                                                           | A type has 1 to 40 attributes                                                                                                   |
 | `InvalidInput`       | The same attribute key appears twice.                                                                                | :certification/name appears twice                                                                                               |
 | `InvalidInput`       | An `enumOf` attribute has no values, more than 64, or a value longer than 100 characters.                            | :certification/status: an enum needs 1 to 64 values of 1 to 100 characters                                                      |
@@ -493,18 +493,18 @@ One run of the action does three things:
 Every answer of a run is calculated from the facts at its policy activation position, however long the background job takes. The playground applied two policies to `deep-1` while it loaded. Here is the reply it kept from the second:
 
 ```console
-$ api accounts '{}' | jq -c '.firstRelease | {label: .schema.label, releaseId, receipt: .receipt.position, position, records, progress: .progress.state}'
-{"label":"Circuit 2","releaseId":"sha256-24947946a45f4d477f16885ffada3d8bdcfacb23cd69930019b94ef9e53167c2-77","receipt":77,"position":78,"records":[{"personId":"acct/deep-1/pl:00000001","status":"Review","decision":"Clear"}],"progress":"complete"}
+$ api accounts '{}' | jq -c '.firstRelease | {label: .schema.label, policyRunId, activationPosition, lastAnswerWritePosition, receipt: .receipt.position, records, progress: .progress.state}'
+{"label":"Circuit 2","policyRunId":"sha256-5d0d2ec0d94d5e98b57bff8c923fc097c9107de46ee61d6eb206bdb5a161e189-77","activationPosition":77,"lastAnswerWritePosition":78,"receipt":77,"records":[{"subjectId":"acct/deep-1/pl:00000001","status":"Review","decision":"Clear"}],"progress":"complete"}
 ```
 
-`releaseId` is the **policy run ID**: the configuration version ID, a hyphen, and the policy activation position. `receipt` is that position, 77. `position` is the last answer write position, 78. `Circuit 2` flags subjects that are `Active`, and subject 1 is `Review`, so its answer is `Clear`. The same reply records how long the first answer took and how far the background job got:
+`policyRunId` joins the configuration version ID and the policy activation position with a hyphen. `activationPosition` and the position in the receipt are both 77. `lastAnswerWritePosition` is 78. `Circuit 2` flags subjects that are `Active`, and subject 1 is `Review`, so its answer is `Clear`. The same reply records how long the first answer took and how far the background job got:
 
 ```console
 $ api accounts '{}' | jq -c '.firstRelease | {firstAnswerMs: (.firstAnswerMs | floor), progress: (.progress | {state, written, total})}'
-{"firstAnswerMs":65,"progress":{"state":"complete","written":16,"total":16}}
+{"firstAnswerMs":49,"progress":{"state":"complete","written":16,"total":16}}
 ```
 
-The first answer came back after 65 milliseconds, and all 16 answers are stored. [Entity types and versions](/entity-types-and-versions#test-and-live) read the two activation commits, at positions 61 and 77, and the name `playground-deep-1` each of them moved. The feed also holds the commit of answers that follows each one:
+In this run the first answer came back after 49 milliseconds, and all 16 answers are stored. [Entity types and versions](/entity-types-and-versions#test-and-live) read the two activation commits, at positions 61 and 77, and the name `playground-deep-1` each of them moved. The feed also holds the commit of answers that follows each one:
 
 ```console
 $ for p in 60 76; do tool change_feed "{\"after\":$p,\"limit\":2}" | jq -c '.transactions[] | {position, actor, totalChanges}'; done
@@ -528,17 +528,17 @@ This is the per-account pattern from [Which account a definition belongs to](#wh
 
 ### Answers from both runs
 
-The `release` action reads one subject's answer from a run; like `/api/publish`, its name is older than the names on this page. It takes the account, the subject and a policy run ID. Ask for subject 1 under both runs; the first command takes the second run's ID from `accounts`, and the run before it is built from the feed:
+The `release` action reads one subject's answer from a run; like `/api/publish`, its name is older than the names on this page. It takes the account, the subject and `policyRunId`. It also accepts `releaseId`. Ask for subject 1 under both runs; the first command takes the second run's ID from `accounts`, and the run before it is built from the feed:
 
 ```console
-$ R2=$(api accounts '{}' | jq -r '.firstRelease.releaseId')
-$ api release "$(jq -c --arg r "$R2" '. + {releaseId: $r}' <<<"$S")" | jq -c '{records, receipt: .receipt.position, position, progress: (.progress | {state, written, total})}'
-{"records":[{"personId":"acct/deep-1/pl:00000001","status":"Review","decision":"Clear"}],"receipt":77,"position":78,"progress":{"state":"complete","written":16,"total":16}}
+$ R2=$(api accounts '{}' | jq -r '.firstRelease.policyRunId')
+$ api release "$(jq -c --arg r "$R2" '. + {policyRunId: $r}' <<<"$S")" | jq -c '{records, activationPosition, lastAnswerWritePosition, progress: (.progress | {state, written, total})}'
+{"records":[{"subjectId":"acct/deep-1/pl:00000001","status":"Review","decision":"Clear"}],"activationPosition":77,"lastAnswerWritePosition":78,"progress":{"state":"complete","written":16,"total":16}}
 $ R1=$(tool change_feed '{"after":60,"limit":1}' | jq -r '.transactions[0] | "\(.configSnapshot)-\(.position)"')
 $ echo "$R1"
-sha256-2061762c45e0d06e0e0e7d9a0660094bf7519e90239ee23b3cfd02b78a1f7be0-61
-$ api release "$(jq -c --arg r "$R1" '. + {releaseId: $r}' <<<"$S")" | jq -c '{label: .schema.label, records, receipt: .receipt.position, position}'
-{"label":"Circuit 1","records":[{"personId":"acct/deep-1/pl:00000001","status":"Review","decision":"Review required"}],"receipt":61,"position":62}
+sha256-48a88ba91ad4ca3789bc76e646036bd8326f86d36e2516a0714b86b5583d089f-61
+$ api release "$(jq -c --arg r "$R1" '. + {policyRunId: $r}' <<<"$S")" | jq -c '{label: .schema.label, records, activationPosition, lastAnswerWritePosition}'
+{"label":"Circuit 1","records":[{"subjectId":"acct/deep-1/pl:00000001","status":"Review","decision":"Review required"}],"activationPosition":61,"lastAnswerWritePosition":62}
 ```
 
 Same subject, same status, two answers. `Circuit 1` flags `Review`, so under it subject 1 is `Review required`. The second run did not overwrite the first run's answers; both stay readable, each with its own two positions.
@@ -546,14 +546,14 @@ Same subject, same status, two answers. `Circuit 1` flags `Review`, so under it 
 Subject 2 shows what the policy activation position is for. Its answers under both runs come first, then the save that changed its status, then its status at position 77 and now:
 
 ```console
-$ for r in "$R1" "$R2"; do api release "$(jq -c --arg r "$r" '. + {releaseId: $r, personId: "acct/deep-1/pl:00000002"}' <<<"$S")" | jq -c '.records[0]'; done
-{"personId":"acct/deep-1/pl:00000002","status":"Active","decision":"Clear"}
-{"personId":"acct/deep-1/pl:00000002","status":"Active","decision":"Review required"}
-$ api history '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000002"}' | jq -c '.records[] | select(.position == 85) | {position, status: [.changes[] | select(.attribute == ":person/status") | {op, value: .value.value}]}'
+$ for r in "$R1" "$R2"; do api release "$(jq -c --arg r "$r" '. + {policyRunId: $r, subjectId: "acct/deep-1/pl:00000002"}' <<<"$S")" | jq -c '.records[0]'; done
+{"subjectId":"acct/deep-1/pl:00000002","status":"Active","decision":"Clear"}
+{"subjectId":"acct/deep-1/pl:00000002","status":"Active","decision":"Review required"}
+$ api history '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000002"}' | jq -c '.records[] | select(.position == 85) | {position, status: [.changes[] | select(.attribute == ":subject/status") | {op, value: .value.value}]}'
 {"position":85,"status":[{"op":"retract","value":"Active"},{"op":"assert","value":"Active"},{"op":"assert","value":"Review"}]}
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000002","position":77,"validAt":1581379200000}' | jq -c '{position, status: [.records[] | select(.attribute == ":person/status") | .value]}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000002","position":77,"validAt":1581379200000}' | jq -c '{position, status: [.records[] | select(.attribute == ":subject/status") | .value]}'
 {"position":77,"status":["Active"]}
-$ api current '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000002"}' | jq -c '{position, status: [.records[] | select(.attribute == ":person/status") | .value]}'
+$ api current '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000002"}' | jq -c '{position, status: [.records[] | select(.attribute == ":subject/status") | .value]}'
 {"position":89,"status":["Review"]}
 ```
 
@@ -597,14 +597,14 @@ Follow each dashed line down to the subject 2 row. Both cross it inside the `Act
 A run of your own changes the playground, so it is written out here for a playground you can change. Name a subject, a label and a `reviewStatus`:
 
 ```sh
-api publish '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","label":"Circuit gate","reviewStatus":"Review"}'
+api publish '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","label":"Circuit gate","reviewStatus":"Review"}'
 ```
 
 ```text
 (output captured after the rename lands)
 ```
 
-The reply has the same shape as the one `accounts` kept, with `progress.state` at `writing` and `written` at 0. Poll `release` with the new policy run ID until the state changes. The table lists the three states and what each one tells you:
+The reply has the same shape as the one `accounts` kept, with `progress.state` at `writing` and `written` at 0. The last answer write position is `null` until a batch is stored. Poll `release` with `policyRunId` until the state changes. The table lists the three states and what each one tells you:
 
 | `progress.state` | What it means                                                          |
 | ---------------- | ---------------------------------------------------------------------- |
@@ -617,14 +617,14 @@ The reply has the same shape as the one `accounts` kept, with `progress.state` a
 Two mistakes are common. Asking one account about another account's run is refused with HTTP 404, and so is a run ID that does not exist:
 
 ```console
-$ api release "{\"accountId\":\"wide-2\",\"personId\":\"acct/wide-2/pl:00000001\",\"releaseId\":\"$R2\"}" | jq -c '.error'
-{"code":"ReleaseNotFound","message":"Choose a release from this account"}
+$ api release "{\"accountId\":\"wide-2\",\"subjectId\":\"acct/wide-2/pl:00000001\",\"policyRunId\":\"$R2\"}" | jq -c '.error'
+{"code":"ReleaseNotFound","message":"Choose a policy run from this account"}
 ```
 
 The fix is to ask the account the run belongs to; its ID is in the account's own `accounts` reply or in the feed. The other mistake is a `reviewStatus` the playground does not use. It accepts only `Active` and `Review`, and checks this before anything runs, so the head does not move:
 
 ```console
-$ api publish '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","label":"Circuit gate","reviewStatus":"Pending"}' | jq -c '.error'
+$ api publish '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","label":"Circuit gate","reviewStatus":"Pending"}' | jq -c '.error'
 {"code":"InvalidInput","message":"Invalid request.reviewStatus"}
 $ api accounts '{}' | jq -c '{position}'
 {"position":89}

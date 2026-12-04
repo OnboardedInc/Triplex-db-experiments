@@ -13,7 +13,7 @@ const statusFact = (value: string, validFrom: number, validTo?: number) =>
   ({
     op: "assert",
     entityId: subject,
-    attribute: ":person/status",
+    attribute: ":subject/status",
     value: string(value),
     validFrom,
     ...(validTo === undefined ? {} : { validTo }),
@@ -28,7 +28,7 @@ const session = Effect.gen(function* () {
   const status = (basis?: TemporalBasis) =>
     Effect.map(store.entity(subject, basis), (facts) =>
       facts
-        .filter((fact) => fact.attribute === ":person/status")
+        .filter((fact) => fact.attribute === ":subject/status")
         .map((fact) => (fact.value.type === "string" ? fact.value.value : fact.value.type)),
     );
   // #endregion reader

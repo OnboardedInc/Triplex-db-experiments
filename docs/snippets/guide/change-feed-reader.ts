@@ -7,7 +7,7 @@ const session = Effect.gen(function* () {
   const store = yield* Triples;
   for (const number of [1, 2, 3, 4, 5]) {
     yield* store.transact(
-      [{ op: "assert", entityId: subject(number), attribute: ":person/status", value: string("Review") }],
+      [{ op: "assert", entityId: subject(number), attribute: ":subject/status", value: string("Review") }],
       { commandId: `intake-${number}` },
     );
   }

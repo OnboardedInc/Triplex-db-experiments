@@ -20,7 +20,7 @@ On a freshly started playground the answer is 89. The latest position is called 
 Facts carry positions too. Each fact records the position of the commit that stored it:
 
 ```console
-$ api current "$S" | jq -c '.records[] | select(.attribute == ":person/status") | {value, recordedPosition}'
+$ api current "$S" | jq -c '.records[] | select(.attribute == ":subject/status") | {value, recordedPosition}'
 {"value":"Active","recordedPosition":85}
 ```
 
@@ -38,7 +38,7 @@ Six commits out of 89. The other 83 changed other subjects, other accounts and t
 A **pinned read** is a read at a position you choose. It includes every commit up to and including that position, and nothing after it. The Console tool `read_subject` takes the position inside `basis`. For comparison, first read the status without a basis:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status"}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status"}' \
     | jq -c '{position, facts: [.facts[] | {value, validFrom: .validFrom[0:10]}]}'
 {"position":89,"facts":[{"value":"Active","validFrom":"2020-02-10"}]}
 ```
@@ -46,7 +46,7 @@ $ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/stat
 `Active`, read at the head. Now pin the same read to position 76, the last commit on subject 1 before its status changed:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":76}}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":76}}' \
     | jq -c '{position, basis, facts: [.facts[] | {value, validFrom: .validFrom[0:10]}]}'
 {"position":76,"basis":"recorded at position 76, valid now","facts":[{"value":"Review","validFrom":"2020-01-06"}]}
 ```
@@ -56,10 +56,10 @@ $ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/stat
 To find exactly where the answer switches, read at 84 and then at 85:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":84}}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":84}}' \
     | jq -c '{position, facts: [.facts[].value]}'
 {"position":84,"facts":["Review"]}
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":85}}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":85}}' \
     | jq -c '{position, facts: [.facts[].value]}'
 {"position":85,"facts":["Active"]}
 ```
@@ -71,7 +71,7 @@ This gives you a quick way to see what a field held immediately before its last 
 Go back far enough and the subject is not there. It was created by commit 6, so ask for position 5:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":5}}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":5}}' \
     | jq -c '{position, facts}'
 {"position":5,"facts":[]}
 ```
@@ -79,7 +79,7 @@ $ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/stat
 An empty list, not an error. At position 5 the subject had not been saved yet, so there was nothing to return. Be careful with this when you debug: an ID that was never saved gives exactly the same answer, at any position. Subject 99 does not exist in `deep-1`:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000099","attribute":":person/status"}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000099","attribute":":subject/status"}' \
     | jq -c '{position, facts}'
 {"position":89,"facts":[]}
 ```
@@ -133,7 +133,7 @@ The band changes only where a commit changed the status. The note edits at 53 to
 A pinned read still has a valid time, and it is separate from the position. Keep the head, position 89, and ask about January 20 instead of the playground's "now":
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":89,"validAt":"2020-01-20"}}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":89,"validAt":"2020-01-20"}}' \
     | jq -c '{position, basis, facts: [.facts[].value]}'
 {"position":89,"basis":"recorded at position 89, valid 2020-01-20T00:00:00.000Z","facts":["Review"]}
 ```
@@ -143,19 +143,19 @@ $ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/stat
 You might wonder whether a pinned read is any different from asking today's records about an old date. For February 3 both give the same value, `Review`. The rows behind that value are not the same, though. Here is the status row at position 76, and then the row the head returns for the same date:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":76,"validAt":"2020-02-03"}}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":76,"validAt":"2020-02-03"}}' \
     | jq -c '.facts[] | {value, validTo, id}'
-{"value":"Review","validTo":null,"id":"01M8WVQP9MVP69VADDF63B2CMB"}
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"validAt":"2020-02-03"}}' \
+{"value":"Review","validTo":null,"id":"01M8Z58CW45XEYDHRTQXCR6RDW"}
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"validAt":"2020-02-03"}}' \
     | jq -c '.facts[] | {value, validTo, id}'
-{"value":"Review","validTo":"2020-02-10T00:00:00.000Z","id":"01M8WVQVBHK0RG5QHRZR6KRRKQ"}
+{"value":"Review","validTo":"2020-02-10T00:00:00.000Z","id":"01M8Z58HNNPM9RATE7YG87K0Z7"}
 ```
 
 At position 76 the `Review` row had no end, because nobody knew yet when the review would finish. Today's row ends on February 10, and it has a different `id`, so it is a different stored row. Commit 85 made that change. Pick its changes to subject 1's status out of the change feed:
 
 ```console
 $ tool change_feed '{"after":84,"limit":1}' \
-    | jq -c '.transactions[].changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":person/status") | {op, value, validFrom: .validFrom[0:10], validTo}'
+    | jq -c '.transactions[].changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":subject/status") | {op, value, validFrom: .validFrom[0:10], validTo}'
 {"op":"retract","value":"Review","validFrom":"2020-01-06","validTo":null}
 {"op":"assert","value":"Review","validFrom":"2020-01-06","validTo":"2020-02-10T00:00:00.000Z"}
 {"op":"assert","value":"Active","validFrom":"2020-02-10","validTo":null}
@@ -169,7 +169,7 @@ So far we have read one subject at a time. Because a position fixes the whole da
 
 ```console
 $ for p in 84 85; do
-    tool query '{"query":{"find":["?s","?status"],"where":[["?s",":person/status","?status"]],"orderBy":[{"variable":"?s","direction":"asc"}]},"from":{"subjects":{"account":"deep-1","subjects":[1,2,3,4]}},"basis":{"position":'$p'}}' \
+    tool query '{"query":{"find":["?s","?status"],"where":[["?s",":subject/status","?status"]],"orderBy":[{"variable":"?s","direction":"asc"}]},"from":{"subjects":{"account":"deep-1","subjects":[1,2,3,4]}},"basis":{"position":'$p'}}' \
       | jq -c '{position, statuses: [.bindings[]["?status"]]}'
   done
 {"position":84,"statuses":["Review","Active","Active","Review"]}
@@ -181,7 +181,7 @@ All four statuses changed between the two reads, because commit 85 changed every
 Leave out the basis and the tool still reads at one position, the head, and tells you which one it used:
 
 ```console
-$ tool query '{"query":{"find":["?s","?status"],"where":[["?s",":person/status","?status"]],"orderBy":[{"variable":"?s","direction":"asc"}]},"from":{"subjects":{"account":"deep-1","subjects":[1,2,3,4]}}}' \
+$ tool query '{"query":{"find":["?s","?status"],"where":[["?s",":subject/status","?status"]],"orderBy":[{"variable":"?s","direction":"asc"}]},"from":{"subjects":{"account":"deep-1","subjects":[1,2,3,4]}}}' \
     | jq -c '{position, basis, statuses: [.bindings[]["?status"]]}'
 {"position":89,"basis":"recorded latest, valid now","statuses":["Active","Review","Review","Active"]}
 ```
@@ -191,10 +191,10 @@ The same statuses as at 85, because nothing after 85 changed them. The reply's `
 A report usually covers more than four subjects, and the tool has a limit. Account `wide-2` has 160 subjects, so ask it for 16 of them and then for 17:
 
 ```console
-$ tool query '{"query":{"find":["?s","?status"],"where":[["?s",":person/status","?status"]]},"from":{"subjects":{"account":"wide-2","subjects":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}},"basis":{"position":85}}' \
+$ tool query '{"query":{"find":["?s","?status"],"where":[["?s",":subject/status","?status"]]},"from":{"subjects":{"account":"wide-2","subjects":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}},"basis":{"position":85}}' \
     | jq -c '.error // {position, rows: (.bindings | length)}'
 {"position":85,"rows":16}
-$ tool query '{"query":{"find":["?s","?status"],"where":[["?s",":person/status","?status"]]},"from":{"subjects":{"account":"wide-2","subjects":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}},"basis":{"position":85}}' \
+$ tool query '{"query":{"find":["?s","?status"],"where":[["?s",":subject/status","?status"]]},"from":{"subjects":{"account":"wide-2","subjects":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}},"basis":{"position":85}}' \
     | jq -c '.error // {position, rows: (.bindings | length)}'
 {"code":"QueryRefused","message":"One request reads at most 16 subjects at one position."}
 ```
@@ -223,10 +223,10 @@ $ tool change_feed '{"after":84,"limit":2}' \
 Commit 85 changed account `deep-1`: that is our subject 1 becoming `Active`. Commit 86 changed account `wide-2`, including that account's own subject 1. Read `wide-2`'s subject 1 at position 85, and then at the record time of commit 85:
 
 ```console
-$ tool read_subject '{"root":"acct/wide-2/pl:00000001","attribute":":person/status","basis":{"position":85}}' \
+$ tool read_subject '{"root":"acct/wide-2/pl:00000001","attribute":":subject/status","basis":{"position":85}}' \
     | jq -c '{basis, facts: [.facts[].value]}'
 {"basis":"recorded at position 85, valid now","facts":["Review"]}
-$ tool read_subject '{"root":"acct/wide-2/pl:00000001","attribute":":person/status","basis":{"recordedAt":"2020-02-10T00:00:00Z"}}' \
+$ tool read_subject '{"root":"acct/wide-2/pl:00000001","attribute":":subject/status","basis":{"recordedAt":"2020-02-10T00:00:00Z"}}' \
     | jq -c '{basis, facts: [.facts[].value]}'
 {"basis":"recorded at 2020-02-10T00:00:00.000Z, valid now","facts":["Active"]}
 ```
@@ -234,7 +234,7 @@ $ tool read_subject '{"root":"acct/wide-2/pl:00000001","attribute":":person/stat
 Two different answers. The position stops after commit 85. The record time cannot stop there: commit 86 has the same record time, so the read takes it as well. Move the record time back by one millisecond and it is too early for our own subject:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"recordedAt":"2020-02-09T23:59:59.999Z"}}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"recordedAt":"2020-02-09T23:59:59.999Z"}}' \
     | jq -c '{basis, facts: [.facts[].value]}'
 {"basis":"recorded at 2020-02-09T23:59:59.999Z, valid now","facts":["Review"]}
 ```
@@ -295,8 +295,8 @@ $ api current "$S" | jq -c '{position, validAt}'
 Store those two next to whatever your application decided from the read. To repeat the read later, send them to the playground's `earlier` action. It reads the subject at the `position` and `validAt` you give it, with `validAt` in milliseconds, and compares the result with the current values in the same reply:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":89,"validAt":1581379200000}' \
-    | jq -c '{position, validAt, currentPosition, status: [.records[] | select(.attribute == ":person/status") | .value], diff}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":89,"validAt":1581379200000}' \
+    | jq -c '{position, validAt, currentPosition, status: [.records[] | select(.attribute == ":subject/status") | .value], diff}'
 {"position":89,"validAt":1581379200000,"currentPosition":89,"status":["Active"],"diff":[]}
 ```
 
@@ -307,18 +307,18 @@ Say that on February 3, 2020, your application read subject 1, saw `Review`, and
 The status has changed since. When someone later asks why the start date was held, send the stored pair to `earlier`:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
-    | jq -c '{position, validAt, currentPosition, status: [.records[] | select(.attribute == ":person/status") | .value]}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
+    | jq -c '{position, validAt, currentPosition, status: [.records[] | select(.attribute == ":subject/status") | .value]}'
 {"position":76,"validAt":1580688000000,"currentPosition":89,"status":["Review"]}
 ```
 
 That is the `Review` the decision was based on, while `currentPosition` shows the head has moved on to 89. The reply's `diff` lists every field whose value at your position and valid time differs from its value at the head on the playground's present date:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":76,"validAt":1580688000000}' \
     | jq -c '.diff[]'
-{"entityId":"acct/deep-1/pl:00000001","attribute":":person/note","earlier":"Log-1ho9wmp","current":"Log-11a2vw8"}
-{"entityId":"acct/deep-1/pl:00000001","attribute":":person/status","earlier":"Review","current":"Active"}
+{"entityId":"acct/deep-1/pl:00000001","attribute":":subject/note","earlier":"Log-1ho9wmp","current":"Log-11a2vw8"}
+{"entityId":"acct/deep-1/pl:00000001","attribute":":subject/status","earlier":"Review","current":"Active"}
 ```
 
 Two fields changed since the decision: the note and the status. You get "what did we see" and "what is different now" without a snapshot table, an audit copy or anything written at decision time except those two numbers. Keep both: we saw earlier that the same position gives a different status for a different date. A later correction to subject 1's past would not change the read at 76 either, for the reason we saw in [Reading at a position](#reading-at-a-position): the correction is a later commit.
@@ -332,8 +332,8 @@ The same position is also what a save can check against. The playground's `save`
 The mistake to expect with `earlier` is leaving out `validAt`. Ask for the head, position 89, expecting today's status:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":89}' \
-    | jq -c '{position, validAt, status: [.records[] | select(.attribute == ":person/status") | .value]}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":89}' \
+    | jq -c '{position, validAt, status: [.records[] | select(.attribute == ":subject/status") | .value]}'
 {"position":89,"validAt":1578268800000,"status":["Review"]}
 ```
 
@@ -361,7 +361,7 @@ Query subject 1's facts one row per page, and ask for the basis with `includeBas
 <<< @/snippets/guide/pinned.ts#basis
 
 ```text
-[ { '?attribute': ':person/note', '?value': 'Log-1' } ] 1 true
+[ { '?attribute': ':subject/note', '?value': 'Log-1' } ] 1 true
 ```
 
 We got the first row, the position the query read at, which is 1, and `true` because there is a cursor for the next page. Before we use the cursor, we change the status. The file has a small helper for that, `setStatus`, which withdraws the old status and saves the new one in one commit, the way [Saves and receipts](/saves-and-receipts) did:
@@ -382,8 +382,8 @@ The save committed at position 2, and the head is 2. A new query sees the change
 
 ```text
 [
-  { '?attribute': ':person/note', '?value': 'Log-1' },
-  { '?attribute': ':person/status', '?value': 'Active' }
+  { '?attribute': ':subject/note', '?value': 'Log-1' },
+  { '?attribute': ':subject/status', '?value': 'Active' }
 ] 2
 ```
 
@@ -392,7 +392,7 @@ Now continue the first query with the cursor we kept:
 <<< @/snippets/guide/pinned.ts#cursor
 
 ```text
-[ { '?attribute': ':person/status', '?value': 'Review' } ] 1
+[ { '?attribute': ':subject/status', '?value': 'Review' } ] 1
 ```
 
 `Review`, at position 1. The cursor carried the first page's position, so the second page belongs to the same state as the first, even though the status changed in between. Save once more and read the same cursor again:
@@ -401,7 +401,7 @@ Now continue the first query with the cursor we kept:
 
 ```text
 3
-[ { '?attribute': ':person/status', '?value': 'Review' } ] 1
+[ { '?attribute': ':subject/status', '?value': 'Review' } ] 1
 ```
 
 The store is at position 3 now, and the cursor still returns `Review` at position 1. Two reads at the same position agree, however many saves happen between them. That is also why paging is safe while saves keep arriving. Every page comes from one state, so a save in the middle of your paging cannot make you see a row twice or skip one.
@@ -475,7 +475,7 @@ const rows = await client.rows(db, {
   basis: { recordedPosition: 76, validAt: Date.UTC(2020, 1, 3) },
   basisWaitMs: 2000,
 });
-const status = rows.filter((row) => row.attribute === ":person/status").map((row) => row.value_string);
+const status = rows.filter((row) => row.attribute === ":subject/status").map((row) => row.value_string);
 ```
 
 `basis` takes the stored pair. `basisWaitMs` is how long the read gateway may wait for a position it does not have yet, from 1 to 2,000 milliseconds, and 500 if you leave it out. [Positions past the head](#positions-past-the-head) explains why it waits. The [SDK reference](/sdk#datomic-layer-configuration) shows how to set up the SDK against the Datomic store.
@@ -493,9 +493,9 @@ $ tool read_subject '{"root":"acct/deep-1/pl:00000001","basis":{"position":9999}
 A refusal is the better case. If the old number happens to be at or below today's head, nothing refuses it: you get today's database at that position, which has nothing to do with what you saw yesterday. So keep a position together with the database it came from. Every Console reply names its database:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":76}}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":76}}' \
     | jq -c '{position, database: .database.id}'
-{"position":76,"database":"s2-WyJ0cmlwbGV4LXNjb3BlLXYxIiwidGVzdCIsInRlc3QiLCJpbXBvcnQtaGlzdG9yeS10eDItZHhwbGF5MS01YzcwYTE4NGI3MWMiLDBd"}
+{"position":76,"database":"s2-WyJ0cmlwbGV4LXNjb3BlLXYxIiwidGVzdCIsInRlc3QiLCJpbXBvcnQtaGlzdG9yeS10eDItZHhwbGF5MS05ZDAwN2M1NDJlMWQiLDBd"}
 ```
 
 Your ID will be different, because every playground run creates its own database.
@@ -505,15 +505,15 @@ The playground API does not refuse at once. Ask `earlier` for position 90, one p
 ```console
 $ curl --silent -o /dev/null -w '%{http_code} after %{time_total}s\n' \
     -H 'Content-Type: application/json' \
-    -d '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":90}' \
+    -d '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":90}' \
     http://127.0.0.1:4186/api/earlier
-500 after 2.464943s
+500 after 2.500724s
 ```
 
 Your time will differ, but it will be slightly over two seconds. The request waited and then failed with HTTP status 500. The body has the code:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":90}' | jq -c '.error'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":90}' | jq -c '.error'
 {"code":"BackendError","message":"The playground database could not complete the action"}
 ```
 
@@ -562,14 +562,14 @@ The dot is the case your application wants: the commit arrives during the wait a
 The easiest refusal to fix is a position sent as text. If your script builds the request from strings, the position can end up as a JSON string:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":"76"}' | jq -c '.error'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":"76"}' | jq -c '.error'
 {"code":"InvalidInput","message":"Invalid request.position"}
 ```
 
 That is HTTP status 400. The Console refuses the same mistake with a message that names the field and the type it expected:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":"76"}}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":"76"}}' \
     | jq -r '.error.code, .error.message'
 InvalidInput
 ✖ Invalid input: expected number, received string

@@ -40,8 +40,8 @@ An entry also lists exactly what the save changed. Look inside the newest one:
 
 ```text
 [
-  { op: 'assert', attribute: ':person/note', value: 'Log-3' },
-  { op: 'retract', attribute: ':person/note', value: 'Log-2' }
+  { op: 'assert', attribute: ':subject/note', value: 'Log-3' },
+  { op: 'retract', attribute: ':subject/note', value: 'Log-2' }
 ]
 ```
 
@@ -223,12 +223,12 @@ Now look inside the newest entry, the save at position 85 that you have seen on 
 ```console
 $ api history "$S" \
     | jq -c '.records[0].changes[] | {op, attribute, value: .value.value, validFrom, validTo}'
-{"op":"retract","attribute":":person/note","value":"Log-1ho9wmp","validFrom":1580688000000,"validTo":null}
-{"op":"assert","attribute":":person/note","value":"Log-1ho9wmp","validFrom":1580688000000,"validTo":1581292800000}
-{"op":"assert","attribute":":person/note","value":"Log-11a2vw8","validFrom":1581292800000,"validTo":null}
-{"op":"retract","attribute":":person/status","value":"Review","validFrom":1578268800000,"validTo":null}
-{"op":"assert","attribute":":person/status","value":"Review","validFrom":1578268800000,"validTo":1581292800000}
-{"op":"assert","attribute":":person/status","value":"Active","validFrom":1581292800000,"validTo":null}
+{"op":"retract","attribute":":subject/note","value":"Log-1ho9wmp","validFrom":1580688000000,"validTo":null}
+{"op":"assert","attribute":":subject/note","value":"Log-1ho9wmp","validFrom":1580688000000,"validTo":1581292800000}
+{"op":"assert","attribute":":subject/note","value":"Log-11a2vw8","validFrom":1581292800000,"validTo":null}
+{"op":"retract","attribute":":subject/status","value":"Review","validFrom":1578268800000,"validTo":null}
+{"op":"assert","attribute":":subject/status","value":"Review","validFrom":1578268800000,"validTo":1581292800000}
+{"op":"assert","attribute":":subject/status","value":"Active","validFrom":1581292800000,"validTo":null}
 ```
 
 Six changes, and you can read the whole edit off them. For the status, the open-ended `Review` is withdrawn, `Review` is put back with an end on February 10 (`1581292800000`), and `Active` starts that day. That is the three-operation shape from [Valid time and record time](/valid-time-and-record-time), and the note changed the same way in the same save.
@@ -238,8 +238,8 @@ The two withdrawn values each name the save that wrote them. Follow them back wi
 ```console
 $ api history "$S" \
     | jq -c '.records as $saves | $saves[0].changes[] | select(.op == "retract") | {attribute, value: .value.value, writtenAt: (.assertionTxId as $tx | $saves[] | select(.txId == $tx) | .position)}'
-{"attribute":":person/note","value":"Log-1ho9wmp","writtenAt":76}
-{"attribute":":person/status","value":"Review","writtenAt":6}
+{"attribute":":subject/note","value":"Log-1ho9wmp","writtenAt":76}
+{"attribute":":subject/status","value":"Review","writtenAt":6}
 ```
 
 The note replaced by save 85 was written a week earlier, at position 76. The status it replaced had been there since the subject was created at position 6, which tells you the status had not changed in any of the four weekly saves before this one.
@@ -290,7 +290,7 @@ $ api history "$S" | jq -c '{position, nextBeforePosition}'
 Six saves fit on one page, so `nextBeforePosition` is `null`. You can still page by hand. Ask for the saves before position 76, in the scan fixed at 89:
 
 ```console
-$ api history '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","snapshotPosition":89,"beforePosition":76}' \
+$ api history '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","snapshotPosition":89,"beforePosition":76}' \
     | jq -c '[.records[].position]'
 [69,60,53,6]
 ```
@@ -298,7 +298,7 @@ $ api history '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","snaps
 Now change one thing: send `snapshotPosition` on its own, set to 76, with no `beforePosition`:
 
 ```console
-$ api history '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","snapshotPosition":76}' \
+$ api history '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","snapshotPosition":76}' \
     | jq -c '{position, positions: [.records[].position]}'
 {"position":76,"positions":[76,69,60,53,6]}
 ```
@@ -310,7 +310,7 @@ This is the journal as it stood at position 76, before save 85 existed. A snapsh
 The first mistake to expect is sending the boundary without the scan it belongs to:
 
 ```console
-$ api history '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","beforePosition":76}' \
+$ api history '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","beforePosition":76}' \
     | jq -c '.error'
 {"code":"MissingSnapshotPosition","message":"Pass snapshotPosition with beforePosition"}
 ```
@@ -320,7 +320,7 @@ That is HTTP status 400, and the message names the field to add. Send the `posit
 The second mistake is a snapshot ahead of the database. It usually happens when you keep a `position` from an earlier playground run in which you made saves. Stopping the playground deletes its database, and a new run starts again at position 89:
 
 ```console
-$ api history '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","snapshotPosition":9999}' \
+$ api history '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","snapshotPosition":9999}' \
     | jq -c '.error'
 {"code":"BackendError","message":"The playground database could not complete the action"}
 ```
@@ -330,8 +330,8 @@ That is HTTP status 500, and the message does not mention the position. If a pag
 The third mistake is the one the SDK let through earlier: an ID that does not name a subject. The playground checks the ID against the subjects in the account before it reads anything:
 
 ```console
-$ api history '{"accountId":"deep-1","personId":"acct/deep-1/pl:1"}' | jq -c '.error'
-{"code":"PersonNotFound","message":"Choose a person in this account"}
+$ api history '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:1"}' | jq -c '.error'
+{"code":"SubjectNotFound","message":"Choose a subject in this account"}
 ```
 
 That is HTTP status 404. Where `transactionsForEntity` returned an empty journal for the same shortened ID, the playground tells you the subject is not there. Subject IDs in the playground always end in eight digits, as in `pl:00000001`.
@@ -341,7 +341,7 @@ That is HTTP status 404. Where `transactionsForEntity` returned an empty journal
 Often you want the history of one field, not of the whole subject: "what has this status been, and who changed it". The Console tool `field_history` returns every stored row of one attribute of one entity, live and withdrawn, with both kinds of time on each row. Start with the status:
 
 ```console
-$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":person/status"}' \
+$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status"}' \
     | jq -c '.rows[] | {value, validFrom: .validFrom[0:10], validTo: (.validTo // "open")[0:10], recordedPosition, retiredPosition, live}'
 {"value":"Review","validFrom":"2020-01-06","validTo":"open","recordedPosition":6,"retiredPosition":85,"live":false}
 {"value":"Review","validFrom":"2020-01-06","validTo":"2020-02-10","recordedPosition":85,"retiredPosition":null,"live":true}
@@ -353,7 +353,7 @@ Three rows, and each one answers four questions at once: what the value was, whi
 A field that has never changed has a single row. The role is one:
 
 ```console
-$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":person/role"}' \
+$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/role"}' \
     | jq -c '.rows[] | {value, validFrom: .validFrom[0:10], validTo: (.validTo // "open")[0:10], recordedPosition, retiredPosition, live}'
 {"value":"Crew-11n2gnj","validFrom":"2020-01-06","validTo":"open","recordedPosition":6,"retiredPosition":null,"live":true}
 ```
@@ -365,7 +365,7 @@ The role was stored when the subject was created at position 6, no save has with
 The note changed in every one of the five weekly saves, so it has the most to show. Its live rows first:
 
 ```console
-$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":person/note"}' \
+$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/note"}' \
     | jq -c '.rows[] | select(.live) | {value, validFrom: .validFrom[0:10], validTo: (.validTo // "open")[0:10]}'
 {"value":"Log-0sbyl5n","validFrom":"2020-01-06","validTo":"2020-01-13"}
 {"value":"Log-0puutzr","validFrom":"2020-01-13","validTo":"2020-01-20"}
@@ -380,7 +380,7 @@ Six live rows, and each one ends on the day the next one starts. Together they c
 Now the withdrawn rows:
 
 ```console
-$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":person/note"}' \
+$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/note"}' \
     | jq -c '.rows[] | select(.live | not) | {value, validFrom: .validFrom[0:10], recordedPosition, retiredPosition}'
 {"value":"Log-0sbyl5n","validFrom":"2020-01-06","recordedPosition":6,"retiredPosition":53}
 {"value":"Log-0puutzr","validFrom":"2020-01-13","recordedPosition":53,"retiredPosition":60}
@@ -453,7 +453,7 @@ A field history tells you what a field held and which saves stored and withdrew 
 
 ```console
 $ jq -n -c --argjson saves "$(api history "$S")" \
-    --argjson field "$(tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":person/status"}')" \
+    --argjson field "$(tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status"}')" \
     '($saves.records | map({key: (.position | tostring), value: "\(.commandId) by \(.actor)"}) | from_entries) as $save
      | $field.rows[] | {value, storedAt: .recordedAt[0:10], storedBy: $save[.recordedPosition | tostring], withdrawnBy: (if .retiredPosition then $save[.retiredPosition | tostring] else null end)}'
 {"value":"Review","storedAt":"2020-01-06","storedBy":"seed:deep-1:0 by playground-seed","withdrawnBy":"seed:edit-1581292800000:0 by playground-seed"}
@@ -470,7 +470,7 @@ The match works because a row and a journal entry share the same position for th
 The reply also carries counts, so you do not have to count rows yourself:
 
 ```console
-$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":person/note"}' \
+$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/note"}' \
     | jq -c '{totalRows, savesOfThisField, entityHistoryRows}'
 {"totalRows":11,"savesOfThisField":5,"entityHistoryRows":20}
 ```
@@ -480,7 +480,7 @@ Eleven rows for the note, from five saves after the first, out of twenty rows fo
 By default the tool returns up to 40 rows. Pass `limit` to keep only the newest few. Try it on the status, keeping one row:
 
 ```console
-$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":person/status","limit":1}' \
+$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status","limit":1}' \
     | jq -c '{rowsShown, shown: [.rows[] | .value], first: .first.value}'
 {"rowsShown":"the newest 1 of 3","shown":["Active"],"first":"Review"}
 ```
@@ -492,17 +492,17 @@ We got the newest row, `Active`, and `rowsShown` says one of three. When the rep
 The mistake that is easiest to miss is a field name with a typo. Leave the leading colon off the note:
 
 ```console
-$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":"person/note"}' \
+$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":"subject/note"}' \
     | jq -c '{totalRows, entityHistoryRows}'
 {"totalRows":0,"entityHistoryRows":20}
 ```
 
-There is no error. The tool found 20 rows for the subject and none of them had the attribute `person/note`, so it returned an empty list. Attribute names always start with a colon.
+There is no error. The tool found 20 rows for the subject and none of them had the attribute `subject/note`, so it returned an empty list. Attribute names always start with a colon.
 
 Now make the other typo, in the entity ID, with the shortened ID from the journal mistakes:
 
 ```console
-$ tool field_history '{"entity":"acct/deep-1/pl:1","attribute":":person/note"}' \
+$ tool field_history '{"entity":"acct/deep-1/pl:1","attribute":":subject/note"}' \
     | jq -c '{totalRows, entityHistoryRows}'
 {"totalRows":0,"entityHistoryRows":0}
 ```
@@ -523,8 +523,8 @@ That is HTTP status 400 with code `InvalidInput`, and the message ends with the 
 Both Console tools on this page include a `consoleUrl` in their reply, which opens the same view in the browser Console. For `field_history` it opens the subject's History tab with the field selected, and for `change_feed` with an entity it opens the Journal tab:
 
 ```console
-$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":person/note"}' | jq -r '.consoleUrl'
-http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?tab=history&attribute=%3Aperson%2Fnote
+$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/note"}' | jq -r '.consoleUrl'
+http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?tab=history&attribute=%3Asubject%2Fnote
 $ tool change_feed '{"entity":"acct/deep-1/pl:00000001","limit":1}' | jq -r '.consoleUrl'
 http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?tab=journal
 ```

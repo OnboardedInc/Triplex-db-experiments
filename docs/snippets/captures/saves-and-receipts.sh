@@ -5,7 +5,7 @@
 set -euo pipefail
 
 api() { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4186/api/$1"; }
-S='{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}'
+S='{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}'
 
 # Every SDK text block on the page ("A save and its receipt", "Positions", "Several facts in one save",
 # "Replacing a value", "Command IDs", "Preconditions", "Refused saves") comes from this one run, region by region,
@@ -23,7 +23,7 @@ api history "$S" | jq -c '.records[0] | {position, actor, commandId}'
 # Several facts in one save: the operations in that save
 api history "$S" | jq -c '.records[0].changes[] | [.op, .attribute, .value.value]'
 # Several facts in one save: the status operations with their valid dates
-api history "$S" | jq -c '.records[0].changes[] | select(.attribute == ":person/status")
+api history "$S" | jq -c '.records[0].changes[] | select(.attribute == ":subject/status")
     | [.op, .value.value, (.validFrom / 1000 | todate[:10]), (.validTo | if . then . / 1000 | todate[:10] else . end)]'
 
 # Replacing a value: a field with several values on subject 1
@@ -41,26 +41,26 @@ curl --silent http://127.0.0.1:4186/openapi.json \
 # Saves through the playground API: the position to send as expectedPosition
 api current "$S" | jq '.position'
 # Saves through the playground API: refused status value, whole reply without timings (InvalidInput)
-api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-status-1","changes":{":person/status":"Done"}}' \
+api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-status-1","changes":{":subject/status":"Done"}}' \
   | jq -c 'del(.timings)'
 # Saves through the playground API: empty changes (InvalidInput)
-api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-empty-1","changes":{}}' \
+api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-empty-1","changes":{}}' \
   | jq -c '.error'
 # Saves through the playground API: command ID with a space (InvalidInput)
-api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs note 1","changes":{":person/note":"Form received"}}' \
+api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs note 1","changes":{":subject/note":"Form received"}}' \
   | jq -c '.error'
-# Saves through the playground API: subject sent under the wrong account (PersonNotFound)
-api save '{"accountId":"wide-2","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-wrong-account-1","changes":{":person/note":"Form received"}}' \
+# Saves through the playground API: subject sent under the wrong account (SubjectNotFound)
+api save '{"accountId":"wide-2","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-wrong-account-1","changes":{":subject/note":"Form received"}}' \
   | jq -c '.error'
 # Saves through the playground API: position ahead of the database (FuturePosition)
-api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":9000,"commandId":"docs-ahead-1","changes":{":person/note":"Form received"}}' \
+api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":9000,"commandId":"docs-ahead-1","changes":{":subject/note":"Form received"}}' \
   | jq -c '.error'
 # Saves through the playground API: position before the subject existed (StaleSave)
-api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":0,"commandId":"docs-before-1","changes":{":person/note":"Form received"}}' \
+api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":0,"commandId":"docs-before-1","changes":{":subject/note":"Form received"}}' \
   | jq -c '.error'
 # Saves through the playground API: the position did not move
 api current "$S" | jq '.position'
 # Saves through the playground API: the HTTP status of the FuturePosition request
 curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'Content-Type: application/json' \
-  -d '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":9000,"commandId":"docs-ahead-1","changes":{":person/note":"Form received"}}' \
+  -d '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":9000,"commandId":"docs-ahead-1","changes":{":subject/note":"Form received"}}' \
   http://127.0.0.1:4186/api/save

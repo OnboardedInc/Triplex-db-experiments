@@ -56,7 +56,7 @@ These come from `@triplex-build/triplex/config`, and [Manage entity types in cod
 | Surface                   | Accepts                                                                          |
 | ------------------------- | -------------------------------------------------------------------------------- |
 | SDK                       | All eight types                                                                  |
-| Playground `save` action  | Text for `:person/note`, `:person/role` and `:person/status`                     |
+| Playground `save` action  | Text for `:subject/note`, `:subject/role` and `:subject/status`                     |
 | Console `save_facts`      | Text for the data set's records. Typed values for records of a type you defined. |
 | Protected write path      | `string` only                                                                    |
 | Questions across subjects | Conditions on text, reference, integer, number, date and boolean values          |

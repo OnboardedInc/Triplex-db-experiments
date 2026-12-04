@@ -106,7 +106,7 @@ Each entry in the feed is one whole commit. Look at the one the last call return
 {
   op: 'assert',
   entityId: 'acct/deep-1/pl:00000004',
-  attribute: ':person/status',
+  attribute: ':subject/status',
   value: { type: 'string', value: 'Review' }
 }
 ```
@@ -440,17 +440,17 @@ Now look at what a commit entry holds, leaving its changes out for the moment:
 
 ```console
 $ api feed '{"fromT":"4940"}' | jq -c '.records[0].transaction | del(.changes)'
-{"positions":["89"],"txIds":["_tx/01M8WVQVG5NPHDXQQ7QCSTEBRA"],"commandIds":["seed:load"],"operationId":"6b77aa0c-40ab-4218-ae89-06e69cb8f9c5","stamp":"1796264947205","stampStatus":"decided"}
+{"positions":["89"],"txIds":["_tx/01M8Z58HTDDK1Z321619NS0E1D"],"commandIds":["seed:load"],"operationId":"8bba4ba4-d76f-4a93-b819-9e874df71f98","stamp":"1796342040397","stampStatus":"decided"}
 ```
 
 `positions`, `txIds` and `commandIds` identify the commit the same ways the SDK does. They are lists because the format allows one log entry to carry several commits; in the playground every commit has a log entry of its own. `operationId` is the gateway's own ID for the write. `stamp` is the commit's record time in milliseconds, and `stampStatus: "decided"` says it is final. Compare it with the Console's view of the same commit:
 
 ```console
 $ tool change_feed '{"after":88,"limit":1}' | jq -c '.transactions[0] | {position, txId, recordedAt}'
-{"position":89,"txId":"_tx/01M8WVQVG5NPHDXQQ7QCSTEBRA","recordedAt":"2026-12-03T02:29:07.205Z"}
+{"position":89,"txId":"_tx/01M8Z58HTDDK1Z321619NS0E1D","recordedAt":"2026-12-03T23:54:00.397Z"}
 ```
 
-The same `txId`, and `1796264947205` milliseconds is `2026-12-03T02:29:07.205Z`. The stamp on your playground will be different.
+Both replies show the same `txId`. The stamp `1796342040397` in milliseconds is `2026-12-03T23:54:00.397Z`. The stamp on your playground will be different.
 
 ### Changes in the playground feed
 
@@ -458,10 +458,10 @@ Now the changes. Here are the ones that position 85 made to our subject's status
 
 ```console
 $ api feed '{"fromT":"4930"}' \
-    | jq -c '.records[0].transaction.changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":person/status") | {op, assertionId, validFrom: (.validFrom / 1000 | todate[0:10]), validTo: (if .validTo then (.validTo / 1000 | todate[0:10]) else null end)}'
-{"op":"retract","assertionId":"01M8WVQP9MVP69VADDF63B2CMB","validFrom":"2020-01-06","validTo":null}
-{"op":"assert","assertionId":"01M8WVQVBHK0RG5QHRZR6KRRKQ","validFrom":"2020-01-06","validTo":"2020-02-10"}
-{"op":"assert","assertionId":"01M8WVQVBHK0RG5QHRZR6KRRKR","validFrom":"2020-02-10","validTo":null}
+    | jq -c '.records[0].transaction.changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":subject/status") | {op, assertionId, validFrom: (.validFrom / 1000 | todate[0:10]), validTo: (if .validTo then (.validTo / 1000 | todate[0:10]) else null end)}'
+{"op":"retract","assertionId":"01M8Z58CW45XEYDHRTQXCR6RDW","validFrom":"2020-01-06","validTo":null}
+{"op":"assert","assertionId":"01M8Z58HNNPM9RATE7YG87K0Z7","validFrom":"2020-01-06","validTo":"2020-02-10"}
+{"op":"assert","assertionId":"01M8Z58HNNPM9RATE7YG87K0Z8","validFrom":"2020-02-10","validTo":null}
 ```
 
 This is the save that moved our subject from `Review` to `Active` on February 10, 2020, and it shows up as three changes, the same shape as the correction we made in the SDK earlier on this page. The `retract` withdraws the old `Review`, which had no end date. The first `assert` puts `Review` back with an end date of February 10, and the second asserts `Active` from February 10 with no end date. The old fact is never edited: it is replaced by a copy with an end date, and the feed shows each step. [Corrections and retirements](/corrections-and-retirements) explains why the store works this way.
@@ -469,12 +469,12 @@ This is the save that moved our subject from `Review` to `Active` on February 10
 What is missing is the value. A playground feed entry tells you which facts changed, but not what they say. To get the value, read the subject at the entry's position, which is a [pinned read](/pinned-reads):
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","basis":{"position":85}}' \
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":85}}' \
     | jq -c '.facts[] | {id, value, validFrom: .validFrom[0:10], validTo}'
-{"id":"01M8WVQVBHK0RG5QHRZR6KRRKR","value":"Active","validFrom":"2020-02-10","validTo":null}
+{"id":"01M8Z58HNNPM9RATE7YG87K0Z8","value":"Active","validFrom":"2020-02-10","validTo":null}
 ```
 
-The fact's `id`, `01M8WVQVBHK0RG5QHRZR6KRRKR`, is the `assertionId` of the last change above, so you can match a change in the feed to the exact fact that a read returns. And because the read names position 85, you get the value as that commit left it, even if the subject has changed again since.
+The fact's `id`, `01M8Z58HNNPM9RATE7YG87K0Z8`, is the `assertionId` of the last change above, so you can match a change in the feed to the exact fact that a read returns. And because the read names position 85, you get the value as that commit left it, even if the subject has changed again since.
 
 The playground's feed leaves values out on purpose. Some values have to be removable when someone asks, and a copy of each value in every feed entry would be one more place to remove it from. With only IDs in the feed, removing a value never requires changing the feed. For the same reason the format has a third kind of change besides `assert` and `retract`: `erase`, which records a removal. No commit in the playground's feed has one, and removals get their own page, which comes next.
 
@@ -484,9 +484,9 @@ A reader that is up to date can ask the action to wait for the next commit inste
 
 ```console
 $ api feed '{"waitMs":2000}' | jq -c '{entries: (.records | length), totalMs: (.timings.totalMs | floor)}'
-{"entries":0,"totalMs":2001}
+{"entries":0,"totalMs":2003}
 $ api feed '{}' | jq -c '{entries: (.records | length), totalMs: (.timings.totalMs | floor)}'
-{"entries":0,"totalMs":4}
+{"entries":0,"totalMs":6}
 ```
 
 The first call waited the whole two seconds, because nothing was saved in that time, and then returned an empty page. A commit that arrives during the wait ends it early. A reader that loops with `waitMs` makes one request every two seconds while the store is quiet, instead of a steady stream of requests that return empty pages. Ask for a longer wait than the playground allows and the request is refused:
@@ -552,7 +552,7 @@ The Console's `change_feed` tool is the feed to use when you are exploring, from
 
 ```console
 $ tool change_feed '{"limit":1}' | jq -c '.transactions[] | {position, commandId, actor, changes}'
-{"position":89,"commandId":"seed:load","actor":"playground-seed","changes":[{"op":"assert","entity":"acct/playground-internal/load:00000001","attribute":":person/note","value":"Ready","validFrom":"2020-02-11T00:00:00.000Z","validTo":null}]}
+{"position":89,"commandId":"seed:load","actor":"playground-seed","changes":[{"op":"assert","entity":"acct/playground-internal/load:00000001","attribute":":subject/note","value":"Ready","validFrom":"2020-02-11T00:00:00.000Z","validTo":null}]}
 $ tool change_feed '{"limit":1}' | jq -c '{after, next, position}'
 {"after":88,"next":89,"position":89}
 ```
@@ -570,7 +570,7 @@ Because the Console's changes carry values, it can show position 85 without a se
 
 ```console
 $ tool change_feed '{"after":84,"limit":1}' \
-    | jq -c '.transactions[0].changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":person/status") | {op, value, validFrom: .validFrom[0:10], validTo: (.validTo | if . then .[0:10] else null end)}'
+    | jq -c '.transactions[0].changes[] | select(.entity == "acct/deep-1/pl:00000001" and .attribute == ":subject/status") | {op, value, validFrom: .validFrom[0:10], validTo: (.validTo | if . then .[0:10] else null end)}'
 {"op":"retract","value":"Review","validFrom":"2020-01-06","validTo":null}
 {"op":"assert","value":"Review","validFrom":"2020-01-06","validTo":"2020-02-10"}
 {"op":"assert","value":"Active","validFrom":"2020-02-10","validTo":null}

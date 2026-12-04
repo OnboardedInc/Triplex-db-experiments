@@ -4,17 +4,17 @@ description: Start the playground, read one subject from it with curl, the Conso
 
 # Introduction
 
-By the end of this page you will have a playground running on your machine with a real Datomic database inside it, and you will have read the same subject from it three ways: with curl, with the Console's tools and with the TypeScript SDK. Every later page in this guide is a series of commands of those three kinds, so once they work here, you can run every example on the pages that follow.
+By the end of this page you will have a playground running on your machine with a real Datomic database inside it. You will read a subject from the playground with curl and the Console's tools, then use the TypeScript SDK to save and read facts for the same subject ID in an in-memory store. Every later page in this guide is a series of commands of those three kinds, so once they work here, you can run every example on the pages that follow.
 
 Triplex is a fact store, and the main thing this guide shows you is that every field keeps its own history: each value the field has held, the dates that value applied to, and the save that stored it. If you have mostly worked with SQL tables or a document store, you expect a save to replace what was there: set a status to `Active` and the old `Review` is gone, unless someone designed an audit table and every code path remembers to write to it. In Triplex there is no audit table to design. A save adds the new value as a separate fact, with its own dates and the number of the save that recorded it, and leaves the old one stored. That is what lets you ask two questions an ordinary table cannot answer on its own: what was true on a given date, and what did we have on record when we made a decision.
 
 You will check this on your own playground before the end of this page, in [Reading an earlier state](#reading-an-earlier-state). One read there returns our first subject's status as `Review` at an earlier position and `Active` today, both from the same database, and the subject's journal then names save 85 as the save that made the change. The one deliberate exception is a removal on request, which replaces a protected value with a marker; it has its own page, [Protected fields and removal on request](/removal).
 
-Triplex 0.1 is an internal release for engineers at Onboarded. It keeps every account in one Datomic database, and Datomic keeps its data in PostgreSQL. The playground runs those same parts in Docker on your machine, so what you read from it on these pages comes from a real Datomic database, not from a mock.
+Triplex 0.1 is an internal version for engineers at Onboarded. It keeps every account in one Datomic database, and Datomic keeps its data in PostgreSQL. The playground runs those same parts in Docker on your machine, so the replies shown here come from a real Datomic database.
 
 ## Requirements
 
-Triplex 0.1 is delivered as a private source checkout. Ask the release team for the repository URL and the release revision, clone the repository, and check out that revision. Then check that you have the tools below. The last column says what each one is for, so that an error from one of them later makes sense.
+To get Triplex 0.1, clone the repository and check out the revision your team uses. Then check that you have the tools below. The last column says what each one is for, so that an error from one of them later makes sense.
 
 | Requirement | Version or state        | What the guide uses it for                                                                                                    |
 | ----------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -39,7 +39,7 @@ If you are reading these pages on the hosted documentation site, you signed in w
 
 ## Starting the playground
 
-The playground is a complete Triplex stack on your machine, loaded with invented data: five accounts and 192 subjects in all. Because it is yours and the data is invented, you can try anything against it and delete it when you are done. The data comes from a file checked into the repository, and the launcher refuses the file if its checksum does not match, so every fresh playground starts with the same data and your replies should match the ones printed in this guide, apart from timings.
+The playground is a complete Triplex stack on your machine, loaded with invented data: five accounts and 192 subjects in all. Because it is yours and the data is invented, you can try anything against it and delete it when you are done. The data comes from a file checked into the repository, and the launcher refuses the file if its checksum does not match. Every fresh playground starts with the same fixture values. Timings and generated fact and transaction IDs vary between runs.
 
 Open a terminal at the root of your clone and start it:
 
@@ -114,11 +114,16 @@ Those port options are on the launcher's own list of commands, which it prints w
 
 ```console
 $ pnpm -s playground
-pnpm playground start [--port 4186] [--console-port 4187] [--write-port 8486] [--read-port 8487] [--memory-scale 1|2|4] [--larger | --tier NAME --data SOURCE [--replay]]
+pnpm playground start [--port 4186] [--console-port 4187] [--write-port 8486] [--read-port 8487] [--memory-scale 1|2|4] [--larger | --tier NAME [--data SOURCE] [--replay]]
 pnpm playground stop
 pnpm playground snapshot --tier NAME --deep N --daily N|scaled|real --out DIRECTORY [--collect] [--min-bytes N] [--max-bytes N] [--memory-scale 1|2|4]
 node examples/playground/cli.ts console-mcp
 node examples/playground/cli.ts mcp [--port 4186]
+
+Apply policy to account with POST /api/publish. It selects the policy and stores one answer per subject.
+Every answer in a policy run is calculated from the facts at the policy activation position, including answers stored later.
+Each stored batch has its own write position. Publishing a configuration version only selects it for new saves and calculates nothing.
+Poll POST /api/release with policyRunId (preferred) or releaseId for answer-writing progress.
 ```
 
 For this guide you need only `start` and `stop`, with no options. The number after each port option is its default, the same as in the startup lines, and `--larger` loads a bigger set of invented data. [Playground settings](/settings) explains every option.
@@ -147,19 +152,19 @@ Now ask which accounts the playground has:
 
 ```console
 $ api accounts '{}' | jq -c '.records[]'
-{"id":"deep-1","name":"Quorvex 1","shape":"deep","people":16}
-{"id":"wide-2","name":"Quorvex 2","shape":"wide","people":160}
-{"id":"small-3","name":"Quorvex 3","shape":"small","people":4}
-{"id":"small-4","name":"Quorvex 4","shape":"small","people":5}
-{"id":"small-5","name":"Quorvex 5","shape":"small","people":7}
+{"id":"deep-1","name":"Quorvex 1","shape":"deep","subjects":16}
+{"id":"wide-2","name":"Quorvex 2","shape":"wide","subjects":160}
+{"id":"small-3","name":"Quorvex 3","shape":"small","subjects":4}
+{"id":"small-4","name":"Quorvex 4","shape":"small","subjects":5}
+{"id":"small-5","name":"Quorvex 5","shape":"small","subjects":7}
 ```
 
 There are five accounts. The last number on each line is how many subjects the account holds, and they add up to the 192 we mentioned. The `shape` says how the account's data is laid out, and you can see the difference by counting the facts that come back for the first subject of `deep-1` and of `wide-2`:
 
 ```console
-$ api current '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}' | jq '.records | length'
+$ api current '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}' | jq '.records | length'
 168
-$ api current '{"accountId":"wide-2","personId":"acct/wide-2/pl:00000001"}' | jq '.records | length'
+$ api current '{"accountId":"wide-2","subjectId":"acct/wide-2/pl:00000001"}' | jq '.records | length'
 4
 ```
 
@@ -168,7 +173,7 @@ A `wide` account has many subjects with a few facts each. A `deep` account has f
 Next, list the first three subjects in `deep-1`:
 
 ```console
-$ api people '{"accountId":"deep-1","limit":3}' | jq -c '.records[]'
+$ api subjects '{"accountId":"deep-1","limit":3}' | jq -c '.records[]'
 {"id":"acct/deep-1/pl:00000001","name":"Vexari 03EWC01"}
 {"id":"acct/deep-1/pl:00000002","name":"Vexari 0X0D6Z7"}
 {"id":"acct/deep-1/pl:00000003","name":"Vexari 0SBYL5N"}
@@ -179,14 +184,14 @@ Each line is one subject: its ID and an invented name. In the playground every s
 We asked for three with `limit`. Add `offset` to ask for the next three, and look at the `nextOffset` field that comes back with them:
 
 ```console
-$ api people '{"accountId":"deep-1","limit":3,"offset":3}' | jq -c '{ids: [.records[].id], nextOffset}'
+$ api subjects '{"accountId":"deep-1","limit":3,"offset":3}' | jq -c '{ids: [.records[].id], nextOffset}'
 {"ids":["acct/deep-1/pl:00000004","acct/deep-1/pl:00000005","acct/deep-1/pl:00000006"],"nextOffset":6}
 ```
 
 `nextOffset` is where the next page starts. Jump to the end of the account and it changes:
 
 ```console
-$ api people '{"accountId":"deep-1","limit":3,"offset":15}' | jq -c '{ids: [.records[].id], nextOffset}'
+$ api subjects '{"accountId":"deep-1","limit":3,"offset":15}' | jq -c '{ids: [.records[].id], nextOffset}'
 {"ids":["acct/deep-1/pl:00000016"],"nextOffset":null}
 ```
 
@@ -195,7 +200,7 @@ $ api people '{"accountId":"deep-1","limit":3,"offset":15}' | jq -c '{ids: [.rec
 We follow the first subject, `acct/deep-1/pl:00000001`, through the whole guide. You already sent its request body to `current` above, and every action that reads one subject takes the same two fields, the account and the subject ID. Typing them out each time gets long, so we put that body in a variable once:
 
 ```sh
-S='{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}'
+S='{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}'
 ```
 
 From here on, `api current "$S"` reads our subject's current facts, `api history "$S"` lists its saves, and so on. If you want to know what else the API can do, the OpenAPI document lists every action with a short title:
@@ -203,34 +208,34 @@ From here on, `api current "$S"` reads our subject's current facts, `api history
 ```console
 $ curl --silent http://127.0.0.1:4186/openapi.json | jq -r '.paths | to_entries[] | "\(.key)  \(.value.post.summary)"'
 /api/accounts  Accounts
-/api/people  People
+/api/subjects  Subjects
 /api/current  Read current
 /api/earlier  Read earlier
-/api/history  Person journal
+/api/history  Subject journal
 /api/feed  Change feed
 /api/save  Save fields
 /api/duplicate  Replay same save
-/api/publish  Publish release
-/api/release  Release progress
+/api/publish  Apply policy to account
+/api/release  Policy run progress
 /api/erase  Remove the protected example
 /api/native  Run Datomic Datalog
 /api/load  Run laptop load
 ```
 
-Each one appears on the page about its topic. Two of the titles use an older word: `publish` and `release` are the playground's account action Apply policy to account and the read of its progress, which [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) covers. Before this page is over we use `earlier` and `history`, besides the `current` you have already seen.
+Each one appears on the page about its topic. The `publish` action appears as **Apply policy to account**, and `release` reads the policy run's progress. [Manage entity types at runtime](/entity-types-at-runtime#applying-a-policy-to-an-account) covers both. Before this page is over we use `earlier` and `history`, besides the `current` you have already seen.
 
 ## Replies
 
-So far we have used jq to keep only part of each reply. Every action answers with the same set of top-level fields, though, and you will see them on every page. Ask for the field names of the `people` reply we used a moment ago:
+So far we have used jq to keep only part of each reply. Every action answers with the same set of top-level fields, though, and you will see them on every page. Ask for the field names of the `subjects` reply we used a moment ago:
 
 ```console
-$ api people '{"accountId":"deep-1","limit":3}' | jq -c 'keys'
+$ api subjects '{"accountId":"deep-1","limit":3}' | jq -c 'keys'
 ["nextOffset","ok","position","receipt","records","timings"]
-$ api people '{"accountId":"deep-1","limit":3}' | jq -c '{ok, position, receipt, nextOffset}'
+$ api subjects '{"accountId":"deep-1","limit":3}' | jq -c '{ok, position, receipt, nextOffset}'
 {"ok":true,"position":89,"receipt":null,"nextOffset":3}
 ```
 
-Five of those six fields are in every reply from every action. `nextOffset` belongs to `people` only. Here is what each one holds:
+Five of those six fields are in every reply from every action. `nextOffset` belongs to `subjects` only. Here is what each one holds:
 
 | Field      | What it holds                                                                        |
 | ---------- | ------------------------------------------------------------------------------------ |
@@ -245,7 +250,7 @@ Five of those six fields are in every reply from every action. `nextOffset` belo
 `timings` has one field per part of the stack, plus a trace ID:
 
 ```console
-$ api people '{"accountId":"deep-1","limit":3}' | jq -c '.timings | keys'
+$ api subjects '{"accountId":"deep-1","limit":3}' | jq -c '.timings | keys'
 ["clientMs","gatewayMs","peerWaitMs","storageMs","totalMs","traceId","transactorMs"]
 ```
 
@@ -276,14 +281,14 @@ The API compares the address in each request with the one it printed at startup 
 The API also checks each body against the action's inputs before it does anything. A value outside the allowed range is refused, and the message names the field:
 
 ```console
-$ api people '{"accountId":"deep-1","limit":500}' | jq -c '.error'
+$ api subjects '{"accountId":"deep-1","limit":500}' | jq -c '.error'
 {"code":"InvalidInput","message":"Invalid request.limit"}
 ```
 
-`people` accepts a `limit` from 1 to 200. Now change one thing and misspell `limit` instead:
+`subjects` accepts a `limit` from 1 to 200. Now change one thing and misspell `limit` instead:
 
 ```console
-$ api people '{"accountId":"deep-1","limt":3}' | jq -c '.error'
+$ api subjects '{"accountId":"deep-1","limt":3}' | jq -c '.error'
 {"code":"InvalidInput","message":"Invalid request"}
 ```
 
@@ -292,7 +297,7 @@ Many JSON APIs ignore a field they do not recognise. Against one of those, this 
 A shell mistake produces a different code. Wrap the JSON in double quotes instead of single quotes, and the shell removes the quotes inside it before curl ever sees them:
 
 ```console
-$ api people "{"accountId":"deep-1"}" | jq -c '.error'
+$ api subjects "{"accountId":"deep-1"}" | jq -c '.error'
 {"code":"InvalidJson","message":"Send one JSON object"}
 ```
 
@@ -301,9 +306,9 @@ The body that arrived was `{accountId:deep-1}`, which is not JSON. Keep JSON bod
 Last, misspell the action, and then the account:
 
 ```console
-$ api person "$S" | jq -c '.error'
+$ api subject "$S" | jq -c '.error'
 {"code":"RouteNotFound","message":"See /openapi.json for available actions"}
-$ api people '{"accountId":"deep1"}' | jq -c '.error'
+$ api subjects '{"accountId":"deep1"}' | jq -c '.error'
 {"code":"AccountNotFound","message":"Choose a fixture account"}
 ```
 
@@ -317,7 +322,7 @@ Both come back with HTTP status 404. The table below collects the refusals you c
 | `InvalidInput`           | 400         | Fix the field the message names. A bare `Invalid request` means a missing or misspelled field.               |
 | `RouteNotFound`          | 404         | Check the action name against `openapi.json`. A `GET` also gets this code, because actions take `POST` only. |
 | `AccountNotFound`        | 404         | Use an account ID from `api accounts '{}'`.                                                                  |
-| `PersonNotFound`         | 404         | Use a subject ID from `api people` for the same account.                                                     |
+| `SubjectNotFound`         | 404         | Use a subject ID from `api subjects` for the same account.                                                     |
 | `RequestTooLarge`        | 413         | Keep the body under 96,000 bytes.                                                                            |
 | `Starting`               | 503         | Wait until `/health` answers `{"ready":true}`.                                                               |
 
@@ -336,8 +341,8 @@ We did not name a position in the request, so the playground chose 46, a point a
 
 ```console
 $ api earlier "$S" | jq -c '.diff[] | {attribute, earlier, current}'
-{"attribute":":person/note","earlier":"Log-0sbyl5n","current":"Log-11a2vw8"}
-{"attribute":":person/status","earlier":"Review","current":"Active"}
+{"attribute":":subject/note","earlier":"Log-0sbyl5n","current":"Log-11a2vw8"}
+{"attribute":":subject/status","earlier":"Review","current":"Active"}
 ```
 
 At position 46 our subject's status was `Review`, and today it is `Active`. Both answers came from the same database in the same request. Nobody kept a copy of the old row and there is no audit table: when `Active` was saved, the store did not discard `Review`. In a table, that `UPDATE` would have left only `Active` behind.
@@ -351,12 +356,12 @@ You might wonder how many old versions there are, and when each one was saved. T
 ```console
 $ api history "$S" \
     | jq -c '.records[] | {position, date: (.instant / 1000 | todate | .[0:10]), changed: ([.changes[] | select(.op == "assert") | .attribute] | unique)}'
-{"position":85,"date":"2020-02-10","changed":[":person/note",":person/status"]}
-{"position":76,"date":"2020-02-03","changed":[":person/note"]}
-{"position":69,"date":"2020-01-27","changed":[":person/note"]}
-{"position":60,"date":"2020-01-20","changed":[":person/note"]}
-{"position":53,"date":"2020-01-13","changed":[":person/note"]}
-{"position":6,"date":"2020-01-06","changed":[":person/account",":person/first-name",":person/last-name",":person/name",":person/note",":person/protected-code",":person/role",":person/status"]}
+{"position":85,"date":"2020-02-10","changed":[":subject/note",":subject/status"]}
+{"position":76,"date":"2020-02-03","changed":[":subject/note"]}
+{"position":69,"date":"2020-01-27","changed":[":subject/note"]}
+{"position":60,"date":"2020-01-20","changed":[":subject/note"]}
+{"position":53,"date":"2020-01-13","changed":[":subject/note"]}
+{"position":6,"date":"2020-01-06","changed":[":subject/account",":subject/first-name",":subject/last-name",":subject/name",":subject/note",":subject/protected-code",":subject/role",":subject/status"]}
 ```
 
 Six saves, one a week. Save 6 wrote the subject's first eight facts. Saves 53, 60, 69 and 76 each changed only its note, and save 85 changed the note and the status together. The positions skip numbers because a position counts every save to the whole store, and the saves in between were about other subjects. Here is that history drawn out, with the two reads we made:
@@ -424,11 +429,11 @@ $ api current "$S" | jq '.validAt'
 That is February 11, 2020, the playground's "today". Now read at two positions one apart, either side of save 85:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":84,"validAt":1581379200000}' \
-    | jq -c '{position, status: (.records[] | select(.attribute == ":person/status") | .value)}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":84,"validAt":1581379200000}' \
+    | jq -c '{position, status: (.records[] | select(.attribute == ":subject/status") | .value)}'
 {"position":84,"status":"Review"}
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":85,"validAt":1581379200000}' \
-    | jq -c '{position, status: (.records[] | select(.attribute == ":person/status") | .value)}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":85,"validAt":1581379200000}' \
+    | jq -c '{position, status: (.records[] | select(.attribute == ":subject/status") | .value)}'
 {"position":85,"status":"Active"}
 ```
 
@@ -437,7 +442,7 @@ The status flips at exactly 85, the save that recorded `Active`. Every position 
 Go back further, to before save 6:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":5,"validAt":1581379200000}' \
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":5,"validAt":1581379200000}' \
     | jq -c '{position, facts: (.records | length)}'
 {"position":5,"facts":0}
 ```
@@ -447,7 +452,7 @@ The answer is empty, not an error. At position 5 the store had nothing on record
 Now the mistake in the other direction. Ask for a position the store has not reached:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":500}' | jq -c '.error'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":500}' | jq -c '.error'
 {"code":"BackendError","message":"The playground database could not complete the action"}
 ```
 
@@ -458,8 +463,8 @@ In Triplex 0.1 a position past the latest one is refused with a general `Backend
 Now keep the position and change the date. Read at position 89, the latest, and move `validAt` back to January 6:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":89,"validAt":1578268800000}' \
-    | jq -c '{position, status: (.records[] | select(.attribute == ":person/status") | .value)}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":89,"validAt":1578268800000}' \
+    | jq -c '{position, status: (.records[] | select(.attribute == ":subject/status") | .value)}'
 {"position":89,"status":"Review"}
 ```
 
@@ -468,7 +473,7 @@ Position 89 includes save 85, so this read can see `Active`. It answers `Review`
 Dates in the API are always milliseconds. A date written out as text is refused, and this time the message names the field:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","validAt":"2020-01-06"}' | jq -c '.error'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","validAt":"2020-01-06"}' | jq -c '.error'
 {"code":"InvalidInput","message":"Invalid request.validAt"}
 ```
 
@@ -486,10 +491,10 @@ The playground also runs the Console at `http://127.0.0.1:4187/`, a browser app 
 Read our subject's status both ways, once through the API and once through a Console tool, and include the ID of the stored fact each time:
 
 ```console
-$ api current "$S" | jq -c '.records[] | select(.attribute == ":person/status") | {value, assertionId}'
-{"value":"Active","assertionId":"01M8WVQVBHK0RG5QHRZR6KRRKR"}
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status"}' | jq -c '.facts[] | {value, id}'
-{"value":"Active","id":"01M8WVQVBHK0RG5QHRZR6KRRKR"}
+$ api current "$S" | jq -c '.records[] | select(.attribute == ":subject/status") | {value, assertionId}'
+{"value":"Active","assertionId":"01M8Z58HNNPM9RATE7YG87K0Z8"}
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status"}' | jq -c '.facts[] | {value, id}'
+{"value":"Active","id":"01M8Z58HNNPM9RATE7YG87K0Z8"}
 ```
 
 The two IDs are identical. Each stored fact has its own ID, so this is one fact read through two different servers, not two copies that happen to agree. Notice also that the tool takes its input in its own shape: `root` names the subject, where the API used the two fields in `S`. [Console and MCP tools](/console) goes through the tools and their inputs.
@@ -497,7 +502,7 @@ The two IDs are identical. Each stored fact has its own ID, so this is one fact 
 The tool's reply also carries a link to the same subject in the Console:
 
 ```console
-$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/status"}' | jq -r '.consoleUrl'
+$ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status"}' | jq -r '.consoleUrl'
 http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001?asSubject=1
 ```
 
@@ -510,20 +515,20 @@ $ curl --silent http://127.0.0.1:4187/api/catalogue | jq -c '{tools: (.tools | l
 {"tools":27,"changing":["define_entity_type","move_live","create_entity","save_facts","correct_past_value","retire_fact","remove_on_request"]}
 ```
 
-Twenty of the 27 tools only read. The other seven change data, and those run only when the request comes from the Console's own web page. From the terminal you get a refusal before the tool looks at its input:
+Twenty of the 27 tools only read. The other seven change data, and the Console's HTTP endpoint requires an allowed `Origin` header for those tools. From the terminal you get a refusal before the tool looks at its input:
 
 ```console
 $ tool save_facts '{}' | jq -c '.error'
 {"code":"OriginRequired","message":"A tool that changes data runs only from the console's own page (Origin header)"}
 ```
 
-A browser adds an `Origin` header that names the page a request came from. curl sends none, so the Console server refuses with HTTP status 403. The reason is the same as for `OriginDenied` on the API: a web page or script other than the Console cannot change your data through it. An AI agent connected to the Console over MCP gets all 27 tools, changing ones included, and [Console and MCP tools](/console) sets that up.
+A browser adds an `Origin` header that names the page a request came from. The curl command above sends no `Origin` header, so the Console server refuses with HTTP status 403. An AI agent connected to the Console over MCP gets all 27 tools, changing ones included, and [Console and MCP tools](/console) sets that up.
 
 One more difference matters once you use both. Ask each one for subject 17, which `deep-1` does not have:
 
 ```console
-$ api current '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000017"}' | jq -c '.error'
-{"code":"PersonNotFound","message":"Choose a person in this account"}
+$ api current '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000017"}' | jq -c '.error'
+{"code":"SubjectNotFound","message":"Choose a subject in this account"}
 $ tool read_subject '{"root":"acct/deep-1/pl:00000017"}' | jq -c '{subjectId, factCount, position}'
 {"subjectId":"acct/deep-1/pl:00000017","factCount":0,"position":89}
 ```
@@ -554,9 +559,9 @@ Run it from the root of your clone. If you have not installed the workspace yet,
 
 ```console
 $ pnpm -s exec tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/first-facts.ts
-{"attribute":":person/account","value":{"type":"ref","value":"acct/deep-1/directory"}}
-{"attribute":":person/name","value":{"type":"string","value":"Vexari 03EWC01"}}
-{"attribute":":person/status","value":{"type":"string","value":"Review"}}
+{"attribute":":subject/account","value":{"type":"ref","value":"acct/deep-1/directory"}}
+{"attribute":":subject/name","value":{"type":"string","value":"Vexari 03EWC01"}}
+{"attribute":":subject/status","value":{"type":"string","value":"Review"}}
 ```
 
 Three facts went in and three came back. Look at the values: each one carries its type. The name and the status are strings, and the account is a `ref`, a reference to another record. Over the local API the same values arrived as bare text. Every SDK example in the guide is a file under `docs/snippets/guide/` and runs with this same command, and the repository type-checks all of them, so they stay correct as the SDK changes. From here on we show only the lines that matter, a few at a time, with what they print.
@@ -574,7 +579,7 @@ after: 1 1
 Before the save, the store is at position 0 and our subject has no facts. That is the empty store every example starts from. After one save it is at position 1. Now check the playground:
 
 ```console
-$ api people '{"accountId":"deep-1","limit":1}' | jq '.position'
+$ api subjects '{"accountId":"deep-1","limit":1}' | jq '.position'
 89
 ```
 

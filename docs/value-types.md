@@ -48,7 +48,7 @@ In the SDK every value is a small object with a `type` and a `value`. `@triplex-
 | `number`   | Measurements and ratios, where a tiny rounding error is OK  | `number(0.5)`                  | `{"type":"number","value":0.5}`                  |
 | `integer`  | Counts, account numbers and money in cents, kept exactly    | `integer(42n)`                 | `{"type":"integer","value":"42"}`                |
 | `boolean`  | Yes or no                                                   | `boolean(true)`                | `{"type":"boolean","value":true}`                |
-| `datetime` | A moment, such as when a form was signed                    | `datetime(new Date())`         | `{"type":"datetime","value":1578268800000}`      |
+| `datetime` | A moment, such as when a form was signed                    | `datetime(new Date("2020-01-06T00:00:00Z"))` | `{"type":"datetime","value":1578268800000}` |
 | `ref`      | A link to another record                                    | `ref(id)`                      | `{"type":"ref","value":"acct/deep-1/directory"}` |
 | `json`     | A small bundle of settings that you always read together    | `json({ a: 1 })`               | `{"type":"json","value":{"a":1}}`                |
 | `blob`     | A description of a file whose bytes you keep somewhere else | `blob(hash, type, size, name)` | `{"type":"blob","value":"sha256-2f6a",...}`      |
@@ -67,7 +67,7 @@ Because the type travels with the value, two values that print the same are diff
 
 Only subject 2 comes back. In a SQL table with an integer column, the text `'5'` would have been converted to the number 5 on the way in, and both rows would match. Here a search finds only values of the type you asked for. For codes and IDs that is the behaviour you want, because `"007"` and `7` are not the same badge.
 
-You might wonder whether anything stops one attribute from holding a number on one subject and text on another. Nothing does at this level. Save both and list every `:person/score` in the store:
+You might wonder whether anything stops one attribute from holding a number on one subject and text on another. Nothing does at this level. Save both and list every `:subject/score` in the store:
 
 <<< @/snippets/guide/value-types.ts#no-column-type
 
@@ -257,7 +257,7 @@ acct/deep-1/pl:00000003 []
 null from a request body -> InvalidTripleError
 ```
 
-Subject 1 says yes, subject 2 says no, and subject 3 has no `:person/verified` fact at all. That empty list is how "not known" looks in Triplex, for every type, and a `null` sent in place of a value is refused. So a screen that shows a yes-or-no field has three cases to draw: yes, no and not answered. Taking a field back to "not answered" means withdrawing its fact, which the next page covers.
+Subject 1 says yes, subject 2 says no, and subject 3 has no `:subject/verified` fact at all. That empty list is how "not known" looks in Triplex, for every type, and a `null` sent in place of a value is refused. So a screen that shows a yes-or-no field has three cases to draw: yes, no and not answered. Taking a field back to "not answered" means withdrawing its fact, which the next page covers.
 
 ## Instants
 
@@ -453,7 +453,7 @@ The bigger question is when to use `json` at all. Suppose you want to find every
 []
 ```
 
-The search on `:person/shift` found the subject. The same search on `:person/preferences` found nothing, because the only value that attribute holds is the whole document. Notice also that `:person/shift` now holds two facts at once, `day` and `night`. A field can have several values, and the next page shows what that means when you change one.
+The search on `:subject/shift` found the subject. The same search on `:subject/preferences` found nothing, because the only value that attribute holds is the whole document. Notice also that `:subject/shift` now holds two facts at once, `day` and `night`. A field can have several values, and the next page shows what that means when you change one.
 
 So use `json` for settings you only ever read and write as a whole, and give anything you want to search on a fact of its own. [Questions across subjects](/questions) follow the same rule: they compare text, references, integers, numbers, instants and booleans, and they do not look inside a JSON document or a file description.
 
@@ -501,24 +501,24 @@ Every fact the SDK returns has a `value` of type `ReadValue`. TypeScript only le
 <<< @/snippets/guide/value-types.ts#describe
 
 ```text
-:person/account            link to acct/deep-1/directory
-:person/account-text       text: acct/deep-1/directory
-:person/badge              text: 5
-:person/badge-number       integer: 9007199254740993
-:person/first-name         text: José
-:person/form               file form.pdf, 48211 bytes
-:person/hourly-rate-cents  integer: 1999
-:person/preferences        JSON: {"shifts":["day","night"],"remote":false}
-:person/score              number: 0.5
-:person/shift              text: day
-:person/shift              text: night
-:person/signed-form        file signed.txt, 19 bytes
-:person/started-at         instant: 2020-01-06T09:30:00.000Z
-:person/status             text: Review
-:person/verified           yes
+:subject/account           link to acct/deep-1/directory
+:subject/account-text      text: acct/deep-1/directory
+:subject/badge             text: 5
+:subject/badge-number      integer: 9007199254740993
+:subject/first-name        text: José
+:subject/form              file form.pdf, 48211 bytes
+:subject/hourly-rate-cents integer: 1999
+:subject/preferences       JSON: {"shifts":["day","night"],"remote":false}
+:subject/score             number: 0.5
+:subject/shift             text: day
+:subject/shift             text: night
+:subject/signed-form       file signed.txt, 19 bytes
+:subject/started-at        instant: 2020-01-06T09:30:00.000Z
+:subject/status            text: Review
+:subject/verified          yes
 ```
 
-Inside each case TypeScript knows the exact shape of the value: inside `case "blob"` it knows about `size` and `filename`, and inside `case "integer"` it knows `value` is text. `:person/shift` is listed twice because it holds two facts, and `:person/form` and `:person/signed-form` are the two file descriptions we saved.
+Inside each case TypeScript knows the exact shape of the value: inside `case "blob"` it knows about `size` and `filename`, and inside `case "integer"` it knows `value` is text. `:subject/shift` is listed twice because it holds two facts, and `:subject/form` and `:subject/signed-form` are the two file descriptions we saved.
 
 Look at the last case. `ReadValue` has a ninth shape, `erased`, that you never save yourself. When a value is removed on request, a read returns a marker in its place that says what type the value had and when it was removed. Code that reads values must handle that case. Leave `case "erased"` out of the `switch` above and the file no longer compiles: TypeScript reports error TS2366, "Function lacks ending return statement and return type does not include 'undefined'", because one shape of `ReadValue` has no return. We cover removal in [Protected fields and removal on request](/removal).
 
@@ -567,7 +567,7 @@ InvalidTripleError | Value is outside memory/kv's exact storage domain
 false
 ```
 
-Read the three lines in order. The save failed with `InvalidTripleError`. The error's `value` property holds the value that was refused, which is how you find the bad field in a save of twenty. And the nickname is not there: `false` means no `:person/nickname` fact exists, because a save is all or nothing. You never end up with half a form stored.
+Read the three lines in order. The save failed with `InvalidTripleError`. The error's `value` property holds the value that was refused, which is how you find the bad field in a save of twenty. And the nickname is not there: `false` means no `:subject/nickname` fact exists, because a save is all or nothing. You never end up with half a form stored.
 
 The message names the store that refused the value: `memory/kv` is the in-memory store the examples use, and the Datomic store that 0.1 runs on applies the same rules and names itself `datomic`. The message does not say which rule the value broke, so here is the full list by type. Read down the right-hand column for anything your own data might contain:
 
@@ -585,6 +585,6 @@ The message names the store that refused the value: `memory/kv` is the in-memory
 
 ## Value types in the playground API and the Console
 
-The SDK accepts all eight types. The other two ways to save are narrower, and it helps to know that before the next page. The playground API's `save` action takes text only, for three fields of a subject: `:person/note` (up to 500 characters), `:person/role` (up to 160) and `:person/status`, which must be `Active` or `Review`. The Console's typed tools take other types once you have defined an entity type for them to check against, which we do in [Manage entity types at runtime](/entity-types-at-runtime#in-the-console).
+The SDK accepts all eight types. The other two ways to save are narrower, and it helps to know that before the next page. The playground API's `save` action takes text only, for three fields of a subject: `:subject/note` (up to 500 characters), `:subject/role` (up to 160) and `:subject/status`, which must be `Active` or `Review`. The Console's typed tools take other types once you have defined an entity type for them to check against, which we do in [Manage entity types at runtime](/entity-types-at-runtime#in-the-console).
 
 The [value types cheatsheet](/value-types-cheatsheet) has the tables from this page without the examples. Now that we know what a value can be, the next page looks closely at the save that stores it, in [Saves and receipts](/saves-and-receipts).

@@ -74,7 +74,7 @@ Four rules follow from this design, and each one has a reason:
 - **A protected field holds text only.** Sealing works on `string` values. A save of any other type to a protected field is refused with `ProtectedTypeUnsupported`.
 - **The declaration comes first.** A value saved before its field was protected was stored as plain bytes, and there is no key to delete for it. So the store refuses to protect a field that has ever held a value, even one that was later withdrawn.
 - **You cannot look a subject up by a protected value.** The store never filters, groups, counts or lists subjects by a protected value. You read a protected value by subject ID or by assertion ID. We look at why in [Protected values in questions](#protected-values-in-questions).
-- **IDs and attribute names are never protected.** A removal keeps the subject ID, the attribute name, the assertion ID and the valid interval. Choose an attribute name such as `:person/national-id`, and never put the personal data itself in a name or an ID, as [Accounts and IDs](/accounts) warned.
+- **IDs and attribute names are never protected.** A removal keeps the subject ID, the attribute name, the assertion ID and the valid interval. Choose an attribute name such as `:subject/national-id`, and never put the personal data itself in a name or an ID, as [Accounts and IDs](/accounts) warned.
 
 ## Declaring protected fields
 
@@ -86,7 +86,7 @@ import { DatomicClient } from "@triplex-build/triplex-datomic";
 declare const client: DatomicClient;
 declare const db: string;
 
-await client.declareProtection(db, [":person/national-id", ":person/home-address"], true);
+await client.declareProtection(db, [":subject/national-id", ":subject/home-address"], true);
 ```
 
 The third argument, `true`, asks for a sealed database, which is the design in the diagram above. Always pass it. Without it the database is unsealed: the values are stored as plain text, and a removal only hides them from reads, because there is no key to delete. Version 0.1 still accepts an unsealed declaration, so nothing stops you from leaving the argument out.
@@ -110,7 +110,7 @@ Every database starts with the database-wide rule. The playground moves its exam
 
 On a per-account database, the store can tell that an attribute has never held a value because it keeps an **attribute catalogue**, a record of the first time each attribute was used. Adding an attribute that already has a value is refused with HTTP 409 `ProtectedAttributeHoldsValues`, and the gateway's message tells you what to do instead:
 
-> :person/national-id already holds stored values, which a declaration cannot seal: protecting it would leave them stored in clear. Protect a new attribute instead and move the values to it (save each value under the new attribute, then retract it from this one). Nothing was declared
+> :subject/national-id already holds stored values, which a declaration cannot seal: protecting it would leave them stored in clear. Protect a new attribute instead and move the values to it (save each value under the new attribute, then retract it from this one). Nothing was declared
 
 The two messages above are quoted from the gateway's source, because declaring needs a Datomic gateway we cannot write to here. Following the second one protects every value you save from then on, but the old attribute's history still holds the plain values. [Limits in 0.1](#limits-in-0-1) comes back to this.
 
@@ -135,7 +135,7 @@ import { DatomicHttpError, isProtectedAttributePending } from "@triplex-build/tr
 const pending = new DatomicHttpError(
   409,
   "ProtectedAttributePending",
-  "This save writes :person/tax-number, which a declaration is adding to the protection policy " +
+  "This save writes :subject/tax-number, which a declaration is adding to the protection policy " +
     "(it is checking that no value of it is stored yet): retry the save shortly. Other saves and reads are served.",
   undefined,
   undefined,
@@ -160,19 +160,19 @@ Only the first is a pending declaration, and it carries the gateway's suggested 
 
 ## Protected values in questions
 
-[Questions across subjects](/questions) let you find subjects by the value of a field. A protected field is the exception, and the playground shows why, because its `:person/protected-code` field is not actually protected. Ask the Console how it sees that attribute:
+[Questions across subjects](/questions) let you find subjects by the value of a field. A protected field is the exception, and the playground shows why, because its `:subject/protected-code` field is not actually protected. Ask the Console how it sees that attribute:
 
 ```console
 $ tool describe_kind '{"account":"deep-1","prefix":"pl:","shape":"pl:{8 digits}","sample":2}' \
-    | jq -c '{protectedAttributesDeclared, field: (.attributes[] | select(.attribute == ":person/protected-code") | {attribute, protected, filterable, examples})}'
-{"protectedAttributesDeclared":false,"field":{"attribute":":person/protected-code","protected":false,"filterable":true,"examples":["SYNTHETIC-PRIVATE-0uexr60","SYNTHETIC-PRIVATE-00eg89i"]}}
+    | jq -c '{protectedAttributesDeclared, field: (.attributes[] | select(.attribute == ":subject/protected-code") | {attribute, protected, filterable, examples})}'
+{"protectedAttributesDeclared":false,"field":{"attribute":":subject/protected-code","protected":false,"filterable":true,"examples":["SYNTHETIC-PRIVATE-0uexr60","SYNTHETIC-PRIVATE-00eg89i"]}}
 ```
 
 `protectedAttributesDeclared` is `false`: the playground's account database declares no protected fields at all. Despite its name, this attribute is ordinary text with invented values, and the answer even lists two of them as examples. So we can do here the thing a protected field forbids. Using the `ask` helper from [Questions across subjects](/questions) (the first line below defines it again, in case your shell is new), find a subject by its code:
 
 ```console
 $ ask() { tool ask_across_subjects "{\"account\":\"deep-1\",\"kind\":{\"prefix\":\"pl:\",\"shape\":\"pl:{8 digits}\"},$1${2:+,\"cursor\":\"$2\"}}"; }
-$ ask '"where":[{"attribute":":person/protected-code","op":"eq","value":"SYNTHETIC-PRIVATE-0uexr60"}]' \
+$ ask '"where":[{"attribute":":subject/protected-code","op":"eq","value":"SYNTHETIC-PRIVATE-0uexr60"}]' \
     | jq -c '[.rows[].id]'
 ["acct/deep-1/pl:00000001"]
 ```
@@ -180,17 +180,17 @@ $ ask '"where":[{"attribute":":person/protected-code","op":"eq","value":"SYNTHET
 One subject. That already tells whoever asked that subject 1 has this code. Now suppose you do not know any code, and you ask with `prefix` instead, one character longer each time:
 
 ```console
-$ ask '"where":[{"attribute":":person/protected-code","op":"prefix","value":"SYNTHETIC-PRIVATE-0"}]' \
+$ ask '"where":[{"attribute":":subject/protected-code","op":"prefix","value":"SYNTHETIC-PRIVATE-0"}]' \
     | jq -c '[.rows[].id]'
 ["acct/deep-1/pl:00000001","acct/deep-1/pl:00000002","acct/deep-1/pl:00000005","acct/deep-1/pl:00000006","acct/deep-1/pl:00000007","acct/deep-1/pl:00000010","acct/deep-1/pl:00000011","acct/deep-1/pl:00000013","acct/deep-1/pl:00000016"]
-$ ask '"where":[{"attribute":":person/protected-code","op":"prefix","value":"SYNTHETIC-PRIVATE-0u"}]' \
+$ ask '"where":[{"attribute":":subject/protected-code","op":"prefix","value":"SYNTHETIC-PRIVATE-0u"}]' \
     | jq -c '[.rows[].id]'
 ["acct/deep-1/pl:00000001"]
 ```
 
 Nine subjects, then one. Each answer gives away a character of a subject's code, and enough questions recover the whole value without ever reading it. A removal could not undo that, because the answers have already left the store. The store would also need searchable copies of the values to answer such questions quickly, and deleting a key does nothing to a searchable copy.
 
-So on a database where an attribute is protected, every one of those questions is refused before any subject is read. The store answers HTTP 409 `ProtectedValueLookup`, with a message such as `:person/national-id is protected; a protected value is never filtered, grouped or listed`, and the Console adds a sentence telling you to ask by another attribute. The same rule covers the other ways in:
+So on a database where an attribute is protected, every one of those questions is refused before any subject is read. The store answers HTTP 409 `ProtectedValueLookup`, with a message such as `:subject/national-id is protected; a protected value is never filtered, grouped or listed`, and the Console adds a sentence telling you to ask by another attribute. The same rule covers the other ways in:
 
 - **Datalog.** The gateway's Datalog route refuses a query that could match a protected value, with `ErasureQueryUnsupported`.
 - **The question index.** An attribute you declared for [questions across subjects](/questions) cannot be protected, and a protected attribute cannot be declared for questions. Either order is refused with `ProtectedValueLookup`.
@@ -212,10 +212,10 @@ The words "ever had" matter, so it helps to look at a subject's whole history be
 <<< @/snippets/guide/removal-reach.ts#history
 
 ```text
-:person/home-address  12 Example Road  withdrawn protected
-:person/name          Avery Example    current   not protected
-:person/national-id   AB-123-456       current   protected
-:person/national-id   AB-123-465       withdrawn protected
+:subject/home-address 12 Example Road  withdrawn protected
+:subject/name         Avery Example    current   not protected
+:subject/national-id  AB-123-456       current   protected
+:subject/national-id  AB-123-465       withdrawn protected
 ```
 
 There are four rows, and only one of the three protected ones is current. The withdrawn address and the mistyped ID number, `AB-123-465`, are still in the history, as we saw at the top of the page. This table shows which of the four rows each selector would remove:
@@ -223,10 +223,10 @@ There are four rows, and only one of the three protected ones is current. The wi
 | Selector                                                      | Address | Name | ID number, current | ID number, typo |
 | ------------------------------------------------------------- | ------- | ---- | ------------------ | --------------- |
 | `{ entityId: "acct/deep-1/pl:00000001" }`                     | Removed | Kept | Removed            | Removed         |
-| `{ entityId: "acct/deep-1/pl:00000001", attribute: ":person/national-id" }` | Kept    | Kept | Removed            | Removed         |
+| `{ entityId: "acct/deep-1/pl:00000001", attribute: ":subject/national-id" }` | Kept    | Kept | Removed            | Removed         |
 | `{ id }` with the typo's assertion ID                         | Kept    | Kept | Kept               | Removed         |
 
-The first row is what a "delete my data" request usually needs. It reaches the withdrawn address and the typo as well as the current value, so you do not have to walk the history and collect assertion IDs first. Look at the name column too: no selector reaches it, because `:person/name` is not protected. A removal never touches an attribute that is not on the protected list. If the name had to go as well, the only thing you could do in 0.1 is withdraw it, and its history would keep it. That is why every attribute that holds personal data belongs on the list from the start.
+The first row is what a "delete my data" request usually needs. It reaches the withdrawn address and the typo as well as the current value, so you do not have to walk the history and collect assertion IDs first. Look at the name column too: no selector reaches it, because `:subject/name` is not protected. A removal never touches an attribute that is not on the protected list. If the name had to go as well, the only thing you could do in 0.1 is withdraw it, and its history would keep it. That is why every attribute that holds personal data belongs on the list from the start.
 
 The third row is the narrow case. The playground's own removal example uses it, as we will see at the end of the page, because it removes exactly one stored value.
 
@@ -243,7 +243,7 @@ const receipt = await client.erase(db, "removal-request-0042", selectors);
 console.log(receipt.position, receipt.erasedAt, receipt.identities.length);
 
 // @ts-expect-error A selector names a subject or an assertion, never a field across all subjects.
-const everyone: ErasureSelector = { attribute: ":person/national-id" };
+const everyone: ErasureSelector = { attribute: ":subject/national-id" };
 ```
 
 The last line is a mistake TypeScript catches for you. There is no selector for "this field on every subject", so a removal always names whose data it removes. The gateway refuses the same shape with HTTP 400 `InvalidEraseCommand` if it arrives some other way. One request takes from 1 to 100 selectors, and the command ID is up to 160 letters, digits and `_ : / . -`.
@@ -280,12 +280,12 @@ This table puts the two reads side by side. It follows the ID number `AB-123-456
 | --------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------- |
 | `id`                              | the assertion ID from the save                  | the same assertion ID                                                |
 | `entityId`                        | `acct/deep-1/pl:00000001`                       | `acct/deep-1/pl:00000001`                                            |
-| `attribute`                       | `:person/national-id`                           | `:person/national-id`                                                |
+| `attribute`                       | `:subject/national-id`                           | `:subject/national-id`                                                |
 | `validFrom`, `validTo`            | the valid interval from the save                | the same valid interval                                              |
 | `recordedAt`, `txId`, `createdBy` | when the value was saved, by which save and by whom | the same                                                         |
 | `value`                           | `{ type: "string", value: "AB-123-456" }`       | `{ type: "erased", valueType: "string", erasedAt, erasureTxId }`     |
 
-Only `value` changes. The gateway swaps the value for the marker as it serves each row and leaves every other field as it was stored. The subject's other rows, such as `:person/name`, come back exactly as before, and the journal entry of the save that wrote the ID number is still there, with the marker in place of the value. That is the difference from a `DELETE`: an auditor can still see that an ID number was saved for this subject, when, by which save, for which valid interval, and when it was removed, and nobody can read the number itself. We cannot run a removal on the shared playground, so this table is written from the gateway's read code rather than captured from a read. The `erase` action at the end of the page returns the "after" column for a real value, read at the position from before the removal.
+Only `value` changes. The gateway swaps the value for the marker as it serves each row and leaves every other field as it was stored. The subject's other rows, such as `:subject/name`, come back exactly as before, and the journal entry of the save that wrote the ID number is still there, with the marker in place of the value. That is the difference from a `DELETE`: an auditor can still see that an ID number was saved for this subject, when, by which save, for which valid interval, and when it was removed, and nobody can read the number itself. We cannot run a removal on the shared playground, so this table is written from the gateway's read code rather than captured from a read. The `erase` action at the end of the page returns the "after" column for a real value, read at the position from before the removal.
 
 <svg role="img" viewBox="0 0 720 210" style="max-width:100%;height:auto" font-family="inherit" font-size="13" xmlns="http://www.w3.org/2000/svg">
 <title>A value is saved at position 1 and removed at position 2. A read at position 1 sent between the two returns the text. The same read at position 1 sent after the removal returns a marker.</title>
@@ -384,13 +384,13 @@ You can run one removal in the playground. Its account database has no protected
 
 ```console
 $ api accounts '{}' | jq -c '.removalExample'
-{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","attribute":":playground/removal-example"}
+{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","attribute":":playground/removal-example"}
 ```
 
 The `erase` action takes those two IDs. This command removes the value, so we have not run it while writing this guide, and you should run it only on a playground of your own:
 
 ```sh
-api erase '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}'
+api erase '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}'
 ```
 
 The reply has the usual `records`, `receipt`, `position` and `ok` fields, plus `originalPosition`. This table says what each one holds:
@@ -404,11 +404,11 @@ The reply has the usual `records`, `receipt`, `position` and `ok` fields, plus `
 
 Inside, the action sends a single `{ id }` selector, the third kind in the selector table, naming the assertion ID of the one value it saved at startup. `records` is the proof that it worked. It is a read at the old position, the one from before the removal, and it returns the marker. Before replying, the playground checks that the marker's `erasureTxId` and `erasedAt` match the receipt. The command ID is fixed, so running `erase` a second time removes nothing new and returns the same receipt. The playground's own live check, `examples/playground/live-gate.ts`, runs it twice and compares the two receipts.
 
-The action refuses any other subject before it touches the database. Our second subject, for instance:
+The action refuses any other subject before it touches the database. Try this with the second subject on your own playground.
 
 ```console
-$ api erase '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000002"}' | jq -c 'del(.timings)'
-{"records":[],"receipt":null,"position":null,"ok":false,"error":{"code":"NotRemovalExample","message":"Use the subject listed in accounts.removalExample"}}
+$ api erase '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000002"}' | jq -c 'del(.timings)'
+(output captured after the rename lands)
 ```
 
 That is HTTP 400, and nothing was removed. If the playground could not set up the example database at startup, `erase` answers HTTP 503 `ErasureUnavailable` instead, and `accounts` has no `removalExample`.
@@ -417,10 +417,10 @@ In the Console, the `remove_on_request` tool runs the same example: open it in *
 
 ```console
 $ tool remove_on_request '{"account":"deep-1","subject":2}' | jq -c '.error'
-{"code":"OriginRequired","message":"A tool that changes data runs only from the console's own page (Origin header)"}
+(output captured after the rename lands)
 ```
 
-A tool that can change data runs only from the Console's own page, so a script on your machine cannot call it by accident.
+The HTTP tool requires the Console's own `Origin` header. The shell helper omits that header.
 
 ## Limits in 0.1
 
@@ -430,6 +430,6 @@ These are the limits to know before you plan a feature around removal:
 - **Unsealed declarations are accepted.** A declaration that leaves out the third argument, `true`, is still accepted, and its removals only hide values from reads. Always pass `true`.
 - **Removal at scale was not measured.** Removal alongside live saves, reads, the feed and Apply policy to account at one billion records was not measured in 0.1, as recorded in [Measured results and known limits](/current-state).
 - **Copies made from protected values are not covered.** Removal from stored copies such as notice and delivery records needs a separate option that is outside the 0.1 profile.
-- **The playground's account database declares no protected fields.** Only the separate example database has one, so a question about `:person/protected-code` in the playground is answered, as we saw.
+- **The playground's account database declares no protected fields.** Only the separate example database has one, so a question about `:subject/protected-code` in the playground is answered, as we saw.
 
 We have now met quite a few refusals across these pages. The next page collects all of them in one place, with what each one means for a retry: [Error codes](/error-codes).

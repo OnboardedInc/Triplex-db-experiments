@@ -41,7 +41,7 @@ console.log(
     name: "Certification",
     attributes: [
       { key: ":certification/issued_on", valueType: "date" },
-      { key: ":subject/owner", valueType: "text" },
+      { key: ":subject/account", valueType: "text" },
     ],
   }),
 );

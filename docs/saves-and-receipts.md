@@ -40,8 +40,8 @@ Each fact in `triples` carries the save that wrote it. Look at the status fact w
 
 ```text
 {
-  id: '01M8Z0BRP3C6TFX4JA0VSDZA99',
-  attribute: ':person/status',
+  id: '01M8Z5FR7HB0Q4CKZQXHJA8PEC',
+  attribute: ':subject/status',
   sameSave: true,
   recordedAtIsInstant: true,
   validFromIsInstant: true
@@ -58,7 +58,7 @@ Going from the save back to everything it changed takes one call. `transaction` 
 {
   position: 1,
   sameInstant: true,
-  changes: [ 'assert :person/status', 'assert :person/note' ]
+  changes: [ 'assert :subject/status', 'assert :subject/note' ]
 }
 ```
 
@@ -124,11 +124,11 @@ Two calls, and the store moved from 3 to 5: each call made its own commit. To se
 <<< @/snippets/guide/saving.ts#journal
 
 ```text
-1 [ ':person/status', ':person/note' ]
-2 [ ':person/role' ]
+1 [ ':subject/status', ':subject/note' ]
+2 [ ':subject/role' ]
 3 []
-4 [ ':person/first-name' ]
-5 [ ':person/last-name' ]
+4 [ ':subject/first-name' ]
+5 [ ':subject/last-name' ]
 ```
 
 Save 1 has both of its facts together. Saves 4 and 5 are one edit split in two. Here are the same five saves in order:
@@ -177,18 +177,18 @@ The playground's own data was saved this way. Its `history` action lists the sav
 $ api history "$S" | jq -c '.records[0] | {position, actor, commandId}'
 {"position":85,"actor":"playground-seed","commandId":"seed:edit-1581292800000:0"}
 $ api history "$S" | jq -c '.records[0].changes[] | [.op, .attribute, .value.value]'
-["retract",":person/note","Log-1ho9wmp"]
-["assert",":person/note","Log-1ho9wmp"]
-["assert",":person/note","Log-11a2vw8"]
-["retract",":person/status","Review"]
-["assert",":person/status","Review"]
-["assert",":person/status","Active"]
+["retract",":subject/note","Log-1ho9wmp"]
+["assert",":subject/note","Log-1ho9wmp"]
+["assert",":subject/note","Log-11a2vw8"]
+["retract",":subject/status","Review"]
+["assert",":subject/status","Review"]
+["assert",":subject/status","Active"]
 ```
 
 Save 85 changed the note and the status together: six operations, one commit. You might wonder why each old value is withdrawn and then asserted again. The dates explain it. Here are the three status operations with the date each one starts being true and the date it stops, converted from milliseconds by jq:
 
 ```console
-$ api history "$S" | jq -c '.records[0].changes[] | select(.attribute == ":person/status")
+$ api history "$S" | jq -c '.records[0].changes[] | select(.attribute == ":subject/status")
     | [.op, .value.value, (.validFrom / 1000 | todate[:10]), (.validTo | if . then . / 1000 | todate[:10] else . end)]'
 ["retract","Review","2020-01-06",null]
 ["assert","Review","2020-01-06","2020-02-10"]
@@ -269,7 +269,7 @@ Give a save a command ID and an `actor`, run it, and then run the very same save
 
 ```text
 10 CommandAlreadyCommittedError
-Command note-0001 already committed as _tx/01M8Z0BRQ8FRD2PPB2JWE17570
+Command note-0001 already committed as _tx/01M8Z5FR83G9FFYDWAWY0SYQJ6
 true 10
 ```
 
@@ -304,7 +304,7 @@ After a lost reply you can also ask instead of resending. `transactionByCommand`
   position: 10,
   actor: 'docs',
   sameSave: true,
-  changes: [ 'assert :person/note' ]
+  changes: [ 'assert :subject/note' ]
 }
 null
 ```
@@ -530,7 +530,7 @@ The playground's `save` action puts everything on this page into one request. It
 ```console
 $ curl --silent http://127.0.0.1:4186/openapi.json \
     | jq -c '.paths["/api/save"].post.requestBody.content["application/json"].schema.required'
-["accountId","personId","commandId","expectedPosition","changes"]
+["accountId","subjectId","commandId","expectedPosition","changes"]
 ```
 
 and which fields `changes` can set:
@@ -538,7 +538,7 @@ and which fields `changes` can set:
 ```console
 $ curl --silent http://127.0.0.1:4186/openapi.json \
     | jq -c '.paths["/api/save"].post.requestBody.content["application/json"].schema.properties.changes.properties'
-{":person/role":{"type":"string","minLength":1,"maxLength":160},":person/status":{"type":"string","enum":["Active","Review"]},":person/note":{"type":"string","minLength":1,"maxLength":500}}
+{":subject/role":{"type":"string","minLength":1,"maxLength":160},":subject/status":{"type":"string","enum":["Active","Review"]},":subject/note":{"type":"string","minLength":1,"maxLength":500}}
 ```
 
 So a playground save can change the role, the status and the note, and the status must be `Active` or `Review`. The `commandId` has its own rule:
@@ -559,7 +559,7 @@ $ api current "$S" | jq '.position'
 Here is a complete save. It sets the note and the status in one commit:
 
 ```sh
-api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-note-1","changes":{":person/note":"Form received",":person/status":"Review"}}'
+api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-note-1","changes":{":subject/note":"Form received",":subject/status":"Review"}}'
 ```
 
 We have not run this one for you, because it changes the playground, and later pages print values from a playground that nobody has changed. If you run it, the reply has these fields:
@@ -578,14 +578,14 @@ The `duplicate` field is how the playground answers a resend. Before it does any
 - If they match, the request is a resend of a save that committed. You get the original receipt with `duplicate: true`, and nothing new is written. This works even though the subject has changed since your read, because the change is your own save. So a resend after a lost reply never comes back as `StaleSave`.
 - If they differ, you get `CommandReused`. That includes the same changes with a newer `expectedPosition`: once you have read again and built a new request, it is a new change and needs a new `commandId`.
 
-The `duplicate` action sends the same request twice and returns both replies, so you can see the first case happen. It saves, like `save`, so we do not run it here either.
+The `duplicate` action submits the same save twice and includes each attempt's receipt and `duplicate` flag in `attempts`. Run it on your own playground to see a save and its retry.
 
 Refusals are safe to try on the shared playground, because the API refuses them before anything is written. The first is a status outside the two allowed values. Here is the whole reply, apart from its timings:
 
 ```console
-$ api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-status-1","changes":{":person/status":"Done"}}' \
+$ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-status-1","changes":{":subject/status":"Done"}}' \
     | jq -c 'del(.timings)'
-{"records":[],"receipt":null,"position":null,"ok":false,"error":{"code":"InvalidInput","message":"Invalid request.changes.:person/status"}}
+{"records":[],"receipt":null,"position":null,"ok":false,"error":{"code":"InvalidInput","message":"Invalid request.changes.:subject/status"}}
 ```
 
 A refused request has `ok: false`, no receipt and no position, and an `error` with a `code` and a `message`. The message gives the path to the field that was refused. From here on we print only the `error`.
@@ -593,7 +593,7 @@ A refused request has `ok: false`, no receipt and no position, and an `error` wi
 Earlier the SDK committed an empty save at position 3. The playground refuses one:
 
 ```console
-$ api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-empty-1","changes":{}}' \
+$ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-empty-1","changes":{}}' \
     | jq -c '.error'
 {"code":"InvalidInput","message":"Invalid request.changes"}
 ```
@@ -601,7 +601,7 @@ $ api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expected
 That is the check we suggested you add in your own code: a form submitted with no changes never reaches the store. A command ID with a space in it is refused the same way:
 
 ```console
-$ api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs note 1","changes":{":person/note":"Form received"}}' \
+$ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs note 1","changes":{":subject/note":"Form received"}}' \
     | jq -c '.error'
 {"code":"InvalidInput","message":"Invalid request.commandId"}
 ```
@@ -609,15 +609,15 @@ $ api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expected
 The next mistake is sending a subject under the wrong account. The subject's ID starts with `acct/deep-1/`, but here the request names the account `wide-2`:
 
 ```console
-$ api save '{"accountId":"wide-2","personId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-wrong-account-1","changes":{":person/note":"Form received"}}' \
+$ api save '{"accountId":"wide-2","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-wrong-account-1","changes":{":subject/note":"Form received"}}' \
     | jq -c '.error'
-{"code":"PersonNotFound","message":"Choose a person in this account"}
+{"code":"SubjectNotFound","message":"Choose a subject in this account"}
 ```
 
 The last two are about the position. A position the database has not reached yet usually means you copied it from a different playground:
 
 ```console
-$ api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":9000,"commandId":"docs-ahead-1","changes":{":person/note":"Form received"}}' \
+$ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":9000,"commandId":"docs-ahead-1","changes":{":subject/note":"Form received"}}' \
     | jq -c '.error'
 {"code":"FuturePosition","message":"The requested save position is ahead of this database"}
 ```
@@ -625,14 +625,14 @@ $ api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expected
 and a position from before the subject existed is refused as stale:
 
 ```console
-$ api save '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":0,"commandId":"docs-before-1","changes":{":person/note":"Form received"}}' \
+$ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":0,"commandId":"docs-before-1","changes":{":subject/note":"Form received"}}' \
     | jq -c '.error'
-{"code":"StaleSave","message":"This person did not exist at the supplied position"}
+{"code":"StaleSave","message":"This subject did not exist at the supplied position"}
 ```
 
-Each of these requests has its own command ID. That matters because the playground looks up the command ID first: had we reused `docs-note-1` after running the complete save above, every one of them would have come back as `CommandReused` instead.
+Each example uses its own command ID. For a valid request about a known subject, the playground looks up the command ID before checking the position. If you reused `docs-note-1` after running the complete save above, the two position examples would return `CommandReused`.
 
-The real conflict, where the subject changed after your read, returns the same `StaleSave` code with the message `The person's facts changed after this read. Read current values and retry.` It comes from the `TransactionConflictError` we saw in [Preconditions](#preconditions). None of these requests moved the playground:
+When the subject changes after your read, the API returns the same `StaleSave` code with the message `The subject's facts changed after this read. Read current values and retry.` This can come from the `TransactionConflictError` we saw in [Preconditions](#preconditions). The position is still 89.
 
 ```console
 $ api current "$S" | jq '.position'
@@ -643,7 +643,7 @@ The `api` helper prints only the body. To see the HTTP status as well, ask curl 
 
 ```console
 $ curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'Content-Type: application/json' \
-    -d '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","expectedPosition":9000,"commandId":"docs-ahead-1","changes":{":person/note":"Form received"}}' \
+    -d '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":9000,"commandId":"docs-ahead-1","changes":{":subject/note":"Form received"}}' \
     http://127.0.0.1:4186/api/save
 409
 ```
@@ -654,7 +654,7 @@ Here is every code that `save` can return about the save itself, with its HTTP s
 | ------ | ----------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | 400    | `InvalidInput`    | A field is missing, too long or not allowed, such as a status other than `Active` or `Review`. | Fix the field named in the message.                              |
 | 404    | `AccountNotFound` | The `accountId` is not one of the playground's accounts.                                       | Check the account ID with `accounts`.                            |
-| 404    | `PersonNotFound`  | The `personId` is not a subject in that account.                                               | Check the account and subject IDs.                               |
+| 404    | `SubjectNotFound`  | The `subjectId` is not a subject in that account.                                               | Check the account and subject IDs.                               |
 | 409    | `FuturePosition`  | `expectedPosition` is ahead of the database.                                                   | Read `current` again and use its `position`.                     |
 | 409    | `StaleSave`       | The subject changed after the read at `expectedPosition`, or did not exist at that position.   | Read `current` again and send a new save. The refused one stored nothing, its `commandId` included. |
 | 409    | `CommandReused`   | The `commandId` already belongs to a save with different content.                              | Give the new change its own `commandId`.                         |

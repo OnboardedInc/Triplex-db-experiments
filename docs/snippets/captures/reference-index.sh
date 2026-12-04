@@ -6,12 +6,12 @@
 
 api()  { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4186/api/$1"; }
 tool() { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4187/api/tools/$1"; }
-S='{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}'
+S='{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}'
 
 # The same read through the API and a Console tool
 api current "$S" \
-    | jq -c '{position} + (.records[] | select(.attribute == ":person/note") | {value, assertionId, validFrom})'
-tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":person/note"}' \
+    | jq -c '{position} + (.records[] | select(.attribute == ":subject/note") | {value, assertionId, validFrom})'
+tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' \
     | jq -c '{position} + (.facts[0] | {value, id, validFrom})'
 
 # The same read through the API and a Console tool: the subject's saves
@@ -31,13 +31,13 @@ tool current "$S" | jq -c '.error'
 api current '{"account":"deep-1","subject":1}' | jq -c '.error'
 
 # Names and inputs that differ between surfaces: dates
-api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","validAt":"2020-01-20"}' \
+api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","validAt":"2020-01-20"}' \
     | jq -c '.error'
-tool read_subject_at '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","at":1579478400000}' \
+tool read_subject_at '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","at":1579478400000}' \
     | jq -c '.error'
 
 # Names and inputs that differ between surfaces: milliseconds written as text
-tool read_subject_at '{"root":"acct/deep-1/pl:00000001","attribute":":person/status","at":"1579478400000"}' \
+tool read_subject_at '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","at":"1579478400000"}' \
     | jq -c '{position, at}'
 
 # Action inputs in the OpenAPI document: the fields save can change
@@ -75,7 +75,7 @@ curl --silent http://127.0.0.1:4187/api/catalogue \
 curl --silent http://127.0.0.1:4186/openapi.json \
     | jq -r '.paths | to_entries[] | (.key | ltrimstr("/api/")) as $action
         | .value.post.requestBody.content["application/json"].schema.properties | to_entries[]
-        | select(.key != "accountId" and .key != "personId")
+        | select(.key != "accountId" and .key != "subjectId")
         | select((.value.maximum // .value.maxLength // 1e16) < 1e15)
         | "\($action) \(.key): \(.value.maximum // .value.maxLength)"'
 
@@ -86,9 +86,9 @@ curl --silent http://127.0.0.1:4187/api/catalogue \
         | "\($tool) \(.key): \(.value.maxItems // .value.maximum)"
           + (if (.value.default | type) == "number" then " (default \(.value.default))" else "" end)'
 
-# Limits of the playground: the default people page
-api people '{"accountId":"wide-2"}' | jq -c '{returned: (.records | length), nextOffset}'
+# Limits of the playground: the default subjects page
+api subjects '{"accountId":"wide-2"}' | jq -c '{returned: (.records | length), nextOffset}'
 
 # Limits of the playground: a field history cut to one row
-tool field_history '{"account":"deep-1","subject":1,"kind":"root","attribute":":person/note","limit":1}' \
+tool field_history '{"account":"deep-1","subject":1,"kind":"root","attribute":":subject/note","limit":1}' \
     | jq -c '{rowsShown, totalRows}'

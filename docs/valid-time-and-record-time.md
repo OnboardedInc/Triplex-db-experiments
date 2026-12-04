@@ -340,8 +340,8 @@ To read any other date, use the `earlier` action. It takes a `validAt` in millis
 
 ```console
 $ for v in 1578268800000 1578873600000 1579478400000 1580083200000 1580688000000 1581292800000; do
-    api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":89,"validAt":'$v'}' \
-      | jq -c '{date: (.validAt / 1000 | todate[0:10]), status: (.records[] | select(.attribute == ":person/status") | .value), note: (.records[] | select(.attribute == ":person/note") | .value)}'
+    api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":89,"validAt":'$v'}' \
+      | jq -c '{date: (.validAt / 1000 | todate[0:10]), status: (.records[] | select(.attribute == ":subject/status") | .value), note: (.records[] | select(.attribute == ":subject/note") | .value)}'
   done
 {"date":"2020-01-06","status":"Review","note":"Log-0sbyl5n"}
 {"date":"2020-01-13","status":"Review","note":"Log-0puutzr"}
@@ -355,9 +355,9 @@ The note changed every week, and the status changed once. Each fact carries its 
 
 ```console
 $ api current "$S" \
-    | jq -c '.records[] | select(.attribute == ":person/status" or .attribute == ":person/note") | {attribute, value, validFrom, validTo}'
-{"attribute":":person/note","value":"Log-11a2vw8","validFrom":1581292800000,"validTo":null}
-{"attribute":":person/status","value":"Active","validFrom":1581292800000,"validTo":null}
+    | jq -c '.records[] | select(.attribute == ":subject/status" or .attribute == ":subject/note") | {attribute, value, validFrom, validTo}'
+{"attribute":":subject/note","value":"Log-11a2vw8","validFrom":1581292800000,"validTo":null}
+{"attribute":":subject/status","value":"Active","validFrom":1581292800000,"validTo":null}
 ```
 
 Both start on February 10 and have no end, the same as `Active` in our own example.
@@ -365,10 +365,10 @@ Both start on February 10 and have no end, the same as `Active` in our own examp
 The seconds mistake from the SDK examples happens through the API too: the value is accepted and finds nothing. A date string, which the SDK's types would not let you pass, is refused:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":89,"validAt":1581379200}' \
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":89,"validAt":1581379200}' \
     | jq -c '{validAt, records: (.records | length)}'
 {"validAt":1581379200,"records":0}
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":89,"validAt":"2020-02-11"}' \
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":89,"validAt":"2020-02-11"}' \
     | jq -c '.error'
 {"code":"InvalidInput","message":"Invalid request.validAt"}
 ```
@@ -398,7 +398,7 @@ Each journal entry lists the operations its save made, and each operation carrie
 ```console
 $ api history "$S" \
     | jq -c 'def day: if . then . / 1000 | todate[0:10] else null end;
-        .records[] | select(.position == 85) | .changes[] | select(.attribute == ":person/status")
+        .records[] | select(.position == 85) | .changes[] | select(.attribute == ":subject/status")
         | {op, value: .value.value, valid: [(.validFrom | day), (.validTo | day)], recorded: [(.recordedAt | day), (.retractedAt | day)]}'
 {"op":"retract","value":"Review","valid":["2020-01-06",null],"recorded":["2020-01-06","2020-02-10"]}
 {"op":"assert","value":"Review","valid":["2020-01-06","2020-02-10"],"recorded":["2020-02-10",null]}
@@ -410,16 +410,16 @@ These are the same three facts as in our own listing under [Record intervals](#r
 Now ask the playground our February 11 question. At the latest position, the status on February 11 is `Active`:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":89,"validAt":1581379200000}' \
-    | jq -c '.records[] | select(.attribute == ":person/status") | {value, validFrom, validTo, recordedPosition}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":89,"validAt":1581379200000}' \
+    | jq -c '.records[] | select(.attribute == ":subject/status") | {value, validFrom, validTo, recordedPosition}'
 {"value":"Active","validFrom":1581292800000,"validTo":null,"recordedPosition":85}
 ```
 
 Keep February 11 and go back to position 76, the save recorded on February 3, before save 85:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76,"validAt":1581379200000}' \
-    | jq -c '.records[] | select(.attribute == ":person/status") | {value, validFrom, validTo, recordedPosition}'
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":76,"validAt":1581379200000}' \
+    | jq -c '.records[] | select(.attribute == ":subject/status") | {value, validFrom, validTo, recordedPosition}'
 {"value":"Review","validFrom":1578268800000,"validTo":null,"recordedPosition":6}
 ```
 
@@ -428,10 +428,10 @@ $ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","posit
 The `earlier` reply also lists how the view you asked for differs from the current one, in `diff`:
 
 ```console
-$ api earlier '{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001","position":76,"validAt":1581379200000}' \
+$ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","position":76,"validAt":1581379200000}' \
     | jq -c '.diff[]'
-{"entityId":"acct/deep-1/pl:00000001","attribute":":person/note","earlier":"Log-1ho9wmp","current":"Log-11a2vw8"}
-{"entityId":"acct/deep-1/pl:00000001","attribute":":person/status","earlier":"Review","current":"Active"}
+{"entityId":"acct/deep-1/pl:00000001","attribute":":subject/note","earlier":"Log-1ho9wmp","current":"Log-11a2vw8"}
+{"entityId":"acct/deep-1/pl:00000001","attribute":":subject/status","earlier":"Review","current":"Active"}
 ```
 
 The current view is also February 11, so both sides of `diff` ask about the same date and every difference comes from record time. They are the two fields that save 85 changed.
@@ -441,9 +441,9 @@ The current view is also February 11, so both sides of `diff` ask about the same
 The Console's `read_subject_at` tool puts three views of one date side by side: the current value, the value on that date as known now, and the value on that date as the store had it at an earlier moment. We call Console tools with the `tool` function from the first page. Ask about February 11, as the store had it on February 5:
 
 ```console
-$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-11T00:00:00Z","attribute":":person/status","recordedAt":"2020-02-05T00:00:00Z"}' \
+$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-11T00:00:00Z","attribute":":subject/status","recordedAt":"2020-02-05T00:00:00Z"}' \
     | jq -c '{at, believedAsRecordedAt, differences}'
-{"at":"2020-02-11T00:00:00.000Z","believedAsRecordedAt":"2020-02-05T00:00:00.000Z","differences":[{"fact":"pl:00000001 :person/status","current":["Active"],"trueThenAsKnownNow":["Active"],"believedThen":["Review"]}]}
+{"at":"2020-02-11T00:00:00.000Z","believedAsRecordedAt":"2020-02-05T00:00:00.000Z","differences":[{"fact":"pl:00000001 :subject/status","current":["Active"],"trueThenAsKnownNow":["Active"],"believedThen":["Review"]}]}
 ```
 
 The tool takes dates as text, so there is no conversion to do. `current` is the value now, which in the playground means February 11, 2020. `trueThenAsKnownNow` is February 11 using everything recorded so far. `believedThen` is February 11 as the store had it on February 5, when `Review` was the last status recorded. `differences` lists only the facts where the views disagree, and we limited it to the status with `attribute`.
@@ -451,7 +451,7 @@ The tool takes dates as text, so there is no conversion to do. `current` is the 
 Leave out `recordedAt`, and the tool uses the same moment as `at`. That asks what the records said on February 11 about February 11:
 
 ```console
-$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-11T00:00:00Z","attribute":":person/status"}' \
+$ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-11T00:00:00Z","attribute":":subject/status"}' \
     | jq -c '{at, believedAsRecordedAt, differences}'
 {"at":"2020-02-11T00:00:00.000Z","believedAsRecordedAt":"2020-02-11T00:00:00.000Z","differences":[]}
 ```

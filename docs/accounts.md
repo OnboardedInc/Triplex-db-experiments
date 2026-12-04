@@ -13,21 +13,21 @@ If you have built a multi-tenant application on SQL, you probably expect an `acc
 An **account** is one customer's set of records. The playground has five invented accounts, and the `accounts` action lists them:
 
 ```console
-$ api accounts '{}' | jq -c '.records[] | {id, name, shape, people}'
-{"id":"deep-1","name":"Quorvex 1","shape":"deep","people":16}
-{"id":"wide-2","name":"Quorvex 2","shape":"wide","people":160}
-{"id":"small-3","name":"Quorvex 3","shape":"small","people":4}
-{"id":"small-4","name":"Quorvex 4","shape":"small","people":5}
-{"id":"small-5","name":"Quorvex 5","shape":"small","people":7}
+$ api accounts '{}' | jq -c '.records[] | {id, name, shape, subjects}'
+{"id":"deep-1","name":"Quorvex 1","shape":"deep","subjects":16}
+{"id":"wide-2","name":"Quorvex 2","shape":"wide","subjects":160}
+{"id":"small-3","name":"Quorvex 3","shape":"small","subjects":4}
+{"id":"small-4","name":"Quorvex 4","shape":"small","subjects":5}
+{"id":"small-5","name":"Quorvex 5","shape":"small","subjects":7}
 ```
 
-Each account has a short `id` that goes into IDs, a display `name`, and a count of its subjects in `people`. The `shape` says how the invented data was generated. `deep-1` has 16 subjects with many records each, `wide-2` has 160 subjects that are each one record, and the three small accounts have a handful of subjects each. Real customers differ in the same way, some with a few subjects that each have a lot of data and some with many small ones, so the playground has one of each.
+Each account has a short `id` that goes into IDs, a display `name`, and a `subjects` count. The `shape` says how the invented data was generated. `deep-1` has 16 subjects with many records each, `wide-2` has 160 subjects that are each one record, and the three small accounts have a handful of subjects each. Real customers differ in the same way, some with a few subjects that each have a lot of data and some with many small ones, so the playground has one of each.
 
 An account is also a record in the store. Every subject has a fact that points at its account. Pick it out of our subject's facts:
 
 ```console
-$ api current "$S" | jq -c '.records[] | select(.attribute == ":person/account") | {entityId, attribute, value}'
-{"entityId":"acct/deep-1/pl:00000001","attribute":":person/account","value":"acct/deep-1/directory"}
+$ api current "$S" | jq -c '.records[] | select(.attribute == ":subject/account") | {entityId, attribute, value}'
+{"entityId":"acct/deep-1/pl:00000001","attribute":":subject/account","value":"acct/deep-1/directory"}
 ```
 
 The value is a reference to `acct/deep-1/directory`, the account's own record, which the playground calls its directory record. Read that record with the Console's `read_subject` tool:
@@ -46,10 +46,10 @@ You can see the reference at work when you read a subject with `read_subject`. T
 $ tool read_subject '{"account":"wide-2","subject":1}' | jq -c '.facts[] | {entity, attribute, value}'
 {"entity":"directory","attribute":":account/name","value":"Quorvex 2"}
 {"entity":"directory","attribute":":account/test","value":true}
-{"entity":"pl:00000001","attribute":":person/account","value":"acct/wide-2/directory"}
-{"entity":"pl:00000001","attribute":":person/name","value":"Vexari 1FKU4QG"}
-{"entity":"pl:00000001","attribute":":person/note","value":"Log-1xufcmv"}
-{"entity":"pl:00000001","attribute":":person/status","value":"Active"}
+{"entity":"pl:00000001","attribute":":subject/account","value":"acct/wide-2/directory"}
+{"entity":"pl:00000001","attribute":":subject/name","value":"Vexari 1FKU4QG"}
+{"entity":"pl:00000001","attribute":":subject/note","value":"Log-1xufcmv"}
+{"entity":"pl:00000001","attribute":":subject/status","value":"Active"}
 ```
 
 Two records came back: the subject's root record, `pl:00000001`, and the account's `directory`. The tool shortens each record's ID by leaving out `acct/wide-2/`, because every record in the answer has it. A wide subject is only four facts, and you got the account's name with them in the same read.
@@ -60,7 +60,7 @@ Triplex 0.1 keeps every account in one Datomic database. You can see that from t
 
 ```console
 $ for a in deep-1 wide-2 small-5; do
-    api people '{"accountId":"'$a'","limit":1}' | jq -c '{account: "'$a'", position}'
+    api subjects '{"accountId":"'$a'","limit":1}' | jq -c '{account: "'$a'", position}'
   done
 {"account":"deep-1","position":89}
 {"account":"wide-2","position":89}
@@ -200,7 +200,7 @@ Because the positions are shared, a pinned read at one position shows every acco
 ```console
 $ for p in 84 85 86; do
     for a in deep-1 wide-2; do
-      tool read_subject '{"account":"'$a'","subject":1,"attribute":":person/status","basis":{"position":'$p'}}' \
+      tool read_subject '{"account":"'$a'","subject":1,"attribute":":subject/status","basis":{"position":'$p'}}' \
         | jq -r '"\(.position)  \(.subjectId)  \(.facts[0].value)"'
     done
   done
@@ -219,7 +219,7 @@ At 84 both subjects are in review. At 85 the `deep-1` subject is active and the 
 The ID is what keeps the accounts apart. Every ID in an account starts with `acct/`, the account's `id`, and a slash. List the first two subjects of `wide-2` and compare them with the `deep-1` subjects on the [Introduction](/getting-started) page:
 
 ```console
-$ api people '{"accountId":"wide-2","limit":2}' | jq -c '.records[]'
+$ api subjects '{"accountId":"wide-2","limit":2}' | jq -c '.records[]'
 {"id":"acct/wide-2/pl:00000001","name":"Vexari 1FKU4QG"}
 {"id":"acct/wide-2/pl:00000002","name":"Vexari 0I1LR1M"}
 ```
@@ -246,7 +246,7 @@ $ api people '{"accountId":"wide-2","limit":2}' | jq -c '.records[]'
 <text x="30" y="210" style="font-size:13px;fill:var(--vp-c-text-2)">Every ID in one account starts with the same first part.</text>
 </svg>
 
-The first two parts together are the subject ID, the value in our `S` variable. Look at `S` again with that in mind: `{"accountId":"deep-1","personId":"acct/deep-1/pl:00000001"}` names the account twice, once on its own and once inside the ID. The playground compares the two, as we will see shortly.
+The first two parts together are the subject ID, the value in our `S` variable. Look at `S` again with that in mind: `{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}` names the account twice, once on its own and once inside the ID. The playground compares the two, as we will see shortly.
 
 Not every record belongs to a subject. Some belong to the account as a whole. The Console tool `list_kinds` lists the kinds of record in an account and how many IDs each has. A **kind** here is an ID prefix, the text after `acct/<account>/` such as `pl:` or `form:`, and nothing more; it is not a declared type:
 
@@ -344,18 +344,18 @@ Ten subjects, 10 to 19, because every one of their IDs starts with that text. Th
 We have been sending the account twice in every request: as `accountId` and inside the ID. The playground compares the two. Ask account `wide-2` for a subject of `deep-1`:
 
 ```console
-$ api current '{"accountId":"wide-2","personId":"acct/deep-1/pl:00000001"}' | jq -c '.error'
-{"code":"PersonNotFound","message":"Choose a person in this account"}
+$ api current '{"accountId":"wide-2","subjectId":"acct/deep-1/pl:00000001"}' | jq -c '.error'
+{"code":"SubjectNotFound","message":"Choose a subject in this account"}
 ```
 
 Refused with HTTP status 404. Account IDs are compared exactly, so a capital letter is a different account:
 
 ```console
-$ api people '{"accountId":"Deep-1","limit":2}' | jq -c '.error'
+$ api subjects '{"accountId":"Deep-1","limit":2}' | jq -c '.error'
 {"code":"AccountNotFound","message":"Choose a fixture account"}
 ```
 
-That is also 404, with a different code: `AccountNotFound` means no such account, `PersonNotFound` means the account exists but the subject is not one of its subjects. The Console tools make the same kind of check, with their own codes and HTTP status 400. Try an account that does not exist, and then subject 0, which is an easy mistake if you count from zero:
+That is also 404. `AccountNotFound` means the account does not exist. `SubjectNotFound` means the requested subject ID does not belong to that account. The Console tools make the same kind of check, with their own codes and HTTP status 400. Try an account that does not exist, and then subject 0, which is an easy mistake if you count from zero:
 
 ```console
 $ tool list_kinds '{"account":"nope"}' | jq -c '.error'
@@ -513,14 +513,14 @@ acct/wide-2/pl:00000001 is not in account deep-1
 a retract by pattern is not in account deep-1
 ```
 
-The first line is the retract, refused with the record its assertion belongs to. The second is a retract by pattern, the third kind of operation a save can contain. It withdraws every current fact that matches the pattern, and this one, `{ attribute: ":person/status" }`, matches the status of every subject in every account. A pattern names no record, so `recordOf` cannot place it in an account and the guard refuses it outright. A stricter guard could accept a pattern whose `entityId` is in the caller's account; this one stays short and refuses them all.
+The first line is the retract, refused with the record its assertion belongs to. The second is a retract by pattern, the third kind of operation a save can contain. It withdraws every current fact that matches the pattern, and this one, `{ attribute: ":subject/status" }`, matches the status of every subject in every account. A pattern names no record, so `recordOf` cannot place it in an account and the guard refuses it outright. A stricter guard could accept a pattern whose `entityId` is in the caller's account; this one stays short and refuses them all.
 
 Reads need the same check, and it is shorter, because a read names its record directly. `readFor` does for `entity` what `saveFor` does for `transact`:
 
 <<< @/snippets/guide/accounts.ts#read-guard
 
 ```text
-[ ':person/note', ':person/role', ':person/status' ]
+[ ':subject/note', ':subject/role', ':subject/status' ]
 acct/wide-2/pl:00000001 is not in account deep-1
 ```
 
@@ -565,11 +565,11 @@ You have now met six different IDs across these pages. Here they are in one plac
 | ------------ | -------------------------------- | ---------------------------------------- | ------------------------------------------- |
 | Account ID   | `deep-1`                         | Your application                         | This page                                   |
 | Subject ID   | `acct/deep-1/pl:00000001`        | Your application                         | [Subjects and facts](/concepts)             |
-| Assertion ID | `01M8WVQP9MVP69VADDF63B2CM9`     | The store, for each stored fact          | [Subjects and facts](/concepts)             |
-| Save ID      | `_tx/01M8WVQV6YET4C04E2QPMM194F` | The store, for each commit               | [Saves and receipts](/saves-and-receipts)   |
+| Assertion ID | `01M8Z58CW45XEYDHRTQXCR6RDT`    | The store, for each stored fact          | [Subjects and facts](/concepts)             |
+| Save ID      | `_tx/01M8Z58HGV0RX4ZDN5Q021Q0R4` | The store, for each commit               | [Saves and receipts](/saves-and-receipts)   |
 | Command ID   | `seed:edit-1580774400000:0`      | Your application, for each intended save | [Saves and receipts](/saves-and-receipts)   |
 | Position     | `89`                             | The store, in commit order               | [Positions and pinned reads](/pinned-reads) |
 
-The assertion ID in the table is the one behind our subject's `:person/account` fact, recorded at position 6, and the save ID and command ID belong to commit 79, the first column of the grid above.
+The assertion ID in the table is the one behind our subject's `:subject/account` fact, recorded at position 6, and the save ID and command ID belong to commit 79, the first column of the grid above.
 
 Up to now a subject could hold any fact we cared to save, with any attribute and any value. Next we give records a declared set of attributes, which the store can check a save against when you ask it to, in [Entity types and versions](/entity-types-and-versions).

@@ -10,7 +10,7 @@ const program = Effect.gen(function* () {
   console.log("before:", yield* store.currentPosition(), yield* store.entity(subject));
 
   yield* store.transact([
-    { op: "assert", entityId: subject, attribute: ":person/status", value: string("Review") },
+    { op: "assert", entityId: subject, attribute: ":subject/status", value: string("Review") },
   ]);
 
   console.log("after:", yield* store.currentPosition(), (yield* store.entity(subject)).length);

@@ -10,17 +10,17 @@ const session = Effect.gen(function* () {
 
   // #region history
   // The attributes this example's host would declare as protected.
-  const protectedFields = [":person/national-id", ":person/home-address"];
+  const protectedFields = [":subject/national-id", ":subject/home-address"];
 
   // Save three fields, fix a typo in the ID number, then withdraw the address.
   const first = yield* store.transact([
-    fact(":person/name", "Avery Example"),
-    fact(":person/national-id", "AB-123-465"),
-    fact(":person/home-address", "12 Example Road"),
+    fact(":subject/name", "Avery Example"),
+    fact(":subject/national-id", "AB-123-465"),
+    fact(":subject/home-address", "12 Example Road"),
   ]);
   const [, typo, address] = first.triples;
   if (typo === undefined || address === undefined) throw new Error("Expected three facts");
-  yield* store.transact([{ op: "retract", id: typo.id }, fact(":person/national-id", "AB-123-456")]);
+  yield* store.transact([{ op: "retract", id: typo.id }, fact(":subject/national-id", "AB-123-456")]);
   yield* store.transact([{ op: "retract", id: address.id }]);
 
   const rows = yield* store.history(subject);

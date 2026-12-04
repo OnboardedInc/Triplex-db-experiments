@@ -11,7 +11,7 @@ import { Effect } from "effect";
 
 const subject = EntityId.make("acct/deep-1/pl:00000001");
 const note = (text: string) =>
-  ({ op: "assert", entityId: subject, attribute: ":person/note", value: string(text) }) as const;
+  ({ op: "assert", entityId: subject, attribute: ":subject/note", value: string(text) }) as const;
 
 // #region outcome
 type Outcome = "refused" | "already saved" | "look it up";

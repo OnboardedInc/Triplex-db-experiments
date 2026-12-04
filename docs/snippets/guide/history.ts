@@ -16,7 +16,7 @@ const session = Effect.gen(function* () {
     yield* store.transact(
       [
         ...live.map((fact) => ({ op: "retract", id: fact.id }) as const),
-        { op: "assert", entityId: subject, attribute: ":person/note", value: string(note) },
+        { op: "assert", entityId: subject, attribute: ":subject/note", value: string(note) },
       ],
       { commandId: `note-${index + 1}`, actor: "docs" },
     );
@@ -68,7 +68,7 @@ const session = Effect.gen(function* () {
 
   // #region rows
   for (const row of yield* store.history(subject)) {
-    if (row.attribute !== ":person/note") continue;
+    if (row.attribute !== ":subject/note") continue;
     const storedBy = Option.map(row.txId, (id) => commandOf.get(id));
     const withdrawnBy = Option.map(row.retractTxId, (id) => commandOf.get(id));
     console.log(
@@ -85,8 +85,8 @@ const session = Effect.gen(function* () {
   // #region shared
   const both = yield* store.transact(
     [
-      { op: "assert", entityId: subject, attribute: ":person/status", value: string("Review") },
-      { op: "assert", entityId: second, attribute: ":person/status", value: string("Review") },
+      { op: "assert", entityId: subject, attribute: ":subject/status", value: string("Review") },
+      { op: "assert", entityId: second, attribute: ":subject/status", value: string("Review") },
     ],
     { commandId: "batch-review", actor: "docs" },
   );
@@ -117,7 +117,7 @@ const session = Effect.gen(function* () {
 
   // #region later
   const later = yield* store.transact([
-    { op: "assert", entityId: subject, attribute: ":person/role", value: string("Crew") },
+    { op: "assert", entityId: subject, attribute: ":subject/role", value: string("Crew") },
   ]);
   console.log(later.position);
   // #endregion later

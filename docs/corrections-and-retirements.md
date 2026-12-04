@@ -249,7 +249,7 @@ Run the same thing again in a fresh store, with the precondition this time:
 
 ```text
 TransactionConflictError
-Expected live triple 01M8YZ7FET4N08ZM2KFFF723JT, but another transaction changed it
+Expected live triple 01M8Z5GW620M912K5TF58HKR0E, but another transaction changed it
 [ 'Active' ]
 ```
 
@@ -446,7 +446,7 @@ Behind the sheet are two Console tools, and an agent connected to the Console ca
 | `correct_past_value` | The subject's `entity`, an `attribute`, a `value` and a past `validFrom` | A correction from `validFrom` to the end of the fact that covered that date, as we did by hand.                        |
 | `retire_fact`        | The subject's `entity` and an `attribute`                 | A retirement from now. The tool has no date input, so a retirement as of a past date needs the SDK.                   |
 
-Both tools read the subject and commit in one call, with an `EntityState` precondition on everything they read, so if any fact of the subject changes between the tool's read and its commit, the tool is refused instead of committing on top of the change.
+Both tools read the target record and commit in one call. An `EntityState` precondition checks the live facts on that record. If one of those facts changes between the read and the commit, the tool refuses the change.
 
 Because `correct_past_value` ends the new value where the covering fact ended, it can make the February 3 correction from this page in one call, but not the `Hold` correction that crosses February 10. For a correction that overlaps more than one fact, write the save with the SDK, as we did above.
 
@@ -457,19 +457,19 @@ $ api current "$S" | jq -c '{position, validAt}'
 {"position":89,"validAt":1581379200000}
 ```
 
-`1581379200000` is February 11, 2020. So on the playground, `retire_fact` ends a value on February 11, 2020, and `correct_past_value` accepts any `validFrom` before that day. If you corrected subject 1's status from February 3 there, the tool would find the `Review` fact that runs to February 10 and end the new `Active` on February 10, which is the correction we built on this page.
+`1581379200000` is February 11, 2020. On the playground, `retire_fact` ends a value on February 11, 2020. The `correct_past_value` tool requires a `validFrom` before that day and a fact that covers that date. If you corrected subject 1's status from February 3 there, the tool would find the `Review` fact that runs to February 10 and end the new `Active` on February 10, which is the correction we built on this page.
 
 The tool's reply carries the receipt, `correctedFrom` and `correctedUntil` for the stretch it changed, and `beliefs`, which holds two reads of one millisecond after the start of that stretch: one as recorded at the position before the correction and one as recorded at the correction's own position. That is the same pair of reads we made in [What you had on record before the correction](#what-you-had-on-record-before-the-correction). We have not run either tool here, to keep the playground the same for the pages that follow.
 
 You might try to call one of these tools with the `tool` function from the first page. It is refused:
 
 ```console
-$ tool correct_past_value '{"entity":"acct/deep-1/pl:00000001","attribute":":person/status","value":"Active","validFrom":"2020-02-03T00:00:00Z"}' \
+$ tool correct_past_value '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status","value":"Active","validFrom":"2020-02-03T00:00:00Z"}' \
     | jq -c '.error'
 {"code":"OriginRequired","message":"A tool that changes data runs only from the console's own page (Origin header)"}
 ```
 
-The reply has HTTP status 403, and the Console refuses before it reads the request body, so nothing is written. The Console's HTTP endpoint runs a tool that changes data only for its own page in the browser. Without that rule, any other web page open in your browser could send a request to `127.0.0.1:4187` and change your playground. Tools that only read, such as `read_subject_at` on the last page, work with curl. To make changes, use the **Change a fact** sheet, or an agent connected as described in [Console and MCP tools](/console).
+The reply has HTTP status 403, and the Console refuses before it reads the request body. The Console's HTTP endpoint requires an allowed `Origin` header for tools that change data. Tools that only read, such as `read_subject_at` on the last page, work with curl. To make changes, use the **Change a fact** sheet, or an agent connected as described in [Console and MCP tools](/console).
 
 When a request reaches a tool, these are the refusals you can get back:
 
@@ -478,14 +478,14 @@ When a request reaches a tool, these are the refusals you can get back:
 | `InvalidInput`     | `correct_past_value` was given a `validFrom` that is not before now. Use `save_facts` for a change from now on. |
 | `NothingToCorrect` | The attribute had no value on the `validFrom` date, so there is no fact to correct.   |
 | `NothingToRetire`  | The attribute has no current value.                                                   |
-| `InvalidAttribute` | The tool does not change this attribute: it is a protected field, a Console attribute starting with `:console/`, or, on a subject without an entity type, it holds a value that is not text. |
+| `InvalidAttribute` | The name is invalid or reserved. A correction on an untyped record requires a fact that holds text. Retirement refuses a reference on a loader-built record. |
 | `InvalidValue`     | On a subject without an entity type, the value is not text of 1 to 500 characters.    |
 | `NotAWorkingCopy`  | The Console is connected to a database it is not allowed to change. The playground's Console is allowed. |
 
 The playground's subject 1 has the same starting history as our session: save 85, on February 10, withdrew the open-ended `Review`, put it back ending on February 10, and added `Active`. The Console's `field_history` tool only reads, so we can call it with `tool`. It lists the three status rows:
 
 ```console
-$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":person/status"}' \
+$ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status"}' \
     | jq -c '.rows[] | {value, validFrom, validTo, recordedPosition, retiredPosition}'
 {"value":"Review","validFrom":"2020-01-06T00:00:00.000Z","validTo":null,"recordedPosition":6,"retiredPosition":85}
 {"value":"Review","validFrom":"2020-01-06T00:00:00.000Z","validTo":"2020-02-10T00:00:00.000Z","recordedPosition":85,"retiredPosition":null}
