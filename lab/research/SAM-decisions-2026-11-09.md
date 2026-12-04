@@ -1523,3 +1523,15 @@ Orchestrator's reading: automatic policy evaluation (answers produced when facts
 > No, no, no. I want 0.1.1 not 0.2.1. I didn't mean to say that. 0.1.1 is what we should call this new version. Fine I guess. Yeah let's call it 0.1.1. I don't want to make it 0.2 yet.
 >
 > Yeah policies should be the derivation one. Yeah I correct. I agree with that one.
+
+## 2026-12-04 17:51 EST: the clock (verbatim)
+
+> Yeah I think for how the clock knows what to reevaluate, you should do the wake-up list. I think that's a good idea.
+>
+> I think when the user creates an account, each account sets the time zone for the account, exactly like you said: default UTC. Perfect. I should just read what you recommended and then let's do it.
+>
+> Once a minute is good and we should probably make sure that we try to stagger the once-a-minute across accounts so that's not all accounts all at once every time. We can just do a very simple version of that somehow, like when each account gets created, it gets put on a certain tick.
+>
+> If the database was down when a boundary passed, yes, exactly as you recommended. That's correct, perfect.
+>
+> Number 4: a clock that reboots and reevaluates policies is a prod feature and that's a different thing. Yes that is allowed.
