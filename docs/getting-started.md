@@ -47,7 +47,7 @@ Open a terminal at the root of your clone and start it:
 pnpm playground start
 ```
 
-Leave that terminal open. The command keeps running for as long as the playground does, and stopping it stops the playground. The first start takes a while, because it installs and builds the workspace packages, downloads Datomic, builds a Docker image, starts the containers and writes the invented data. Early on it prints `Starting the Datomic stack and loading synthetic data…`. The playground is ready when it prints the lines below. You will use the first one, the local API, on almost every page, and the Console line on a few:
+Leave that terminal open. The launcher stays in the foreground while the playground runs. If it exits abruptly, without its usual cleanup, it can leave its Docker containers and data behind. Every start takes a while, because it installs and builds the workspace packages, downloads Datomic, builds a Docker image, starts the containers and writes the invented data. Early on it prints `Starting the Datomic stack and loading synthetic data…`. The playground is ready when it prints the lines below. You will use the first one, the local API, on almost every page, and the Console line on a few:
 
 | Startup line          | Default address                      | What it is for                                                                                                    |
 | --------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
@@ -105,10 +105,10 @@ Follow the arrows from the top two boxes on the left: the local API and the Cons
 
 Four things can go wrong at this step:
 
-- **A run is already there.** If you start the playground while one is running, the launcher stops with `The playground already has a run. Use pnpm playground stop first.` You see the same message after a run that was killed without cleaning up, and `pnpm playground stop` clears that too.
-- **A port is taken.** The launcher prints `A playground port is in use. Pass 0 to the relevant option: --port (API), --console-port, --write-port, or --read-port.` With `0`, it picks a free port and prints it in the startup lines. Use that port wherever this guide writes `4186` or `4187`.
+- **A run is already there.** If you start the playground while one is running, the launcher stops with `The playground already has a run. Use pnpm playground stop first.` You see the same message after a run that was killed without cleaning up. `pnpm playground stop` usually clears that too, and deletes what the old run left; [A run folder left by a stopped launcher](/troubleshooting#a-run-folder-left-by-a-stopped-launcher) shows the check to make first.
+- **A port is taken.** For the API or a gateway port, the launcher prints `A playground port is in use. Pass 0 to the relevant option: --port (API), --console-port, --write-port, or --read-port.` With `0`, it picks a free port and prints it in the startup lines. Use that port wherever this guide writes `4186` or `4187`. A taken Console port ends the start with `The Triplex Console exited during startup` instead, as [The Console port](/troubleshooting#the-console-port) explains.
 - **Docker points at another machine.** If your Docker context or `DOCKER_HOST` names a daemon somewhere else, the launcher stops with `Choose a Docker daemon on this machine`. Switch to a local context and start again.
-- **The data is still loading.** The API starts listening before the data is in. Until loading finishes, it refuses every action with the code `Starting`, so wait for the startup lines before you send anything.
+- **The data is still loading.** The API starts listening before the data is in. Until loading finishes, it refuses a correctly sent action with the code `Starting`; a request with another mistake, such as a missing content type, gets that mistake's code first, as [Starting while the playground loads](/troubleshooting#starting-while-the-playground-loads) shows. Wait for the startup lines before you send anything.
 
 Those port options are on the launcher's own list of commands, which it prints when you run it with no command at all. Nothing starts when you do this, so it is safe to try at any time. The `-s` keeps pnpm from printing its own header first:
 
@@ -606,6 +606,6 @@ When you are finished for the day, stop the playground from a second terminal in
 pnpm playground stop
 ```
 
-Stopping removes the run's Docker containers, volumes, network and image. That deletes the database and anything you changed in it, so copy out any reply you want to keep first. When it is done, the command prints `Stopped the playground and removed its database.` If nothing was running, it prints `The playground is stopped.` instead. Pressing Ctrl+C in the terminal where the playground is running shuts it down and removes the same things.
+Stopping removes the run's Docker containers, volumes, network and image. That deletes the database and anything you changed in it, so copy out any reply you want to keep first. When it is done, the command prints `Stopped the playground and removed its database.` If nothing was running, it prints `The playground is stopped.` instead. Pressing Ctrl+C in the terminal where the playground is running requests the same cleanup, and if the cleanup succeeds, it removes the run's Docker resources and database.
 
 Leave it running for now. On the next page we take apart what `current` returns for our subject, one fact at a time, in [Subjects and facts](/concepts).
