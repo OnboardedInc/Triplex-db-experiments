@@ -236,7 +236,15 @@ const questionCondition = z.object({
 });
 // [DX-FIX1] Why: numeric time parameters preserve the gateway's exact cut, including fractional milliseconds.
 // Rejected: ISO-only links, which round down fractional milliseconds through Date.
-function basisParams(out: Record<string, unknown>, key = "readBasis") {
+function basisParams(
+  out: Record<string, unknown>,
+  key = "readBasis",
+): {
+  recorded?: number | undefined;
+  recordedAtMs?: number | undefined;
+  validAtMs?: number | undefined;
+  valid?: string | undefined;
+} {
   const cut = out[key] as ReadCut | undefined;
   if (cut)
     return {
