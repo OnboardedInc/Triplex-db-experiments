@@ -54,3 +54,8 @@ tool correct_past_value '{"entity":"acct/deep-1/pl:00000001","attribute":":subje
 # Section "Corrections and retirements in the Console": the playground's status rows (a read-only tool).
 tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status"}' \
   | jq -c '.rows[] | {value, validFrom, validTo, recordedPosition, retiredPosition}'
+
+# Run these changes on a fresh playground you own, after the preceding reads.
+page_tool() { curl -sS -H 'Content-Type: application/json' -H 'Origin: http://127.0.0.1:4187' -d "$2" "http://127.0.0.1:4187/api/tools/$1"; }
+page_tool correct_past_value '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status","value":"Active","validFrom":"2020-02-03T00:00:00Z"}' | jq -c '{correctedFrom, correctedUntil, position, beliefs}'
+page_tool retire_fact '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status"}' | jq -c '{retiredFrom, currentAfter, retiredFromCurrent, position}'

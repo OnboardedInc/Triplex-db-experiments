@@ -77,8 +77,17 @@ On the fresh small data set, `current` for `acct/deep-1/pl:00000001` returns the
 ## Save and receipt recovery
 
 1. Send `POST /api/save` with the subject, the position returned by `current` as `expectedPosition`, and a new `commandId` for each intended save.
-2. Set `changes`, for example `{":subject/note":"Synthetic-gate-edit",":subject/status":"Review"}`. The playground's own live check, `examples/playground/live-gate.ts`, sends this save to a fresh playground and gets both values back in `records`, with the save's receipt at position `90`.
-3. Send the same JSON again to recover the receipt. To see both replies together, use `POST /api/duplicate` with a fresh `commandId` and the latest `expectedPosition`. The live check gets `duplicate: false` and `duplicate: true` with the same receipt at position `91`.
+2. Set `changes`, for example `{":subject/note":"Synthetic-gate-edit",":subject/status":"Review"}`. On a fresh playground the save returned both values in `records` and a receipt at position 90.
+3. Send the same JSON again to recover the receipt. To see both replies together, use `POST /api/duplicate` with a fresh `commandId` and the latest `expectedPosition`. The two attempts return the same receipt at position 91.
+
+These fields are from the first save, the repeated save, and the two attempts returned by `duplicate`, in that order. Transaction IDs and record times change on a fresh run.
+
+```text
+{"receipt":{"txId":"_tx/01M8Z7EC6EPSF2QDZF6CS6TFMK","position":90,"recordedAt":1796344328398,"commandId":"gate-save"},"duplicate":false,"values":[{"attribute":":subject/note","value":"Synthetic-gate-edit"},{"attribute":":subject/status","value":"Review"}]}
+{"receipt":{"txId":"_tx/01M8Z7EC6EPSF2QDZF6CS6TFMK","position":90,"recordedAt":1796344328398,"commandId":"gate-save"},"duplicate":true}
+{"receipt":{"txId":"_tx/01M8Z7EF5HSWE5ZTBJF6KMNJTR","position":91,"recordedAt":1796344331441,"commandId":"gate-retry"},"duplicate":false}
+{"receipt":{"txId":"_tx/01M8Z7EF5HSWE5ZTBJF6KMNJTR","position":91,"recordedAt":1796344331441,"commandId":"gate-retry"},"duplicate":true}
+```
 
 Each field of the request and the receipt is explained in [Saves and receipts](/saves-and-receipts).
 

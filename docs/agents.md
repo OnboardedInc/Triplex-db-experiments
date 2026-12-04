@@ -104,11 +104,18 @@ Each row is one way for a client to reach the gateway. The first two go through 
    again and prepare a new save. The retry rules are listed in the
    [Local API reference](/local-api#retry-rules-by-error-code).
 
+Here are the selected fields from the first save and the repeat over playground MCP. The first save was at position 90. Both calls returned the same receipt.
+
+```text
+{"ok":true,"receipt":{"txId":"_tx/01M8Z7AP59NK4F6JDT83QGYBAH","position":90,"recordedAt":1796344207529,"commandId":"mcp-docs-note"},"duplicate":false,"notes":["MCP docs note"]}
+{"ok":true,"receipt":{"txId":"_tx/01M8Z7AP59NK4F6JDT83QGYBAH","position":90,"recordedAt":1796344207529,"commandId":"mcp-docs-note"},"duplicate":true}
+```
+
 ## A save through Console MCP and its readback
 
 1. Call `save_facts` with the example below.
 2. Check `receipt`, the note in `readback` and `readbackMatches: true`. The lab run returned
-   that flag and the new value at position `96`.
+   that flag and the new value at position `91` after the playground MCP save above.
 3. After a lost reply, check the record's facts and journal before you decide whether to send another
    change. Console MCP generates a new command ID for each commit. The Journal screen is described
    in [Console and MCP tools](/console).
@@ -118,6 +125,12 @@ Each row is one way for a client to reach the gateway. The first two go through 
   "entity": "acct/deep-1/pl:00000001",
   "changes": { ":subject/note": "Console MCP docs note" }
 }
+```
+
+Here are the receipt and readback from the Console MCP call. IDs and record times in these receipts change on a fresh run.
+
+```text
+{"receipt":{"commandId":"demo:save:4ea34dcf-621e-4634-9a62-aaa8f3c702c8","txId":"_tx/01M8Z7ARM6D0MDMDSW3RDHZA42","position":91,"recordedAt":"2026-12-04T00:30:10.054Z","actor":"assistant"},"readback":{":subject/note":["Console MCP docs note"]},"readbackMatches":true,"position":91}
 ```
 
 The live check registered the configuration and called the same Console child directly over stdio.

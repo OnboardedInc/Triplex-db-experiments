@@ -52,18 +52,35 @@ the other actions share one database.
 
 ## Example sequence with a save, the feed, a policy run and a removal
 
-1. Start `feed` with `{}` and keep `nextT`. Read `current` and send the `save` example.
-   Send the `duplicate` example with the new position. The repeat returned the same receipt
-   as its first submission.
-2. Read `feed` with the original tick as `fromT`. The two events contained the command IDs
-   `playground-save:gate-save` and `playground-save:gate-retry`. Passing the same tick
-   again returned those two events. To continue, use the new `nextT`.
-3. Send the `publish` example from the table. The saved status was `Review`, so the first answer
-   was `Review required` at position `92`. Poll `release` with the returned `policyRunId` until progress
-   is `complete`. The lab run wrote all 16 answers.
-4. Send `erase` with both IDs from `removalExample`. The lab reply showed
-   `records[0].value.type: "erased"` at `originalPosition: 1` and recorded the removal at position
-   `2` in the separate database.
+Run this sequence on your own fresh playground. The examples show selected fields from each reply. Transaction IDs, record times and feed ticks can differ between runs.
+
+1. Call `feed` with `{}` and keep `nextT`. Read `current` and send the `save` example. Send `duplicate` with a new command ID and the new position. The save committed at 90. The two attempts in `duplicate` each returned the receipt at 91.
+
+   ```text
+   {"position":90,"duplicate":false,"receipt":{"txId":"_tx/01M8Z78X324Z9X2RN8BJ67M4A1","position":90,"recordedAt":1796344149090,"commandId":"gate-save"}}
+   {"receipt":{"txId":"_tx/01M8Z78Z3R1P5RDEGYX1FBQQCJ","position":91,"recordedAt":1796344151161,"commandId":"gate-retry"},"duplicate":false}
+   {"receipt":{"txId":"_tx/01M8Z78Z3R1P5RDEGYX1FBQQCJ","position":91,"recordedAt":1796344151161,"commandId":"gate-retry"},"duplicate":true}
+   ```
+
+2. Read `feed` twice with the original tick as `fromT`. Both reads returned the same command IDs and the same `nextT`. Use the new `nextT` to continue after these two events.
+
+   ```text
+   {"nextT":"4953","commandIds":["playground-save:gate-save","playground-save:gate-retry"]}
+   {"nextT":"4953","commandIds":["playground-save:gate-save","playground-save:gate-retry"]}
+   ```
+
+3. Send the `publish` example from the table. The subject was in `Review`, so the answer was `Review required` at activation position 92. Poll `release` with `policyRunId` until progress is `complete`. The last poll showed 16 of 16 answers stored.
+
+   ```text
+   {"policyRunId":"sha256-7ea49eb86bf219dcd3ae5be6d0453a568a6ad63eef125dd3a2db805f3619e270-92","activationPosition":92,"lastAnswerWritePosition":null,"records":[{"subjectId":"acct/deep-1/pl:00000001","status":"Review","decision":"Review required"}],"progress":{"state":"writing","written":0,"total":16}}
+   {"activationPosition":92,"lastAnswerWritePosition":93,"progress":{"state":"complete","written":16,"total":16}}
+   ```
+
+4. Send `erase` with both IDs from `removalExample`. The reply shows the value read as erased at original position 1 and the removal recorded at position 2 in the separate database.
+
+   ```text
+   {"originalPosition":1,"position":2,"value":{"type":"erased","valueType":"string","erasedAt":1796344156163,"erasureTxId":"_tx/erase-dd31bc10-b8bb-4574-9671-7e6a38272c56"}}
+   ```
 
 ## Datalog query across two subjects with the playground API
 

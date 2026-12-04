@@ -459,7 +459,7 @@ $ api current "$S" | jq -c '{position, validAt}'
 
 `1581379200000` is February 11, 2020. On the playground, `retire_fact` ends a value on February 11, 2020. The `correct_past_value` tool requires a `validFrom` before that day and a fact that covers that date. If you corrected subject 1's status from February 3 there, the tool would find the `Review` fact that runs to February 10 and end the new `Active` on February 10, which is the correction we built on this page.
 
-The tool's reply carries the receipt, `correctedFrom` and `correctedUntil` for the stretch it changed, and `beliefs`, which holds two reads of one millisecond after the start of that stretch: one as recorded at the position before the correction and one as recorded at the correction's own position. That is the same pair of reads we made in [What you had on record before the correction](#what-you-had-on-record-before-the-correction). We have not run either tool here, to keep the playground the same for the pages that follow.
+The tool's reply carries the receipt, `correctedFrom` and `correctedUntil` for the stretch it changed, and `beliefs`, which holds two reads of one millisecond after the start of that stretch: one as recorded at the position before the correction and one as recorded at the correction's own position. That is the same pair of reads we made in [What you had on record before the correction](#what-you-had-on-record-before-the-correction).
 
 You might try to call one of these tools with the `tool` function from the first page. It is refused:
 
@@ -493,5 +493,19 @@ $ tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/
 ```
 
 These are the same rows as the first two saves in our own listing, with the playground's positions: 6 where we had 1, and 85 where we had 2. The tool calls the position of the save that withdrew a row `retiredPosition`, whatever kind of save it was. Save 85 was an ordinary change of the status, not a retirement, and it is still the `retiredPosition` of the first row. Read the name as "withdrawn at".
+
+### Correct and retire the status
+
+On your own fresh playground, open subject 1 and choose **Change a fact**. Select `:subject/status` and **Change the value**. Enter `Active`, set **Valid from** to **a past date (a correction)**, choose February 3, 2020, and commit. The tool reply shows the correction at position 90.
+
+```text
+{"correctedFrom":"2020-02-03T00:00:00.000Z","correctedUntil":"2020-02-10T00:00:00.000Z","position":90,"beliefs":{"as recorded before the correction (position 89), value on 2020-02-03T00:00:00.001Z":["Review"],"as recorded after the correction (position 90), value on 2020-02-03T00:00:00.001Z":["Active"]}}
+```
+
+Open **Change a fact** again, select the same attribute, choose **Retire the fact**, and commit. The retirement ends the value on February 11, the playground's current valid date. The tool reads at the new position and returns an empty list of current values.
+
+```text
+{"retiredFrom":"2020-02-11T00:00:00.000Z","currentAfter":[],"retiredFromCurrent":true,"position":91}
+```
 
 `history` and `field_history` both give us rows. To see the saves that produced them, with who made each one and when, we read the journal next, in [Journal and field history](/history), which also goes through field history in full.

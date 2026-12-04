@@ -43,7 +43,13 @@ If you would rather click around first, you can be looking at a subject in a min
 
 1. Start the playground with `pnpm playground start` and find the address labeled **Triplex Console**.
 2. Open `/accounts/deep-1/subjects/1` at that address. The Console opens `acct/deep-1/pl:00000001`, the subject's root record.
-3. Find `:subject/note`, change its value and look at the receipt. A receipt confirms a save and gives you its position in the order of commits.
+3. Choose **Change a fact**, select `:subject/note`, and enter `Form received`. Leave **Valid from** at **now**, then choose **Commit**.
+
+On a fresh playground, the receipt gives position 90. The tool reply also shows the note it read back at that position.
+
+```text
+{"position":90,"readback":{":subject/note":["Form received"]},"readbackMatches":true}
+```
 
 [Console and MCP tools](/console) goes through the rest of the screens.
 
