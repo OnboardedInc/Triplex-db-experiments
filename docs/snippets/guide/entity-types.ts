@@ -150,13 +150,10 @@ const session = Effect.gen(function* () {
   // #endregion second-value
 
   // #region replace
-  const replaced = yield* store.transact(
-    [{ op: "retract", id: saved.triples[0]!.id }, approve],
-    {
-      configSnapshot: release.snapshot.id,
-      enforce: GraphConstraint.enforcement(Review.constraints),
-    },
-  );
+  const replaced = yield* store.transact([{ op: "retract", id: saved.triples[0]!.id }, approve], {
+    configSnapshot: release.snapshot.id,
+    enforce: GraphConstraint.enforcement(Review.constraints),
+  });
   const outcome = (yield* store.entity(review(1))).map((fact) => fact.value.value);
   console.log(replaced.position, outcome);
   // #endregion replace
@@ -259,7 +256,9 @@ const session = Effect.gen(function* () {
   const labelOf = (id?: string) => everyRelease.find((snapshot) => snapshot.id === id)?.label;
   for (const n of [1, 4, 5]) {
     const journal = yield* store.transactionsForEntity(review(n));
-    const saves = journal.transactions.map((save) => `${save.position}:${labelOf(save.configSnapshot)}`);
+    const saves = journal.transactions.map(
+      (save) => `${save.position}:${labelOf(save.configSnapshot)}`,
+    );
     console.log(review(n), saves.reverse().join(" "));
   }
   // #endregion rollback

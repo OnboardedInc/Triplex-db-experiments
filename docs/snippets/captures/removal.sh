@@ -12,9 +12,7 @@ ask() { tool ask_across_subjects "{\"account\":\"deep-1\",\"kind\":{\"prefix\":\
 pnpm -s exec tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/removal-withdraw.ts
 
 # A save refused while a declaration is pending (the second `ts check` block on the page)
-run=$(mktemp -d)
-ln -s "$PWD/examples/playground/node_modules" "$run/node_modules"
-echo '{"type":"module"}' > "$run/package.json"
+run=$(mktemp -d examples/playground/.capture-removal.XXXXXX)
 awk 'BEGIN{n=0} /^```ts check$/{f=1;n++;next} /^```$/{f=0;next} f&&n==2' docs/removal.md > "$run/pending.mts"
 pnpm -s exec tsx "$run/pending.mts"
 rm -rf "$run"
@@ -40,7 +38,15 @@ pnpm -s exec tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/remo
 
 # The removal example in the playground
 api accounts '{}' | jq -c '.removalExample'
+# NEEDS-WRITABLE Remove the example value and repeat the same request.
+api erase '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}' | jq -c 'del(.timings)'
+api erase '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}' | jq -c 'del(.timings)'
 # NEEDS-WRITABLE
 api erase '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000002"}' | jq -c 'del(.timings)'
 # NEEDS-WRITABLE
 tool remove_on_request '{"account":"deep-1","subject":2}' | jq -c '.error'
+
+# NEEDS-WRITABLE The same removal through the Console, after the API example.
+curl --silent -H 'Content-Type: application/json' -H 'Origin: http://127.0.0.1:4187' \
+    -d '{"account":"deep-1","subject":1}' http://127.0.0.1:4187/api/tools/remove_on_request \
+    | jq -c '{done, position, removalPosition, originalPosition, marker}'

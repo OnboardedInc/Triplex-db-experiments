@@ -132,10 +132,7 @@ const session = Effect.gen(function* () {
   const [active] = yield* store.entity(subject, { validAt: day(3, 1) });
   if (!active) throw new Error("No status covers March 1");
   const retirement = yield* store.transact(
-    [
-      { op: "retract", id: active.id },
-      statusFact("Active", active.validFrom, day(3, 1)),
-    ],
+    [{ op: "retract", id: active.id }, statusFact("Active", active.validFrom, day(3, 1))],
     {
       commandId: "retire-status-2020-03-01",
       preconditions: [{ _tag: "TripleLive", id: active.id }],

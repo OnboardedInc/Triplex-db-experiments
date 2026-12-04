@@ -322,7 +322,7 @@ Both come back with HTTP status 404. The table below collects the refusals you c
 | `InvalidInput`           | 400         | Fix the field the message names. A bare `Invalid request` means a missing or misspelled field.               |
 | `RouteNotFound`          | 404         | Check the action name against `openapi.json`. A `GET` also gets this code, because actions take `POST` only. |
 | `AccountNotFound`        | 404         | Use an account ID from `api accounts '{}'`.                                                                  |
-| `SubjectNotFound`         | 404         | Use a subject ID from `api subjects` for the same account.                                                     |
+| `SubjectNotFound`        | 404         | Use a subject ID from `api subjects` for the same account.                                                   |
 | `RequestTooLarge`        | 413         | Keep the body under 96,000 bytes.                                                                            |
 | `Starting`               | 503         | Wait until `/health` answers `{"ready":true}`.                                                               |
 

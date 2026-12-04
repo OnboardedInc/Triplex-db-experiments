@@ -44,13 +44,13 @@ A basis is `{ validAt?, recordedAt? }` in milliseconds since January 1, 1970 UTC
 
 `ConfigStore.ConfigStore` from `@triplex-build/triplex/config` stores configuration versions: saved, unchangeable sets of entity type definitions, and the names `test` and `live` that point at them. The SDK calls a configuration version a snapshot, so a configuration version ID is `snapshot.id`.
 
-| Method                          | Returns                                              | Notes                                                                                             |
-| ------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `commit({ label, objects, ref? })` | The new version as `snapshot`, and the commit's `transaction` | Create version. With `ref`, the same commit points that name at the new version.           |
-| `setRef(name, snapshotId)`      | The version the name now points at                   | Publish version when `name` is `"live"`, or publish an earlier version again with an earlier ID. |
-| `resolveRef(name)`              | The version the name points at, or `undefined`       |                                                                                                   |
-| `snapshotById(id)`              | The version with that ID, or `undefined`             |                                                                                                   |
-| `load()`                        | Every stored version, definition revision and name   | On the Datomic store in 0.1 this reads the whole configuration by entity type.                    |
+| Method                             | Returns                                                       | Notes                                                                                            |
+| ---------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `commit({ label, objects, ref? })` | The new version as `snapshot`, and the commit's `transaction` | Create version. With `ref`, the same commit points that name at the new version.                 |
+| `setRef(name, snapshotId)`         | The version the name now points at                            | Publish version when `name` is `"live"`, or publish an earlier version again with an earlier ID. |
+| `resolveRef(name)`                 | The version the name points at, or `undefined`                |                                                                                                  |
+| `snapshotById(id)`                 | The version with that ID, or `undefined`                      |                                                                                                  |
+| `load()`                           | Every stored version, definition revision and name            | On the Datomic store in 0.1 this reads the whole configuration by entity type.                   |
 
 [Entity types and versions](/entity-types-and-versions) explains the ideas, and [Manage entity types in code](/entity-types-in-code) and [Manage entity types at runtime](/entity-types-at-runtime) show each call with its output.
 

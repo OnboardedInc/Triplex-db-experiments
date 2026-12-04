@@ -16,14 +16,14 @@ This guide builds on [Valid time and record time](/valid-time-and-record-time) a
 
 Here is what happens, in order. The last column is what the store learns at each step, and the point to notice is the gap between March 1 and April 20, when the world has changed and the store has not been told.
 
-| When, in 2020 | What happens                                         | What the store is told             |
-| ------------- | ---------------------------------------------------- | ---------------------------------- |
-| January 6     | The subject is hired at $20.00 an hour.              | A save: $20.00 from January 6.     |
-| February 15   | Payroll runs, as it does on the 15th and month end.  | Nothing. Payroll only reads.       |
-| March 1       | The raise to $22.00 takes effect.                    | Nothing. The paperwork is delayed. |
-| April 15      | Payroll runs for the fifth time.                     | Nothing.                           |
-| April 20      | The signed amendment arrives.                        | A correction: $22.00 from March 1. |
-| May 1         | We ask our questions.                                | Nothing. These are reads.          |
+| When, in 2020 | What happens                                        | What the store is told             |
+| ------------- | --------------------------------------------------- | ---------------------------------- |
+| January 6     | The subject is hired at $20.00 an hour.             | A save: $20.00 from January 6.     |
+| February 15   | Payroll runs, as it does on the 15th and month end. | Nothing. Payroll only reads.       |
+| March 1       | The raise to $22.00 takes effect.                   | Nothing. The paperwork is delayed. |
+| April 15      | Payroll runs for the fifth time.                    | Nothing.                           |
+| April 20      | The signed amendment arrives.                       | A correction: $22.00 from March 1. |
+| May 1         | We ask our questions.                               | Nothing. These are reads.          |
 
 ## A store with a clock we set
 
@@ -157,12 +157,12 @@ The two answers agree, because the correction only covers dates from March 1. Th
 
 The four reads differ only in the basis they pass. In this table, look at the two middle columns: reads 1 and 2 leave out `recordedAt` and get $22.00, and reads 3 and 4 set it to noon on April 15 and get $20.00.
 
-| Read                                  | `validAt`            | `recordedAt`         | Answer   |
-| ------------------------------------- | -------------------- | -------------------- | -------- |
-| 1. The rate now                       | left out, so May 1   | left out             | `$22.00` |
-| 2. April 15, as known now             | April 15             | left out             | `$22.00` |
-| 3. April 15, as on file at the time   | April 15             | April 15, noon       | `$20.00` |
-| 4. March 10, as on file on April 15   | March 10             | April 15, noon       | `$20.00` |
+| Read                                | `validAt`          | `recordedAt`   | Answer   |
+| ----------------------------------- | ------------------ | -------------- | -------- |
+| 1. The rate now                     | left out, so May 1 | left out       | `$22.00` |
+| 2. April 15, as known now           | April 15           | left out       | `$22.00` |
+| 3. April 15, as on file at the time | April 15           | April 15, noon | `$20.00` |
+| 4. March 10, as on file on April 15 | March 10           | April 15, noon | `$20.00` |
 
 This diagram puts both times on one chart. Valid time runs along the bottom and record time runs up the side, so each read is a point, and its answer is whichever stored value covers that point:
 
@@ -417,7 +417,7 @@ The `tool` function cannot run `correct_past_value`. A tool that changes data ru
 The tool finds the fact that covers February 3, withdraws it, puts it back ending on February 3, and adds `Active` up to where that fact ended, the same three operations we wrote by hand for the rate. Its reply carries the stretch it corrected and two reads of one millisecond after the stretch starts, one at the position before the correction and one at the position after it. Here is that part of the reply:
 
 ```text
-(output captured after the rename lands)
+{"correctedFrom":"2020-02-03T00:00:00.000Z","correctedUntil":"2020-02-10T00:00:00.000Z","position":90,"beliefs":{"as recorded before the correction (position 89), value on 2020-02-03T00:00:00.001Z":["Review"],"as recorded after the correction (position 90), value on 2020-02-03T00:00:00.001Z":["Active"]}}
 ```
 
 The correction ends on February 10, where the `Review` fact it replaced ended, so the `Active` fact that starts on February 10 is left alone. Now ask about February 5 again, and this time give the "on file" view the position from before the correction, 89:
@@ -428,7 +428,7 @@ $ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-05T00:00
 ```
 
 ```text
-(output captured after the rename lands)
+{"current":["Active"],"trueThenAsKnownNow":["Active"],"believedThen":["Review"]}
 ```
 
 Compare it with the read before the correction. February 5 as known now has changed to `Active`. February 5 as on file at position 89 is still `Review`, because a read at a position never sees a later save. These are questions 2 and 3 from the payroll example, answered by a real Datomic database.

@@ -363,7 +363,7 @@ The row text begins with the assertion ID and the valid interval and then carrie
 | `recorded_position` | `85`                             |
 | `id`                | `01M8Z58HNNPM9RATE7YG87K0Z8`     |
 | `entity_id`         | `acct/deep-1/pl:00000001`        |
-| `attribute`         | `:subject/status`                 |
+| `attribute`         | `:subject/status`                |
 | `value_type`        | `string`                         |
 | `value_string`      | `Active`                         |
 | `recorded_at`       | `1581292800000`                  |

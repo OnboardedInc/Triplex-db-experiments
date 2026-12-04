@@ -371,6 +371,13 @@ $ tool define_entity_type '{"name":"Certification","attributes":[{"key":":certif
 
 Refused with HTTP 403 before the Console read the body, so nothing was written. The tools that change data run only from the Console's page in your browser or from an agent connected over MCP, as [Console and MCP tools](/console#tools-that-change-data) explains. The steps below are therefore written for the page, each with the tool call the page sends, which is also what an agent sends.
 
+Until a version is published, asking for the records of a type is refused:
+
+```console
+$ tool list_entities '{"type":"Certification","account":"deep-1"}' | jq -c '.error'
+{"code":"NoRelease","message":"No published configuration version yet. Define an entity type first."}
+```
+
 ### Create a version
 
 Open **Entity types** in the sidebar and press **+ New entity type**. The form asks for a name and one row per attribute, with its key, its value type, and whether it is required, holds many values, or is unique. An enum row asks for its values and a reference row for the type it points at. Below the rows are **Version label** and **Also publish this version**. The switch starts on. Turn it off to leave the new version on `test`. Before you press **Create version**, **What the version will contain** lists new attributes, attributes already in the version on `test`, and types that carry over unchanged. A section under that list shows the exact tool call the form will send.
@@ -394,20 +401,20 @@ Creating a version from the Console is one tool call, `define_entity_type`, whic
 }
 ```
 
-`valueType` takes `text`, `number`, `integer`, `int64`, `boolean`, `date`, `instant`, `enumOf` or `ref`. Watch `moveLive` if you call the tool from an agent: when it is left out, the tool publishes the new version as well, in a second commit, the same as the form with its switch on. The reply describes the new version under the field `release`, lists the definitions it added and changed, and says where `test` and `live` point:
+`valueType` takes `text`, `number`, `integer`, `int64`, `boolean`, `date`, `instant`, `enumOf` or `ref`. Watch `moveLive` if you call the tool from an agent: when it is left out, the tool publishes the new version as well, in a second commit, the same as the form with its switch on. The reply describes the new version under the field `release`, lists the definitions it added and changed, and says where `test` and `live` point. Here are those fields and the receipt position.
 
 ```text
-(output captured after the rename lands)
+{"type":"Certification","release":{"id":"sha256-8da939b44fd5decd61867957038627f8c0cc584a9b8d1f563c6370af21856000","label":"certification-1","sequence":9,"parent":null},"objects":{"added":["attribute :placement/status","attribute :subject/account","attribute :subject/member","entity-schema Subject","attribute :certification/expires","attribute :certification/name","attribute :certification/status","entity-schema Certification"],"changed":[],"removed":[],"unchanged":0},"refs":{"test":{"id":"sha256-8da939b44fd5decd61867957038627f8c0cc584a9b8d1f563c6370af21856000","label":"certification-1","sequence":9,"parent":null},"live":null,"liveBefore":null},"receipt":90,"note":"One transaction created the version and updated test. The published version stayed the same."}
 ```
 
 Three things differ from the SDK session above. The first version the Console creates also contains a starter type called `Subject`, so a new type can point at the playground's existing subjects with a `ref` attribute. Each new version starts from the one `test` points at and replaces only the type you name, so the other types carry over without being sent again. And when you leave the label empty, the Console makes one from the type name and a number, such as `certification-1`. If someone else creates a version while yours is being prepared, the tool builds yours again once on top of theirs, and a second clash is refused with `ConfigurationMoved`.
 
 ### Inspect and compare
 
-The **Versions** tab on the **Configuration** page shows versions newest first, the versions selected by `test` and `live`, and the types each version contains. Its tool is `list_releases`, which keeps an older name for versions:
+The **Versions** tab on the **Configuration** page shows versions newest first, the versions selected by `test` and `live`, and the types each version contains. Its tool is `list_releases`, which keeps an older name for versions. The version list below shortens each ID to its first 15 characters.
 
 ```text
-(output captured after the rename lands)
+{"refs":{"test":{"id":"sha256-8da939b44fd5decd61867957038627f8c0cc584a9b8d1f563c6370af21856000","label":"certification-1","sequence":9,"parent":null},"live":null},"releases":[{"id":"sha256-8da939b4","label":"certification-1","types":["Certification","Subject"],"refs":["test"]}]}
 ```
 
 `describe_entity_type` with `"ref": "test"` shows a type as the version on `test` defines it: its attributes, the rules generated from them, and for each rule whether the Console checks it on this database. **Compare** on an inactive version's row compares it with the published version. Give `list_releases` two configuration version IDs in `compare` to choose both versions. The result lists the same changes as `changesBetween`.
@@ -417,42 +424,51 @@ The **Versions** tab on the **Configuration** page shows versions newest first, 
 **Publish version** on a version's row asks you to confirm. The dialog names the version new typed saves will use and the types it contains. Publishing is one tool call, `move_live`. Give it the configuration version ID as `versionId`. It also accepts `snapshotId`.
 
 ```text
-(output captured after the rename lands)
+{"before":null,"after":{"id":"sha256-8da939b44fd5decd61867957038627f8c0cc584a9b8d1f563c6370af21856000","label":"certification-1","sequence":9,"parent":null},"typesAfter":["Certification","Subject"],"receipt":91,"note":"New typed saves use the published version. Publishing calculates nothing."}
 ```
 
 `move_live` refuses an ID that is not in the list with `UnknownRelease`, and a version that `live` already names with `AlreadyLive`. To publish a previously published version again, press **Publish this version again** on its row. The call is the same with that version's ID. The currently published version has no publish button.
 
 ### Create records
 
-The type's own page has a **New Certification** button, and an agent calls `create_entity` with the type, an account and the attributes:
+The type's own page has a **New Certification** button. An agent calls `create_entity` with the same values.
+
+```json
+{
+  "type": "Certification",
+  "account": "deep-1",
+  "attributes": {
+    ":certification/name": "Forklift",
+    ":certification/status": "valid",
+    ":certification/expires": "2027-06-30"
+  }
+}
+```
+
+The reply includes the record ID, the version used and the receipt position.
 
 ```text
-(output captured after the rename lands)
+{"entity":"acct/deep-1/certification:00000000","number":0,"release":{"id":"sha256-8da939b44fd5decd61867957038627f8c0cc584a9b8d1f563c6370af21856000","label":"certification-1"},"receipt":92,"readbackMatches":true,"uniqueness":"not checked on this engine (gap G4)"}
 ```
 
-The Console numbers records within their type and account, so the first certification in `deep-1` is `acct/deep-1/certification:00000000`, with the account in the ID, unlike the REST routes above. Before it saves, it decodes each value against the version on `live`, with the same decoder the REST routes use, so an unlisted status is refused here too. It checks that a reference points at a record with current facts, but it does not check `unique`. Each save records the version `live` named when it was made. Until a version is published, asking for the records of a type is refused:
-
-```console
-$ tool list_entities '{"type":"Certification","account":"deep-1"}' | jq -c '.error'
-{"code":"NoRelease","message":"No published configuration version yet. Define an entity type first."}
-```
+The Console numbers records within their type and account, so the first certification in `deep-1` is `acct/deep-1/certification:00000000`, with the account in the ID, unlike the REST routes above. Before it saves, it decodes each value against the version on `live`, with the same decoder the REST routes use, so an unlisted status is refused here too. It checks that a reference points at a record with current facts, but it does not check `unique`. Each save records the version `live` named when it was made.
 
 ### Names the Console refuses
 
 The Console checks names more strictly than the SDK, because its records share IDs and namespaces with the data the playground imported. These refusals come from `define_entity_type` before anything is written. The messages are quoted from the Console's source, because sending them needs the Console page:
 
-| Code                 | When                                                                                                                 | Message                                                                                                                         |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `InvalidInput`       | The type name is not PascalCase, or is longer than 64 characters.                                                    | An entity type name is PascalCase, such as Review or VehicleCheck                                                               |
-| `Reserved`           | The type name is `Subject`.                                                                                          | Subject is the starter type; its definition follows the loader's data                                                           |
-| `Reserved`           | The name's lowercase form is an ID prefix of the imported data: `Pl`, `Wk`, `I9`, `Sec`, `Doc`, `Page`, `Directory`. | Page would number its entities like the loader's page entities                                                                  |
-| `InvalidInput`       | An attribute key is not a lowercase keyword made of letters, digits and hyphens.                                     | :certification/issued_on: an attribute key is a lowercase keyword such as :review/outcome                                       |
-| `Reserved`           | An attribute key is `:subject/account` or `:subject/member`, or starts with `:_`, `:tenant/`, `:triplex`, `:f/`, `:db/` or `:console/`. | :subject/account: :subject/account, :subject/member and attributes beginning :_, :tenant/, :triplex, :f/, :db/ or :console/ are reserved |
-| `AttributeTypeFixed` | An attribute that exists asks for a different value type.                                                            | :certification/expires already exists with another value type; in Triplex the attribute owns its type. Add a new attribute key. |
-| `UnknownType`        | A `ref` attribute points at a type that is not in the version.                                                       | :certification/holder: refTarget Worker is not a type in the version, followed by the known types in parentheses                   |
-| `InvalidInput`       | A type has no attributes, or more than 40.                                                                           | A type has 1 to 40 attributes                                                                                                   |
-| `InvalidInput`       | The same attribute key appears twice.                                                                                | :certification/name appears twice                                                                                               |
-| `InvalidInput`       | An `enumOf` attribute has no values, more than 64, or a value longer than 100 characters.                            | :certification/status: an enum needs 1 to 64 values of 1 to 100 characters                                                      |
+| Code                 | When                                                                                                                                    | Message                                                                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `InvalidInput`       | The type name is not PascalCase, or is longer than 64 characters.                                                                       | An entity type name is PascalCase, such as Review or VehicleCheck                                                                         |
+| `Reserved`           | The type name is `Subject`.                                                                                                             | Subject is the starter type; its definition follows the loader's data                                                                     |
+| `Reserved`           | The name's lowercase form is an ID prefix of the imported data: `Pl`, `Wk`, `I9`, `Sec`, `Doc`, `Page`, `Directory`.                    | Page would number its entities like the loader's page entities                                                                            |
+| `InvalidInput`       | An attribute key is not a lowercase keyword made of letters, digits and hyphens.                                                        | :certification/issued_on: an attribute key is a lowercase keyword such as :review/outcome                                                 |
+| `Reserved`           | An attribute key is `:subject/account` or `:subject/member`, or starts with `:_`, `:tenant/`, `:triplex`, `:f/`, `:db/` or `:console/`. | :subject/account: :subject/account, :subject/member and attributes beginning :\_, :tenant/, :triplex, :f/, :db/ or :console/ are reserved |
+| `AttributeTypeFixed` | An attribute that exists asks for a different value type.                                                                               | :certification/expires already exists with another value type; in Triplex the attribute owns its type. Add a new attribute key.           |
+| `UnknownType`        | A `ref` attribute points at a type that is not in the version.                                                                          | :certification/holder: refTarget Worker is not a type in the version, followed by the known types in parentheses                          |
+| `InvalidInput`       | A type has no attributes, or more than 40.                                                                                              | A type has 1 to 40 attributes                                                                                                             |
+| `InvalidInput`       | The same attribute key appears twice.                                                                                                   | :certification/name appears twice                                                                                                         |
+| `InvalidInput`       | An `enumOf` attribute has no values, more than 64, or a value longer than 100 characters.                                               | :certification/status: an enum needs 1 to 64 values of 1 to 100 characters                                                                |
 
 The row that catches newcomers is the third. `Page` and `Doc` are reasonable names for a type, and the Console refuses them because records of a type are numbered with its name as their ID prefix, and `page:` and `doc:` already belong to the imported records.
 
@@ -501,10 +517,10 @@ $ api accounts '{}' | jq -c '.firstRelease | {label: .schema.label, policyRunId,
 
 ```console
 $ api accounts '{}' | jq -c '.firstRelease | {firstAnswerMs: (.firstAnswerMs | floor), progress: (.progress | {state, written, total})}'
-{"firstAnswerMs":49,"progress":{"state":"complete","written":16,"total":16}}
+{"firstAnswerMs":41,"progress":{"state":"complete","written":16,"total":16}}
 ```
 
-In this run the first answer came back after 49 milliseconds, and all 16 answers are stored. [Entity types and versions](/entity-types-and-versions#test-and-live) read the two activation commits, at positions 61 and 77, and the name `playground-deep-1` each of them moved. The feed also holds the commit of answers that follows each one:
+In this run the first answer came back after 41 milliseconds. That time varies by run. All 16 answers are stored. [Entity types and versions](/entity-types-and-versions#test-and-live) read the two activation commits, at positions 61 and 77, and the name `playground-deep-1` each of them moved. The feed also holds the commit of answers that follows each one:
 
 ```console
 $ for p in 60 76; do tool change_feed "{\"after\":$p,\"limit\":2}" | jq -c '.transactions[] | {position, actor, totalChanges}'; done
@@ -554,7 +570,7 @@ $ api history '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000002"}' | j
 $ api earlier '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000002","position":77,"validAt":1581379200000}' | jq -c '{position, status: [.records[] | select(.attribute == ":subject/status") | .value]}'
 {"position":77,"status":["Active"]}
 $ api current '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000002"}' | jq -c '{position, status: [.records[] | select(.attribute == ":subject/status") | .value]}'
-{"position":89,"status":["Review"]}
+{"position":92,"status":["Review"]}
 ```
 
 Subject 2 is `Review` today, but both answers say `Active`. The save at position 85 ended the `Active` interval and started a `Review` one, after both runs had read the account. The `earlier` read confirms that at position 77 the status was `Active`. A run reads every subject with a [pinned read](/pinned-reads) at its policy activation position, so all 16 answers describe one state of the account, even when the background job stores them later and saves keep arriving:
@@ -567,7 +583,7 @@ Subject 2 is `Review` today, but both answers say `Active`. The save at position
 <text x="420" y="30" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">77</text>
 <text x="460" y="30" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">78</text>
 <text x="590" y="30" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">85</text>
-<text x="680" y="30" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">89</text>
+<text x="680" y="30" text-anchor="middle" style="font-size:13px;fill:var(--vp-c-text-1)">92</text>
 <line x1="200" y1="40" x2="200" y2="190" style="stroke:var(--vp-c-brand-1);stroke-width:1.5;stroke-dasharray:4 3"/>
 <line x1="420" y1="40" x2="420" y2="190" style="stroke:var(--vp-c-brand-1);stroke-width:1.5;stroke-dasharray:4 3"/>
 <text x="20" y="73" style="font-size:13px;fill:var(--vp-c-text-1)">deep-1 policy</text>
@@ -592,26 +608,6 @@ Subject 2 is `Review` today, but both answers say `Active`. The save at position
 
 Follow each dashed line down to the subject 2 row. Both cross it inside the `Active` bar, which is why both answers say `Active`. The answers are stored a commit later, at 62 and 78, but they were read at the dashed lines. The positions along the top are labels and not to scale.
 
-### Polling a run of your own
-
-A run of your own changes the playground, so it is written out here for a playground you can change. Name a subject, a label and a `reviewStatus`:
-
-```sh
-api publish '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","label":"Circuit gate","reviewStatus":"Review"}'
-```
-
-```text
-(output captured after the rename lands)
-```
-
-The reply has the same shape as the one `accounts` kept, with `progress.state` at `writing` and `written` at 0. The last answer write position is `null` until a batch is stored. Poll `release` with `policyRunId` until the state changes. The table lists the three states and what each one tells you:
-
-| `progress.state` | What it means                                                          |
-| ---------------- | ---------------------------------------------------------------------- |
-| `writing`        | The background job is running. `written` counts answers stored so far. |
-| `complete`       | Every subject of the account has a stored answer.                      |
-| `failed`         | The job stopped. `progress.error` names the error.                     |
-
 ### Refused requests
 
 Two mistakes are common. Asking one account about another account's run is refused with HTTP 404, and so is a run ID that does not exist:
@@ -627,10 +623,40 @@ The fix is to ask the account the run belongs to; its ID is in the account's own
 $ api publish '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","label":"Circuit gate","reviewStatus":"Pending"}' | jq -c '.error'
 {"code":"InvalidInput","message":"Invalid request.reviewStatus"}
 $ api accounts '{}' | jq -c '{position}'
-{"position":89}
+{"position":92}
 ```
 
-Refused with HTTP 400, and the head is still 89. Two more refusals come from a valid request. HTTP 409 `PublishBusy` means a policy activation is being committed for any account, or this account is still storing answers; wait and send it again. And the playground keeps its list of runs in its own process: the two runs from startup come back after a restart, but a run of your own does not, and `release` then answers `ReleaseNotFound` for it, although its version and its stored answers stay in the database as facts.
+Refused with HTTP 400, and the head is still 92. Two more refusals come from a valid request. HTTP 409 `PublishBusy` means a policy activation is being committed for any account, or this account is still storing answers; wait and send it again. And the playground keeps its list of runs in its own process: the two runs from startup come back after a restart, but a run of your own does not, and `release` then answers `ReleaseNotFound` for it, although its version and its stored answers stay in the database as facts.
+
+### Polling a run of your own
+
+On your own playground, name a subject, a label and a `reviewStatus`. This session starts the policy run after creating the certification at position 92.
+
+```sh
+OUT=$(api publish '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","label":"Circuit gate","reviewStatus":"Review"}')
+jq -c '{policyRunId, activationPosition, lastAnswerWritePosition, receipt: .receipt.position, records, progress}' <<<"$OUT"
+```
+
+```text
+{"policyRunId":"sha256-7ea49eb86bf219dcd3ae5be6d0453a568a6ad63eef125dd3a2db805f3619e270-93","activationPosition":93,"lastAnswerWritePosition":null,"receipt":93,"records":[{"subjectId":"acct/deep-1/pl:00000001","status":"Active","decision":"Clear"}],"progress":{"state":"writing","written":0,"total":16}}
+```
+
+The reply has the same shape as the one `accounts` kept, with `progress.state` at `writing` and `written` at 0. The last answer write position is `null` until a batch is stored. Poll `release` with `policyRunId` until the state changes. This poll ran after all 16 answers were stored at position 94.
+
+```console
+$ R3=$(jq -r '.policyRunId' <<<"$OUT")
+$ api release "$(jq -c --arg r "$R3" '. + {policyRunId: $r}' <<<"$S")" \
+    | jq -c '{activationPosition, lastAnswerWritePosition, progress: (.progress | {state, written, total})}'
+{"activationPosition":93,"lastAnswerWritePosition":94,"progress":{"state":"complete","written":16,"total":16}}
+```
+
+The table lists the three states and what each one tells you:
+
+| `progress.state` | What it means                                                          |
+| ---------------- | ---------------------------------------------------------------------- |
+| `writing`        | The background job is running. `written` counts answers stored so far. |
+| `complete`       | Every subject of the account has a stored answer.                      |
+| `failed`         | The job stopped. `progress.error` names the error.                     |
 
 ## When to manage entity types at runtime
 

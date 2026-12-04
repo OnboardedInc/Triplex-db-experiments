@@ -119,7 +119,11 @@ const session = Effect.gen(function* () {
 
   // #region commit
   const first = yield* config.commit({ label: "reviews-1", objects, ref: "test" });
-  console.log(first.snapshot.label, first.snapshot.id.slice(0, 13) + "...", first.transaction.position);
+  console.log(
+    first.snapshot.label,
+    first.snapshot.id.slice(0, 13) + "...",
+    first.transaction.position,
+  );
   console.log((yield* config.resolveRef("test"))?.label, (yield* config.resolveRef("live"))?.label);
   // #endregion commit
 
@@ -157,7 +161,11 @@ const session = Effect.gen(function* () {
   // #region save-run
   const saved = yield* saveTyped(firstReview);
   const entry = yield* store.transaction(saved.txId);
-  console.log(saved.position, entry?.configSnapshot === first.snapshot.id, yield* labelOf(entry?.configSnapshot));
+  console.log(
+    saved.position,
+    entry?.configSnapshot === first.snapshot.id,
+    yield* labelOf(entry?.configSnapshot),
+  );
   // #endregion save-run
 
   // #region refused
@@ -224,7 +232,9 @@ const session = Effect.gen(function* () {
   ];
   for (const body of bodies) {
     const checked = decodeReview(body);
-    console.log(Result.isSuccess(checked) ? "accepted" : checked.failure.message.replace(/\n\s+/, " "));
+    console.log(
+      Result.isSuccess(checked) ? "accepted" : checked.failure.message.replace(/\n\s+/, " "),
+    );
   }
   // #endregion decode
 
@@ -271,7 +281,11 @@ const session = Effect.gen(function* () {
       const created = yield* config.commit({ label, objects, ref: "test" });
       const live = InMemoryConfigStore.resolveRef(state, "live");
       if (live !== undefined) {
-        for (const change of InMemoryConfigStore.changesBetween(created.store, live, created.snapshot)) {
+        for (const change of InMemoryConfigStore.changesBetween(
+          created.store,
+          live,
+          created.snapshot,
+        )) {
           console.log(change._tag, change.kind, change.key);
         }
       }

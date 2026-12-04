@@ -8,7 +8,12 @@ const program = Effect.gen(function* () {
 
   // One save with three facts about one subject.
   yield* store.transact([
-    { op: "assert", entityId: subject, attribute: ":subject/name", value: string("Vexari 03EWC01") },
+    {
+      op: "assert",
+      entityId: subject,
+      attribute: ":subject/name",
+      value: string("Vexari 03EWC01"),
+    },
     { op: "assert", entityId: subject, attribute: ":subject/status", value: string("Review") },
     {
       op: "assert",

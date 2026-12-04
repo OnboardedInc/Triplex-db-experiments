@@ -44,7 +44,10 @@ const withoutCommandIds = Effect.gen(function* () {
   // #region no-id-journal
   const journal = yield* store.transactions({ after: 0 });
   for (const entry of journal.transactions) {
-    console.log(entry.position, entry.changes.map((change) => change.attribute));
+    console.log(
+      entry.position,
+      entry.changes.map((change) => change.attribute),
+    );
   }
   // #endregion no-id-journal
 
@@ -232,7 +235,14 @@ const session = Effect.gen(function* () {
   const second = EntityId.make("acct/deep-1/pl:00000002");
   const elsewhere = yield* Effect.flip(
     store.transact(
-      [{ op: "assert", entityId: second, attribute: ":subject/note", value: string("Form received") }],
+      [
+        {
+          op: "assert",
+          entityId: second,
+          attribute: ":subject/note",
+          value: string("Form received"),
+        },
+      ],
       { commandId: "form-7f3a" },
     ),
   );

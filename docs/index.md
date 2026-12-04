@@ -16,26 +16,26 @@ If you are new to Triplex, read the guide in order. It has sixteen numbered page
 
 The right-hand column says what you will be able to do after each page:
 
-| Step | Page                                                              | After it you can                                                          |
-| ---- | ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| 1    | [Introduction](/getting-started)                                  | Start the playground and read from it with curl, the Console and the SDK  |
-| 2    | [Subjects and facts](/concepts)                                   | Read a subject and explain every field of a fact                          |
-| 3    | [Value types](/value-types)                                       | Pick the right type for a field and predict what is refused               |
-| 4    | [Saves and receipts](/saves-and-receipts)                         | Save a change, retry it safely and avoid overwriting others               |
-| 5    | [Valid time and record time](/valid-time-and-record-time)         | Ask what was true on a date and what was on record at the time            |
-| 6    | [Corrections and retirements](/corrections-and-retirements)       | Fix the past without losing what you had recorded                         |
-| 7    | [Journal and field history](/history)                             | Say who changed a field, when, and what it was before                     |
-| 8    | [Positions and pinned reads](/pinned-reads)                       | Read a subject exactly as it stood at an earlier save                     |
-| 9    | [Accounts and IDs](/accounts)                                     | Tell accounts apart and know what your host must check                    |
-| 10   | [Entity types and versions](/entity-types-and-versions)           | Declare what a record may contain and change the rules later              |
-|      | [Manage entity types in code](/entity-types-in-code)              | Define types in TypeScript and check every save against the live version |
-|      | [Manage entity types at runtime](/entity-types-at-runtime)        | Add a type of record while the system runs, and apply a policy to an account |
-| 11   | [Questions across subjects](/questions)                           | Count and list subjects across an account at any position and date        |
-| 12   | [Change feed](/change-feed)                                       | Read every commit in order with a cursor that survives restarts           |
-| 13   | [Protected fields and removal on request](/removal)               | Store values that can be removed, and remove one                          |
-| 14   | [Error codes](/error-codes)                                       | Tell a refusal from an unknown outcome and react correctly                |
-| 15   | [Console and MCP tools](/console)                                 | Use the browser Console and connect an agent                              |
-| 16   | [Reference index](/reference-index)                               | Find where anything was explained                                         |
+| Step | Page                                                        | After it you can                                                             |
+| ---- | ----------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 1    | [Introduction](/getting-started)                            | Start the playground and read from it with curl, the Console and the SDK     |
+| 2    | [Subjects and facts](/concepts)                             | Read a subject and explain every field of a fact                             |
+| 3    | [Value types](/value-types)                                 | Pick the right type for a field and predict what is refused                  |
+| 4    | [Saves and receipts](/saves-and-receipts)                   | Save a change, retry it safely and avoid overwriting others                  |
+| 5    | [Valid time and record time](/valid-time-and-record-time)   | Ask what was true on a date and what was on record at the time               |
+| 6    | [Corrections and retirements](/corrections-and-retirements) | Fix the past without losing what you had recorded                            |
+| 7    | [Journal and field history](/history)                       | Say who changed a field, when, and what it was before                        |
+| 8    | [Positions and pinned reads](/pinned-reads)                 | Read a subject exactly as it stood at an earlier save                        |
+| 9    | [Accounts and IDs](/accounts)                               | Tell accounts apart and know what your host must check                       |
+| 10   | [Entity types and versions](/entity-types-and-versions)     | Declare what a record may contain and change the rules later                 |
+|      | [Manage entity types in code](/entity-types-in-code)        | Define types in TypeScript and check every save against the live version     |
+|      | [Manage entity types at runtime](/entity-types-at-runtime)  | Add a type of record while the system runs, and apply a policy to an account |
+| 11   | [Questions across subjects](/questions)                     | Count and list subjects across an account at any position and date           |
+| 12   | [Change feed](/change-feed)                                 | Read every commit in order with a cursor that survives restarts              |
+| 13   | [Protected fields and removal on request](/removal)         | Store values that can be removed, and remove one                             |
+| 14   | [Error codes](/error-codes)                                 | Tell a refusal from an unknown outcome and react correctly                   |
+| 15   | [Console and MCP tools](/console)                           | Use the browser Console and connect an agent                                 |
+| 16   | [Reference index](/reference-index)                         | Find where anything was explained                                            |
 
 ## Console quick start
 
@@ -51,13 +51,13 @@ If you would rather click around first, you can be looking at a subject in a min
 
 Each Feature guide takes one task from start to finish. The last column names the Getting started page it builds on most, so read that one first:
 
-| Guide                                                             | What you will have at the end                                                                     | Builds on                                                   |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| [Reproducing a past read](/reproducing-a-past-read)               | A decision record that reads back exactly what the store held when the decision was made          | [Positions and pinned reads](/pinned-reads)                 |
-| [Backdated corrections](/backdated-corrections)                   | A late pay-rate change on record, and the payroll runs that paid the wrong rate listed            | [Corrections and retirements](/corrections-and-retirements) |
-| [Retries and command IDs](/retries-and-command-ids)               | A retry helper that stores a change once and returns the first save's receipt                     | [Saves and receipts](/saves-and-receipts)                   |
-| [Keeping another system in sync](/keeping-another-system-in-sync) | A follower that keeps a copy in step through the change feed and survives a stop or a crash       | [Change feed](/change-feed)                                 |
-| [Using Triplex from an agent](/using-triplex-from-an-agent)       | One agent session over MCP, from registering the tools to checking what the agent changed         | [Console and MCP tools](/console)                           |
+| Guide                                                             | What you will have at the end                                                               | Builds on                                                   |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| [Reproducing a past read](/reproducing-a-past-read)               | A decision record that reads back exactly what the store held when the decision was made    | [Positions and pinned reads](/pinned-reads)                 |
+| [Backdated corrections](/backdated-corrections)                   | A late pay-rate change on record, and the payroll runs that paid the wrong rate listed      | [Corrections and retirements](/corrections-and-retirements) |
+| [Retries and command IDs](/retries-and-command-ids)               | A retry helper that stores a change once and returns the first save's receipt               | [Saves and receipts](/saves-and-receipts)                   |
+| [Keeping another system in sync](/keeping-another-system-in-sync) | A follower that keeps a copy in step through the change feed and survives a stop or a crash | [Change feed](/change-feed)                                 |
+| [Using Triplex from an agent](/using-triplex-from-an-agent)       | One agent session over MCP, from registering the tools to checking what the agent changed   | [Console and MCP tools](/console)                           |
 
 ## Cheatsheets and reference pages
 

@@ -457,16 +457,16 @@ Two things went wrong. After eight commits the copy keyed by field already has t
 
 This table collects the refusals and the quiet cases from this page and from [Change feed](/change-feed), with what to do about each:
 
-| Request                                         | What comes back                                                                | What to do                                                     |
-| ----------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------- |
-| SDK `limit` below 1 or above 1,000              | `ReadError`, "Transaction page limit must be between 1 and 1000"               | Ask for 1,000 or fewer and read more pages.                    |
-| SDK `after` negative, fractional or a string    | `ReadError`, "Transaction cursor must be a non-negative integer"               | Send the `next` you stored, as a number.                       |
-| SDK `waitMs` above 30,000 on the Datomic store  | `ReadError`, "Transaction wait must be between 0 and 30000 ms"                 | Wait for 30 seconds at most and call again.                    |
-| Console `after` as a string                     | `InvalidInput`, "Invalid input: expected number, received string"             | Write the number without quotes.                               |
-| Console `waitMs` above 30,000                   | `InvalidInput`, "Too big: expected number to be <=30000"                       | Wait for 30 seconds at most and call again.                    |
-| A cursor past the head, on any of these         | An empty page with no error                                                    | Store the database ID with the cursor and compare it on start. |
-| A cursor set to 0 on an empty page              | Every commit again, from position 1                                            | Move the cursor only when a page has a `next`.                 |
-| A filtered Console page with no transactions    | An empty list with a `next`                                                    | Move the cursor to `next`; only `next: null` means caught up.  |
+| Request                                        | What comes back                                                   | What to do                                                     |
+| ---------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------- |
+| SDK `limit` below 1 or above 1,000             | `ReadError`, "Transaction page limit must be between 1 and 1000"  | Ask for 1,000 or fewer and read more pages.                    |
+| SDK `after` negative, fractional or a string   | `ReadError`, "Transaction cursor must be a non-negative integer"  | Send the `next` you stored, as a number.                       |
+| SDK `waitMs` above 30,000 on the Datomic store | `ReadError`, "Transaction wait must be between 0 and 30000 ms"    | Wait for 30 seconds at most and call again.                    |
+| Console `after` as a string                    | `InvalidInput`, "Invalid input: expected number, received string" | Write the number without quotes.                               |
+| Console `waitMs` above 30,000                  | `InvalidInput`, "Too big: expected number to be <=30000"          | Wait for 30 seconds at most and call again.                    |
+| A cursor past the head, on any of these        | An empty page with no error                                       | Store the database ID with the cursor and compare it on start. |
+| A cursor set to 0 on an empty page             | Every commit again, from position 1                               | Move the cursor only when a page has a `next`.                 |
+| A filtered Console page with no transactions   | An empty list with a `next`                                       | Move the cursor to `next`; only `next: null` means caught up.  |
 
 ## Removals in the feed
 
@@ -487,11 +487,11 @@ The type of `change.op` is `"assert" | "retract" | "erase"`. If your `switch` en
 
 What `erase` does to your copy depends on what kind of follower you built:
 
-| Follower                                   | What it does with an `erase`                                                                 |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| A copy keyed by assertion ID, like ours    | Deletes the row with that ID. The rest of the subject's rows stay.                           |
-| A search index that reads whole subjects   | Reads the subject again and replaces its document, so the indexed text no longer holds the value. |
-| A notifier                                 | Usually nothing, since a message already sent cannot be recalled. Do not send the value in messages. |
+| Follower                                 | What it does with an `erase`                                                                         |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| A copy keyed by assertion ID, like ours  | Deletes the row with that ID. The rest of the subject's rows stay.                                   |
+| A search index that reads whole subjects | Reads the subject again and replaces its document, so the indexed text no longer holds the value.    |
+| A notifier                               | Usually nothing, since a message already sent cannot be recalled. Do not send the value in messages. |
 
 The second row is where the exception from earlier comes in. A removal is the one thing that changes the answer at a position that already exists: after it, a read at a position from before the removal returns the removal marker, `{ type: "erased", ... }`, where the value used to be. [Protected fields and removal on request](/removal) shows that marker. So a search index that re-reads the subject gets the marker, not the text, even if it reads at an old position. The same goes for a follower that replays the feed from before a removal: a change's `value` has the type of a read value, which includes the marker, so handle it and never treat it as text.
 

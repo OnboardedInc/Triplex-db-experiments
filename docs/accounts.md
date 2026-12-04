@@ -565,7 +565,7 @@ You have now met six different IDs across these pages. Here they are in one plac
 | ------------ | -------------------------------- | ---------------------------------------- | ------------------------------------------- |
 | Account ID   | `deep-1`                         | Your application                         | This page                                   |
 | Subject ID   | `acct/deep-1/pl:00000001`        | Your application                         | [Subjects and facts](/concepts)             |
-| Assertion ID | `01M8Z58CW45XEYDHRTQXCR6RDT`    | The store, for each stored fact          | [Subjects and facts](/concepts)             |
+| Assertion ID | `01M8Z58CW45XEYDHRTQXCR6RDT`     | The store, for each stored fact          | [Subjects and facts](/concepts)             |
 | Save ID      | `_tx/01M8Z58HGV0RX4ZDN5Q021Q0R4` | The store, for each commit               | [Saves and receipts](/saves-and-receipts)   |
 | Command ID   | `seed:edit-1580774400000:0`      | Your application, for each intended save | [Saves and receipts](/saves-and-receipts)   |
 | Position     | `89`                             | The store, in commit order               | [Positions and pinned reads](/pinned-reads) |

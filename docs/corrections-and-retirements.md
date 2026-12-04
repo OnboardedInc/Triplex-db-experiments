@@ -282,10 +282,10 @@ TripleLive: committed at position 4
 
 `EntityState` refused, because the subject's set of live facts changed when the note was added. `TripleLive` committed, because the `Review` fact it guards was still live. This table shows when to pick each:
 
-| Precondition  | What it lists                     | It refuses the save when                    | Use it when                                                          |
-| ------------- | --------------------------------- | ------------------------------------------- | -------------------------------------------------------------------- |
-| `TripleLive`  | One fact the save withdraws       | That fact has already been withdrawn        | Only the facts you are replacing matter, as in most corrections.    |
-| `EntityState` | Every live fact of the subject    | Any fact of the subject has changed         | The new values depend on the whole subject, as in a form save.       |
+| Precondition  | What it lists                  | It refuses the save when             | Use it when                                                      |
+| ------------- | ------------------------------ | ------------------------------------ | ---------------------------------------------------------------- |
+| `TripleLive`  | One fact the save withdraws    | That fact has already been withdrawn | Only the facts you are replacing matter, as in most corrections. |
+| `EntityState` | Every live fact of the subject | Any fact of the subject has changed  | The new values depend on the whole subject, as in a form save.   |
 
 A `TripleLive` precondition only works on a fact that the same save withdraws. You can give several, one for each withdrawn fact, as the `Hold` correction did. The usual mistake with it is to guard a save that only adds something. Here we try to add a note only if the `Active` fact is still live:
 
@@ -407,11 +407,11 @@ February 20 is `Active` again and March 2 still has no status, the same answers 
 
 All three are made of the same two operations, withdraw and assert, and they differ only in what they put back. This table compares what each one does to reads, using the results from this page:
 
-| Change      | Operations                                                              | A read of a date it covers now returns     | A read as recorded before the change   |
-| ----------- | ----------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------- |
-| Correction  | Withdraw each fact that overlaps the stretch, put back the parts outside it, add the new value | The new value, for the stretch it covers | The old value                          |
-| Retirement  | Withdraw the fact, put it back ending on the date                       | The value before the date, nothing after   | The old value                          |
-| Withdrawal  | Withdraw the fact                                                       | Nothing, for every date the fact covered   | The old value                          |
+| Change     | Operations                                                                                     | A read of a date it covers now returns   | A read as recorded before the change |
+| ---------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------ |
+| Correction | Withdraw each fact that overlaps the stretch, put back the parts outside it, add the new value | The new value, for the stretch it covers | The old value                        |
+| Retirement | Withdraw the fact, put it back ending on the date                                              | The value before the date, nothing after | The old value                        |
+| Withdrawal | Withdraw the fact                                                                              | Nothing, for every date the fact covered | The old value                        |
 
 The last column is the same in every row. None of these changes erases anything. When a value must really be gone, such as personal data that someone asks you to remove, there is a separate mechanism, covered in [Protected fields and removal on request](/removal).
 
@@ -441,10 +441,10 @@ Writing the operations by hand is the way to understand them. Day to day, the Co
 
 Behind the sheet are two Console tools, and an agent connected to the Console can call them too:
 
-| Tool                 | What you give it                                          | What it commits                                                                                                       |
-| -------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `correct_past_value` | The subject's `entity`, an `attribute`, a `value` and a past `validFrom` | A correction from `validFrom` to the end of the fact that covered that date, as we did by hand.                        |
-| `retire_fact`        | The subject's `entity` and an `attribute`                 | A retirement from now. The tool has no date input, so a retirement as of a past date needs the SDK.                   |
+| Tool                 | What you give it                                                         | What it commits                                                                                     |
+| -------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `correct_past_value` | The subject's `entity`, an `attribute`, a `value` and a past `validFrom` | A correction from `validFrom` to the end of the fact that covered that date, as we did by hand.     |
+| `retire_fact`        | The subject's `entity` and an `attribute`                                | A retirement from now. The tool has no date input, so a retirement as of a past date needs the SDK. |
 
 Both tools read the target record and commit in one call. An `EntityState` precondition checks the live facts on that record. If one of those facts changes between the read and the commit, the tool refuses the change.
 
@@ -473,14 +473,14 @@ The reply has HTTP status 403, and the Console refuses before it reads the reque
 
 When a request reaches a tool, these are the refusals you can get back:
 
-| Refusal            | Why it happens                                                                        |
-| ------------------ | ------------------------------------------------------------------------------------- |
-| `InvalidInput`     | `correct_past_value` was given a `validFrom` that is not before now. Use `save_facts` for a change from now on. |
-| `NothingToCorrect` | The attribute had no value on the `validFrom` date, so there is no fact to correct.   |
-| `NothingToRetire`  | The attribute has no current value.                                                   |
+| Refusal            | Why it happens                                                                                                                                               |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `InvalidInput`     | `correct_past_value` was given a `validFrom` that is not before now. Use `save_facts` for a change from now on.                                              |
+| `NothingToCorrect` | The attribute had no value on the `validFrom` date, so there is no fact to correct.                                                                          |
+| `NothingToRetire`  | The attribute has no current value.                                                                                                                          |
 | `InvalidAttribute` | The name is invalid or reserved. A correction on an untyped record requires a fact that holds text. Retirement refuses a reference on a loader-built record. |
-| `InvalidValue`     | On a subject without an entity type, the value is not text of 1 to 500 characters.    |
-| `NotAWorkingCopy`  | The Console is connected to a database it is not allowed to change. The playground's Console is allowed. |
+| `InvalidValue`     | On a subject without an entity type, the value is not text of 1 to 500 characters.                                                                           |
+| `NotAWorkingCopy`  | The Console is connected to a database it is not allowed to change. The playground's Console is allowed.                                                     |
 
 The playground's subject 1 has the same starting history as our session: save 85, on February 10, withdrew the open-ended `Review`, put it back ending on February 10, and added `Active`. The Console's `field_history` tool only reads, so we can call it with `tool`. It lists the three status rows:
 

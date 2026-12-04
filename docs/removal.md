@@ -10,7 +10,7 @@ In most databases that request forces a choice. Keep the row, and the number sta
 
 By the end of this page you will be able to mark a field as protected, remove its values when someone asks, and predict what every read returns afterwards, including reads at positions from before the removal. You will also see why the store refuses to search by a protected value, and what that costs you.
 
-Removal needs the Datomic store, and the playground holds a single protected value, kept for its one removal example. So most examples on this page run against the in-memory store from the earlier pages, a few are type-checked but not run, and each one says which. A command that would remove data from your playground is shown without output.
+Removal needs the Datomic store, and the playground holds a single protected value, kept for its one removal example. So most examples on this page run against the in-memory store from the earlier pages, a few are type-checked but not run, and each one says which. The last section shows a removal on a fresh playground.
 
 ## Withdrawals and removals
 
@@ -99,10 +99,10 @@ A scope is the gateway's word for one database. The fix is a new database, creat
 
 Declaring again is safe, so you can put the call in your host's startup. The same list returns the same state and writes nothing. What a different list does depends on the database's **removal rule**, which is either database-wide or per account:
 
-| Removal rule  | A longer list                                                         | A shorter list                                  |
-| ------------- | --------------------------------------------------------------------- | ----------------------------------------------- |
-| Database-wide | Refused with `ProtectionPolicyMismatch`. The list never changes.      | Refused the same way.                           |
-| Per account   | Adds the new attributes, if none of them has ever held a value.       | Accepted. The attributes it leaves out stay protected. |
+| Removal rule  | A longer list                                                    | A shorter list                                         |
+| ------------- | ---------------------------------------------------------------- | ------------------------------------------------------ |
+| Database-wide | Refused with `ProtectionPolicyMismatch`. The list never changes. | Refused the same way.                                  |
+| Per account   | Adds the new attributes, if none of them has ever held a value.  | Accepted. The attributes it leaves out stay protected. |
 
 The difference that matters is in the middle column. Under the database-wide rule, the list you declare first is the list for the life of the database. The per-account rule is the one that lets you protect a field you add later, such as a tax number your product starts collecting next year, as long as no value has been saved to it yet. Neither rule ever drops an attribute from the list.
 
@@ -116,12 +116,12 @@ The two messages above are quoted from the gateway's source, because declaring n
 
 Here are the refusals from a declaration in one place. Each one is HTTP 409 and writes nothing:
 
-| Code                            | When you meet it                                                                       | What to do                                                       |
-| ------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `ProtectedScopeNeedsMigration`  | The database already holds a save.                                                     | Declare on a new database before its first save.                 |
-| `ProtectionPolicyMismatch`      | The list differs on a database-wide database, or the seal differs from the first one. | Send the original list and seal.                                 |
-| `ProtectedAttributeHoldsValues` | An attribute being added has held a value, live or withdrawn.                          | Protect a new attribute and move the values to it.               |
-| `ProtectionCatalogueNotReady`   | The database was created without the attribute catalogue.                              | Declare on a new database, which the 0.1 profile creates with one. |
+| Code                            | When you meet it                                                                      | What to do                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `ProtectedScopeNeedsMigration`  | The database already holds a save.                                                    | Declare on a new database before its first save.                   |
+| `ProtectionPolicyMismatch`      | The list differs on a database-wide database, or the seal differs from the first one. | Send the original list and seal.                                   |
+| `ProtectedAttributeHoldsValues` | An attribute being added has held a value, live or withdrawn.                         | Protect a new attribute and move the values to it.                 |
+| `ProtectionCatalogueNotReady`   | The database was created without the attribute catalogue.                             | Declare on a new database, which the 0.1 profile creates with one. |
 
 ## A save refused while a declaration is pending
 
@@ -201,11 +201,11 @@ What you give up is search by that value. You can still read a subject's protect
 
 A removal is one call: `DatomicClient.erase(db, commandId, selectors)`. A **selector** says which stored values to remove. There are three kinds, and this table shows what each one reaches:
 
-| Selector                                   | What it removes                                                                       |
-| ------------------------------------------ | ------------------------------------------------------------------------------------- |
-| `{ id }`                                   | One assertion, by its assertion ID.                                                   |
-| `{ entityId }`                             | Every protected value the subject has ever had, in every protected attribute.         |
-| `{ entityId, attribute }`                  | Every value the subject has ever had in that one protected attribute.                 |
+| Selector                  | What it removes                                                               |
+| ------------------------- | ----------------------------------------------------------------------------- |
+| `{ id }`                  | One assertion, by its assertion ID.                                           |
+| `{ entityId }`            | Every protected value the subject has ever had, in every protected attribute. |
+| `{ entityId, attribute }` | Every value the subject has ever had in that one protected attribute.         |
 
 The words "ever had" matter, so it helps to look at a subject's whole history before choosing a selector. This program, run in the in-memory store, saves a name, an ID number and an address for our subject. Then it corrects a typo in the ID number and withdraws the address, and prints every row the subject's history holds. The host in this example would protect the ID number and the address, and the last column says so:
 
@@ -220,11 +220,11 @@ The words "ever had" matter, so it helps to look at a subject's whole history be
 
 There are four rows, and only one of the three protected ones is current. The withdrawn address and the mistyped ID number, `AB-123-465`, are still in the history, as we saw at the top of the page. This table shows which of the four rows each selector would remove:
 
-| Selector                                                      | Address | Name | ID number, current | ID number, typo |
-| ------------------------------------------------------------- | ------- | ---- | ------------------ | --------------- |
-| `{ entityId: "acct/deep-1/pl:00000001" }`                     | Removed | Kept | Removed            | Removed         |
+| Selector                                                                     | Address | Name | ID number, current | ID number, typo |
+| ---------------------------------------------------------------------------- | ------- | ---- | ------------------ | --------------- |
+| `{ entityId: "acct/deep-1/pl:00000001" }`                                    | Removed | Kept | Removed            | Removed         |
 | `{ entityId: "acct/deep-1/pl:00000001", attribute: ":subject/national-id" }` | Kept    | Kept | Removed            | Removed         |
-| `{ id }` with the typo's assertion ID                         | Kept    | Kept | Kept               | Removed         |
+| `{ id }` with the typo's assertion ID                                        | Kept    | Kept | Kept               | Removed         |
 
 The first row is what a "delete my data" request usually needs. It reaches the withdrawn address and the typo as well as the current value, so you do not have to walk the history and collect assertion IDs first. Look at the name column too: no selector reaches it, because `:subject/name` is not protected. A removal never touches an attribute that is not on the protected list. If the name had to go as well, the only thing you could do in 0.1 is withdraw it, and its history would keep it. That is why every attribute that holds personal data belongs on the list from the start.
 
@@ -250,25 +250,25 @@ The last line is a mistake TypeScript catches for you. There is no selector for 
 
 A removal gets a receipt, much like a save does:
 
-| Field        | What it holds                                                                                                       |
-| ------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `position`   | The position of the removal. A removal is a commit, so it takes the next position like a save.                      |
-| `txId`       | The removal's ID, `_tx/erase-` followed by a UUID.                                                                  |
+| Field        | What it holds                                                                                                        |
+| ------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `position`   | The position of the removal. A removal is a commit, so it takes the next position like a save.                       |
+| `txId`       | The removal's ID, `_tx/erase-` followed by a UUID.                                                                   |
 | `erasedAt`   | When the removal was recorded, in milliseconds since January 1, 1970 UTC.                                            |
 | `identities` | One entry per removed value: `assertionId`, `entity`, `attribute`, `valueType`, `validFrom` and `validTo`. No value. |
 | `seq`        | The removal's number in the database's removal log, counting from 1.                                                 |
-| `t`          | The Datomic log number of the removal's transaction, as a decimal string.                                           |
+| `t`          | The Datomic log number of the removal's transaction, as a decimal string.                                            |
 
 `identities` is what you keep as your record that the request was carried out. It says exactly which values were removed, and it contains none of them.
 
 The command ID does the same job as it does for a save. `erase` resends the request by itself when the outcome is unknown, such as after a dropped connection or an HTTP 5xx, and the gateway answers a resend with the original receipt. A removal that finds values already removed skips them, so asking twice for the same subject is harmless. These are the refusals you can meet:
 
-| HTTP | Code                    | Why it happens                                                                                      |
-| ---- | ----------------------- | --------------------------------------------------------------------------------------------------- |
-| 400  | `InvalidEraseCommand`   | A selector has the wrong fields, or there are no selectors or more than 100.                        |
-| 400  | `EraseNotProtected`     | The database declares no protected fields, or the selector names an attribute that is not protected. |
-| 404  | `UnknownAssertion`      | An `{ id }` selector names an assertion the database does not have.                                 |
-| 409  | `EraseCommandConflict`  | The command ID was used before with different selectors, or by a save.                              |
+| HTTP | Code                   | Why it happens                                                                                       |
+| ---- | ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| 400  | `InvalidEraseCommand`  | A selector has the wrong fields, or there are no selectors or more than 100.                         |
+| 400  | `EraseNotProtected`    | The database declares no protected fields, or the selector names an attribute that is not protected. |
+| 404  | `UnknownAssertion`     | An `{ id }` selector names an assertion the database does not have.                                  |
+| 409  | `EraseCommandConflict` | The command ID was used before with different selectors, or by a save.                               |
 
 ## Reads after a removal
 
@@ -276,16 +276,16 @@ This is the part most readers do not expect. A removal does not leave a gap, and
 
 This table puts the two reads side by side. It follows the ID number `AB-123-456` from [Removal requests](#removal-requests) through a removal that reaches it, and shows each field of the row a read returns. Look for the one row of the table where the two columns differ:
 
-| Field                             | Read before the removal                         | The same read after the removal                                      |
-| --------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------- |
-| `id`                              | the assertion ID from the save                  | the same assertion ID                                                |
-| `entityId`                        | `acct/deep-1/pl:00000001`                       | `acct/deep-1/pl:00000001`                                            |
-| `attribute`                       | `:subject/national-id`                           | `:subject/national-id`                                                |
-| `validFrom`, `validTo`            | the valid interval from the save                | the same valid interval                                              |
+| Field                             | Read before the removal                             | The same read after the removal                                  |
+| --------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------- |
+| `id`                              | the assertion ID from the save                      | the same assertion ID                                            |
+| `entityId`                        | `acct/deep-1/pl:00000001`                           | `acct/deep-1/pl:00000001`                                        |
+| `attribute`                       | `:subject/national-id`                              | `:subject/national-id`                                           |
+| `validFrom`, `validTo`            | the valid interval from the save                    | the same valid interval                                          |
 | `recordedAt`, `txId`, `createdBy` | when the value was saved, by which save and by whom | the same                                                         |
-| `value`                           | `{ type: "string", value: "AB-123-456" }`       | `{ type: "erased", valueType: "string", erasedAt, erasureTxId }`     |
+| `value`                           | `{ type: "string", value: "AB-123-456" }`           | `{ type: "erased", valueType: "string", erasedAt, erasureTxId }` |
 
-Only `value` changes. The gateway swaps the value for the marker as it serves each row and leaves every other field as it was stored. The subject's other rows, such as `:subject/name`, come back exactly as before, and the journal entry of the save that wrote the ID number is still there, with the marker in place of the value. That is the difference from a `DELETE`: an auditor can still see that an ID number was saved for this subject, when, by which save, for which valid interval, and when it was removed, and nobody can read the number itself. We cannot run a removal on the shared playground, so this table is written from the gateway's read code rather than captured from a read. The `erase` action at the end of the page returns the "after" column for a real value, read at the position from before the removal.
+Only `value` changes. The gateway swaps the value for the marker as it serves each row and leaves every other field as it was stored. The subject's other rows, such as `:subject/name`, come back exactly as before, and the journal entry of the save that wrote the ID number is still there, with the marker in place of the value. That is the difference from a `DELETE`: an auditor can still see that an ID number was saved for this subject, when, by which save, for which valid interval, and when it was removed, and nobody can read the number itself. The table shows the shape of a stored row before and after removal. The playground example below returns an erased marker from a read at the position before removal.
 
 <svg role="img" viewBox="0 0 720 210" style="max-width:100%;height:auto" font-family="inherit" font-size="13" xmlns="http://www.w3.org/2000/svg">
 <title>A value is saved at position 1 and removed at position 2. A read at position 1 sent between the two returns the text. The same read at position 1 sent after the removal returns a marker.</title>
@@ -387,28 +387,29 @@ $ api accounts '{}' | jq -c '.removalExample'
 {"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","attribute":":playground/removal-example"}
 ```
 
-The `erase` action takes those two IDs. This command removes the value, so we have not run it while writing this guide, and you should run it only on a playground of your own:
+The `erase` action takes those two IDs. This command removes the value. Run it on your own playground.
 
-```sh
-api erase '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}'
+```console
+$ api erase '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001"}' | jq -c 'del(.timings)'
+{"records":[{"entityId":"acct/deep-1/pl:00000001","attribute":":playground/removal-example","value":{"type":"erased","valueType":"string","erasedAt":1796343144400,"erasureTxId":"_tx/erase-ab24a203-9394-4e76-af72-897a1aada84a"}}],"receipt":{"seq":1,"erasedAt":1796343144400,"txId":"_tx/erase-ab24a203-9394-4e76-af72-897a1aada84a","t":"1037","position":2,"identities":[{"assertionId":"01M8Z6A5PETY0C9QED3ZQ40600","entity":"acct/deep-1/pl:00000001","attribute":":playground/removal-example","valueType":"string","validFrom":1578268800000,"validTo":null}]},"position":2,"originalPosition":1,"ok":true}
 ```
 
 The reply has the usual `records`, `receipt`, `position` and `ok` fields, plus `originalPosition`. This table says what each one holds:
 
 | Field              | What it holds                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------- |
-| `receipt`          | The removal receipt described above, with one entry in `identities`.                 |
+| `receipt`          | The removal receipt described above, with one entry in `identities`.                  |
 | `position`         | The removal's position in the example database.                                       |
 | `originalPosition` | The position where the value was saved, before the removal.                           |
 | `records`          | A read at `originalPosition`, returning the marker for `:playground/removal-example`. |
 
-Inside, the action sends a single `{ id }` selector, the third kind in the selector table, naming the assertion ID of the one value it saved at startup. `records` is the proof that it worked. It is a read at the old position, the one from before the removal, and it returns the marker. Before replying, the playground checks that the marker's `erasureTxId` and `erasedAt` match the receipt. The command ID is fixed, so running `erase` a second time removes nothing new and returns the same receipt. The playground's own live check, `examples/playground/live-gate.ts`, runs it twice and compares the two receipts.
+Inside, the action sends a single `{ id }` selector, the third kind in the selector table, naming the assertion ID of the one value it saved at startup. `records` is the proof that it worked. It is a read at position 1, before the removal at position 2, and it returns the marker. Before replying, the playground checks that the marker's `erasureTxId` and `erasedAt` match the receipt. The marker and receipt above have the same transaction ID and removal time. Those values change on a fresh run. The command ID is fixed, so running `erase` a second time in the same playground returns the same receipt. The playground's own live check, `examples/playground/live-gate.ts`, runs it twice and compares the two receipts.
 
 The action refuses any other subject before it touches the database. Try this with the second subject on your own playground.
 
 ```console
 $ api erase '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000002"}' | jq -c 'del(.timings)'
-(output captured after the rename lands)
+{"records":[],"receipt":null,"position":null,"ok":false,"error":{"code":"NotRemovalExample","message":"Use the subject listed in accounts.removalExample"}}
 ```
 
 That is HTTP 400, and nothing was removed. If the playground could not set up the example database at startup, `erase` answers HTTP 503 `ErasureUnavailable` instead, and `accounts` has no `removalExample`.
@@ -417,10 +418,18 @@ In the Console, the `remove_on_request` tool runs the same example: open it in *
 
 ```console
 $ tool remove_on_request '{"account":"deep-1","subject":2}' | jq -c '.error'
-(output captured after the rename lands)
+{"code":"OriginRequired","message":"A tool that changes data runs only from the console's own page (Origin header)"}
 ```
 
 The HTTP tool requires the Console's own `Origin` header. The shell helper omits that header.
+
+The Console reply shows the removal in the separate database. Here are the fields that confirm it.
+
+```text
+{"done":true,"position":89,"removalPosition":2,"originalPosition":1,"marker":{"entityId":"acct/deep-1/pl:00000001","attribute":":playground/removal-example","value":{"type":"erased","valueType":"string","erasedAt":1796343144400,"erasureTxId":"_tx/erase-ab24a203-9394-4e76-af72-897a1aada84a"}}}
+```
+
+`position` is the head of the account database. `removalPosition` is the commit in the example database.
 
 ## Limits in 0.1
 

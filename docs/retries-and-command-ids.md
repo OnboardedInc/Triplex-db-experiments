@@ -269,12 +269,12 @@ This one is refused, because the subject changed after the read. Nothing was sto
 
 The two errors call for opposite responses. This table is the rule to code into a retry loop. Read the middle column first: only the rows where the outcome is unknown are worth sending again unchanged.
 
-| Error                                                           | Was anything stored?       | What the retry loop does                                          |
-| --------------------------------------------------------------- | -------------------------- | ----------------------------------------------------------------- |
-| `CommandAlreadyCommittedError`                                  | Yes, by an earlier attempt | Stop, and return the first save's receipt.                        |
-| `TransactionConflictError`                                      | No                         | Stop retrying. Read again and decide again.                       |
-| A `Timeout` or lost connection                                  | Unknown                    | Send the same save with the same command ID.                      |
-| A `WriteError` that begins `Transaction outcome is unknown`     | Unknown                    | The same as a timeout. This one comes only from the Datomic store. |
+| Error                                                       | Was anything stored?       | What the retry loop does                                           |
+| ----------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------ |
+| `CommandAlreadyCommittedError`                              | Yes, by an earlier attempt | Stop, and return the first save's receipt.                         |
+| `TransactionConflictError`                                  | No                         | Stop retrying. Read again and decide again.                        |
+| A `Timeout` or lost connection                              | Unknown                    | Send the same save with the same command ID.                       |
+| A `WriteError` that begins `Transaction outcome is unknown` | Unknown                    | The same as a timeout. This one comes only from the Datomic store. |
 
 ## How long a command ID is kept
 
@@ -344,10 +344,11 @@ api duplicate '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expe
 ```
 
 ```text
-(output captured after the rename lands)
+{"receipt":{"txId":"_tx/01M8Z6C7Q10R5KAKRHTX80TGR2","position":90,"recordedAt":1796343209697,"commandId":"docs-retry-1"},"duplicate":false}
+{"receipt":{"txId":"_tx/01M8Z6C7Q10R5KAKRHTX80TGR2","position":90,"recordedAt":1796343209697,"commandId":"docs-retry-1"},"duplicate":true}
 ```
 
-The first attempt made the save and has `duplicate: false`. The second has `duplicate: true` and the same `txId` and `position`, because it returned the first save instead of making another.
+The first attempt made the save and has `duplicate: false`. The second has `duplicate: true` and the same `txId` and `position`, because it returned the first save's receipt. The transaction ID and record time change on a fresh run.
 
 Before it saves, the playground does what `saveOnceChecked` does. It stores your command ID with the `playground-save:` prefix, and it keeps a SHA-256 hash of the subject ID, `expectedPosition` and `changes` as the `correlationId`. The receipt shows the command ID you sent, and the journal shows the stored form and the hash:
 
@@ -356,7 +357,7 @@ api history "$S" | jq -c '.records[0] | {position, actor, commandId, correlation
 ```
 
 ```text
-(output captured after the rename lands)
+{"position":90,"actor":"playground","commandId":"playground-save:docs-retry-1","correlationId":"39542aa29961d2a9054ba75c1f73145ffdf6975423712e2d09340bc5a40eb645"}
 ```
 
 Now send the exact request again, this time through `save`:
@@ -367,7 +368,7 @@ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedP
 ```
 
 ```text
-(output captured after the rename lands)
+{"duplicate":true,"position":90,"receipt":{"txId":"_tx/01M8Z6C7Q10R5KAKRHTX80TGR2","position":90,"recordedAt":1796343209697,"commandId":"docs-retry-1"}}
 ```
 
 The reply has `duplicate: true` and the first save's receipt. Look at the request, though: it still says `expectedPosition: 89`, and the subject has changed since position 89, through the first save. A new save built on that read would be refused with `StaleSave`. The retry is not, because the playground looks the command ID up before it checks the position or the subject's facts. This is the playground's version of the order we saw in the SDK, where the command ID is checked before preconditions.
@@ -380,7 +381,7 @@ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedP
 ```
 
 ```text
-(output captured after the rename lands)
+{"duplicate":true,"position":90}
 ```
 
 Now change the note and keep the command ID:
@@ -391,7 +392,7 @@ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedP
 ```
 
 ```text
-(output captured after the rename lands)
+{"code":"CommandReused","message":"This command ID already belongs to a different save"}
 ```
 
 That is `CommandReused`, with HTTP status 409, and nothing was written. This is the dashed box from the diagram above.
@@ -404,7 +405,7 @@ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedP
 ```
 
 ```text
-(output captured after the rename lands)
+{"code":"CommandReused","message":"This command ID already belongs to a different save"}
 ```
 
 `CommandReused` again. This is the playground's form of the rebuilt-retry mistake from the fingerprint section, and the fix is the same: keep the request you sent and resend it with the original expected position and changes.
@@ -421,14 +422,14 @@ The message names the field. Replace the space with `-` or `:` and send it again
 
 Here is what each reply to a playground `save` means for a retry. Read the last column:
 
-| Reply                                               | What it means                                                                                          | What to do                                                                         |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| 200 with `duplicate: false`                         | This request made the save.                                                                            | Done.                                                                              |
-| 200 with `duplicate: true`                          | An earlier request with the same command ID and the same content made the save. This is its receipt.   | Done. Treat it as success.                                                         |
-| 409 `CommandReused`                                 | The command ID belongs to a save with different `changes` or a different `expectedPosition`.           | For a retry, resend the original request. For a new change, use a new `commandId`. |
+| Reply                                               | What it means                                                                                         | What to do                                                                         |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 200 with `duplicate: false`                         | This request made the save.                                                                           | Done.                                                                              |
+| 200 with `duplicate: true`                          | An earlier request with the same command ID and the same content made the save. This is its receipt.  | Done. Treat it as success.                                                         |
+| 409 `CommandReused`                                 | The command ID belongs to a save with different `changes` or a different `expectedPosition`.          | For a retry, resend the original request. For a new change, use a new `commandId`. |
 | 409 `StaleSave`                                     | Nothing was saved, because the subject changed after your read. The command ID was not stored either. | Read `current` again and decide again.                                             |
-| 400 `InvalidInput`                                  | Nothing was saved, because a field was refused.                                                        | Fix the field named in the message.                                                |
-| A timeout, a lost connection, or 500 `BackendError` | Unknown.                                                                                               | Resend the exact request to the same playground run.                               |
+| 400 `InvalidInput`                                  | Nothing was saved, because a field was refused.                                                       | Fix the field named in the message.                                                |
+| A timeout, a lost connection, or 500 `BackendError` | Unknown.                                                                                              | Resend the exact request to the same playground run.                               |
 
 ## Limits in 0.1
 

@@ -106,14 +106,14 @@ $ ask '"where":[{"attribute":":subject/status","op":"eq","value":"Review"},{"att
 
 There are six operators in Triplex 0.1. The table lists each with what it matches. Read down the right-hand column for an example you can paste into a `where` list:
 
-| `op`      | Matches a record when                                                                 | Example                                                                   |
-| --------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `eq`      | The attribute has exactly this value.                                                 | `{"attribute":":subject/status","op":"eq","value":"Review"}`               |
-| `in`      | The attribute has one of the listed values, 1 to 64 of them.                          | `{"attribute":":subject/status","op":"in","values":["Active","Review"]}`   |
-| `range`   | The value lies between `from` and `to`, both included unless you set `fromExclusive` or `toExclusive`. Either end can be left out. | `{"attribute":":subject/name","op":"range","from":"Vexari 1"}`             |
-| `prefix`  | A text value starts with this text.                                                   | `{"attribute":":subject/name","op":"prefix","value":"Vexari 0"}`           |
-| `exists`  | The attribute has any value.                                                          | `{"attribute":":subject/note","op":"exists"}`                              |
-| `missing` | The attribute has no value.                                                           | `{"attribute":":subject/status","op":"missing"}`                           |
+| `op`      | Matches a record when                                                                                                              | Example                                                                  |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `eq`      | The attribute has exactly this value.                                                                                              | `{"attribute":":subject/status","op":"eq","value":"Review"}`             |
+| `in`      | The attribute has one of the listed values, 1 to 64 of them.                                                                       | `{"attribute":":subject/status","op":"in","values":["Active","Review"]}` |
+| `range`   | The value lies between `from` and `to`, both included unless you set `fromExclusive` or `toExclusive`. Either end can be left out. | `{"attribute":":subject/name","op":"range","from":"Vexari 1"}`           |
+| `prefix`  | A text value starts with this text.                                                                                                | `{"attribute":":subject/name","op":"prefix","value":"Vexari 0"}`         |
+| `exists`  | The attribute has any value.                                                                                                       | `{"attribute":":subject/note","op":"exists"}`                            |
+| `missing` | The attribute has no value.                                                                                                        | `{"attribute":":subject/status","op":"missing"}`                         |
 
 Try two of them. Every subject is either `Active` or `Review`, and six names sort at or after `Vexari 1`:
 
@@ -209,11 +209,11 @@ $ ask '"result":"countByValue","of":":subject/status"' | jq -c '.groups[]'
 
 Six and ten, which adds up to the sixteen we counted first, and with the shape in place there is no group without a value. A count by value stops at 1,000 different values and is refused with `GroupLimitExceeded` beyond that, so add a condition to narrow it.
 
-| `result`        | What comes back                                                                   |
-| --------------- | --------------------------------------------------------------------------------- |
-| Left out        | `rows`: matching IDs in ID order, `limit` at a time, with any `columns` you named. |
-| `count`         | `count`: the number of matching subjects.                                         |
-| `countByValue`  | `groups`: one per value of `of`, with a `null` group for records that have none.  |
+| `result`       | What comes back                                                                    |
+| -------------- | ---------------------------------------------------------------------------------- |
+| Left out       | `rows`: matching IDs in ID order, `limit` at a time, with any `columns` you named. |
+| `count`        | `count`: the number of matching subjects.                                          |
+| `countByValue` | `groups`: one per value of `of`, with a `null` group for records that have none.   |
 
 ## Pages and cursors
 
@@ -370,12 +370,12 @@ $ for p in 84 89; do for v in 2020-02-09 2020-02-11; do
 
 Three of the four answers are 6, for two different reasons. This table puts the four answers side by side; compare the rows to see what each one means:
 
-| Position | Valid on | In review | What the question means                                                            |
-| -------- | -------- | --------- | ---------------------------------------------------------------------------------- |
-| 84       | 9 Feb    | 6         | What we had on record on 9 February, about 9 February.                             |
+| Position | Valid on | In review | What the question means                                                               |
+| -------- | -------- | --------- | ------------------------------------------------------------------------------------- |
+| 84       | 9 Feb    | 6         | What we had on record on 9 February, about 9 February.                                |
 | 84       | 11 Feb   | 6         | What we had on record on 9 February, about 11 February. The change was not saved yet. |
-| 89       | 9 Feb    | 6         | What we have on record now, about 9 February. The change applies from 10 February. |
-| 89       | 11 Feb   | 10        | What we have on record now, about 11 February.                                     |
+| 89       | 9 Feb    | 6         | What we have on record now, about 9 February. The change applies from 10 February.    |
+| 89       | 11 Feb   | 10        | What we have on record now, about 11 February.                                        |
 
 The second and third rows are the useful ones. "Who did our records say was in review?" and "who was in review on that date, as we know it today?" are different questions, and once a change is saved late or backdated they give different answers. A question here can ask either one.
 
@@ -499,24 +499,24 @@ UnsupportedOperation: project takes reference attributes; :subject/name is not o
 
 The first and third are the clues we promised for the zero counts in [Conditions](#conditions). `:subject/stauts is not declared`, on a question you expected the index to answer, points straight at the typo. `declared string, not integer` says the index refused the `5` before the sweep compared it and found nothing. So when a count looks wrong and the sweep answered, read `route.indexRefusal` first. The table collects the reasons and what to change if you want the fast route:
 
-| `route.indexRefusal.code`     | Why the index did not answer                                                 | To get the index route                                    |
-| ----------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `AttributeNotIndexed`         | An attribute in a condition or column is not declared.                       | Declare it, or check the spelling.                        |
-| `IndexNotAvailableAtPosition` | The question is about a position before the index started answering.         | Ask at the position the index answers from, or later.     |
-| `ValueFamilyMismatch`         | The value's type is not the attribute's declared type.                       | Send the value with the attribute's type.                 |
+| `route.indexRefusal.code`     | Why the index did not answer                                                                        | To get the index route                                       |
+| ----------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `AttributeNotIndexed`         | An attribute in a condition or column is not declared.                                              | Declare it, or check the spelling.                           |
+| `IndexNotAvailableAtPosition` | The question is about a position before the index started answering.                                | Ask at the position the index answers from, or later.        |
+| `ValueFamilyMismatch`         | The value's type is not the attribute's declared type.                                              | Send the value with the attribute's type.                    |
 | `UnsupportedOperation`        | The shape of the question is the sweep's alone, such as a text column or more than four conditions. | Ask for reference columns only, and at most four conditions. |
 
 And this table compares the two routes. Read across a row to see what you give up when the index cannot answer:
 
-| What                | Index route                                            | Sweep route                                    |
-| ------------------- | ------------------------------------------------------ | ---------------------------------------------- |
-| Conditions          | `eq`, `in`, `range`, `prefix`, `exists`, `missing`      | The same six                                   |
-| Number of conditions | Up to 4, all required                                 | Up to 8, all required                          |
-| Attributes          | Declared attributes only                               | Any attribute                                  |
-| Columns             | Declared reference attributes only                     | Up to 8 attributes of any type                 |
-| Positions           | From the position each attribute is declared from      | Any position                                   |
-| Results             | A list, `count`, `countByValue`                        | The same                                       |
-| Work                | Index entries; no record read beyond them              | Every record of the kind, once                 |
+| What                 | Index route                                        | Sweep route                    |
+| -------------------- | -------------------------------------------------- | ------------------------------ |
+| Conditions           | `eq`, `in`, `range`, `prefix`, `exists`, `missing` | The same six                   |
+| Number of conditions | Up to 4, all required                              | Up to 8, all required          |
+| Attributes           | Declared attributes only                           | Any attribute                  |
+| Columns              | Declared reference attributes only                 | Up to 8 attributes of any type |
+| Positions            | From the position each attribute is declared from  | Any position                   |
+| Results              | A list, `count`, `countByValue`                    | The same                       |
+| Work                 | Index entries; no record read beyond them          | Every record of the kind, once |
 
 ## Cost of a sweep
 
@@ -534,11 +534,11 @@ Sixteen subjects read, 2,076 IDs listed. On the playground you will not notice t
 
 So before you ask for a full list on a large account, try a small part of it. `mode` controls how far one call goes. This table shows when each mode stops; the right-hand column says when you would pick it:
 
-| `mode`           | One call stops when                                                  | Pick it when                                    |
-| ---------------- | -------------------------------------------------------------------- | ----------------------------------------------- |
-| `fill` (default) | It has `limit` rows, it reaches the end, or `ceilingMs` passes (5 s by default). | You want one page of a list.         |
-| `toEnd`          | It reaches the end, or `ceilingMs` passes (60 s by default).         | You want the whole answer in one call.          |
-| `page`           | The store has done one page of work.                                 | You want to see progress, or sample the cost.   |
+| `mode`           | One call stops when                                                              | Pick it when                                  |
+| ---------------- | -------------------------------------------------------------------------------- | --------------------------------------------- |
+| `fill` (default) | It has `limit` rows, it reaches the end, or `ceilingMs` passes (5 s by default). | You want one page of a list.                  |
+| `toEnd`          | It reaches the end, or `ceilingMs` passes (60 s by default).                     | You want the whole answer in one call.        |
+| `page`           | The store has done one page of work.                                             | You want to see progress, or sample the cost. |
 
 `pageSubjects` sets how many records the sweep reads in one page of work. Read one page of four subjects, then ask the whole question:
 
@@ -682,16 +682,16 @@ When you leave `validAt` out, `askPage` sets it to your machine's clock before a
 
 Each answer has the fields you have been reading in the Console replies, under slightly different names. The table maps them:
 
-| Console reply              | SDK answer                      |
-| -------------------------- | ------------------------------- |
-| `route.code`               | `route`                         |
-| `route.indexRefusal`       | `indexRefusal`                  |
-| `holdsFor.position`        | `position`                      |
-| `holdsFor.validAt`         | `validAt`, in milliseconds      |
-| `rows[].id`                | `ids`                           |
-| `rows[].columns`           | `projected`, with `project` in the question |
-| `groups`                   | `counts`                        |
-| `next`                     | `next`                          |
+| Console reply        | SDK answer                                  |
+| -------------------- | ------------------------------------------- |
+| `route.code`         | `route`                                     |
+| `route.indexRefusal` | `indexRefusal`                              |
+| `holdsFor.position`  | `position`                                  |
+| `holdsFor.validAt`   | `validAt`, in milliseconds                  |
+| `rows[].id`          | `ids`                                       |
+| `rows[].columns`     | `projected`, with `project` in the question |
+| `groups`             | `counts`                                    |
+| `next`               | `next`                                      |
 
 When the question is refused, both functions throw `AskRefused`. Its `code` is the store's code and `refusedBy` names the route that refused. With a forced index route, that is how you tell "not declared" from any other failure:
 
@@ -703,7 +703,9 @@ export async function countByRoleFromIndex(client: DatomicClient, db: string) {
     const answer = await askPage(client, db, {
       account: "deep-1",
       from: { prefix: "pl:", shape: "pl:{8 digits}" },
-      where: [{ attribute: ":subject/role", op: "prefix", value: { type: "string", value: "Crew-0" } }],
+      where: [
+        { attribute: ":subject/role", op: "prefix", value: { type: "string", value: "Crew-0" } },
+      ],
       result: "count",
       route: "index",
     });

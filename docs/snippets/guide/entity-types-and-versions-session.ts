@@ -136,7 +136,10 @@ const session = Effect.gen(function* () {
     objects: yield* ReviewV2.nodes,
     ref: "test",
   });
-  console.log(v2.transaction.position, v2.created.map((r) => `${r.kind} ${r.key}`));
+  console.log(
+    v2.transaction.position,
+    v2.created.map((r) => `${r.kind} ${r.key}`),
+  );
   console.log("test:", (yield* config.resolveRef("test"))?.label);
   console.log("live:", (yield* config.resolveRef("live"))?.label);
   // #endregion create-v2

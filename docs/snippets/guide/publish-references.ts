@@ -44,7 +44,12 @@ const session = Effect.gen(function* () {
   const review = EntityId.make("acct/deep-1/review:00000001");
   const ana = EntityId.make("acct/deep-1/reviewer:00000001");
   const reviewFacts = [
-    { op: "assert", entityId: review, entityType: "Review", ...Review.outcome.assertion("pending") },
+    {
+      op: "assert",
+      entityId: review,
+      entityType: "Review",
+      ...Review.outcome.assertion("pending"),
+    },
     { op: "assert", entityId: review, entityType: "Review", ...Review.reviewer.assertion(ana) },
   ] as const;
 

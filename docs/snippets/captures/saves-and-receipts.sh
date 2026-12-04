@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Commands behind every output block on docs/saves-and-receipts.md, in page order.
-# Run from the repository root with a fresh playground running. Every playground request here is read-only
-# or is refused before anything is written.
+# Run from the repository root with a fresh dedicated playground. The complete save changes the subject.
 set -euo pipefail
 
 api() { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4186/api/$1"; }
@@ -40,6 +39,9 @@ curl --silent http://127.0.0.1:4186/openapi.json \
   | jq -c '.paths["/api/save"].post.requestBody.content["application/json"].schema.properties.commandId'
 # Saves through the playground API: the position to send as expectedPosition
 api current "$S" | jq '.position'
+# NEEDS-WRITABLE The complete save, with the fields that were changed.
+api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-note-1","changes":{":subject/note":"Form received",":subject/status":"Review"}}' \
+  | jq -c '{ok, position, receipt, duplicate, saved: [.records[] | select(.attribute == ":subject/note" or .attribute == ":subject/status") | {attribute, value}]}'
 # Saves through the playground API: refused status value, whole reply without timings (InvalidInput)
 api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-status-1","changes":{":subject/status":"Done"}}' \
   | jq -c 'del(.timings)'
@@ -64,3 +66,6 @@ api current "$S" | jq '.position'
 curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'Content-Type: application/json' \
   -d '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":9000,"commandId":"docs-ahead-1","changes":{":subject/note":"Form received"}}' \
   http://127.0.0.1:4186/api/save
+
+# Saves through the playground API: subject changed since the read (StaleSave)
+api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-stale-1","changes":{":subject/note":"Form received"}}' | jq -c '.error'

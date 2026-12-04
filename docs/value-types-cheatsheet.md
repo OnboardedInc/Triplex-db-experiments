@@ -21,17 +21,17 @@ These are the tables from [Value types](/value-types) with the examples taken ou
 
 ## Refused values by type
 
-| Type       | Refused                                                                                         |
-| ---------- | ----------------------------------------------------------------------------------------------- |
-| `string`   | Over 1,048,576 UTF-8 bytes, a NUL character, text that is not well-formed Unicode such as half of an emoji |
-| `number`   | `NaN`, infinity, negative zero                                                                  |
-| `integer`  | A JavaScript number, text with leading zeros or a plus sign such as `007`, a value outside signed 64 bits |
-| `boolean`  | Anything other than `true` or `false`, including the text `"true"` and `null`                   |
-| `datetime` | An Invalid Date or any other value that is not finite, negative zero, outside the range of a JavaScript `Date` |
-| `ref`      | An empty ID, and the same limits as `string`                                                    |
+| Type       | Refused                                                                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `string`   | Over 1,048,576 UTF-8 bytes, a NUL character, text that is not well-formed Unicode such as half of an emoji                                  |
+| `number`   | `NaN`, infinity, negative zero                                                                                                              |
+| `integer`  | A JavaScript number, text with leading zeros or a plus sign such as `007`, a value outside signed 64 bits                                   |
+| `boolean`  | Anything other than `true` or `false`, including the text `"true"` and `null`                                                               |
+| `datetime` | An Invalid Date or any other value that is not finite, negative zero, outside the range of a JavaScript `Date`                              |
+| `ref`      | An empty ID, and the same limits as `string`                                                                                                |
 | `json`     | `undefined`, functions, `Date` and other class instances, `bigint`, cycles, `NaN`, negative zero, arrays with gaps, nesting deeper than 128 |
-| `blob`     | A size that is negative or not a whole number, text fields outside the `string` limits          |
-| Any        | `null` in place of a value, a type name outside the eight, or extra properties on the value object |
+| `blob`     | A size that is negative or not a whole number, text fields outside the `string` limits                                                      |
+| Any        | `null` in place of a value, a type name outside the eight, or extra properties on the value object                                          |
 
 One refused value fails the whole save with `InvalidTripleError`, and nothing is stored. There is no decimal type in 0.1, so keep an amount as an `integer` of the smallest unit or as text.
 
@@ -56,7 +56,7 @@ These come from `@triplex-build/triplex/config`, and [Manage entity types in cod
 | Surface                   | Accepts                                                                          |
 | ------------------------- | -------------------------------------------------------------------------------- |
 | SDK                       | All eight types                                                                  |
-| Playground `save` action  | Text for `:subject/note`, `:subject/role` and `:subject/status`                     |
+| Playground `save` action  | Text for `:subject/note`, `:subject/role` and `:subject/status`                  |
 | Console `save_facts`      | Text for the data set's records. Typed values for records of a type you defined. |
 | Protected write path      | `string` only                                                                    |
 | Questions across subjects | Conditions on text, reference, integer, number, date and boolean values          |

@@ -82,17 +82,17 @@ Two lines in that output are easy to get wrong. `:review/round` was made with `A
 
 Here are all nine in one table. Read the right-hand column when you are choosing a constructor for a field:
 
-| Constructor         | You pass                              | Stored as  | Pick it for                                             |
-| ------------------- | ------------------------------------- | ---------- | ------------------------------------------------------- |
-| `Attribute.text`    | `string`                              | `string`   | Names, codes, notes                                     |
-| `Attribute.number`  | `number`                              | `number`   | Measurements and scores, where rounding is acceptable   |
-| `Attribute.integer` | `number`                              | `number`   | Small counts you treat as JavaScript numbers            |
-| `Attribute.int64`   | The result of `integer(...)`          | `integer`  | Money in cents, account numbers, anything kept exactly  |
-| `Attribute.boolean` | `boolean`                             | `boolean`  | Yes or no                                               |
-| `Attribute.date`    | `string`, a calendar date             | `string`   | A day with no time, such as a due date                  |
-| `Attribute.instant` | `number` or `Date`                    | `datetime` | A moment, such as when a review was signed              |
-| `Attribute.enumOf`  | One of the listed strings             | `string`   | A fixed set of states, such as an outcome               |
-| `Attribute.ref`     | The ID of a record of the target type | `ref`      | A link to another record; we use one further down       |
+| Constructor         | You pass                              | Stored as  | Pick it for                                            |
+| ------------------- | ------------------------------------- | ---------- | ------------------------------------------------------ |
+| `Attribute.text`    | `string`                              | `string`   | Names, codes, notes                                    |
+| `Attribute.number`  | `number`                              | `number`   | Measurements and scores, where rounding is acceptable  |
+| `Attribute.integer` | `number`                              | `number`   | Small counts you treat as JavaScript numbers           |
+| `Attribute.int64`   | The result of `integer(...)`          | `integer`  | Money in cents, account numbers, anything kept exactly |
+| `Attribute.boolean` | `boolean`                             | `boolean`  | Yes or no                                              |
+| `Attribute.date`    | `string`, a calendar date             | `string`   | A day with no time, such as a due date                 |
+| `Attribute.instant` | `number` or `Date`                    | `datetime` | A moment, such as when a review was signed             |
+| `Attribute.enumOf`  | One of the listed strings             | `string`   | A fixed set of states, such as an outcome              |
+| `Attribute.ref`     | The ID of a record of the target type | `ref`      | A link to another record; we use one further down      |
 
 You might look for the other two value types, `json` and `blob`, in that table. There is no constructor for them in Triplex 0.1, so an entity type cannot declare a `json` or `blob` attribute. You can still save those values as facts, but no type's rules cover them.
 
@@ -122,12 +122,12 @@ The property names, `outcome` and `note`, are the names your TypeScript code use
 
 `Attribute.use` takes three options, and each option you set becomes a rule with its own key. The last page showed the three rules `Review` produces. This table lists every option and the rule behind it, so you can predict the rules of any type you write:
 
-| Option in `Attribute.use` | Default   | Rule it adds                              | What the rule refuses                                        |
-| ------------------------- | --------- | ----------------------------------------- | ------------------------------------------------------------ |
-| `required: true`          | `false`   | `Review::review/outcome:required`         | A record of the type with no current value                   |
-| `cardinality: "one"`      | `"one"`   | `Review::review/outcome:cardinality-1`    | A second current value                                       |
-| `cardinality: "many"`     |           | No rule                                   | Nothing: any number of current values                        |
-| `unique: true`            | `false`   | `Badge::badge/code:unique`                | Another record of the same type holding the same value       |
+| Option in `Attribute.use`              | Default      | Rule it adds                                        | What the rule refuses                                   |
+| -------------------------------------- | ------------ | --------------------------------------------------- | ------------------------------------------------------- |
+| `required: true`                       | `false`      | `Review::review/outcome:required`                   | A record of the type with no current value              |
+| `cardinality: "one"`                   | `"one"`      | `Review::review/outcome:cardinality-1`              | A second current value                                  |
+| `cardinality: "many"`                  |              | No rule                                             | Nothing: any number of current values                   |
+| `unique: true`                         | `false`      | `Badge::badge/code:unique`                          | Another record of the same type holding the same value  |
 | An attribute made with `Attribute.ref` | Always added | `Review::review/reviewer:reference-target-Reviewer` | A value that is not a current record of the target type |
 
 Change one option and watch the rules change. Here the note is replaced by tags, which hold many values:
@@ -354,16 +354,16 @@ The second gap is values. `enforce` checks the shape of a record: which attribut
 
 It committed at position 6, and review 4's outcome is now `rejected`, a value `Review` does not allow. This table shows who checks what; the last two rows are the next section:
 
-| What is checked                         | Checked by                                       | Code in a violation |
-| --------------------------------------- | ------------------------------------------------ | ------------------- |
-| A required attribute is present         | The store, with `enforce`                        | `required`          |
-| At most one current value               | The store, with `enforce`                        | `cardinality`       |
-| No other record holds the same value    | The store, with `enforce`                        | `unique`            |
-| A reference points at the right type    | The store, with `enforce`                        | `reference-target`  |
-| The value has the attribute's type      | TypeScript, when you use the handle              | None                |
-| The value is one of the listed values   | TypeScript, when you use the handle              | None                |
-| Both of the last two, for outside input | `TypeSchema`, in your code, before the save      | None                |
-| Both of the last two, after the save    | `EntityValidation.revalidate`                    | `schema`            |
+| What is checked                         | Checked by                                  | Code in a violation |
+| --------------------------------------- | ------------------------------------------- | ------------------- |
+| A required attribute is present         | The store, with `enforce`                   | `required`          |
+| At most one current value               | The store, with `enforce`                   | `cardinality`       |
+| No other record holds the same value    | The store, with `enforce`                   | `unique`            |
+| A reference points at the right type    | The store, with `enforce`                   | `reference-target`  |
+| The value has the attribute's type      | TypeScript, when you use the handle         | None                |
+| The value is one of the listed values   | TypeScript, when you use the handle         | None                |
+| Both of the last two, for outside input | `TypeSchema`, in your code, before the save | None                |
+| Both of the last two, after the save    | `EntityValidation.revalidate`               | `schema`            |
 
 ### Checking values from outside your program
 
@@ -676,14 +676,14 @@ The ref adds the `reference-target-Reviewer` rule, and the first commit was refu
 
 Everything on this page is an SDK call your own code makes. The other way to do the same work is through the Console, on [Manage entity types at runtime](/entity-types-at-runtime). Both write the same records into the same database, so the choice is about who changes the rules and how a change is checked. The rows that usually decide it are the first two:
 
-|                                   | In code (this page)                                            | At runtime, in the Console                                              |
-| --------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Who changes the rules             | Engineers, in a pull request                                   | Operators, or customers defining their own record types                 |
-| When a change takes effect        | After a deploy creates and publishes the version               | When someone publishes the version, either with **Also publish this version** when creating it or with **Publish version** afterwards |
-| What checks a value               | The TypeScript compiler, and `TypeSchema` for outside input    | The Console's `create_entity`, before it saves                          |
-| What a new version contains       | The full list of types your code builds it from               | The version `test` points at, with one type replaced                    |
-| Changing an attribute's value type | Allowed; the old facts keep their old type                    | Refused with `AttributeTypeFixed`                                       |
-| Key rules                         | The key shape only                                             | The key shape, no `_`, and reserved prefixes                            |
+|                                    | In code (this page)                                         | At runtime, in the Console                                                                                                            |
+| ---------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Who changes the rules              | Engineers, in a pull request                                | Operators, or customers defining their own record types                                                                               |
+| When a change takes effect         | After a deploy creates and publishes the version            | When someone publishes the version, either with **Also publish this version** when creating it or with **Publish version** afterwards |
+| What checks a value                | The TypeScript compiler, and `TypeSchema` for outside input | The Console's `create_entity`, before it saves                                                                                        |
+| What a new version contains        | The full list of types your code builds it from             | The version `test` points at, with one type replaced                                                                                  |
+| Changing an attribute's value type | Allowed; the old facts keep their old type                  | Refused with `AttributeTypeFixed`                                                                                                     |
+| Key rules                          | The key shape only                                          | The key shape, no `_`, and reserved prefixes                                                                                          |
 
 Choose code when your rules belong to your application: they change with features, a reviewer should see each change next to the code that uses it, and you want the compiler to catch a misspelt attribute or a value outside the list. Choose the Console when the operators or customers who define a type are not the engineers who deploy your application.
 

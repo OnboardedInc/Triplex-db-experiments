@@ -29,6 +29,9 @@ tool list_entity_types '{}' | jq -c '{refs, types, note}'
 # NEEDS-WRITABLE The Console: a changing tool sent from the terminal is refused before the body is read
 tool define_entity_type '{"name":"Certification","attributes":[{"key":":certification/name","valueType":"text","required":true}],"moveLive":false}' | jq -c '.error'
 
+# The Console: listing certifications before any version is in use (refused, read-only)
+tool list_entities '{"type":"Certification","account":"deep-1"}' | jq -c '.error'
+
 # NEEDS-WRITABLE The Console: create the first version on test only
 page_tool define_entity_type '{"name":"Certification","attributes":[{"key":":certification/name","valueType":"text","required":true},{"key":":certification/status","valueType":"enumOf","enumValues":["pending","valid","expired"],"required":true},{"key":":certification/expires","valueType":"date"}],"moveLive":false}' | jq -c '{type, release, objects, refs, receipt: .receipt.position, note}'
 
@@ -41,9 +44,6 @@ page_tool move_live "{\"versionId\":\"$V1\"}" | jq -c '{before, after, typesAfte
 
 # NEEDS-WRITABLE The Console: create a certification in deep-1
 page_tool create_entity '{"type":"Certification","account":"deep-1","attributes":{":certification/name":"Forklift",":certification/status":"valid",":certification/expires":"2027-06-30"}}' | jq -c '{entity, number, release, receipt: .receipt.position, readbackMatches, uniqueness}'
-
-# The Console: listing certifications before any version is in use (refused, read-only)
-tool list_entities '{"type":"Certification","account":"deep-1"}' | jq -c '.error'
 
 # Applying a policy to an account: the reply kept from the last run at startup
 api accounts '{}' | jq -c '.firstRelease | {label: .schema.label, policyRunId, activationPosition, lastAnswerWritePosition, receipt: .receipt.position, records, progress: .progress.state}'
@@ -74,11 +74,12 @@ api release "{\"accountId\":\"wide-2\",\"subjectId\":\"acct/wide-2/pl:00000001\"
 # NEEDS-WRITABLE Applying a policy to an account: an invalid status is refused
 api publish '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","label":"Circuit gate","reviewStatus":"Pending"}' | jq -c '.error'
 
-# Applying a policy to an account: read the head
+# Applying a policy to an account: read the head after the refused request
 api accounts '{}' | jq -c '{position}'
 
 # NEEDS-WRITABLE Applying a policy to an account: a run of your own, then one poll
 OUT=$(api publish '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","label":"Circuit gate","reviewStatus":"Review"}')
 echo "$OUT" | jq -c '{policyRunId, activationPosition, lastAnswerWritePosition, receipt: .receipt.position, records, progress}'
 R3=$(echo "$OUT" | jq -r '.policyRunId')
+# Repeat the poll until progress.state changes from writing.
 api release "$(jq -c --arg r "$R3" '. + {policyRunId: $r}' <<<"$S")" | jq -c '{activationPosition, lastAnswerWritePosition, progress: (.progress | {state, written, total})}'

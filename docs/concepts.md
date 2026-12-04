@@ -54,7 +54,7 @@ If you are used to tables, think of a fact as a single cell stored together with
 | Field              | In our example               | What it tells you                                                              |
 | ------------------ | ---------------------------- | ------------------------------------------------------------------------------ |
 | `entityId`         | `acct/deep-1/pl:00000001`    | The record the fact is about. For the subject's own facts, the subject's ID.   |
-| `attribute`        | `:subject/status`             | The name of the field.                                                         |
+| `attribute`        | `:subject/status`            | The name of the field.                                                         |
 | `value`            | `Active`                     | The value.                                                                     |
 | `validFrom`        | `1581292800000`              | When the value starts to be true, in milliseconds since January 1, 1970 UTC.   |
 | `validTo`          | `null`                       | When the value stops being true. `null` means it has no end yet.               |
@@ -284,12 +284,12 @@ The first value is the fact's own ID, a 26-character ID that is new every time y
 
 The third line shows that the SDK's fact has thirteen fields, six more than the playground's reply. The last line checks five of them, `createdBy`, `retractedAt`, `retractTxId`, `entityType` and `schemaVersion`, and all five are empty on this fact; we come back to them below the table. `entityId`, `attribute` and `validFrom` are the same in both places. The playground's other four fields differ in the SDK, and this table shows how; the last row is the one to remember when you move from the playground to the SDK:
 
-| Playground reply   | SDK fact                | Difference                                                                                                                                      |
-| ------------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `value`            | `value`                 | The SDK gives `{ type, value }`, the playground the plain value.                                                                                |
-| `validTo`          | `validTo`               | The SDK gives an `Option`, the playground a number or `null`.                                                                                   |
-| `assertionId`      | `id`                    | The same ID under another name.                                                                                                                 |
-| `recordedPosition` | `txId` and `recordedAt` | The SDK fact names the save by its ID and time. The save's position is on its receipt, which [Saves and receipts](/saves-and-receipts) covers.  |
+| Playground reply   | SDK fact                | Difference                                                                                                                                     |
+| ------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `value`            | `value`                 | The SDK gives `{ type, value }`, the playground the plain value.                                                                               |
+| `validTo`          | `validTo`               | The SDK gives an `Option`, the playground a number or `null`.                                                                                  |
+| `assertionId`      | `id`                    | The same ID under another name.                                                                                                                |
+| `recordedPosition` | `txId` and `recordedAt` | The SDK fact names the save by its ID and time. The save's position is on its receipt, which [Saves and receipts](/saves-and-receipts) covers. |
 
 Those five fields were empty because our save gave no label and nothing has withdrawn the fact. `retractedAt` and `retractTxId` get a value when a save withdraws the fact, which [Corrections and retirements](/corrections-and-retirements) shows. `createdBy` holds the label of whoever made the save, when the save gives one. `entityType` and `schemaVersion` stay empty in every example on this page.
 

@@ -475,7 +475,9 @@ const rows = await client.rows(db, {
   basis: { recordedPosition: 76, validAt: Date.UTC(2020, 1, 3) },
   basisWaitMs: 2000,
 });
-const status = rows.filter((row) => row.attribute === ":subject/status").map((row) => row.value_string);
+const status = rows
+  .filter((row) => row.attribute === ":subject/status")
+  .map((row) => row.value_string);
 ```
 
 `basis` takes the stored pair. `basisWaitMs` is how long the read gateway may wait for a position it does not have yet, from 1 to 2,000 milliseconds, and 500 if you leave it out. [Positions past the head](#positions-past-the-head) explains why it waits. The [SDK reference](/sdk#datomic-layer-configuration) shows how to set up the SDK against the Datomic store.
@@ -580,16 +582,16 @@ A position is always a JSON integer of 0 or more, in both places.
 
 Here are the refusals from this page in one place, with the fix for each. The last row is not a refusal at all, and that is what makes it the easiest one to miss.
 
-| What you sent                                         | What comes back                                                                | Fix                                                             |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| Console `basis.position` past the head                | `InvalidInput`, "Position 9999 is after the head 89"                           | Use a position from a reply of this database.                   |
-| Console `basis` with both `position` and `recordedAt` | `InvalidInput`, "Give recordedAt or position, not both"                        | Send one of them.                                               |
-| Console `query` with more than 16 subjects            | `QueryRefused`, "One request reads at most 16 subjects at one position."      | Split the subjects and send the same `basis.position` with each. |
-| API `earlier` with a position past the head           | HTTP 500 `BackendError` after about two seconds                                | Use a position from a reply of this database.                   |
-| API `earlier` with `position` as a string             | HTTP 400 `InvalidInput`, "Invalid request.position"                            | Send an integer.                                                |
-| Console `basis.position` as a string                  | `InvalidInput`, "expected number, received string" at `basis.position`         | Send an integer.                                                |
-| SDK cursor with a changed query                       | `PaginationCursorError`, reason `query_mismatch`                               | Start the query again without a cursor.                         |
-| SDK cursor with a different valid time                | `PaginationCursorError`, reason `basis_mismatch`                               | Start the query again without a cursor.                         |
-| API `earlier` without `validAt`                       | No error, but the answer is for January 6, 2020                                | Send the valid time you mean, such as `currentAt`.              |
+| What you sent                                         | What comes back                                                          | Fix                                                              |
+| ----------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| Console `basis.position` past the head                | `InvalidInput`, "Position 9999 is after the head 89"                     | Use a position from a reply of this database.                    |
+| Console `basis` with both `position` and `recordedAt` | `InvalidInput`, "Give recordedAt or position, not both"                  | Send one of them.                                                |
+| Console `query` with more than 16 subjects            | `QueryRefused`, "One request reads at most 16 subjects at one position." | Split the subjects and send the same `basis.position` with each. |
+| API `earlier` with a position past the head           | HTTP 500 `BackendError` after about two seconds                          | Use a position from a reply of this database.                    |
+| API `earlier` with `position` as a string             | HTTP 400 `InvalidInput`, "Invalid request.position"                      | Send an integer.                                                 |
+| Console `basis.position` as a string                  | `InvalidInput`, "expected number, received string" at `basis.position`   | Send an integer.                                                 |
+| SDK cursor with a changed query                       | `PaginationCursorError`, reason `query_mismatch`                         | Start the query again without a cursor.                          |
+| SDK cursor with a different valid time                | `PaginationCursorError`, reason `basis_mismatch`                         | Start the query again without a cursor.                          |
+| API `earlier` without `validAt`                       | No error, but the answer is for January 6, 2020                          | Send the valid time you mean, such as `currentAt`.               |
 
 Positions are numbered across the whole database, which is why commit 86, a save in account `wide-2`, came straight after subject 1's commit 85. Next we look at what keeps those accounts apart, in [Accounts and IDs](/accounts).

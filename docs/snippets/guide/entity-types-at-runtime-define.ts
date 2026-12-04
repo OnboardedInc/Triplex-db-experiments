@@ -1,15 +1,9 @@
 import { KvTriples } from "@triplex-build/triplex";
-import {
-  ConfigStore,
-  InMemoryConfigStore,
-} from "@triplex-build/triplex/config";
+import { ConfigStore, InMemoryConfigStore } from "@triplex-build/triplex/config";
 import { ConfigApi } from "@triplex-build/triplex-http";
 import { Effect, Layer } from "effect";
 
-import {
-  certification,
-  typeFromInput,
-} from "./entity-types-at-runtime-input.ts";
+import { certification, typeFromInput } from "./entity-types-at-runtime-input.ts";
 
 // #region build
 const Certification = typeFromInput(certification);
@@ -56,11 +50,7 @@ const session = Effect.gen(function* () {
     objects: yield* Certification.nodes,
     ref: "test",
   });
-  console.log(
-    v1.snapshot.label,
-    v1.snapshot.id.slice(0, 15) + "...",
-    v1.transaction.position,
-  );
+  console.log(v1.snapshot.label, v1.snapshot.id.slice(0, 15) + "...", v1.transaction.position);
   console.log("test:", (yield* config.resolveRef("test"))?.label);
   console.log("live:", (yield* config.resolveRef("live"))?.label);
   // #endregion create
@@ -73,12 +63,7 @@ const session = Effect.gen(function* () {
     console.log(entity.entityType, entity.collection);
     for (const a of entity.attributes) {
       const type = a.type as { prim?: string; values?: ReadonlyArray<string> };
-      console.log(
-        " ",
-        a.key,
-        type.prim ?? `one of ${type.values?.join(", ")}`,
-        a.required,
-      );
+      console.log(" ", a.key, type.prim ?? `one of ${type.values?.join(", ")}`, a.required);
     }
   }
   // #endregion read-back
@@ -86,10 +71,7 @@ const session = Effect.gen(function* () {
   // #region next
   const v2Type = typeFromInput({
     ...certification,
-    attributes: [
-      ...certification.attributes,
-      { key: ":certification/issuer", valueType: "text" },
-    ],
+    attributes: [...certification.attributes, { key: ":certification/issuer", valueType: "text" }],
   });
   const v2 = yield* config.commit({
     label: "certifications-2",
@@ -98,11 +80,7 @@ const session = Effect.gen(function* () {
   });
   console.log(v2.created.map((revision) => `${revision.kind} ${revision.key}`));
   const all = yield* config.load();
-  for (const change of InMemoryConfigStore.changesBetween(
-    all,
-    v1.snapshot,
-    v2.snapshot,
-  )) {
+  for (const change of InMemoryConfigStore.changesBetween(all, v1.snapshot, v2.snapshot)) {
     console.log(change._tag, change.kind, change.key);
   }
   console.log("test:", (yield* config.resolveRef("test"))?.label);

@@ -37,7 +37,9 @@ const definitions = (...types: ReadonlyArray<Definable>) =>
         const slot = `${node.kind} ${node.key}`;
         const earlier = bySlot.get(slot);
         if (earlier !== undefined && earlier.cid !== node.cid) {
-          return yield* new DefinedTwice({ message: `${slot} is defined twice with different contents` });
+          return yield* new DefinedTwice({
+            message: `${slot} is defined twice with different contents`,
+          });
         }
         bySlot.set(slot, node);
       }
@@ -83,7 +85,11 @@ const session = Effect.gen(function* () {
     ref: "test",
   });
   const state = yield* config.load();
-  for (const change of InMemoryConfigStore.changesBetween(state, first.snapshot, partial.snapshot)) {
+  for (const change of InMemoryConfigStore.changesBetween(
+    state,
+    first.snapshot,
+    partial.snapshot,
+  )) {
     console.log(change._tag, change.kind, change.key);
   }
   // #endregion partial
@@ -95,7 +101,11 @@ const session = Effect.gen(function* () {
     ref: "test",
   });
   const after = yield* config.load();
-  for (const change of InMemoryConfigStore.changesBetween(after, first.snapshot, complete.snapshot)) {
+  for (const change of InMemoryConfigStore.changesBetween(
+    after,
+    first.snapshot,
+    complete.snapshot,
+  )) {
     console.log(change._tag, change.kind, change.key);
   }
   // #endregion complete

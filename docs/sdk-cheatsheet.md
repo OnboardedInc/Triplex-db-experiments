@@ -32,16 +32,16 @@ This is every SDK call from the guide on one page, for when you know what you wa
 
 ## Saves
 
-| To                         | Write                                                                                | Explained in                                              |
-| -------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------- |
-| Add a fact                 | `{ op: "assert", entityId, attribute, value }`                                       | [Saves and receipts](/saves-and-receipts)                 |
-| Set its valid interval     | Add `validFrom` and `validTo` in milliseconds                                        | [Valid time and record time](/valid-time-and-record-time) |
-| Withdraw a fact            | `{ op: "retract", id }`                                                              | [Saves and receipts](/saves-and-receipts)                 |
-| Save operations together   | `store.transact(operations, meta)`                                                   | [Saves and receipts](/saves-and-receipts)                 |
-| Name the save              | `meta.commandId`, `meta.actor`                                                       | [Saves and receipts](/saves-and-receipts)                 |
-| Guard against a stale read | `meta.preconditions: [{ _tag: "EntityState", entityId, tripleIds }]`                 | [Saves and receipts](/saves-and-receipts)                 |
-| Check against a type       | `meta.enforce: GraphConstraint.enforcement(Type.constraints)`, `meta.configSnapshot` | [Manage entity types in code](/entity-types-in-code#checked-saves)        |
-| Find a save by command     | `store.transactionByCommand(commandId)`                                              | [Saves and receipts](/saves-and-receipts)                 |
+| To                         | Write                                                                                | Explained in                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Add a fact                 | `{ op: "assert", entityId, attribute, value }`                                       | [Saves and receipts](/saves-and-receipts)                          |
+| Set its valid interval     | Add `validFrom` and `validTo` in milliseconds                                        | [Valid time and record time](/valid-time-and-record-time)          |
+| Withdraw a fact            | `{ op: "retract", id }`                                                              | [Saves and receipts](/saves-and-receipts)                          |
+| Save operations together   | `store.transact(operations, meta)`                                                   | [Saves and receipts](/saves-and-receipts)                          |
+| Name the save              | `meta.commandId`, `meta.actor`                                                       | [Saves and receipts](/saves-and-receipts)                          |
+| Guard against a stale read | `meta.preconditions: [{ _tag: "EntityState", entityId, tripleIds }]`                 | [Saves and receipts](/saves-and-receipts)                          |
+| Check against a type       | `meta.enforce: GraphConstraint.enforcement(Type.constraints)`, `meta.configSnapshot` | [Manage entity types in code](/entity-types-in-code#checked-saves) |
+| Find a save by command     | `store.transactionByCommand(commandId)`                                              | [Saves and receipts](/saves-and-receipts)                          |
 
 `transact` returns `{ txId, position, instant, triples, retracted }`.
 

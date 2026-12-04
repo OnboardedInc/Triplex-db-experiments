@@ -59,7 +59,9 @@ const start = Effect.gen(function* () {
     Effect.map(store.entity(subject, basis), (facts) =>
       facts
         .filter((fact) => fact.attribute === rateAttribute)
-        .map((fact) => (fact.value.type === "integer" ? dollars(fact.value.value) : fact.value.type)),
+        .map((fact) =>
+          fact.value.type === "integer" ? dollars(fact.value.value) : fact.value.type,
+        ),
     );
   // #endregion reader
 
@@ -214,7 +216,10 @@ const revised = Effect.gen(function* () {
       rateFact("2000", onFile.validFrom, at(2, 20)),
       rateFact("2200", at(2, 20), Option.getOrUndefined(onFile.validTo)),
     ],
-    { commandId: "rate-amendment-2020-02-20", preconditions: [{ _tag: "TripleLive", id: onFile.id }] },
+    {
+      commandId: "rate-amendment-2020-02-20",
+      preconditions: [{ _tag: "TripleLive", id: onFile.id }],
+    },
   );
   yield* payCheck;
   // #endregion revised
@@ -237,7 +242,14 @@ const twice = Effect.gen(function* () {
   // #endregion twice-receipt
   // #region twice-other-id
   const copy = yield* correct("upload-2020-04-22-0007");
-  console.log("committed at position", copy.position, "withdrew", copy.retracted, "added", copy.triples.length);
+  console.log(
+    "committed at position",
+    copy.position,
+    "withdrew",
+    copy.retracted,
+    "added",
+    copy.triples.length,
+  );
   console.log(yield* rate({ validAt: at(3, 10) }));
   const stored = (yield* store.history(subject)).filter((row) => row.attribute === rateAttribute);
   console.log("rate rows stored:", stored.length);
@@ -259,7 +271,8 @@ const dateObject = Effect.gen(function* () {
 });
 
 const examples = { "put-back": putBack, revised, twice, date: dateObject } as const;
-const chosen = process.argv[2] === undefined ? main : examples[process.argv[2] as keyof typeof examples];
+const chosen =
+  process.argv[2] === undefined ? main : examples[process.argv[2] as keyof typeof examples];
 if (!chosen) throw new Error(`Choose one of: ${Object.keys(examples).join(", ")}`);
 await Effect.runPromise(chosen.pipe(Effect.provide(storeWithClock))).catch((error: unknown) =>
   console.log(String(error)),

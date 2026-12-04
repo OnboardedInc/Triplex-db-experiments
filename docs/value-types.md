@@ -42,16 +42,16 @@ The values are the same and the types are gone. The API's `current` action retur
 
 In the SDK every value is a small object with a `type` and a `value`. `@triplex-build/triplex` exports one function per type to build them. Here are all eight, so you know where the page is going. The second column is the one to read when you are choosing a type for a field:
 
-| Type       | Pick it for                                                 | Build it with                  | What gets stored                                 |
-| ---------- | ----------------------------------------------------------- | ------------------------------ | ------------------------------------------------ |
-| `string`   | Names, codes, notes, and calendar dates such as 2020-01-06  | `string("Review")`             | `{"type":"string","value":"Review"}`             |
-| `number`   | Measurements and ratios, where a tiny rounding error is OK  | `number(0.5)`                  | `{"type":"number","value":0.5}`                  |
-| `integer`  | Counts, account numbers and money in cents, kept exactly    | `integer(42n)`                 | `{"type":"integer","value":"42"}`                |
-| `boolean`  | Yes or no                                                   | `boolean(true)`                | `{"type":"boolean","value":true}`                |
-| `datetime` | A moment, such as when a form was signed                    | `datetime(new Date("2020-01-06T00:00:00Z"))` | `{"type":"datetime","value":1578268800000}` |
-| `ref`      | A link to another record                                    | `ref(id)`                      | `{"type":"ref","value":"acct/deep-1/directory"}` |
-| `json`     | A small bundle of settings that you always read together    | `json({ a: 1 })`               | `{"type":"json","value":{"a":1}}`                |
-| `blob`     | A description of a file whose bytes you keep somewhere else | `blob(hash, type, size, name)` | `{"type":"blob","value":"sha256-2f6a",...}`      |
+| Type       | Pick it for                                                 | Build it with                                | What gets stored                                 |
+| ---------- | ----------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------ |
+| `string`   | Names, codes, notes, and calendar dates such as 2020-01-06  | `string("Review")`                           | `{"type":"string","value":"Review"}`             |
+| `number`   | Measurements and ratios, where a tiny rounding error is OK  | `number(0.5)`                                | `{"type":"number","value":0.5}`                  |
+| `integer`  | Counts, account numbers and money in cents, kept exactly    | `integer(42n)`                               | `{"type":"integer","value":"42"}`                |
+| `boolean`  | Yes or no                                                   | `boolean(true)`                              | `{"type":"boolean","value":true}`                |
+| `datetime` | A moment, such as when a form was signed                    | `datetime(new Date("2020-01-06T00:00:00Z"))` | `{"type":"datetime","value":1578268800000}`      |
+| `ref`      | A link to another record                                    | `ref(id)`                                    | `{"type":"ref","value":"acct/deep-1/directory"}` |
+| `json`     | A small bundle of settings that you always read together    | `json({ a: 1 })`                             | `{"type":"json","value":{"a":1}}`                |
+| `blob`     | A description of a file whose bytes you keep somewhere else | `blob(hash, type, size, name)`               | `{"type":"blob","value":"sha256-2f6a",...}`      |
 
 All the SDK examples on this page run in one in-memory session, as on the last page, and most of them are about subject 1. Two small helpers keep them short. `fact` builds an assert operation for subject 1 (or for another subject if you pass one), and `show` prints every value an attribute has on a subject:
 
@@ -573,10 +573,10 @@ The message names the store that refused the value: `memory/kv` is the in-memory
 
 | Type       | Refused                                                                                                                                     |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `string`   | Text over 1,048,576 bytes in UTF-8, text with a NUL character, text that is not well-formed Unicode such as half of an emoji                 |
+| `string`   | Text over 1,048,576 bytes in UTF-8, text with a NUL character, text that is not well-formed Unicode such as half of an emoji                |
 | `number`   | `NaN`, infinity and negative zero                                                                                                           |
 | `integer`  | A JavaScript number, text with leading zeros or a plus sign such as `007`, a value outside signed 64 bits                                   |
-| `boolean`  | Anything other than `true` or `false`, including the text `"true"` and `null`                                                                |
+| `boolean`  | Anything other than `true` or `false`, including the text `"true"` and `null`                                                               |
 | `datetime` | An Invalid Date or any other value that is not finite, negative zero, a value outside a `Date`'s range                                      |
 | `ref`      | An empty ID, and the same limits as `string`                                                                                                |
 | `json`     | `undefined`, functions, `Date` and other class instances, `bigint`, cycles, `NaN`, negative zero, arrays with gaps, nesting deeper than 128 |

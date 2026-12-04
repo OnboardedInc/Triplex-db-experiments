@@ -247,10 +247,10 @@ The loop finds the one new commit, applies it and stops at the empty page that f
 
 The `transactions` call takes three fields. The last column says what each one accepts:
 
-| Request field | What it does                                                                                   | Accepted values                     |
-| ------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `after`       | Returns commits strictly after this position.                                                  | 0 or more. Defaults to 0.           |
-| `limit`       | The most commits one page holds.                                                               | 1 to 1,000. Defaults to 100.        |
+| Request field | What it does                                                                                        | Accepted values                          |
+| ------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `after`       | Returns commits strictly after this position.                                                       | 0 or more. Defaults to 0.                |
+| `limit`       | The most commits one page holds.                                                                    | 1 to 1,000. Defaults to 100.             |
 | `waitMs`      | How long the call may wait for a new commit when there is none yet. The in-memory store ignores it. | 0 to 30,000 milliseconds. Defaults to 0. |
 
 `waitMs` is the one field where the in-memory store and the Datomic store behave differently, and it can catch you out in tests. Ask the in-memory store to wait 50 seconds when there is nothing new:
@@ -498,17 +498,17 @@ $ api feed '{"waitMs":5000}' | jq -c '.error'
 
 Here are the fields of a `feed` reply in one place. The first three are the ones a reader loop uses:
 
-| Field                 | What it is                                                                                                                 |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `nextT`               | The cursor to send as `fromT` on the next request. It equals `fromT` when the page is empty.                               |
-| `t`                   | The log number of one entry.                                                                                               |
-| `kind`                | `commit` for a Triplex commit. `skipped`, with `reason: "non-triplex"`, has nothing to apply.                               |
-| `positions`           | The Triplex positions in the entry, as strings of digits.                                                                  |
-| `txIds`, `commandIds` | The save IDs and command IDs. A playground save with `commandId` `docs-note-1` appears as `playground-save:docs-note-1`.     |
-| `operationId`         | The gateway's ID for the write.                                                                                            |
-| `stamp`, `stampStatus` | The record time in milliseconds, and `decided` once it is final.                                                          |
-| `changes`             | Each fact added or withdrawn: `op`, `entity`, `attribute`, `assertionId`, the valid interval and its `position`. No value. |
-| `position`            | The playground's current position when it answered, for comparison with the positions in the entries.                     |
+| Field                  | What it is                                                                                                                 |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `nextT`                | The cursor to send as `fromT` on the next request. It equals `fromT` when the page is empty.                               |
+| `t`                    | The log number of one entry.                                                                                               |
+| `kind`                 | `commit` for a Triplex commit. `skipped`, with `reason: "non-triplex"`, has nothing to apply.                              |
+| `positions`            | The Triplex positions in the entry, as strings of digits.                                                                  |
+| `txIds`, `commandIds`  | The save IDs and command IDs. A playground save with `commandId` `docs-note-1` appears as `playground-save:docs-note-1`.   |
+| `operationId`          | The gateway's ID for the write.                                                                                            |
+| `stamp`, `stampStatus` | The record time in milliseconds, and `decided` once it is final.                                                           |
+| `changes`              | Each fact added or withdrawn: `op`, `entity`, `attribute`, `assertionId`, the valid interval and its `position`. No value. |
+| `position`             | The playground's current position when it answered, for comparison with the positions in the entries.                      |
 
 ## Cursor mistakes in the playground
 
@@ -647,17 +647,17 @@ As a position, 4949 is far past 89, so the reply is empty and there is no error.
 
 The three feeds differ in their cursor and in what a change carries. Check the first three rows before you write a reader against any of them:
 
-| | SDK `transactions` | Playground `feed` | Console `change_feed` |
-| --- | --- | --- | --- |
-| Cursor | A position, `after` | A log number, `fromT`, as a string | A position, `after` |
-| Where a page starts | Strictly after `after` | At `fromT` itself | Strictly after `after` |
-| Cursor to send next | `next` | `nextT` | `next` |
-| Up to date when | There is no `next` | `nextT` equals `fromT` | `next` is `null` |
-| Without a cursor | Position 0, the beginning | The end of the log | The latest `limit` commits |
-| Values in changes | Yes | No; read at the entry's position | Yes |
-| Page size | 100 by default, at most 1,000 | 40 | 20 by default, at most 200 |
-| Longest wait | 30,000 ms (ignored in memory) | 2,000 ms | 30,000 ms |
-| Filters | None | None | `account`, `actor`, `entity`, `summary` |
+|                     | SDK `transactions`            | Playground `feed`                  | Console `change_feed`                   |
+| ------------------- | ----------------------------- | ---------------------------------- | --------------------------------------- |
+| Cursor              | A position, `after`           | A log number, `fromT`, as a string | A position, `after`                     |
+| Where a page starts | Strictly after `after`        | At `fromT` itself                  | Strictly after `after`                  |
+| Cursor to send next | `next`                        | `nextT`                            | `next`                                  |
+| Up to date when     | There is no `next`            | `nextT` equals `fromT`             | `next` is `null`                        |
+| Without a cursor    | Position 0, the beginning     | The end of the log                 | The latest `limit` commits              |
+| Values in changes   | Yes                           | No; read at the entry's position   | Yes                                     |
+| Page size           | 100 by default, at most 1,000 | 40                                 | 20 by default, at most 200              |
+| Longest wait        | 30,000 ms (ignored in memory) | 2,000 ms                           | 30,000 ms                               |
+| Filters             | None                          | None                               | `account`, `actor`, `entity`, `summary` |
 
 ## Known limits
 

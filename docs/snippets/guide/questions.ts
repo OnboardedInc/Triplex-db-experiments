@@ -11,7 +11,12 @@ const session = Effect.gen(function* () {
       const entityId = EntityId.make(`acct/deep-1/pl:0000000${index + 1}`);
       return [
         { op: "assert", entityId, attribute: ":subject/status", value: string(status) },
-        { op: "assert", entityId, attribute: ":subject/name", value: string(`Vexari ${index + 1}`) },
+        {
+          op: "assert",
+          entityId,
+          attribute: ":subject/name",
+          value: string(`Vexari ${index + 1}`),
+        },
       ] as const;
     }),
   );

@@ -106,13 +106,13 @@ A version is stored as facts, so you might wonder where those 50 facts went. Gro
 
 Every record is under `_triplex/config/`. The table says what each prefix holds; the last column is the count from the output above:
 
-| Record prefix              | What its records hold                                                                                                | Facts at position 3 |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| `_triplex/config/object`   | The definitions themselves, each under its content ID                                                                | 27                  |
-| `_triplex/config/type`     | The shapes the SDK checked those definitions against                                                                 | 6                   |
-| `_triplex/config/revision` | **Definition revisions**: one state of one named definition, such as the `Review` type as it stands in this version  | 14                  |
-| `_triplex/config/snapshot` | The version itself: its label, the version created before it, and the revisions it uses                              | 1                   |
-| `_triplex/config/ref`      | The name `test`, which the same commit pointed at the new version                                                    | 2                   |
+| Record prefix              | What its records hold                                                                                               | Facts at position 3 |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `_triplex/config/object`   | The definitions themselves, each under its content ID                                                               | 27                  |
+| `_triplex/config/type`     | The shapes the SDK checked those definitions against                                                                | 6                   |
+| `_triplex/config/revision` | **Definition revisions**: one state of one named definition, such as the `Review` type as it stands in this version | 14                  |
+| `_triplex/config/snapshot` | The version itself: its label, the version created before it, and the revisions it uses                             | 1                   |
+| `_triplex/config/ref`      | The name `test`, which the same commit pointed at the new version                                                   | 2                   |
 
 None of the records is under `acct/`, and that tells you something you need to know before you design with types: **an entity type belongs to the whole database, not to one account.** Every account sees the same versions, and a type defined once can be used for records in any account.
 
@@ -461,25 +461,25 @@ The SDK created the version, and the stored note is still the string it was. A f
 
 This table puts the comparison with a SQL schema change in one place. The right-hand column is what this page showed:
 
-| When the rules change                        | In a SQL database                                         | In Triplex 0.1                                                                         |
-| -------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| A new required field                         | `ALTER TABLE`, then a default or a backfill for old rows  | A new version; old records stay as they are, and `evaluate` lists the gaps              |
-| The stored data                              | Rewritten by the migration                                | Not touched: review 1 still holds the facts saved at position 1                         |
-| Tables and columns                           | Added or changed                                          | None: a version writes only records under `_triplex/config/`                            |
-| Putting the change into use                  | A deploy that runs the migration                          | Publishing, three facts on one name, with 2 reviews stored or 504                       |
-| Going back                                   | A down migration                                          | Publishing the earlier version again                                                    |
-| Which rules a record was written under       | Not recorded                                              | In the save's journal entry, when the save passes the configuration version ID          |
+| When the rules change                  | In a SQL database                                        | In Triplex 0.1                                                                 |
+| -------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| A new required field                   | `ALTER TABLE`, then a default or a backfill for old rows | A new version; old records stay as they are, and `evaluate` lists the gaps     |
+| The stored data                        | Rewritten by the migration                               | Not touched: review 1 still holds the facts saved at position 1                |
+| Tables and columns                     | Added or changed                                         | None: a version writes only records under `_triplex/config/`                   |
+| Putting the change into use            | A deploy that runs the migration                         | Publishing, three facts on one name, with 2 reviews stored or 504              |
+| Going back                             | A down migration                                         | Publishing the earlier version again                                           |
+| Which rules a record was written under | Not recorded                                             | In the save's journal entry, when the save passes the configuration version ID |
 
 ## Managing entity types in code or at runtime
 
 Everything on this page used a handful of calls: create a version, publish it, list the versions, compare two of them, and check one against the stored facts. There are two ways to make those calls, and they write the same records, so the choice is about who changes the rules and how the change is reviewed. The table compares the two on exactly that:
 
-|                               | In code                                                    | At runtime                                                                 |
-| ----------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Where definitions are written | TypeScript files, with `Attribute` and `EntityType`        | The Console's page and tools, or SDK calls with definitions built from data |
-| Who changes them              | Engineers, through pull requests                           | Operators, or customers defining their own record types, while the system runs |
-| What you get                  | Typed helpers, checked by the TypeScript compiler          | A new type in use with no deploy and no schema migration                  |
-| Read next                     | [Manage entity types in code](/entity-types-in-code)       | [Manage entity types at runtime](/entity-types-at-runtime)                 |
+|                               | In code                                              | At runtime                                                                     |
+| ----------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Where definitions are written | TypeScript files, with `Attribute` and `EntityType`  | The Console's page and tools, or SDK calls with definitions built from data    |
+| Who changes them              | Engineers, through pull requests                     | Operators, or customers defining their own record types, while the system runs |
+| What you get                  | Typed helpers, checked by the TypeScript compiler    | A new type in use with no deploy and no schema migration                       |
+| Read next                     | [Manage entity types in code](/entity-types-in-code) | [Manage entity types at runtime](/entity-types-at-runtime)                     |
 
 The calls themselves are the same either way. `config.commit`, `config.setRef`, `config.load` and `InMemoryConfigStore.changesBetween` are ordinary calls that a running service can make; what differs is whether the definitions they receive were written in a source file or built from data someone entered. What the SDK does not include is a screen or a tool for anyone who does not write code, and it has no HTTP route that creates or publishes a version.
 

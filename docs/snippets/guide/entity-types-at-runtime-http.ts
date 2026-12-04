@@ -1,16 +1,10 @@
 import { KvTriples, Triples } from "@triplex-build/triplex";
 import { ConfigStore } from "@triplex-build/triplex/config";
-import {
-  EntityHttp,
-  HttpAuthorizationAllowAll,
-} from "@triplex-build/triplex-http";
+import { EntityHttp, HttpAuthorizationAllowAll } from "@triplex-build/triplex-http";
 import { Effect, Layer, References } from "effect";
 import { HttpRouter } from "effect/http";
 
-import {
-  certification,
-  typeFromInput,
-} from "./entity-types-at-runtime-input.ts";
+import { certification, typeFromInput } from "./entity-types-at-runtime-input.ts";
 
 const session = Effect.gen(function* () {
   const config = yield* ConfigStore.ConfigStore;
@@ -27,15 +21,10 @@ const session = Effect.gen(function* () {
     {
       disableLogger: true,
       // The REST layer logs each refused request; the replies below say the same thing.
-      middleware: (app) =>
-        Effect.provideService(app, References.MinimumLogLevel, "None"),
+      middleware: (app) => Effect.provideService(app, References.MinimumLogLevel, "None"),
     },
   );
-  const call = (
-    method: string,
-    path: string,
-    attributes?: Record<string, string>,
-  ) =>
+  const call = (method: string, path: string, attributes?: Record<string, string>) =>
     Effect.promise(async () => {
       const response = await api.handler(
         new Request(`http://localhost/api/rest/${path}`, {
@@ -73,10 +62,7 @@ const session = Effect.gen(function* () {
   show(yield* call("GET", `${v1.snapshot.id}/certifications`));
   const contract = yield* call("GET", `${v1.snapshot.id}/openapi.json`);
   for (const [path, methods] of Object.entries(contract.body.paths)) {
-    console.log(
-      path.replace(v1.snapshot.id, "<version ID>"),
-      Object.keys(methods as object),
-    );
+    console.log(path.replace(v1.snapshot.id, "<version ID>"), Object.keys(methods as object));
   }
   show(
     yield* call("POST", `${v1.snapshot.id}/certifications`, {
@@ -95,9 +81,7 @@ const session = Effect.gen(function* () {
   });
   show(forklift);
   const published = yield* call("GET", "latest/openapi.json");
-  console.log(
-    Object.keys(published.body.paths["/api/rest/latest/certifications"]),
-  );
+  console.log(Object.keys(published.body.paths["/api/rest/latest/certifications"]));
   // #endregion publish
 
   // #region journal
@@ -132,10 +116,7 @@ const session = Effect.gen(function* () {
   // #region next
   const CertificationV2 = typeFromInput({
     ...certification,
-    attributes: [
-      ...certification.attributes,
-      { key: ":certification/issuer", valueType: "text" },
-    ],
+    attributes: [...certification.attributes, { key: ":certification/issuer", valueType: "text" }],
   });
   const v2 = yield* config.commit({
     label: "certifications-2",
@@ -195,14 +176,8 @@ const session = Effect.gen(function* () {
     const journal = yield* triples.transactionsForEntity(record.body.id);
     const saves = [...journal.transactions]
       .sort((a, b) => a.position - b.position)
-      .map(
-        (t) =>
-          `position ${t.position} under ${labels.get(t.configSnapshot ?? "")}`,
-      );
-    console.log(
-      record.body.attributes[":certification/name"],
-      saves.join(", "),
-    );
+      .map((t) => `position ${t.position} under ${labels.get(t.configSnapshot ?? "")}`);
+    console.log(record.body.attributes[":certification/name"], saves.join(", "));
   }
   // #endregion pinned
 

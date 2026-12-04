@@ -341,11 +341,11 @@ This is the gateway's name for the problem we met in [Positions and pinned reads
 
 ```console
 $ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"errors-note-1","changes":{":subject/status":"Done"}}' | jq -c "$seen"
-(output captured after the rename lands)
+{"code":"InvalidInput","traced":true,"reachedGateway":false}
 $ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":9000,"commandId":"errors-ahead-1","changes":{":subject/note":"Form received"}}' | jq -c "$seen"
-(output captured after the rename lands)
+{"code":"FuturePosition","traced":true,"reachedGateway":true}
 $ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":0,"commandId":"errors-before-1","changes":{":subject/note":"Form received"}}' | jq -c "$seen"
-(output captured after the rename lands)
+{"code":"StaleSave","traced":true,"reachedGateway":true}
 ```
 
 The input check refuses the first request because `save` accepts `Active` and `Review` as statuses. For the other two, `save` looks up the command ID before it can write. It compares `expectedPosition` with the head and returns `FuturePosition` because 9000 is ahead of 89. It reads the subject at position 0 and returns `StaleSave` because the subject did not exist there. Check the head with the `S` variable from the Introduction.
@@ -365,31 +365,31 @@ The one that is not definite is `BackendError` from a `save`. The save may or ma
 
 Here is the full list. Read the "Written?" column first: it answers the first of the three questions, and it says "No" on every row except the two with status 500.
 
-| HTTP | Code                      | Why it happens                                                                     | Written?            | What to do                                                       |
-| ---- | ------------------------- | ---------------------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------- |
-| 400  | `InvalidInput`            | A field is missing, unknown, the wrong type or out of range, or the body is not an object. | No          | Fix the field the message names. A bare `Invalid request` means the body as a whole: not an object, a missing field or an unknown one. |
-| 400  | `InvalidJson`             | The body does not parse as JSON.                                                   | No                  | Send valid JSON. Check the shell quoting first.                  |
-| 400  | `MissingSnapshotPosition` | `history` received `beforePosition` without `snapshotPosition`.                    | No                  | Send both, from the previous page's reply.                       |
-| 400  | `InvalidCursor`           | A `feed` cursor is above the largest signed 64-bit value.                          | No                  | Send the `nextT` from the previous reply.                        |
-| 400  | `EmptyLoad`               | `load` received a save rate and a read rate of zero.                               | No                  | Set one rate above zero.                                         |
-| 400  | `NotRemovalExample`       | `erase` named a subject other than the removal example.                            | No                  | Use the IDs in `accounts.removalExample`.                        |
-| 400  | A gateway code            | `native` sent a query or position the Datomic gateway refused, such as `InvalidValue` or `BasisNotAvailable`. | No | Fix the query, or use a position from a reply of this database. |
-| 403  | `OriginDenied`            | The request's address or `Origin` is not the playground's printed address.         | No                  | Use `127.0.0.1` and the printed port.                            |
-| 404  | `RouteNotFound`           | The path is not an action, or the method is not `POST`.                             | No                  | Check the name against `/openapi.json`.                          |
-| 404  | `AccountNotFound`         | The account ID is not in the data set.                                              | No                  | Use an account from `api accounts '{}'`.                         |
-| 404  | `SubjectNotFound`          | The subject is not in that account, including a subject ID from another account.   | No                  | Use a subject from `api subjects` for the same account.            |
-| 404  | `ReleaseNotFound`         | The policy run ID is unknown or belongs to another account.                         | No                  | Use the `policyRunId` that `publish` returned for this account.    |
-| 409  | `StaleSave`               | The subject changed after the read at `expectedPosition`, or did not exist then.   | No                  | Read `current` again and send a new save. The refused one stored nothing, its `commandId` included. |
-| 409  | `FuturePosition`          | `expectedPosition` is ahead of the database.                                        | No                  | Read `current` again and use its `position`.                     |
-| 409  | `CommandReused`           | The `commandId` belongs to a save with different content.                           | No                  | Give the new change its own `commandId`.                         |
-| 409  | `PublishBusy`             | A policy activation is being committed, or the account is still storing answers.    | No                  | Wait, then poll `release` or send the same request.              |
-| 409  | `LoadBusy`                | A `load` run is already active.                                                     | No                  | Wait for it to finish.                                           |
-| 413  | `RequestTooLarge`         | The body is over 96,000 bytes.                                                      | No                  | Send a smaller request.                                          |
-| 415  | `UnsupportedContentType`  | The request lacks `Content-Type: application/json`.                                 | No                  | Set the header, or use `api`.                                    |
-| 500  | `BackendError`            | The database could not complete the action.                                         | Unknown for a write | For a `save`, resend the exact request. For a read, read again.  |
-| 500  | `ServerError`             | The server failed outside any action.                                               | Unknown for a write | As for `BackendError`, and see [Troubleshooting](/troubleshooting). |
-| 503  | `Starting`                | The playground is still loading its data.                                           | No                  | Wait until `GET /health` returns `{"ready":true}`.               |
-| 503  | `ErasureUnavailable`      | The removal example is not available in this run.                                   | No                  | Check whether `accounts` returns `removalExample`.               |
+| HTTP | Code                      | Why it happens                                                                                                | Written?            | What to do                                                                                                                             |
+| ---- | ------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 400  | `InvalidInput`            | A field is missing, unknown, the wrong type or out of range, or the body is not an object.                    | No                  | Fix the field the message names. A bare `Invalid request` means the body as a whole: not an object, a missing field or an unknown one. |
+| 400  | `InvalidJson`             | The body does not parse as JSON.                                                                              | No                  | Send valid JSON. Check the shell quoting first.                                                                                        |
+| 400  | `MissingSnapshotPosition` | `history` received `beforePosition` without `snapshotPosition`.                                               | No                  | Send both, from the previous page's reply.                                                                                             |
+| 400  | `InvalidCursor`           | A `feed` cursor is above the largest signed 64-bit value.                                                     | No                  | Send the `nextT` from the previous reply.                                                                                              |
+| 400  | `EmptyLoad`               | `load` received a save rate and a read rate of zero.                                                          | No                  | Set one rate above zero.                                                                                                               |
+| 400  | `NotRemovalExample`       | `erase` named a subject other than the removal example.                                                       | No                  | Use the IDs in `accounts.removalExample`.                                                                                              |
+| 400  | A gateway code            | `native` sent a query or position the Datomic gateway refused, such as `InvalidValue` or `BasisNotAvailable`. | No                  | Fix the query, or use a position from a reply of this database.                                                                        |
+| 403  | `OriginDenied`            | The request's address or `Origin` is not the playground's printed address.                                    | No                  | Use `127.0.0.1` and the printed port.                                                                                                  |
+| 404  | `RouteNotFound`           | The path is not an action, or the method is not `POST`.                                                       | No                  | Check the name against `/openapi.json`.                                                                                                |
+| 404  | `AccountNotFound`         | The account ID is not in the data set.                                                                        | No                  | Use an account from `api accounts '{}'`.                                                                                               |
+| 404  | `SubjectNotFound`         | The subject is not in that account, including a subject ID from another account.                              | No                  | Use a subject from `api subjects` for the same account.                                                                                |
+| 404  | `ReleaseNotFound`         | The policy run ID is unknown or belongs to another account.                                                   | No                  | Use the `policyRunId` that `publish` returned for this account.                                                                        |
+| 409  | `StaleSave`               | The subject changed after the read at `expectedPosition`, or did not exist then.                              | No                  | Read `current` again and send a new save. The refused one stored nothing, its `commandId` included.                                    |
+| 409  | `FuturePosition`          | `expectedPosition` is ahead of the database.                                                                  | No                  | Read `current` again and use its `position`.                                                                                           |
+| 409  | `CommandReused`           | The `commandId` belongs to a save with different content.                                                     | No                  | Give the new change its own `commandId`.                                                                                               |
+| 409  | `PublishBusy`             | A policy activation is being committed, or the account is still storing answers.                              | No                  | Wait, then poll `release` or send the same request.                                                                                    |
+| 409  | `LoadBusy`                | A `load` run is already active.                                                                               | No                  | Wait for it to finish.                                                                                                                 |
+| 413  | `RequestTooLarge`         | The body is over 96,000 bytes.                                                                                | No                  | Send a smaller request.                                                                                                                |
+| 415  | `UnsupportedContentType`  | The request lacks `Content-Type: application/json`.                                                           | No                  | Set the header, or use `api`.                                                                                                          |
+| 500  | `BackendError`            | The database could not complete the action.                                                                   | Unknown for a write | For a `save`, resend the exact request. For a read, read again.                                                                        |
+| 500  | `ServerError`             | The server failed outside any action.                                                                         | Unknown for a write | As for `BackendError`, and see [Troubleshooting](/troubleshooting).                                                                    |
+| 503  | `Starting`                | The playground is still loading its data.                                                                     | No                  | Wait until `GET /health` returns `{"ready":true}`.                                                                                     |
+| 503  | `ErasureUnavailable`      | The removal example is not available in this run.                                                             | No                  | Check whether `accounts` returns `removalExample`.                                                                                     |
 
 ### The same codes over MCP
 
@@ -437,9 +437,9 @@ On your own playground, use the shell helper to see the HTTP 403 for a write too
 
 ```console
 $ tool save_facts '{}' | jq -c '.'
-(output captured after the rename lands)
+{"error":{"code":"OriginRequired","message":"A tool that changes data runs only from the console's own page (Origin header)"}}
 $ status 4187/api/tools/save_facts '{}'
-(output captured after the rename lands)
+403
 ```
 
 The server checks for the Console's `Origin` header before reading a write tool's body. The shell helper omits that header. The Console's MCP process takes calls over stdio.
@@ -554,46 +554,46 @@ The rest of what can go wrong in a Console save comes from reading the tools' co
 
 The table lists the codes by where they come from. The first rows are the server's own checks, which are the only ones with a status other than 400. As in the API's table, read the "Written?" column first. Only two rows can follow a write: `CommandAlreadyCommitted`, where the write happened earlier, and `WriteError`, where you have to look.
 
-| HTTP | Code                       | Why it happens                                                                       | Written?    | What to do                                               |
-| ---- | -------------------------- | ------------------------------------------------------------------------------------ | ----------- | -------------------------------------------------------- |
-| 403  | `HostRefused`              | The request's `Host` is not a loopback address with the Console's port.              | No          | Use the printed Console address.                         |
-| 403  | `OriginRefused`            | The request carries an `Origin` from another page.                                   | No          | Call from the Console's page, curl or MCP.               |
-| 403  | `OriginRequired`           | A tool that changes data was called without the Console page's `Origin`.             | No          | Use the browser or MCP for the seven write tools.        |
-| 404  | `UnknownTool`              | There is no tool with that name.                                                     | No          | Check `GET /api/catalogue`.                              |
-| 404  | `NotFound`                 | The path under `/api/` is not a Console route.                                       | No          | Call `/api/tools/<name>`.                                |
-| 405  | `MethodNotAllowed`         | The call used a method other than `POST`.                                            | No          | Send a `POST` with a JSON body.                          |
-| 400  | `InvalidInput`             | An input is missing, malformed or not allowed with another one, or the body is over 1 MiB. | No    | Fix the input. The message names it.                     |
-| 400  | `Error`                    | The body is not JSON.                                                                | No          | Send valid JSON.                                         |
-| 400  | `UnknownAccount`           | The account is not in the database.                                                  | No          | Use an account from `list_accounts`.                     |
-| 400  | `UnknownSubject`           | The subject number is outside the account's range.                                   | No          | Use a number in the range the message gives.             |
-| 400  | `UnknownType`              | The entity type is not in the version `live` points at.                              | No          | Define it with `define_entity_type`.                     |
-| 400  | `UnknownRelease`           | The configuration version ID is not in this database.                                | No          | Use an ID from `list_releases`.                          |
-| 400  | `NoRelease`                | No version is published yet, so `live` points at nothing.                            | No          | Define an entity type first.                             |
-| 400  | `AlreadyLive`              | `move_live` named the version `live` already points at.                              | No          | Nothing to do.                                           |
-| 400  | `RecordTimeOutOfRange`     | A `basis` names a `recordedAt` before this database's first record time.             | No          | Use a time inside the range the message gives.           |
-| 400  | `Reserved`                 | The name belongs to the loader or the store, such as an attribute starting `:triplex`. | No        | Choose another name.                                     |
-| 400  | `AttributeTypeFixed`       | The attribute already exists with another value type.                                | No          | Add a new attribute key.                                 |
-| 400  | `InvalidAttribute`         | The attribute name or value does not fit the record being changed.                   | No          | Read the message. It says which rule applies.            |
-| 400  | `InvalidValue`             | `save_facts` received a value that is not text of 1 to 500 characters.               | No          | Shorten or fill in the value.                            |
-| 400  | `UnknownReference`         | `create_entity` names a referenced entity that has no current facts.                 | No          | Check the entity ID.                                     |
-| 400  | `ReferenceTargetMismatch`  | `create_entity` names a referenced entity of another type.                           | No          | Point the reference at an entity of the declared type.   |
-| 400  | `NotAWorkingCopy`          | The tool changes data and this connection does not allow changes.                    | No          | Connect to the playground.                               |
-| 400  | `NothingToCorrect`         | The field had no value on the correction date.                                       | No          | Check the date with `field_history`.                     |
-| 400  | `NothingToRetire`          | The field has no current value.                                                      | No          | Nothing to do.                                           |
-| 400  | `ConfigurationMoved`       | Another version was created while this one was prepared, twice in a row.             | No          | Read the types again and retry.                          |
-| 400  | `TransactionConflictError` | Another save changed the record between the tool's read and its save.                | No          | Read again and decide whether to save.                   |
-| 400  | `Conflict`                 | `create_entity` lost to another change three times in a row.                         | No          | Send the same call again.                                |
-| 400  | `CommandAlreadyCommitted`  | `create_entity` received a `commandId` that is already saved.                        | Yes, before | Treat the entity as created. Do not send it again.       |
-| 400  | `WriteError`               | A write tool's save failed in the store, possibly with an unknown outcome.           | Look it up  | Read the subject's journal before calling again.         |
-| 400  | `QueryRefused`             | The query would read every record, or uses a clause this tool does not run.          | No          | Ask one subject, or use `ask_across_subjects`.           |
-| 400  | `DatalogValidationError`   | The query is malformed.                                                              | No          | Fix the query. The message names the variable or clause. |
-| 400  | `InvalidCursor`            | A `query` cursor belongs to another query.                                           | No          | Start the query again.                                   |
-| 400  | `Deadline`                 | The store stopped the query at its 30-second deadline.                               | No          | Ask a narrower question.                                 |
-| 400  | `ReadDeclined`             | The read gateway declined the read.                                                  | No          | Try again.                                               |
-| 400  | `Inconsistent`             | A page of a question moved position while it was read.                               | No          | Ask the question again.                                  |
-| 400  | `RemovalUnavailable`       | The playground did not connect or verify the removal tool.                           | No          | Restart the playground.                                  |
-| 400  | `NotShown`                 | `remove_on_request` ran on a database with protected fields but no removal runner.   | No          | Run the playground's removal example instead.            |
-| 400  | A store code               | The store refused a question, as in the section above.                               | No          | Read `explanation`. If `busy` is `true`, try again.      |
+| HTTP | Code                       | Why it happens                                                                             | Written?    | What to do                                               |
+| ---- | -------------------------- | ------------------------------------------------------------------------------------------ | ----------- | -------------------------------------------------------- |
+| 403  | `HostRefused`              | The request's `Host` is not a loopback address with the Console's port.                    | No          | Use the printed Console address.                         |
+| 403  | `OriginRefused`            | The request carries an `Origin` from another page.                                         | No          | Call from the Console's page, curl or MCP.               |
+| 403  | `OriginRequired`           | A tool that changes data was called without the Console page's `Origin`.                   | No          | Use the browser or MCP for the seven write tools.        |
+| 404  | `UnknownTool`              | There is no tool with that name.                                                           | No          | Check `GET /api/catalogue`.                              |
+| 404  | `NotFound`                 | The path under `/api/` is not a Console route.                                             | No          | Call `/api/tools/<name>`.                                |
+| 405  | `MethodNotAllowed`         | The call used a method other than `POST`.                                                  | No          | Send a `POST` with a JSON body.                          |
+| 400  | `InvalidInput`             | An input is missing, malformed or not allowed with another one, or the body is over 1 MiB. | No          | Fix the input. The message names it.                     |
+| 400  | `Error`                    | The body is not JSON.                                                                      | No          | Send valid JSON.                                         |
+| 400  | `UnknownAccount`           | The account is not in the database.                                                        | No          | Use an account from `list_accounts`.                     |
+| 400  | `UnknownSubject`           | The subject number is outside the account's range.                                         | No          | Use a number in the range the message gives.             |
+| 400  | `UnknownType`              | The entity type is not in the version `live` points at.                                    | No          | Define it with `define_entity_type`.                     |
+| 400  | `UnknownRelease`           | The configuration version ID is not in this database.                                      | No          | Use an ID from `list_releases`.                          |
+| 400  | `NoRelease`                | No version is published yet, so `live` points at nothing.                                  | No          | Define an entity type first.                             |
+| 400  | `AlreadyLive`              | `move_live` named the version `live` already points at.                                    | No          | Nothing to do.                                           |
+| 400  | `RecordTimeOutOfRange`     | A `basis` names a `recordedAt` before this database's first record time.                   | No          | Use a time inside the range the message gives.           |
+| 400  | `Reserved`                 | The name belongs to the loader or the store, such as an attribute starting `:triplex`.     | No          | Choose another name.                                     |
+| 400  | `AttributeTypeFixed`       | The attribute already exists with another value type.                                      | No          | Add a new attribute key.                                 |
+| 400  | `InvalidAttribute`         | The attribute name or value does not fit the record being changed.                         | No          | Read the message. It says which rule applies.            |
+| 400  | `InvalidValue`             | `save_facts` received a value that is not text of 1 to 500 characters.                     | No          | Shorten or fill in the value.                            |
+| 400  | `UnknownReference`         | `create_entity` names a referenced entity that has no current facts.                       | No          | Check the entity ID.                                     |
+| 400  | `ReferenceTargetMismatch`  | `create_entity` names a referenced entity of another type.                                 | No          | Point the reference at an entity of the declared type.   |
+| 400  | `NotAWorkingCopy`          | The tool changes data and this connection does not allow changes.                          | No          | Connect to the playground.                               |
+| 400  | `NothingToCorrect`         | The field had no value on the correction date.                                             | No          | Check the date with `field_history`.                     |
+| 400  | `NothingToRetire`          | The field has no current value.                                                            | No          | Nothing to do.                                           |
+| 400  | `ConfigurationMoved`       | Another version was created while this one was prepared, twice in a row.                   | No          | Read the types again and retry.                          |
+| 400  | `TransactionConflictError` | Another save changed the record between the tool's read and its save.                      | No          | Read again and decide whether to save.                   |
+| 400  | `Conflict`                 | `create_entity` lost to another change three times in a row.                               | No          | Send the same call again.                                |
+| 400  | `CommandAlreadyCommitted`  | `create_entity` received a `commandId` that is already saved.                              | Yes, before | Treat the entity as created. Do not send it again.       |
+| 400  | `WriteError`               | A write tool's save failed in the store, possibly with an unknown outcome.                 | Look it up  | Read the subject's journal before calling again.         |
+| 400  | `QueryRefused`             | The query would read every record, or uses a clause this tool does not run.                | No          | Ask one subject, or use `ask_across_subjects`.           |
+| 400  | `DatalogValidationError`   | The query is malformed.                                                                    | No          | Fix the query. The message names the variable or clause. |
+| 400  | `InvalidCursor`            | A `query` cursor belongs to another query.                                                 | No          | Start the query again.                                   |
+| 400  | `Deadline`                 | The store stopped the query at its 30-second deadline.                                     | No          | Ask a narrower question.                                 |
+| 400  | `ReadDeclined`             | The read gateway declined the read.                                                        | No          | Try again.                                               |
+| 400  | `Inconsistent`             | A page of a question moved position while it was read.                                     | No          | Ask the question again.                                  |
+| 400  | `RemovalUnavailable`       | The playground did not connect or verify the removal tool.                                 | No          | Restart the playground.                                  |
+| 400  | `NotShown`                 | `remove_on_request` ran on a database with protected fields but no removal runner.         | No          | Run the playground's removal example instead.            |
+| 400  | A store code               | The store refused a question, as in the section above.                                     | No          | Read `explanation`. If `busy` is `true`, try again.      |
 
 The store codes you are most likely to meet are `AttributeNotIndexed`, `CursorMismatch`, `ProtectedValueLookup`, `UnsupportedOperation` and `BasisNotAvailable`. Each one arrives with its `explanation` sentence, so you do not need a table to read them.
 
@@ -720,16 +720,16 @@ Look at the positions. In the first case the save committed at position 2, the l
 
 These are the tags you will meet, with the page that showed each one. The "Written?" column is the answer `outcomeOf` gives.
 
-| `_tag`                         | Raised by             | Why it happens                                                                      | Written?    | What to do                                                    |
-| ------------------------------ | --------------------- | ----------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------- |
-| `InvalidTripleError`           | A save                | A value is outside what the store keeps exactly, as in [Value types](/value-types). | No          | Fix the value. The error's `value` field holds it.            |
-| `TransactionConflictError`     | A save                | A precondition does not hold, as in [Saves and receipts](/saves-and-receipts).      | No          | Read again and build a new save from the fresh read.          |
-| `ConstraintViolationError`     | A save with `enforce` | The save breaks a rule of its entity type, as in [Manage entity types in code](/entity-types-in-code#saves-the-rules-refuse). | No       | Fix the record. `violations` lists each rule.                 |
-| `CommandAlreadyCommittedError` | A save                | The command ID already belongs to a committed save.                                 | Yes, before | Treat the save as done. `transactionId` is the original save. |
-| `WriteError`                   | A save                | Many causes, from an empty command ID to an unknown outcome. Check `reason`.        | Look it up  | Look the command ID up with `transactionByCommand`.           |
-| `ReadError`                    | A read, or a save     | The store could not read, as in [Journal and field history](/history).              | Look it up  | Retry a read. For a save, look the command ID up.             |
-| `DatalogValidationError`       | A query               | The query is malformed, as in [Questions across subjects](/questions).              | Not a write | Fix the query. The message says where.                        |
-| `PaginationCursorError`        | A paged query         | The cursor does not belong to this query, as in [Positions and pinned reads](/pinned-reads). | Not a write | Start the query again. `reason` says which part did not match. |
+| `_tag`                         | Raised by             | Why it happens                                                                                                                | Written?    | What to do                                                     |
+| ------------------------------ | --------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------- |
+| `InvalidTripleError`           | A save                | A value is outside what the store keeps exactly, as in [Value types](/value-types).                                           | No          | Fix the value. The error's `value` field holds it.             |
+| `TransactionConflictError`     | A save                | A precondition does not hold, as in [Saves and receipts](/saves-and-receipts).                                                | No          | Read again and build a new save from the fresh read.           |
+| `ConstraintViolationError`     | A save with `enforce` | The save breaks a rule of its entity type, as in [Manage entity types in code](/entity-types-in-code#saves-the-rules-refuse). | No          | Fix the record. `violations` lists each rule.                  |
+| `CommandAlreadyCommittedError` | A save                | The command ID already belongs to a committed save.                                                                           | Yes, before | Treat the save as done. `transactionId` is the original save.  |
+| `WriteError`                   | A save                | Many causes, from an empty command ID to an unknown outcome. Check `reason`.                                                  | Look it up  | Look the command ID up with `transactionByCommand`.            |
+| `ReadError`                    | A read, or a save     | The store could not read, as in [Journal and field history](/history).                                                        | Look it up  | Retry a read. For a save, look the command ID up.              |
+| `DatalogValidationError`       | A query               | The query is malformed, as in [Questions across subjects](/questions).                                                        | Not a write | Fix the query. The message says where.                         |
+| `PaginationCursorError`        | A paged query         | The cursor does not belong to this query, as in [Positions and pinned reads](/pinned-reads).                                  | Not a write | Start the query again. `reason` says which part did not match. |
 
 ## Errors only on the Datomic store
 
@@ -785,14 +785,14 @@ That is the same split the playground API uses, which is why the first diagram o
 
 Many `WriteError`s from the Datomic store carry a `reason` field that says which kind you have. Read the last column to see which ones are definite:
 
-| `reason`                 | What it means                                                                                         | Written?   |
-| ------------------------ | ----------------------------------------------------------------------------------------------------- | ---------- |
-| `outcome-unknown`        | `TransactionOutcomeUnknown`: the save could not be settled within the resolution window.             | Unknown    |
-| `serialization-conflict` | Another save got in while this one was being prepared, and the store's own replays ran out (12 by default, `maxRetries`). | No |
-| `save-too-large`         | With the save-size rule on, the save has more than 1,000 facts.                                       | No         |
-| `save-request-too-large` | With the save-size rule on, the request is over the 4 MiB limit the SDK and the gateway share.        | No         |
-| `commit-order`           | The gateway refused the save with a code starting `CommitOrder`, about the order of this client's saves. | No      |
-| `unsupported-value-type` | The store does not support this kind of value.                                                        | No         |
+| `reason`                 | What it means                                                                                                             | Written? |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `outcome-unknown`        | `TransactionOutcomeUnknown`: the save could not be settled within the resolution window.                                  | Unknown  |
+| `serialization-conflict` | Another save got in while this one was being prepared, and the store's own replays ran out (12 by default, `maxRetries`). | No       |
+| `save-too-large`         | With the save-size rule on, the save has more than 1,000 facts.                                                           | No       |
+| `save-request-too-large` | With the save-size rule on, the request is over the 4 MiB limit the SDK and the gateway share.                            | No       |
+| `commit-order`           | The gateway refused the save with a code starting `CommitOrder`, about the order of this client's saves.                  | No       |
+| `unsupported-value-type` | The store does not support this kind of value.                                                                            | No       |
 
 Any other 4xx refusal is a `WriteError` with no `reason`, and a message such as `Datomic transaction was rejected (CODE, 409)` that names the gateway's code. `outcomeOf` above says "look it up" for every `WriteError`, which is always safe and costs one read. Once you know these reasons, you can let it skip the lookup for the definite ones:
 

@@ -20,7 +20,10 @@ const session = Effect.gen(function* () {
   ]);
   const [, typo, address] = first.triples;
   if (typo === undefined || address === undefined) throw new Error("Expected three facts");
-  yield* store.transact([{ op: "retract", id: typo.id }, fact(":subject/national-id", "AB-123-456")]);
+  yield* store.transact([
+    { op: "retract", id: typo.id },
+    fact(":subject/national-id", "AB-123-456"),
+  ]);
   yield* store.transact([{ op: "retract", id: address.id }]);
 
   const rows = yield* store.history(subject);

@@ -102,7 +102,7 @@ $ curl --silent http://127.0.0.1:4187/api/catalogue \
 ["mcp__triplex-playground-console__database_summary","mcp__triplex-playground-console__list_accounts","mcp__triplex-playground-console__list_entity_types","mcp__triplex-playground-console__describe_entity_type","mcp__triplex-playground-console__list_releases","mcp__triplex-playground-console__list_entities","mcp__triplex-playground-console__read_entity","mcp__triplex-playground-console__find_subjects","mcp__triplex-playground-console__read_subject","mcp__triplex-playground-console__read_many_subjects","mcp__triplex-playground-console__read_subject_at","mcp__triplex-playground-console__field_history","mcp__triplex-playground-console__query","mcp__triplex-playground-console__change_feed","mcp__triplex-playground-console__evaluate_derivation","mcp__triplex-playground-console__list_kinds","mcp__triplex-playground-console__describe_kind","mcp__triplex-playground-console__indexed_attributes","mcp__triplex-playground-console__list_ids","mcp__triplex-playground-console__ask_across_subjects"]
 ```
 
-Put that list under `permissions.allow` in `.claude/settings.local.json` in the checkout. With the first two names, the file looks like this, and the other eighteen go in the same list:
+Put that list under `permissions.allow` in the local Claude Code settings for the checkout. With the first two names, the file looks like this, and the other eighteen go in the same list:
 
 ```json
 {
@@ -203,7 +203,7 @@ Now the current status. `root` names the subject by its ID, and `attribute` keep
 ```console
 $ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status"}' \
     | jq -c '{subjectId, position, facts: [.facts[] | {value, validFrom, id}]}'
-{"subjectId":"acct/deep-1/pl:00000001","position":89,"facts":[{"value":"Active","validFrom":"2020-02-10T00:00:00.000Z","id":"01M8Z58HNNPM9RATE7YG87K0Z8"}]}
+{"subjectId":"acct/deep-1/pl:00000001","position":89,"facts":[{"value":"Active","validFrom":"2020-02-10T00:00:00.000Z","id":"01M8Z6HHXJB85BQXEKRHR52NKN"}]}
 ```
 
 `Active`, true since February 10, read at position 89. The `id` is the ID of the stored fact. An agent that quotes this ID in its answer lets you check exactly which fact it read, rather than taking its word for the value.
@@ -239,10 +239,10 @@ To explain the change, the agent reads the history of the status field:
 
 ```console
 $ mcp_tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status"}' \
-    | jq -c '.rows[] | {value, validFrom: .validFrom[0:10], validTo: (.validTo // "open")[0:10], recordedPosition, retiredPosition, id}'
-{"value":"Review","validFrom":"2020-01-06","validTo":"open","recordedPosition":6,"retiredPosition":85,"id":"01M8Z58CW45XEYDHRTQXCR6RDW"}
-{"value":"Review","validFrom":"2020-01-06","validTo":"2020-02-10","recordedPosition":85,"retiredPosition":null,"id":"01M8Z58HNNPM9RATE7YG87K0Z7"}
-{"value":"Active","validFrom":"2020-02-10","validTo":"open","recordedPosition":85,"retiredPosition":null,"id":"01M8Z58HNNPM9RATE7YG87K0Z8"}
+    | jq -c '.rows[] | {value, validFrom: .validFrom[0:10], validTo: (.validTo // "open")[0:10], recordedPosition, retiredPosition}'
+{"value":"Review","validFrom":"2020-01-06","validTo":"open","recordedPosition":6,"retiredPosition":85}
+{"value":"Review","validFrom":"2020-01-06","validTo":"2020-02-10","recordedPosition":85,"retiredPosition":null}
+{"value":"Active","validFrom":"2020-02-10","validTo":"open","recordedPosition":85,"retiredPosition":null}
 ```
 
 You read rows like these on [Journal and field history](/history#field-history). For the agent, they answer "why is it `Active` now": the save at position 85 withdrew the open-ended `Review` and replaced it with two facts, `Review` until February 10 and `Active` from then on. If the status were a column in a table, the agent would find `Active` and nothing else, and the honest answer to your request would be that the old status cannot be seen.
@@ -311,7 +311,7 @@ An agent can also read the subject itself pinned to position 76, to see which st
 ```console
 $ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":76,"validAt":"2020-02-03T00:00:00Z"}}' \
     | jq -c '{position, basis, facts: [.facts[] | {value, id}]}'
-{"position":76,"basis":"recorded at position 76, valid 2020-02-03T00:00:00.000Z","facts":[{"value":"Review","id":"01M8Z58CW45XEYDHRTQXCR6RDW"}]}
+{"position":76,"basis":"recorded at position 76, valid 2020-02-03T00:00:00.000Z","facts":[{"value":"Review","id":"01M8Z6HD8CE5S1DQ1VCZV325NM"}]}
 ```
 
 Compare the `id` with the field history above: it is the first row, the `Review` stored at position 6 and withdrawn at 85. The read at position 76 returned that same stored fact, not a copy or a value rebuilt from a log. A read at a position also returns the same fact every time it is made, for the reason given in [Storing a position with a decision](/pinned-reads#storing-a-position-with-a-decision). We check that after the agent's save.
@@ -321,7 +321,7 @@ You might wonder why the agent looked up position 76 at all, since a `basis` can
 ```console
 $ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"recordedAt":"2020-02-03T00:00:00Z","validAt":"2020-02-03T00:00:00Z"}}' \
     | jq -c '{position, basis, facts: [.facts[] | {value, id}]}'
-{"position":89,"basis":"recorded at 2020-02-03T00:00:00.000Z, valid 2020-02-03T00:00:00.000Z","facts":[{"value":"Review","id":"01M8Z58CW45XEYDHRTQXCR6RDW"}]}
+{"position":89,"basis":"recorded at 2020-02-03T00:00:00.000Z, valid 2020-02-03T00:00:00.000Z","facts":[{"value":"Review","id":"01M8Z6HD8CE5S1DQ1VCZV325NM"}]}
 ```
 
 The fact is the same, but `position` is 89, the head, not the position the read was made at. Only the `basis` text says what was read. An agent that quotes `position` from this reply as its evidence quotes the wrong number. When the agent needs a position to put in its report, it should read by `position`, as above.
@@ -413,7 +413,7 @@ Now the agent records what it found. First it reads the note the subject has now
 ```console
 $ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/note"}' \
     | jq -c '{position, facts: [.facts[] | {value, validFrom, id}]}'
-{"position":89,"facts":[{"value":"Log-11a2vw8","validFrom":"2020-02-10T00:00:00.000Z","id":"01M8Z58HNNPM9RATE7YG87K0Z6"}]}
+{"position":89,"facts":[{"value":"Log-11a2vw8","validFrom":"2020-02-10T00:00:00.000Z","id":"01M8Z6HHXJB85BQXEKRHR52NKK"}]}
 ```
 
 One note, `Log-11a2vw8`, true since February 10. `save_facts` takes the entity and the fields to change. This is the first call in the session that changes the playground, so Claude Code asks you before it runs:
@@ -421,10 +421,10 @@ One note, `Log-11a2vw8`, true since February 10. `save_facts` takes the entity a
 ```console
 $ mcp_tool save_facts '{"entity":"acct/deep-1/pl:00000001","changes":{":subject/note":"Checked the hold of 2020-02-03: status was Review at position 76"}}' \
     | jq -c '{validFrom, receipt, readback, readbackMatches, position}'
-(output captured after the rename lands)
+{"validFrom":"2020-02-11T00:00:00.000Z","receipt":{"commandId":"demo:save:7c8109dc-31c3-4709-a968-7cd14d0869b3","txId":"_tx/01M8Z6HNSQDZ1N9MTKESN3Z6B1","position":90,"recordedAt":"2026-12-04T00:16:27.959Z","actor":"assistant"},"readback":{":subject/note":["Checked the hold of 2020-02-03: status was Review at position 76"]},"readbackMatches":true,"position":90}
 ```
 
-The reply has three parts for the agent to check.
+The reply has three parts for the agent to check. The transaction ID, record time and command ID change on each run.
 
 - **`receipt`** is the store's confirmation of the save: the transaction ID `txId`, the save's `position`, its `recordedAt`, the `actor`, which is `assistant`, and the `commandId` the Console made for this call. The receipt's position is the new head.
 - **`readback`** is the note as the Console read it back at the receipt's position, straight after the save.
@@ -481,7 +481,7 @@ The agent will report what it did. You do not have to rely on that report, becau
 ```console
 $ mcp_tool change_feed '{"actor":"assistant","after":89}' \
     | jq -c '.transactions[] | {position, actor, commandId, changes: [.changes[] | {op, attribute, value, validFrom: .validFrom[0:10], validTo: ((.validTo // "open")[0:10])}]}'
-(output captured after the rename lands)
+{"position":90,"actor":"assistant","commandId":"demo:save:7c8109dc-31c3-4709-a968-7cd14d0869b3","changes":[{"op":"retract","attribute":":subject/note","value":"Log-11a2vw8","validFrom":"2020-02-10","validTo":"open"},{"op":"assert","attribute":":subject/note","value":"Log-11a2vw8","validFrom":"2020-02-10","validTo":"2020-02-11"},{"op":"assert","attribute":":subject/note","value":"Checked the hold of 2020-02-03: status was Review at position 76","validFrom":"2020-02-11","validTo":"open"}]}
 ```
 
 One commit, at the receipt's position, made as `assistant`, with the command ID from the receipt. Its changes are the ones a note change always makes, as on [Saves and receipts](/saves-and-receipts#replacing-a-value): the old note `Log-11a2vw8` is withdrawn, asserted again with its interval ending on February 11, and the new note is asserted from February 11 on. The Console's Journal screen shows the same list, so someone reviewing the agent's work and the agent itself look at the same record.
@@ -490,7 +490,7 @@ Now check from outside the Console altogether, with the local API and the first 
 
 ```console
 $ api history "$S" | jq -c '[.records[] | {position, actor}]'
-(output captured after the rename lands)
+[{"position":90,"actor":"assistant"},{"position":85,"actor":"playground-seed"},{"position":76,"actor":"playground-seed"},{"position":69,"actor":"playground-seed"},{"position":60,"actor":"playground-seed"},{"position":53,"actor":"playground-seed"},{"position":6,"actor":"playground-seed"}]
 ```
 
 The agent's save is at the top, made as `assistant`, above the six saves made by `playground-seed`. Two different servers, the local API and the Console, agree on who changed the subject and when.
@@ -500,10 +500,10 @@ Last, the claim from earlier: a read pinned to a position returns the same answe
 ```console
 $ mcp_tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":76,"validAt":"2020-02-03T00:00:00Z"}}' \
     | jq -c '{position, basis, facts: [.facts[] | {value, id}]}'
-(output captured after the rename lands)
+{"position":76,"basis":"recorded at position 76, valid 2020-02-03T00:00:00.000Z","facts":[{"value":"Review","id":"01M8Z6HD8CE5S1DQ1VCZV325NM"}]}
 ```
 
-The same `Review` with the same fact ID, `01M8Z58CW45XEYDHRTQXCR6RDW`, as before the save. The evidence the agent gave for its finding reads the same after its own save, so anyone who checks the report later gets the answer the agent got.
+The pinned read returns `Review` with the same fact ID, `01M8Z6HD8CE5S1DQ1VCZV325NM`, as before the save. The evidence the agent gave for its finding reads the same after its own save, so anyone who checks the report later gets the answer the agent got.
 
 ### A lost reply
 
@@ -513,17 +513,17 @@ If the connection drops after the agent sends `save_facts`, the agent cannot tel
 
 These are the limits you are most likely to run into when an agent works on the playground. The right-hand column says what to do about each one.
 
-| Limit | What to do |
-| ----- | ---------- |
-| The Console's MCP server runs over stdio only, from the checkout that started the playground. | Register it from that checkout, as above. Another machine cannot connect to it. |
-| `save_facts`, `correct_past_value` and `retire_fact` take no expected position and no command ID. | Check `head` before a save when other writers may be active, and check `change_feed` before you resend after a lost reply. `create_entity` does take a `commandId`. |
-| On the playground's subjects, `save_facts` takes text values of 1 to 500 characters, at most 20 fields per call. | Save other kinds of value through the SDK or the local API. |
-| Saves are valid from the playground's present, February 11, 2020, not from today's date. | Use `correct_past_value` for a value that was true from an earlier date. |
-| A read pinned by `recordedAt` reports the head as its `position`, not the position it read at. | Pin by `position` when the agent must quote where it read. |
-| Some schema descriptions use the larger demo database as their example, such as `account-003` and subject numbers from 0. | Rely on the refusal messages, which state the playground's accounts and ranges. |
-| An input that does not match a tool's schema is refused as MCP text, not as an `error` object with a `code`. | In a program, handle both forms. |
-| `remove_on_request` removes only the playground's separate removal example. | See [The removal example in the playground](/removal#the-removal-example-in-the-playground). |
-| The playground API's own MCP server marks `erase` as read-only, although it removes data. | Do not give an agent that server with automatic approval of read-only tools, as [Read-only marks](/console#read-only-marks) explains. |
+| Limit                                                                                                                     | What to do                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Console's MCP server runs over stdio only, from the checkout that started the playground.                             | Register it from that checkout, as above. Another machine cannot connect to it.                                                                                     |
+| `save_facts`, `correct_past_value` and `retire_fact` take no expected position and no command ID.                         | Check `head` before a save when other writers may be active, and check `change_feed` before you resend after a lost reply. `create_entity` does take a `commandId`. |
+| On the playground's subjects, `save_facts` takes text values of 1 to 500 characters, at most 20 fields per call.          | Save other kinds of value through the SDK or the local API.                                                                                                         |
+| Saves are valid from the playground's present, February 11, 2020, not from today's date.                                  | Use `correct_past_value` for a value that was true from an earlier date.                                                                                            |
+| A read pinned by `recordedAt` reports the head as its `position`, not the position it read at.                            | Pin by `position` when the agent must quote where it read.                                                                                                          |
+| Some schema descriptions use the larger demo database as their example, such as `account-003` and subject numbers from 0. | Rely on the refusal messages, which state the playground's accounts and ranges.                                                                                     |
+| An input that does not match a tool's schema is refused as MCP text, not as an `error` object with a `code`.              | In a program, handle both forms.                                                                                                                                    |
+| `remove_on_request` removes only the playground's separate removal example.                                               | See [The removal example in the playground](/removal#the-removal-example-in-the-playground).                                                                        |
+| The playground API's own MCP server marks `erase` as read-only, although it removes data.                                 | Do not give an agent that server with automatic approval of read-only tools, as [Read-only marks](/console#read-only-marks) explains.                               |
 
 Every reply on this page came from calling the server directly with `mcp_tool` or `tool`, not from a recorded Claude Code conversation. Which tools an agent chooses, and in what order, depends on the agent and on what you ask it.
 

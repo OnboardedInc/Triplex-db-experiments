@@ -203,8 +203,14 @@ const session = Effect.gen(function* () {
   const phases = (facts: readonly { attribute: string }[]) =>
     facts.filter((fact) => fact.attribute === ":subject/phase").length;
   console.log("saved at position", backwards.position);
-  console.log("visible on February 15:", phases(yield* store.entity(subject, { validAt: day(2, 15) })));
-  console.log("visible on March 15:   ", phases(yield* store.entity(subject, { validAt: day(3, 15) })));
+  console.log(
+    "visible on February 15:",
+    phases(yield* store.entity(subject, { validAt: day(2, 15) })),
+  );
+  console.log(
+    "visible on March 15:   ",
+    phases(yield* store.entity(subject, { validAt: day(3, 15) })),
+  );
   console.log("rows in history:       ", phases(yield* store.history(subject)));
   // #endregion backwards
 });

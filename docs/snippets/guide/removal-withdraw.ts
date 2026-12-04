@@ -24,9 +24,18 @@ const session = Effect.gen(function* () {
   const now = yield* store.entity(subject);
   const then = yield* store.entity(subject, { recordedAt: saved.instant });
   const rows = yield* store.history(subject);
-  console.log("current:", now.map((f) => text(f.value)));
-  console.log("as recorded then:", then.map((f) => text(f.value)));
-  console.log("history:", rows.map((f) => text(f.value)));
+  console.log(
+    "current:",
+    now.map((f) => text(f.value)),
+  );
+  console.log(
+    "as recorded then:",
+    then.map((f) => text(f.value)),
+  );
+  console.log(
+    "history:",
+    rows.map((f) => text(f.value)),
+  );
   // #endregion withdraw
 });
 

@@ -192,7 +192,8 @@ const session = Effect.gen(function* () {
   yield* catchUp;
   for (const row of copy.rows.values()) {
     if (short(row.subject) !== "pl:00000001") continue;
-    const to = row.validTo === undefined ? "open" : new Date(row.validTo).toISOString().slice(0, 10);
+    const to =
+      row.validTo === undefined ? "open" : new Date(row.validTo).toISOString().slice(0, 10);
     console.log(row.value, new Date(row.validFrom).toISOString().slice(0, 10), to);
   }
   console.log("in review", inReview(), "in step", yield* inStep);
@@ -248,7 +249,14 @@ const session = Effect.gen(function* () {
     }
   }
   const same = late.size === copy.rows.size && [...late].every((id) => copy.rows.has(id));
-  console.log("commits", all.transactions.length, "rows", late.size, "same rows as the first follower", same);
+  console.log(
+    "commits",
+    all.transactions.length,
+    "rows",
+    late.size,
+    "same rows as the first follower",
+    same,
+  );
   // #endregion late
 
   // #region empty-page
@@ -260,7 +268,12 @@ const session = Effect.gen(function* () {
   // The mistake: taking next from every page, with a default to keep the type checker quiet.
   const lost = empty.next ?? 0;
   const replay = yield* store.transactions({ after: lost });
-  console.log("entries returned", replay.transactions.length, "first", replay.transactions[0]?.position);
+  console.log(
+    "entries returned",
+    replay.transactions.length,
+    "first",
+    replay.transactions[0]?.position,
+  );
   // #endregion lost-cursor
 
   // #region other-database
@@ -283,7 +296,8 @@ const session = Effect.gen(function* () {
   const applyByField = (entry: TransactionRecord) => {
     for (const change of entry.changes) {
       const key = `${short(change.entityId)} ${change.attribute}`;
-      if (change.op === "assert" && change.value?.type === "string") byField.set(key, change.value.value);
+      if (change.op === "assert" && change.value?.type === "string")
+        byField.set(key, change.value.value);
       else byField.delete(key);
     }
   };

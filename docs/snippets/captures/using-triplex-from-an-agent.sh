@@ -5,8 +5,7 @@
 # Uses the helpers from docs/getting-started.md, plus mcp_tool, which the page defines.
 #
 # Blocks marked NEEDS-WRITABLE call a write tool. Run them only against a dedicated playground, never the shared one,
-# in the order given, straight after the read-only blocks above them (the page names the fact IDs
-# 01M8Z58CW45XEYDHRTQXCR6RDW and 01M8Z58HNNPM9RATE7YG87K0Z6, the note Log-11a2vw8 and the dates 2020-02-10 and 2020-02-11).
+# in the order given, straight after the read-only blocks above them. Assertion IDs differ on each fresh run.
 # The two "Refused writes" calls are expected to be refused before any commit.
 api()  { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4186/api/$1"; }
 tool() { curl --silent -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:4187/api/tools/$1"; }
@@ -59,7 +58,7 @@ mcp_tool read_subject '{"account":"deep-1","subject":"1"}'
 tool read_subject '{"account":"deep-1","subject":"1"}' | jq -c '.error.code'
 # The status history: field_history
 mcp_tool field_history '{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status"}' \
-    | jq -c '.rows[] | {value, validFrom: .validFrom[0:10], validTo: (.validTo // "open")[0:10], recordedPosition, retiredPosition, id}'
+    | jq -c '.rows[] | {value, validFrom: .validFrom[0:10], validTo: (.validTo // "open")[0:10], recordedPosition, retiredPosition}'
 # The position for February 3: the subject's commits with their record dates
 mcp_tool change_feed '{"entity":"acct/deep-1/pl:00000001","limit":10}' \
     | jq -c '.transactions[] | {position, recordedAt: .recordedAt[0:10], actor}'

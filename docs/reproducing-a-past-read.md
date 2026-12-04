@@ -145,10 +145,10 @@ Evaluate it for subject 1 at the stored position and valid time:
 ```console
 $ tool evaluate_derivation '{"derivation":'"$RULE"',"root":"acct/deep-1/pl:00000001","basis":{"position":76,"validAt":"2020-02-03"}}' \
     | jq -c '{basis, held: [.candidates[].identity["?s"]], because: [.candidates[].sources[] | {factId, attribute, position}]}'
-{"basis":"recorded at position 76, valid 2020-02-03T00:00:00.000Z","held":["acct/deep-1/pl:00000001"],"because":[{"factId":"01M8Z58CW45XEYDHRTQXCR6RDW","attribute":":subject/status","position":6}]}
+{"basis":"recorded at position 76, valid 2020-02-03T00:00:00.000Z","held":["acct/deep-1/pl:00000001"],"because":[{"factId":"01M8Z6K1YRQN3HN7JKHHD3K5FQ","attribute":":subject/status","position":6}]}
 ```
 
-The rule holds subject 1 again, and `because` names the one fact it rested on: the `Review` status with assertion ID `01M8Z58CW45XEYDHRTQXCR6RDW`, stored by commit 6 when the subject was created. That is a precise answer to "why": this fact, stored by that save, made the rule hold the subject.
+The rule holds subject 1 again, and `because` names the one fact it rested on: the `Review` status with assertion ID `01M8Z6K1YRQN3HN7JKHHD3K5FQ`, stored by commit 6 when the subject was created. That is a precise answer to "why": this fact, stored by that save, made the rule hold the subject.
 
 The tool can also compare two positions. Leave out `basis`, so the rule runs at the head and today's valid time, and pass the stored position as `compareToPosition`:
 
@@ -165,10 +165,10 @@ Both sides of that comparison used today's date, because the tool evaluates both
 ```console
 $ tool evaluate_derivation '{"derivation":'"$RULE"',"root":"acct/deep-1/pl:00000001","basis":{"validAt":"2020-02-03"},"compareToPosition":76}' \
     | jq -c '{basis, held: [.candidates[].identity["?s"]], reconcile: .reconcile.counts, because: [.candidates[].sources[] | {factId, position}]}'
-{"basis":"recorded latest, valid 2020-02-03T00:00:00.000Z","held":["acct/deep-1/pl:00000001"],"reconcile":{"added":0,"removed":0,"changed":1,"unchanged":0},"because":[{"factId":"01M8Z58HNNPM9RATE7YG87K0Z7","position":85}]}
+{"basis":"recorded latest, valid 2020-02-03T00:00:00.000Z","held":["acct/deep-1/pl:00000001"],"reconcile":{"added":0,"removed":0,"changed":1,"unchanged":0},"because":[{"factId":"01M8Z6K6MDCPS58JCPDRTPYMQ2","position":85}]}
 ```
 
-The rule still holds subject 1 for February 3, so nothing recorded since contradicts the decision. This is the part that usually surprises readers: `reconcile` counts the result as changed, not unchanged, and `because` shows why. Today the hold rests on a different fact, `01M8Z58HNNPM9RATE7YG87K0Z7`, stored by commit 85. That commit ended the `Review` status on February 10, and to do that it withdrew the original fact and stored a copy with an end date, as you saw in [Saves and receipts](/saves-and-receipts). So the answer is the same, but the fact behind it is one that did not exist on February 3. We come back to this in [Storing only the date](#storing-only-the-date).
+The rule still holds subject 1 for February 3, so nothing recorded since contradicts the decision. This is the part that usually surprises readers: `reconcile` counts the result as changed, not unchanged, and `because` shows why. Today the hold rests on a different fact, `01M8Z6K6MDCPS58JCPDRTPYMQ2`, stored by commit 85. That commit ended the `Review` status on February 10, and to do that it withdrew the original fact and stored a copy with an end date, as you saw in [Saves and receipts](/saves-and-receipts). So the answer is the same, but the fact behind it is one that did not exist on February 3. We come back to this in [Storing only the date](#storing-only-the-date).
 
 The comparison only runs one way. Put the stored position in `basis` and a later position in `compareToPosition`, and the tool refuses:
 
@@ -252,10 +252,10 @@ There is a simpler-looking design that this page has been steering away from: ke
 ```console
 $ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"position":76,"validAt":"2020-02-03"}}' \
     | jq -c '.facts[] | {value, validTo, recordedAt, id}'
-{"value":"Review","validTo":null,"recordedAt":"2020-01-06T00:00:00.000Z","id":"01M8Z58CW45XEYDHRTQXCR6RDW"}
+{"value":"Review","validTo":null,"recordedAt":"2020-01-06T00:00:00.000Z","id":"01M8Z6K1YRQN3HN7JKHHD3K5FQ"}
 $ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"validAt":"2020-02-03"}}' \
     | jq -c '.facts[] | {value, validTo, recordedAt, id}'
-{"value":"Review","validTo":"2020-02-10T00:00:00.000Z","recordedAt":"2020-02-10T00:00:00.000Z","id":"01M8Z58HNNPM9RATE7YG87K0Z7"}
+{"value":"Review","validTo":"2020-02-10T00:00:00.000Z","recordedAt":"2020-02-10T00:00:00.000Z","id":"01M8Z6K6MDCPS58JCPDRTPYMQ2"}
 ```
 
 Both say `Review`, so for this question the date alone happens to give the right value. The facts are not the same, though. The read at position 76 returns the fact the check saw: `Review` with no end date, recorded on January 6. The read by date returns the copy that commit 85 recorded on February 10, which ends on February 10. On February 3 that fact did not exist yet. A read by date alone tells you what the store holds today about February 3, and today the store knows things the check could not have known.
@@ -263,13 +263,13 @@ Both say `Review`, so for this question the date alone happens to give the right
 That difference becomes a different value as soon as someone corrects the past. Suppose that in March the onboarding team finds that subject 1's paperwork had actually cleared on January 20, and corrects the status from that date, as [Corrections and retirements](/corrections-and-retirements) describes. This diagram shows subject 1's status by date in three states of the store: as the check read it, as it is today, and after that correction:
 
 <svg role="img" viewBox="0 0 720 260" style="max-width:100%;height:auto" xmlns="http://www.w3.org/2000/svg">
-<title>Subject 1's status by valid date in three states of the store. Recorded up to position 76: Review from January 6 with no end. Recorded up to position 89, today: Review from January 6 to February 10, then Active. After a correction from January 20: Review to January 20, then Active. On February 3 the first two say Review and the third says Active.</title>
+<title>Subject 1's status by valid date in three states of the store. Recorded up to position 76: Review from January 6 with no end. Recorded up to position 89, today: Review from January 6 to February 10, then Active. Recorded up to position 90, after a correction from January 20: Review to January 20, then Active. On February 3 the first two say Review and the third says Active.</title>
 <g style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">
 <text x="10" y="68">up to position 76</text>
 <text x="10" y="85" style="fill:var(--vp-c-text-2)">the check's read</text>
 <text x="10" y="128">up to position 89</text>
 <text x="10" y="145" style="fill:var(--vp-c-text-2)">today</text>
-<text x="10" y="188">after a correction</text>
+<text x="10" y="188">up to position 90</text>
 <text x="10" y="205" style="fill:var(--vp-c-text-2)">from Jan 20</text>
 </g>
 <g style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider)">
@@ -318,7 +318,18 @@ Follow the dashed line at February 3 down through the three rows. The check's re
 You can make the correction yourself. This step changes your playground, so run it only if you are happy to restart the playground afterwards, with `pnpm playground stop` and `pnpm playground start`, to get the original data back. Open subject 1 in the Console at `http://127.0.0.1:4187/entities/acct%2Fdeep-1%2Fpl%3A00000001` and click **Change a fact**. Choose **Change the value**, pick the attribute `:subject/status`, enter `Active` as the new value, set **Valid from** to **a past date (a correction)** with January 20, 2020, and click **Commit**. An agent connected to the Console can make the same correction with the `correct_past_value` tool and these inputs:
 
 ```json
-{"entity":"acct/deep-1/pl:00000001","attribute":":subject/status","value":"Active","validFrom":"2020-01-20T00:00:00Z"}
+{
+  "entity": "acct/deep-1/pl:00000001",
+  "attribute": ":subject/status",
+  "value": "Active",
+  "validFrom": "2020-01-20T00:00:00Z"
+}
+```
+
+The correction committed at position 90. The reply gives the start and end of the interval it corrected.
+
+```text
+{"correctedFrom":"2020-01-20T00:00:00.000Z","correctedUntil":"2020-02-10T00:00:00.000Z","position":90}
 ```
 
 Now ask the Console's `read_subject_at` tool about February 3. It reads the status three ways in one reply: `current` is the value today, `trueThenAsKnownNow` is the value on February 3 as the store holds it today, which is what a read by date alone returns, and `believedThen` is the value on February 3 as the store held it at the position you give:
@@ -326,7 +337,7 @@ Now ask the Console's `read_subject_at` tool about February 3. It reads the stat
 ```console
 $ tool read_subject_at '{"root":"acct/deep-1/pl:00000001","at":"2020-02-03T00:00:00Z","attribute":":subject/status","position":76}' \
     | jq -c '.differences[] | {current, trueThenAsKnownNow, believedThen}'
-(output captured after the rename lands)
+{"current":["Active"],"trueThenAsKnownNow":["Active"],"believedThen":["Review"]}
 ```
 
 `believedThen` still says `Review`: on February 3, with the records as they stood after commit 76, the status was `Review`, and the hold followed the rule. `trueThenAsKnownNow` now says `Active`, so a decision record that kept only the date would make the February 3 hold look like a mistake. Both answers are true. One is what the store holds today about February 3, and the other is what the check could see on February 3. An audit of the decision needs the second, and only the position gives it to you. [Backdated corrections](/backdated-corrections) follows a correction like this one from start to finish.
@@ -410,12 +421,12 @@ export const readAsDecided = (
 
 These are the limits that apply to reproducing a read in Triplex 0.1:
 
-| Limit | What it means for you |
-| ----- | --------------------- |
-| The SDK's `entity`, `entities` and query methods take a valid time and a record time, not a position. | Read at a stored position through the Datomic client, the playground's `earlier` action or the Console's `basis.position`. In the SDK, a position is fixed only for the pages of one query, through its cursor. |
-| A position names a state of one database. | A fresh playground loads the same starting data at the same positions, but anything you saved on an earlier run is gone. A position you kept from that run is refused if it is past the new head, or names a different state. See [Positions and pinned reads](/pinned-reads). |
-| A removal on request replaces the removed value with a marker, also at earlier positions. | A reproduced read can contain a marker where the decision saw a value. The playground keeps its removal example in a separate small database, so it does not affect the reads on this page. See [Protected fields and removal on request](/removal). |
-| A position fixes the facts, not your rule. | Keep the rule's ID or version beside the position if the rule can change. A Console rule's ID also changes when a new configuration version is published. |
-| `evaluate_derivation` accepts patterns, comparisons and `not` only. | A rule whose query uses `or`, Datalog `rules` or `aggregate` is refused with `QueryRefused`. Rewrite it with `not`, or as one derivation per alternative. |
+| Limit                                                                                                 | What it means for you                                                                                                                                                                                                                                                          |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The SDK's `entity`, `entities` and query methods take a valid time and a record time, not a position. | Read at a stored position through the Datomic client, the playground's `earlier` action or the Console's `basis.position`. In the SDK, a position is fixed only for the pages of one query, through its cursor.                                                                |
+| A position names a state of one database.                                                             | A fresh playground loads the same starting data at the same positions, but anything you saved on an earlier run is gone. A position you kept from that run is refused if it is past the new head, or names a different state. See [Positions and pinned reads](/pinned-reads). |
+| A removal on request replaces the removed value with a marker, also at earlier positions.             | A reproduced read can contain a marker where the decision saw a value. The playground keeps its removal example in a separate small database, so it does not affect the reads on this page. See [Protected fields and removal on request](/removal).                           |
+| A position fixes the facts, not your rule.                                                            | Keep the rule's ID or version beside the position if the rule can change. A Console rule's ID also changes when a new configuration version is published.                                                                                                                      |
+| `evaluate_derivation` accepts patterns, comparisons and `not` only.                                   | A rule whose query uses `or`, Datalog `rules` or `aggregate` is refused with `QueryRefused`. Rewrite it with `not`, or as one derivation per alternative.                                                                                                                      |
 
 To go further, [Valid time and record time](/valid-time-and-record-time) explains the two time axes that the stored `validAt` and position pick from, and [Journal and field history](/history) shows how to list every save that changed a subject between the decision and today.

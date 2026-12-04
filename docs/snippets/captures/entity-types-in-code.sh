@@ -17,9 +17,9 @@ run docs/snippets/guide/entity-types-in-code-unique.ts
 
 # Typed helpers: what TypeScript reports for the two lines marked @ts-expect-error in the session
 # file. The file is copied without those comments to a temporary folder and type-checked there.
-T=$(mktemp -d) && ln -s "$PWD/node_modules" "$T/node_modules" \
+T=$(mktemp -d docs/snippets/.capture-entity-types.XXXXXX) \
   && grep -v '@ts-expect-error' docs/snippets/guide/entity-types-in-code-session.ts > "$T/session.ts" \
-  && printf '{"extends":"%s/docs/snippets/tsconfig.json","include":[],"files":["session.ts"]}' "$PWD" > "$T/tsconfig.json" \
+  && printf '%s\n' '{"extends":"../tsconfig.json","include":[],"files":["session.ts"]}' > "$T/tsconfig.json" \
   && pnpm -s exec tsc --noEmit --pretty false -p "$T/tsconfig.json" | grep -o 'error TS.*'
 
 # Publishing a version: two publishes at the same moment (region race), in its own session.

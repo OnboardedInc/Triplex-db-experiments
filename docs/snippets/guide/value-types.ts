@@ -367,7 +367,10 @@ const session = Effect.gen(function* () {
   mark("whole-save");
   // #region whole-save
   const refused = yield* Effect.flip(
-    store.transact([fact(":subject/nickname", string("Vex")), fact(":subject/code", string("a\0b"))]),
+    store.transact([
+      fact(":subject/nickname", string("Vex")),
+      fact(":subject/code", string("a\0b")),
+    ]),
   );
   console.log(refused._tag, "|", refused.message);
   if (refused._tag === "InvalidTripleError") console.log(refused.value);

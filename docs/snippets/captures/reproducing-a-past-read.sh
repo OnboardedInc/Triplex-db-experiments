@@ -84,7 +84,7 @@ tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/statu
 tool read_subject '{"root":"acct/deep-1/pl:00000001","attribute":":subject/status","basis":{"validAt":"2020-02-03"}}' \
     | jq -c '.facts[] | {value, validTo, recordedAt, id}'
 
-# NEEDS-WRITABLE Section "Storing only the date": the correction itself (no output block on the page).
+# NEEDS-WRITABLE Section "Storing only the date": the correction and its committed position.
 # The page tells the reader to use the Console's Change a fact sheet; this is the same tool call with the
 # Console page's Origin header, which the Console requires for a tool that changes data.
 curl --silent -H 'Content-Type: application/json' -H 'Origin: http://127.0.0.1:4187' \

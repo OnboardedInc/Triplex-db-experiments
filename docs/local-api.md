@@ -84,14 +84,14 @@ Each field of the request and the receipt is explained in [Saves and receipts](/
 
 ## Retry rules by error code
 
-| Reply                                               | What to do                                                                                                                              |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| HTTP 503 `Starting`                                 | Wait for `GET /health` to return `{"ready":true}`, then retry.                                                                          |
+| Reply                                               | What to do                                                                                                                                 |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| HTTP 503 `Starting`                                 | Wait for `GET /health` to return `{"ready":true}`, then retry.                                                                             |
 | HTTP 409 `StaleSave` or `FuturePosition`            | Read `current` again, review the change and submit it with the new position. The refused request stored nothing, its `commandId` included. |
-| HTTP 409 `CommandReused`                            | Recover the earlier save with its original request. Give a different change its own ID.                                                 |
-| HTTP 409 `PublishBusy` or `LoadBusy`                | Wait for the active work to finish. The service refused the new operation.                                                              |
-| HTTP 400, 403, 404, 413 or 415                      | Fix the reported input, request address, target, body size or content type. The JSON body limit is 96,000 bytes.                        |
-| Connection loss, timeout or HTTP 500 after a `save` | Resend the exact original save, including `commandId`, `expectedPosition` and `changes`, while the same playground instance is running. |
-| Uncertain outcome for another write                 | Inspect its result before you send the write again. The behavior of each tool is listed in the [Tool catalogue](/tools).                |
+| HTTP 409 `CommandReused`                            | Recover the earlier save with its original request. Give a different change its own ID.                                                    |
+| HTTP 409 `PublishBusy` or `LoadBusy`                | Wait for the active work to finish. The service refused the new operation.                                                                 |
+| HTTP 400, 403, 404, 413 or 415                      | Fix the reported input, request address, target, body size or content type. The JSON body limit is 96,000 bytes.                           |
+| Connection loss, timeout or HTTP 500 after a `save` | Resend the exact original save, including `commandId`, `expectedPosition` and `changes`, while the same playground instance is running.    |
+| Uncertain outcome for another write                 | Inspect its result before you send the write again. The behavior of each tool is listed in the [Tool catalogue](/tools).                   |
 
 Every code is listed in [Error codes](/error-codes). After you restart the playground, begin with a new read, because the stop command removes the database.

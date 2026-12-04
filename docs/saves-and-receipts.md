@@ -556,13 +556,15 @@ $ api current "$S" | jq '.position'
 89
 ```
 
-Here is a complete save. It sets the note and the status in one commit:
+This save sets the note and the status in one commit. Run it on your own fresh playground. The example prints the receipt and the two fields saved.
 
-```sh
-api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-note-1","changes":{":subject/note":"Form received",":subject/status":"Review"}}'
+```console
+$ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-note-1","changes":{":subject/note":"Form received",":subject/status":"Review"}}' \
+    | jq -c '{ok, position, receipt, duplicate, saved: [.records[] | select(.attribute == ":subject/note" or .attribute == ":subject/status") | {attribute, value}]}'
+{"ok":true,"position":90,"receipt":{"txId":"_tx/01M8Z6NFSN7TY636F7QMKFHMW6","position":90,"recordedAt":1796343512885,"commandId":"docs-note-1"},"duplicate":false,"saved":[{"attribute":":subject/note","value":"Form received"},{"attribute":":subject/status","value":"Review"}]}
 ```
 
-We have not run this one for you, because it changes the playground, and later pages print values from a playground that nobody has changed. If you run it, the reply has these fields:
+The save committed at position 90. The transaction ID and record time change on a fresh run. The full reply has these fields.
 
 | Reply field | What it holds                                                                                        |
 | ----------- | ---------------------------------------------------------------------------------------------------- |
@@ -580,7 +582,7 @@ The `duplicate` field is how the playground answers a resend. Before it does any
 
 The `duplicate` action submits the same save twice and includes each attempt's receipt and `duplicate` flag in `attempts`. Run it on your own playground to see a save and its retry.
 
-Refusals are safe to try on the shared playground, because the API refuses them before anything is written. The first is a status outside the two allowed values. Here is the whole reply, apart from its timings:
+Run the remaining requests on the same playground. Each is refused before writing. The first is a status outside the two allowed values. Here is the whole reply, apart from its timings:
 
 ```console
 $ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-status-1","changes":{":subject/status":"Done"}}' \
@@ -632,11 +634,11 @@ $ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expecte
 
 Each example uses its own command ID. For a valid request about a known subject, the playground looks up the command ID before checking the position. If you reused `docs-note-1` after running the complete save above, the two position examples would return `CommandReused`.
 
-When the subject changes after your read, the API returns the same `StaleSave` code with the message `The subject's facts changed after this read. Read current values and retry.` This can come from the `TransactionConflictError` we saw in [Preconditions](#preconditions). The position is still 89.
+When the subject changes after your read, the API returns the same `StaleSave` code with the message `The subject's facts changed after this read. Read current values and retry.` This can come from the `TransactionConflictError` we saw in [Preconditions](#preconditions). The position is still 90.
 
 ```console
 $ api current "$S" | jq '.position'
-89
+90
 ```
 
 The `api` helper prints only the body. To see the HTTP status as well, ask curl for it. This is the `FuturePosition` request again:
@@ -648,16 +650,23 @@ $ curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'Content-Type
 409
 ```
 
+Using a new command ID with the position from before the completed save also gets `StaleSave`. This time the subject exists at position 89, and the message reports that its facts changed.
+
+```console
+$ api save '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000001","expectedPosition":89,"commandId":"docs-stale-1","changes":{":subject/note":"Form received"}}' | jq -c '.error'
+{"code":"StaleSave","message":"The subject's facts changed after this read. Read current values and retry."}
+```
+
 Here is every code that `save` can return about the save itself, with its HTTP status. Your program should branch on the code, not on the message:
 
-| Status | Code              | Why it happens                                                                                 | What to do                                                       |
-| ------ | ----------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| 400    | `InvalidInput`    | A field is missing, too long or not allowed, such as a status other than `Active` or `Review`. | Fix the field named in the message.                              |
-| 404    | `AccountNotFound` | The `accountId` is not one of the playground's accounts.                                       | Check the account ID with `accounts`.                            |
-| 404    | `SubjectNotFound`  | The `subjectId` is not a subject in that account.                                               | Check the account and subject IDs.                               |
-| 409    | `FuturePosition`  | `expectedPosition` is ahead of the database.                                                   | Read `current` again and use its `position`.                     |
+| Status | Code              | Why it happens                                                                                 | What to do                                                                                          |
+| ------ | ----------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 400    | `InvalidInput`    | A field is missing, too long or not allowed, such as a status other than `Active` or `Review`. | Fix the field named in the message.                                                                 |
+| 404    | `AccountNotFound` | The `accountId` is not one of the playground's accounts.                                       | Check the account ID with `accounts`.                                                               |
+| 404    | `SubjectNotFound` | The `subjectId` is not a subject in that account.                                              | Check the account and subject IDs.                                                                  |
+| 409    | `FuturePosition`  | `expectedPosition` is ahead of the database.                                                   | Read `current` again and use its `position`.                                                        |
 | 409    | `StaleSave`       | The subject changed after the read at `expectedPosition`, or did not exist at that position.   | Read `current` again and send a new save. The refused one stored nothing, its `commandId` included. |
-| 409    | `CommandReused`   | The `commandId` already belongs to a save with different content.                              | Give the new change its own `commandId`.                         |
+| 409    | `CommandReused`   | The `commandId` already belongs to a save with different content.                              | Give the new change its own `commandId`.                                                            |
 
 These are the same ideas we met in the SDK: a precondition that no longer holds, and a command ID that is already taken. The codes that any action can return, such as a request that is too large, are in [Error codes](/error-codes).
 

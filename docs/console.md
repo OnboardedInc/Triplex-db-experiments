@@ -53,11 +53,11 @@ Follow the arrows into the middle box. The browser page and your terminal both s
 
 Which way you pick depends on what you are doing:
 
-| Way           | How you reach it                                                   | When it fits                                                       |
-| ------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| Browser       | Open `http://127.0.0.1:4187/`                                      | Looking around, comparing two states, making a change by hand      |
-| `tool` (curl) | `POST /api/tools/<name>` with a JSON body                          | Scripts, checks you want to repeat, the examples in this guide     |
-| Agent (MCP)   | Register the Console's MCP server with your agent, as shown below | Asking questions in plain words, letting an agent make changes     |
+| Way           | How you reach it                                                  | When it fits                                                   |
+| ------------- | ----------------------------------------------------------------- | -------------------------------------------------------------- |
+| Browser       | Open `http://127.0.0.1:4187/`                                     | Looking around, comparing two states, making a change by hand  |
+| `tool` (curl) | `POST /api/tools/<name>` with a JSON body                         | Scripts, checks you want to repeat, the examples in this guide |
+| Agent (MCP)   | Register the Console's MCP server with your agent, as shown below | Asking questions in plain words, letting an agent make changes |
 
 ## The tool catalogue
 
@@ -383,30 +383,30 @@ To reach our subject:
 
 Every screen is made from tool calls, and nothing else. The page asks the Console server the same `POST /api/tools/<name>` you send with `tool`. This table shows which tool each screen calls, so you know which curl command gives you the same data:
 
-| Screen                       | Tool it calls                        |
-| ---------------------------- | ------------------------------------ |
-| Home and About this database | `database_summary`                   |
-| Home, Latest changes         | `change_feed` with `limit` 5         |
-| An account's page            | `find_subjects`                      |
-| Facts on a subject's page    | `read_entity` with `asSubject`       |
-| History                      | `field_history`                      |
-| Both time axes               | `read_subject_at` and `read_entity`  |
-| Journal                      | `change_feed`                        |
-| Query                        | `query`                              |
-| Ask across subjects          | `ask_across_subjects`                |
-| Configuration                | `list_releases` and `move_live`      |
+| Screen                       | Tool it calls                       |
+| ---------------------------- | ----------------------------------- |
+| Home and About this database | `database_summary`                  |
+| Home, Latest changes         | `change_feed` with `limit` 5        |
+| An account's page            | `find_subjects`                     |
+| Facts on a subject's page    | `read_entity` with `asSubject`      |
+| History                      | `field_history`                     |
+| Both time axes               | `read_subject_at` and `read_entity` |
+| Journal                      | `change_feed`                       |
+| Query                        | `query`                             |
+| Ask across subjects          | `ask_across_subjects`               |
+| Configuration                | `list_releases` and `move_live`     |
 
 The Console uses **Create version** when you define an entity type. In **Configuration**, choose **Publish version** to publish a version for new saves, or **Publish this version again** for a previously published version that is now inactive.
 
 Above every answer there is an answer line: **Position**, **Store**, **Round trip**, sometimes **Console**, and the number of requests. They are the reply fields from earlier, shown as labels. Hold the pointer over the request count to see each gateway route, the same list `.timing.calls` gave us:
 
-| Label         | Reply field          | What it measures                                              |
-| ------------- | -------------------- | ------------------------------------------------------------- |
-| Position      | `position`           | The state the answer was read from, or the commit's position  |
-| Store         | `timing.serverMs`    | Time spent in the gateways, summed over the requests          |
-| Console       | `timing.consoleMs`   | Time the Console server spent working out the answer itself   |
-| Round trip    | `timing.roundTripMs` | Elapsed time on the machine running the Console server        |
-| _n_ requests  | `timing.requests`    | How many gateway requests the answer took                     |
+| Label        | Reply field          | What it measures                                             |
+| ------------ | -------------------- | ------------------------------------------------------------ |
+| Position     | `position`           | The state the answer was read from, or the commit's position |
+| Store        | `timing.serverMs`    | Time spent in the gateways, summed over the requests         |
+| Console      | `timing.consoleMs`   | Time the Console server spent working out the answer itself  |
+| Round trip   | `timing.roundTripMs` | Elapsed time on the machine running the Console server       |
+| _n_ requests | `timing.requests`    | How many gateway requests the answer took                    |
 
 At the right end of the answer line is **Ask your assistant**. It opens two things: **Say this**, a sentence you could give an agent, and **It calls**, the exact tool name and input behind what is on screen, with **Copy sentence** and **Copy call** buttons. Copy the call and you can run the same read with `tool` in your terminal. This is the quickest way to turn something you found by clicking into a script or an agent instruction.
 

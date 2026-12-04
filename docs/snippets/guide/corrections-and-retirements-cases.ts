@@ -235,7 +235,10 @@ const twice = Effect.gen(function* () {
     statusFact("Active", day(2, 3), day(2, 10)),
   ] as const;
   const guard = { preconditions: [{ _tag: "TripleLive", id: seen.id }] } as const;
-  const first = yield* store.transact(correction, { ...guard, commandId: "correct-status-2020-02-03" });
+  const first = yield* store.transact(correction, {
+    ...guard,
+    commandId: "correct-status-2020-02-03",
+  });
   console.log("first attempt: committed at position", first.position);
 
   const sameCommand = yield* Effect.flip(
