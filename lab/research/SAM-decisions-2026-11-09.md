@@ -1424,3 +1424,13 @@ Orchestrator's reading (mine, to be confirmed by him): phases 1 (make today's pl
 ## 2026-12-04 (12:15 EST by the clock): Sam, verbatim
 
 "in the playground I should be able to add new accounts and subjects and facts as well. This should be like a really advanced CRM essentially on top of the tech"
+
+## 2026-12-04 12:50 EST: Console mock-up, second feedback (verbatim)
+
+> For the mockup, it's much, much, much closer. It maybe made it look a little bit worse. I still want to use all the same shadcn and structure of the UI it was using, not the UX but the UI of it.
+>
+> One more thing is that when you're looking at an account or at a subject type and you have a list of the subjects, if I click on one, I should be able to click on the row. Instead of bringing me to a subject-specific page, it should just open it in a very large slide-over with tabs at the top. It should slide out from the right and take up 80% of the screen or something and then you can still do what you're kind of showing there in the mockup, at least a little.
+>
+> Yeah there we go. That's a lot closer. Can you do more mockups of the rest of the screen so I can see them?
+
+Orchestrator's reading: keep the current Console's visual components and layout (shadcn) exactly; change behaviour only. A click on a subject row opens a slide-over from the right, about 80% of the width, with tabs at the top, instead of a separate subject page. Mock up the remaining screens.
