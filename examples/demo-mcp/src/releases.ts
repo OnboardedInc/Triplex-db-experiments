@@ -30,7 +30,13 @@ const configs = new WeakMap<Demo, Config>();
 export function configOf(demo: Demo) {
   let c = configs.get(demo);
   if (!c) {
-    c = new Config(demo.writer, demo.scope, demo.db, demo.layout);
+    c = new Config(
+      demo.writer,
+      demo.scope,
+      demo.db,
+      demo.layout,
+      demo.connection.playground?.policyRun?.ref,
+    );
     configs.set(demo, c);
   }
   return c;
@@ -124,11 +130,25 @@ export const setCreatedCounts = (f: typeof createdCounts) => {
   createdCounts = f;
 };
 
-export function listEntityTypes(demo: Demo, ref: "live" | "test" = "live") {
+export const loadedSnapshot = (demo: Demo, store: Store) => {
+  // [DX-CON4] Why: the account can run another policy after startup.
+  // Rejected: identifying the loaded version by the account's current ref target.
+  const id = demo.connection.playground?.policyRun?.versionId;
+  return id ? InMemoryConfigStore.snapshotById(store, id) : undefined;
+};
+
+const subjectNoteFor = (demo: Demo) =>
+  demo.connection.playground
+    ? "No entity type is recorded on the example subjects’ facts. Browse those subjects by account and number."
+    : subjectNote;
+
+export function listEntityTypes(demo: Demo, ref: "live" | "test" = "live", includeLoaded = false) {
   return demo.measure(async (): Promise<Record<string, unknown> & { position: number }> => {
     const config = configOf(demo);
     const { store, discovery } = await config.load();
-    const s = snapshotFor(store, ref);
+    const s =
+      snapshotFor(store, ref) ??
+      (includeLoaded && ref === "live" ? loadedSnapshot(demo, store) : undefined);
     const types = s ? await describeTypes(store, s) : [];
     const counts = await createdCounts(
       demo,
@@ -150,7 +170,7 @@ export function listEntityTypes(demo: Demo, ref: "live" | "test" = "live") {
             ? null
             : Object.values(counts[t.name] ?? {}).reduce((n, x) => n + x, 0),
         createdByAccount: t.name === "Subject" ? null : (counts[t.name] ?? {}),
-        ...(t.name === "Subject" ? { note: subjectNote } : {}),
+        ...(t.name === "Subject" ? { note: subjectNoteFor(demo) } : {}),
       })),
       ...(s
         ? {}
@@ -161,10 +181,17 @@ export function listEntityTypes(demo: Demo, ref: "live" | "test" = "live") {
   });
 }
 
-export function describeEntityType(demo: Demo, name: string, ref: "live" | "test" = "live") {
+export function describeEntityType(
+  demo: Demo,
+  name: string,
+  ref: "live" | "test" = "live",
+  includeLoaded = false,
+) {
   return demo.measure(async (): Promise<Record<string, unknown> & { position: number }> => {
     const { store } = await configOf(demo).load();
-    const s = snapshotFor(store, ref);
+    const s =
+      snapshotFor(store, ref) ??
+      (includeLoaded && ref === "live" ? loadedSnapshot(demo, store) : undefined);
     if (!s) throw new DemoError("NoRelease", `No configuration version on ${ref} yet`);
     const t = (await describeTypes(store, s)).find((x) => x.name === name);
     if (!t)
@@ -176,10 +203,12 @@ export function describeEntityType(demo: Demo, name: string, ref: "live" | "test
     return {
       ref,
       release: releaseOf(s),
+      ...(ref === "live" && !snapshotFor(store, ref) ? { loaded: true } : {}),
       type: t,
-      ...(name === "Subject" ? { note: subjectNote } : {}),
-      uniqueness:
-        "Uniqueness is declared in Triplex but not enforced on this engine: it needs an index by type, attribute and value (gap G4).",
+      ...(name === "Subject" ? { note: subjectNoteFor(demo) } : {}),
+      uniqueness: demo.connection.playground
+        ? "This playground does not enforce unique values."
+        : "Uniqueness is declared in Triplex but not enforced on this engine: it needs an index by type, attribute and value (gap G4).",
       position,
     };
   });
@@ -427,6 +456,7 @@ export function listReleases(
         .filter((row) => row.entity_id === liveRef && row.attribute === targetAttribute)
         .map((row) => row.value_string),
     );
+    const loaded = loadedSnapshot(demo, store);
     const refsOf = (id: string) => ["test", "live"].filter((r) => store.refs.get(r) === id);
     const releases = [...store.snapshots]
       .reverse()
@@ -447,6 +477,9 @@ export function listReleases(
         live: releaseOf(snapshotFor(store, "live")),
       },
       releases,
+      ...(loaded
+        ? { loaded: releaseOf(loaded), policyRun: demo.connection.playground?.policyRun }
+        : {}),
       total: store.snapshots.length,
       ...(compare ? { compared: compare, difference } : {}),
       position,

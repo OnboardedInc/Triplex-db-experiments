@@ -1,3 +1,4 @@
+import { historyDefault } from "./history-default.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -517,3 +518,49 @@ for (const attribute of [
     );
   });
 }
+
+test("history defaults to a different saved value and a date within its earlier interval", () => {
+  const row = (
+    attribute: string,
+    value: string,
+    from: number,
+    to: number | null,
+    position: number,
+    retracted_at: number | null = null,
+  ) => ({
+    attribute,
+    value_string: value,
+    valid_from: from,
+    valid_to: to,
+    recorded_position: position,
+    retracted_at,
+  });
+  const rows = [
+    row(":field/a", "same", 0, 10, 3),
+    row(":field/a", "same", 10, null, 3),
+    row(":field/b", "old", 4, 14, 4),
+    row(":field/b", "new", 14, null, 4),
+    row(":field/c", "replaced", 4, null, 1, 14),
+  ];
+  assert.deepEqual(historyDefault(rows, 20), { attribute: ":field/b", validAt: 9, position: 3 });
+  assert.equal(historyDefault(rows, 9), undefined);
+});
+
+test("playground catalogue pairs all 27 sentences with inputs under the same tool names", () => {
+  const connection = {
+    playground: { validAt: Date.UTC(2020, 1, 10), earlyAt: Date.UTC(2020, 0, 6) },
+    roster: [{ account: "sample", namespace: "acct/sample/", firstSubject: 1, subjects: 16 }],
+  } as Connection;
+  const standard = catalogue().tools;
+  const playground = catalogue(undefined, connection).tools;
+  assert.equal(playground.length, 27);
+  assert.deepEqual(
+    playground.map((t) => t.name),
+    standard.map((t) => t.name),
+  );
+  for (const t of playground) {
+    assert.ok(t.exampleInput, t.name);
+    assert.equal(t.sentences.length, 1, t.name);
+    assert.doesNotMatch(t.sentences[0]!, /account-003|50000|sealed head/);
+  }
+});

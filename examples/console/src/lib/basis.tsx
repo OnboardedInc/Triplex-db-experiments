@@ -4,6 +4,7 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import type { Basis } from "./api";
+import { n, time, timeMs } from "./format";
 
 export type Recorded =
   | { mode: "latest" }
@@ -94,6 +95,46 @@ export function recordedWords(b: BasisState) {
 }
 export const validWords = (b: BasisState) =>
   b.valid.mode === "now" ? "Valid now" : `Valid on ${b.valid.date.slice(0, 10)}`;
+
+export type ReadBasis = { recordedPosition?: number; recordedAt?: number; validAt: number };
+
+// [DX-CON4] Why: the reply names both axes of the cut it used.
+// Rejected: pinning the envelope's head or the controls' current date.
+export function resolvedBasis(cut: ReadBasis) {
+  const valid: Valid = {
+    mode: "date",
+    date: new Date(cut.validAt).toISOString(),
+    milliseconds: cut.validAt,
+  };
+  const recorded: Recorded | undefined =
+    cut.recordedAt !== undefined
+      ? {
+          mode: "recordedAt",
+          at: new Date(cut.recordedAt).toISOString(),
+          milliseconds: cut.recordedAt,
+        }
+      : cut.recordedPosition !== undefined
+        ? { mode: "position", position: cut.recordedPosition }
+        : undefined;
+  const utc = (ms: number) => {
+    if (ms % 1000 === 0) return `${time(ms)} UTC`;
+    if (Number.isInteger(ms)) return `${timeMs(ms)} UTC`;
+    const fractional = /\.(\d+)$/.exec(String(ms))?.[1];
+    return fractional
+      ? `${timeMs(ms)}${fractional} UTC`
+      : `${timeMs(ms)} UTC (${ms} milliseconds since epoch)`;
+  };
+  return {
+    pin: recorded && { recorded, valid },
+    recorded:
+      cut.recordedAt !== undefined
+        ? `Recorded at ${utc(cut.recordedAt)}`
+        : cut.recordedPosition !== undefined
+          ? `Recorded at position ${n(cut.recordedPosition)}`
+          : undefined,
+    valid: `Valid at ${utc(cut.validAt)}`,
+  };
+}
 
 type Ctx = { basis: BasisState; setBasis: (b: BasisState) => void; reset: () => void };
 const BasisContext = createContext<Ctx>({ basis: LATEST, setBasis: () => {}, reset: () => {} });

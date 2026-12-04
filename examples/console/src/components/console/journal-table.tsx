@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/badge";
 import { changesWords } from "@/pages/home";
+import { useConnection } from "@/lib/catalogue";
 import { day, n, shortId, time, timeMs } from "@/lib/format";
 import type { Transaction } from "@/lib/types";
 import { DataTable, Mono } from "./data-table";
@@ -24,6 +25,7 @@ export function JournalTable({
   empty?: string;
   labels?: Map<string, string>;
 }) {
+  const playground = useConnection().data?.playground;
   const columns: ColumnDef<Transaction, unknown>[] = [
     {
       accessorKey: "position",
@@ -41,7 +43,11 @@ export function JournalTable({
       accessorKey: "actor",
       header: "Actor",
       cell: (c) =>
-        c.row.original.actor ?? <span className="text-muted-foreground">bulk import</span>,
+        c.row.original.actor ?? (
+          <span className="text-muted-foreground">
+            {playground ? "Actor not recorded" : "bulk import"}
+          </span>
+        ),
     },
     {
       accessorKey: "commandId",
@@ -84,6 +90,11 @@ export function JournalTable({
   return (
     <DataTable
       columns={columns}
+      headerHelp={
+        playground
+          ? { position: "position", recordedAt: "record time", release: "version" }
+          : undefined
+      }
       data={transactions}
       dense
       rowKey={(t) => String(t.position)}

@@ -1,3 +1,4 @@
+import { Term } from "@/components/console/term";
 // [DX-CON1] Account page (DESIGN.md 8.6): find a subject by its number. SubjectsList is also the Subject type's
 // Entities tab, so subjects are listed the same way wherever they are listed.
 import { useState } from "react";
@@ -9,10 +10,10 @@ import { Input } from "@/components/ui/input";
 import { AnswerLine } from "@/components/console/answer-line";
 import { DataTable, Mono } from "@/components/console/data-table";
 import { PageTitle } from "@/components/console/layout";
-import { ErrorAlert, Refused, TableSkeleton } from "@/components/console/states";
+import { EmptyState, ErrorAlert, Refused, TableSkeleton } from "@/components/console/states";
 import { useTool } from "@/hooks/use-tool";
 import { basisParams, recordedWords, toBasis, useBasis, validWords } from "@/lib/basis";
-import { useConnection, useTools } from "@/lib/catalogue";
+import { accountDescription, useConnection, useTools } from "@/lib/catalogue";
 import { n, time } from "@/lib/format";
 import type { FindSubjects, SubjectRow } from "@/lib/types";
 
@@ -42,15 +43,25 @@ export function AccountPage() {
       <PageTitle
         title={account}
         actions={
-          r && (
+          r &&
+          (!connection.data?.playground || r.subjects > 0) && (
             <span className="text-muted-foreground text-sm tabular-nums">
               {n(r.subjects)} subjects, numbers {r.firstSubject} to{" "}
               {n(r.firstSubject + r.subjects - 1)}
             </span>
           )
         }
-      />
-      {showSelection ? (
+      >
+        {connection.data?.playground && (
+          <>
+            Browse the example subjects in this <Term term="account" />
+            {r ? ` (${accountDescription(r)})` : ""}.
+          </>
+        )}
+      </PageTitle>
+      {connection.data?.playground && r?.subjects === 0 ? (
+        <EmptyState title="This account has no subjects." />
+      ) : showSelection ? (
         <SelectedSubjects account={account} subjects={subjectNumbers.map(Number)} />
       ) : (
         <SubjectsList
@@ -128,8 +139,11 @@ export function SubjectsList({
   const subjects = useTool<FindSubjects>(
     "find_subjects",
     { account, from, count },
-    { enabled: Boolean(r) && count > 0, keepPrevious: true },
+    { enabled: Boolean(r) && count > 0 },
   );
+
+  if (connection.data?.playground && r?.subjects === 0)
+    return <EmptyState title="This account has no subjects." />;
 
   const columns: ColumnDef<SubjectRow, unknown>[] = [
     {
@@ -146,7 +160,7 @@ export function SubjectsList({
     },
     {
       accessorKey: "subjectId",
-      header: "Root entity",
+      header: connection.data?.playground ? "Subject ID" : "Root entity",
       cell: (c) => (
         <Link to={`/accounts/${account}/subjects/${c.row.original.subject}`}>
           <Mono>{c.row.original.subjectId}</Mono>
@@ -159,11 +173,7 @@ export function SubjectsList({
       cell: (c) =>
         c.row.original.status ? <Badge variant="outline">{c.row.original.status}</Badge> : null,
     },
-    {
-      accessorKey: "placements",
-      header: "Placements",
-      cell: (c) => <span className="tabular-nums">{c.row.original.placements}</span>,
-    },
+    ...(!connection.data?.playground ? [{ accessorKey: "placements", header: "Placements" }] : []),
     {
       accessorKey: "lastRecordedAt",
       header: "Last recorded",

@@ -1,3 +1,5 @@
+import { useTypes } from "@/lib/config";
+import { ControlHelp, Term } from "@/components/console/term";
 // [DX-CON1] Home (DESIGN.md 8.3): what this database is, three ways in, the assistant, and the latest changes.
 import { useState } from "react";
 import { Link } from "react-router";
@@ -19,14 +21,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Details, Timing } from "@/components/console/details";
 import { AnswerLine } from "@/components/console/answer-line";
 import { useNewType } from "@/components/console/sheets-context";
 import { EmptyState, ErrorAlert, RecordClockNote, Slow } from "@/components/console/states";
 import { PageTitle } from "@/components/console/layout";
 import { useTool } from "@/hooks/use-tool";
-import { useConnection, useDefaults, useTools } from "@/lib/catalogue";
+import { accountDescription, useConnection, useDefaults, useTools } from "@/lib/catalogue";
 import { n, shortId, time, timeMs } from "@/lib/format";
-import type { Feed, ListTypes, Summary } from "@/lib/types";
+import type { Feed, Summary } from "@/lib/types";
 
 export function changesWords(tx: Feed["transactions"][number]) {
   const retracts = tx.changes.filter((c) => c.op === "retract").length;
@@ -53,11 +56,7 @@ export function HomePage() {
   const connection = useConnection();
   const tools = useTools();
   const summary = useTool<Summary>("database_summary", {});
-  const types = useTool<ListTypes>(
-    "list_entity_types",
-    {},
-    { enabled: tools.has("list_entity_types") },
-  );
+  const types = useTypes();
   const feed = useTool<Feed>("change_feed", { limit: 5 });
   const openNewType = useNewType();
   const defaults = useDefaults();
@@ -97,7 +96,7 @@ export function HomePage() {
 
   const figures: [string, string | undefined, string | undefined][] = [
     [
-      playground ? "Initial facts seeded" : "Records",
+      playground ? "Initial facts loaded" : "Records",
       s && n(s.recordsAtBringUp),
       playground || !s
         ? undefined
@@ -105,7 +104,14 @@ export function HomePage() {
     ],
     ["Subjects", s && n(s.subjects), undefined],
     ["Accounts", s && n(s.accounts), undefined],
-    ["Head position", s && n(s.head), s && `${n(s.transactionsSinceSeal)} since the seal`],
+    [
+      "Head position",
+      s && n(s.head),
+      s &&
+        (playground
+          ? `${n(s.transactionsSinceSeal)} positions since the playground loaded`
+          : `${n(s.transactionsSinceSeal)} since the seal`),
+    ],
     [
       "Entity types",
       !tools.has("list_entity_types")
@@ -126,7 +132,9 @@ export function HomePage() {
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       <PageTitle title="Triplex Console">
-        One Triplex database on Datomic with PostgreSQL storage. {connection.data?.label}.
+        {playground
+          ? "Explore example worker records, the changes saved to them, and the rules that describe them."
+          : `One Triplex database on Datomic with PostgreSQL storage. ${connection.data?.label}.`}
       </PageTitle>
 
       <section className="space-y-2">
@@ -138,7 +146,17 @@ export function HomePage() {
               <TableHeader>
                 <TableRow>
                   {figures.map(([label]) => (
-                    <TableHead key={label}>{label}</TableHead>
+                    <TableHead key={label}>
+                      {playground && label === "Head position" ? (
+                        <Term term="latest position">Head position</Term>
+                      ) : playground && label === "Accounts" ? (
+                        <Term term="account">Accounts</Term>
+                      ) : playground && label === "Entity types" ? (
+                        <Term term="entity type">Entity types</Term>
+                      ) : (
+                        label
+                      )}
+                    </TableHead>
                   ))}
                 </TableRow>
               </TableHeader>
@@ -159,16 +177,20 @@ export function HomePage() {
             </Table>
           </div>
         )}
-        <AnswerLine answer={s} call={summary.call} />
+        <AnswerLine answer={s} call={summary.call} hideTiming={Boolean(playground)} />
       </section>
 
       <section>
-        <h2 className="mb-3 text-sm font-medium">Start here</h2>
+        {!playground && <h2 className="mb-3 text-sm font-medium">Start here</h2>}
         <div className="grid gap-4 md:grid-cols-3">
           <Card className="flex flex-col">
             <CardHeader>
               <CardTitle>Ask a question</CardTitle>
-              <CardDescription>Triplex Datalog on any subject, at any position.</CardDescription>
+              <CardDescription>
+                {playground
+                  ? "Try a query on a subject’s facts."
+                  : "Triplex Datalog on any subject, at any position."}
+              </CardDescription>
             </CardHeader>
             <CardFooter className="mt-auto">
               <Button asChild>
@@ -181,7 +203,9 @@ export function HomePage() {
               <CardTitle>Browse the data</CardTitle>
               <CardDescription>
                 {s
-                  ? `${s.accounts} accounts of ${n(Math.round(s.subjects / Math.max(1, s.accounts)))} subjects`
+                  ? playground
+                    ? `${n(s.subjects)} subjects across ${n(s.accounts)} accounts`
+                    : `${s.accounts} accounts of ${n(Math.round(s.subjects / Math.max(1, s.accounts)))} subjects`
                   : "The accounts and their subjects"}
                 , and the types you define.
               </CardDescription>
@@ -195,7 +219,8 @@ export function HomePage() {
                   <SelectContent>
                     {defaults.accounts.map((a) => (
                       <SelectItem key={a.account} value={a.account}>
-                        {a.account} ({n(a.subjects)} subjects)
+                        {a.account} (
+                        {playground ? accountDescription(a) : `${n(a.subjects)} subjects`})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -227,8 +252,11 @@ export function HomePage() {
         <div>
           <h2 className="text-sm font-medium">Ask your assistant the same things</h2>
           <p className="text-muted-foreground mt-1 text-sm">
-            For example: "What did we believe about subject {defaults.subject ?? 0} of{" "}
-            {firstAccount ?? "an account"} on 1 June 2025?"
+            {playground
+              ? defaults.subject === undefined
+                ? "Try a request from the tool catalogue."
+                : `For example, “Show the facts for subject ${defaults.subject} of ${firstAccount}.”`
+              : `For example: "What did we believe about subject ${defaults.subject ?? 0} of ${firstAccount ?? "an account"} on 1 June 2025?"`}
           </p>
         </div>
         <Button asChild variant="outline">
@@ -239,9 +267,11 @@ export function HomePage() {
       <section className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-medium">Latest changes</h2>
-          <Button asChild variant="outline" size="sm">
-            <Link to="/journal">Open Journal</Link>
-          </Button>
+          <ControlHelp help={playground ? "Journal" : undefined}>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/journal">Open Journal</Link>
+            </Button>
+          </ControlHelp>
         </div>
         <Slow show={feed.slow && !feed.data} elapsed={feed.elapsed}>
           Reading the journal.
@@ -253,8 +283,12 @@ export function HomePage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Position</TableHead>
-                  <TableHead>Record time</TableHead>
+                  <TableHead>
+                    {playground ? <Term term="position">Position</Term> : "Position"}
+                  </TableHead>
+                  <TableHead>
+                    {playground ? <Term term="record time">Record time</Term> : "Record time"}
+                  </TableHead>
                   <TableHead>Actor</TableHead>
                   <TableHead>Changed</TableHead>
                 </TableRow>
@@ -276,7 +310,9 @@ export function HomePage() {
                         <TableRow key={tx.position}>
                           <TableCell className="tabular-nums">{n(tx.position)}</TableCell>
                           <TableCell className="tabular-nums">{timeMs(tx.recordedAt)}</TableCell>
-                          <TableCell>{tx.actor ?? "bulk import"}</TableCell>
+                          <TableCell>
+                            {tx.actor ?? (playground ? "Actor not recorded" : "bulk import")}
+                          </TableCell>
                           <TableCell>
                             <span
                               className={
@@ -295,10 +331,22 @@ export function HomePage() {
           </div>
         )}
         <RecordClockNote
+          playground={connection.data && Boolean(playground)}
           first={s?.recordTimeRange?.first}
           last={s?.recordTimeRange?.lastAtBringUp}
         />
-        <AnswerLine answer={feed.data} call={feed.call} label="Head" />
+        <AnswerLine
+          answer={feed.data}
+          call={feed.call}
+          label="Head"
+          hideTiming={Boolean(playground)}
+        />
+        {playground && (s || feed.data) && (
+          <Details>
+            <Timing answer={s} />
+            <Timing answer={feed.data} />
+          </Details>
+        )}
       </section>
     </div>
   );

@@ -20,6 +20,39 @@ export type Example = {
 };
 export const examples = questions as Example[];
 
+// [DX-CON4] Why: these questions use fields on the subject itself.
+// Rejected: following task links that are absent from the playground fixture.
+export const playgroundExamples: Example[] = [
+  {
+    name: "This subject’s facts at the selected position and date",
+    note: "Which facts are visible at the selected position and date?",
+    from: { subject: { account: "", subject: 1 } },
+    query: { find: ["?record", "?field", "?value"], where: [["?record", "?field", "?value"]] },
+  },
+  {
+    name: "This subject’s status",
+    note: "What status does this subject have on the selected date?",
+    from: { subject: { account: "", subject: 1 } },
+    query: { find: ["?status"], where: [["?record", ":subject/status", "?status"]] },
+  },
+  {
+    name: "This subject’s note",
+    note: "What note was saved about this subject on the selected date?",
+    from: { subject: { account: "", subject: 1 } },
+    query: { find: ["?note"], where: [["?record", ":subject/note", "?note"]] },
+  },
+  {
+    name: "Facts per field",
+    note: "How many values are returned for each field at this position and date?",
+    from: { subject: { account: "", subject: 1 } },
+    query: {
+      find: ["?field", "?facts"],
+      where: [["?record", "?field", "?value"]],
+      aggregate: [["count", "?value", "?facts"]],
+    },
+  },
+];
+
 const pad8 = (n: number) => String(n).padStart(8, "0");
 
 /** The example moved to `account` and `subject`; a recorded position becomes `sealedHead`; 16 subjects stay inside the account. */

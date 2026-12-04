@@ -8,12 +8,13 @@ import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AnswerLine } from "@/components/console/answer-line";
 import { DataTable, Mono } from "@/components/console/data-table";
+import { Term } from "@/components/console/term";
 import { PageTitle } from "@/components/console/layout";
 import { EmptyState, ErrorAlert } from "@/components/console/states";
 import { limits, type Limit } from "@/data/limits";
 import { useTool } from "@/hooks/use-tool";
 import { useConnection } from "@/lib/catalogue";
-import { n, time } from "@/lib/format";
+import { day, n, time } from "@/lib/format";
 import type { Summary } from "@/lib/types";
 
 type Measured = {
@@ -36,7 +37,7 @@ const measuredFiles = import.meta.glob<{ default: Measured }>("../../../../demo/
 });
 const measured: Measured | undefined = Object.values(measuredFiles)[0]?.default;
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
     <TableRow className="hover:bg-transparent">
       <TableCell className="text-muted-foreground w-64 align-top">{label}</TableCell>
@@ -65,7 +66,7 @@ function Identity() {
               <Mono>{c.database}</Mono>
             </Row>
             {c.playground ? (
-              <Row label="Initial facts seeded">{n(c.recordsAtBringUp)}</Row>
+              <Row label="Initial facts loaded">{n(c.recordsAtBringUp)}</Row>
             ) : (
               <>
                 <Row label="Records">
@@ -83,35 +84,45 @@ function Identity() {
               {n(c.subjects ?? c.roster.reduce((a, r) => a + r.subjects, 0))} subjects in{" "}
               {c.roster.length} accounts
             </Row>
-            <Row label="Sealed head">
+            <Row label={c.playground ? "Position when the playground loaded" : "Sealed head"}>
               <span className="tabular-nums">{n(c.sealed.head)}</span>
             </Row>
-            <Row label="Head at bring-up">
-              <span className="tabular-nums">{n(c.headAtBringUp)}</span>
-            </Row>
-            <Row label="Live head">
+            {!c.playground && (
+              <Row label="Head at bring-up">
+                <span className="tabular-nums">{n(c.headAtBringUp)}</span>
+              </Row>
+            )}
+            <Row label={c.playground ? <Term term="latest position">Live head</Term> : "Live head"}>
               {s ? (
                 <span className="tabular-nums">{n(s.head)}</span>
               ) : (
                 <Skeleton className="h-5 w-20" />
               )}
             </Row>
-            <Row label="Record-time range">
-              {time(c.recordTimeRange?.first)} to {time(c.recordTimeRange?.lastAtBringUp)} at
-              bring-up (UTC).{" "}
-              <span className="text-muted-foreground">{s?.recordTimeRange?.note}</span>
-            </Row>
-            <Row label="Working copy">
-              {c.workingCopy
-                ? "Yes: changes are real commits on a byte copy; the original is never started."
-                : "No: changes are refused."}
-              {c["workingCopyMadeAt"] ? ` Made ${time(c["workingCopyMadeAt"] as string)}.` : ""}
-            </Row>
-            <Row label="Pinned-read options">
-              {c.pinnedReads
-                ? `shortcut ${c.pinnedReads.shortcut ? "on" : "off"}, cut lookup ${c.pinnedReads.cutLookup ? "on" : "off"}`
-                : "not recorded"}
-            </Row>
+            {c.playground ? (
+              <Row label="Playground date">{day(c.playground.validAt)}</Row>
+            ) : (
+              <Row label="Record-time range">
+                {time(c.recordTimeRange?.first)} to {time(c.recordTimeRange?.lastAtBringUp)} at
+                {c.playground ? "load (UTC)." : "bring-up (UTC)."}{" "}
+                <span className="text-muted-foreground">{s?.recordTimeRange?.note}</span>
+              </Row>
+            )}
+            {!c.playground && (
+              <Row label="Working copy">
+                {c.workingCopy
+                  ? "Yes: changes are real commits on a byte copy; the original is never started."
+                  : "No: changes are refused."}
+                {c["workingCopyMadeAt"] ? ` Made ${time(c["workingCopyMadeAt"] as string)}.` : ""}
+              </Row>
+            )}
+            {!c.playground && (
+              <Row label="Pinned-read options">
+                {c.pinnedReads
+                  ? `shortcut ${c.pinnedReads.shortcut ? "on" : "off"}, cut lookup ${c.pinnedReads.cutLookup ? "on" : "off"}`
+                  : "not recorded"}
+              </Row>
+            )}
             {c.loaderPositionRows && (
               <Row label="The bulk import's changes">
                 The bulk import that built this database wrote its change records in its own form.
@@ -282,12 +293,15 @@ function MeasuredResults() {
 }
 
 export function AboutPage() {
+  const playground = useConnection().data?.playground;
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") ?? "identity";
   return (
     <div className="mx-auto max-w-6xl">
       <PageTitle title="About this database">
-        What you are connected to, what is refused or slow, and what was measured.
+        {playground
+          ? "See what is loaded in your local playground and which requests it supports."
+          : "What you are connected to, what is refused or slow, and what was measured."}
       </PageTitle>
       <Tabs value={tab} onValueChange={(t) => setParams({ tab: t })}>
         <TabsList>
@@ -299,10 +313,21 @@ export function AboutPage() {
           <Identity />
         </TabsContent>
         <TabsContent value="limits" className="mt-4">
-          <Limits />
+          {playground ? (
+            <p className="text-muted-foreground text-sm">
+              A query can read up to 16 subjects at once. Ask about records with the selected ID
+              prefix in one account.
+            </p>
+          ) : (
+            <Limits />
+          )}
         </TabsContent>
         <TabsContent value="measured" className="mt-4">
-          <MeasuredResults />
+          {playground ? (
+            <EmptyState title="No performance results are recorded for this playground." />
+          ) : (
+            <MeasuredResults />
+          )}
         </TabsContent>
       </Tabs>
     </div>

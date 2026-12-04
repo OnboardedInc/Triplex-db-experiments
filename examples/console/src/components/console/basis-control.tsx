@@ -18,7 +18,8 @@ import {
   type BasisState,
 } from "@/lib/basis";
 import { useConnection } from "@/lib/catalogue";
-import { n, time } from "@/lib/format";
+import { Term, TermIcon } from "./term";
+import { day, n, time } from "@/lib/format";
 import { beforeLastChange } from "@/lib/session";
 
 export function BasisBadge({ basis }: { basis: BasisState }) {
@@ -33,9 +34,16 @@ export function BasisBadge({ basis }: { basis: BasisState }) {
   );
 }
 
-export function BasisControl({ current = false }: { current?: boolean }) {
+export function BasisControl({
+  current = false,
+  journal = false,
+}: {
+  current?: boolean;
+  journal?: boolean;
+}) {
   const { basis, setBasis } = useBasis();
   const connection = useConnection().data;
+  const playground = connection?.playground;
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<BasisState>(basis);
   const [position, setPosition] = useState("");
@@ -53,8 +61,12 @@ export function BasisControl({ current = false }: { current?: boolean }) {
   if (current)
     return (
       <div className="text-muted-foreground flex items-center gap-2 text-xs">
-        <Badge variant="secondary">LATEST</Badge> This screen always reads the current journal and
-        configuration.
+        <Badge variant="secondary">LATEST</Badge>{" "}
+        {playground
+          ? journal
+            ? "This page has its own filters."
+            : "This page shows the current configuration."
+          : "This screen always reads the current journal and configuration."}
       </div>
     );
 
@@ -83,7 +95,9 @@ export function BasisControl({ current = false }: { current?: boolean }) {
 
   return (
     <div className="flex items-center gap-2">
-      <span className="text-muted-foreground text-xs">Basis</span>
+      <span className="text-muted-foreground text-xs">
+        {playground ? <Term term="reading as of">Basis</Term> : "Basis"}
+      </span>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button className="flex items-center gap-1.5" data-testid="basis-control">
@@ -122,6 +136,7 @@ export function BasisControl({ current = false }: { current?: boolean }) {
                   <Label htmlFor="r-position" className="w-28">
                     At position
                   </Label>
+                  {playground && <TermIcon term="position" />}
                   <Input
                     className="h-7 w-36 tabular-nums"
                     data-testid="basis-position"
@@ -148,7 +163,8 @@ export function BasisControl({ current = false }: { current?: boolean }) {
                       className="h-6 text-xs"
                       onClick={() => pick(sealed)}
                     >
-                      Sealed head {n(sealed)}
+                      {playground ? "Position when the playground loaded" : "Sealed head"}{" "}
+                      {n(sealed)}
                     </Button>
                   )}
                   <Button
@@ -176,6 +192,7 @@ export function BasisControl({ current = false }: { current?: boolean }) {
                   <Label htmlFor="r-at" className="w-28">
                     At record time
                   </Label>
+                  {playground && <TermIcon term="record time" />}
                   <Input
                     type="datetime-local"
                     className="h-7 w-52"
@@ -192,8 +209,9 @@ export function BasisControl({ current = false }: { current?: boolean }) {
                 {range?.first && (
                   <p className="text-muted-foreground pl-6 text-xs">
                     Record time (UTC) runs from {time(range.first, false)} to{" "}
-                    {time(range.lastAtBringUp, false)} and later saves. This database's record time
-                    runs about a year ahead of wall time.
+                    {time(range.lastAtBringUp, false)} and later saves.
+                    {!playground &&
+                      " This database's record time runs about a year ahead of wall time."}
                   </p>
                 )}
               </RadioGroup>
@@ -213,6 +231,11 @@ export function BasisControl({ current = false }: { current?: boolean }) {
                 <div className="flex items-center gap-2">
                   <RadioGroupItem value="now" id="v-now" />
                   <Label htmlFor="v-now">Now</Label>
+                  {playground && (
+                    <span className="text-muted-foreground text-xs">
+                      ({day(playground.validAt)} in the playground)
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <RadioGroupItem value="date" id="v-date" />

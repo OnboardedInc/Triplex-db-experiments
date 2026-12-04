@@ -1,3 +1,4 @@
+import { ControlHelp, Term } from "@/components/console/term";
 // [DX-LBL1] Why: publishing selects the configuration for new saves. Rejected: calling it policy application (it calculates no answers).
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -28,7 +29,7 @@ import {
   TableSkeleton,
 } from "@/components/console/states";
 import { useTool, useToolMutation } from "@/hooks/use-tool";
-import { useTools } from "@/lib/catalogue";
+import { useConnection, useTools } from "@/lib/catalogue";
 import { useDescribedTypes } from "@/lib/config";
 import { publishVersionLabel } from "@/lib/publication";
 import { receiptToast } from "@/lib/receipt";
@@ -36,10 +37,20 @@ import type { ListReleases, MoveLive, Release, ReleaseRef } from "@/lib/types";
 
 const short = (id?: string | null) => (id ? id.slice(0, 15) + "..." : "none");
 
-function RefLine({ name, r }: { name: string; r: ReleaseRef | null }) {
+function RefLine({
+  name,
+  r,
+  showHelp,
+}: {
+  name: "live" | "test";
+  r: ReleaseRef | null;
+  showHelp: boolean;
+}) {
   return (
     <span className="mr-6 inline-flex items-center gap-2">
-      <Badge variant={name === "live" ? "default" : "secondary"}>{name}</Badge>
+      <Badge variant={name === "live" ? "default" : "secondary"}>
+        {showHelp ? <Term term={name} /> : name}
+      </Badge>
       {r ? (
         <>
           {r.label} <Mono className="text-muted-foreground">({short(r.id)})</Mono>
@@ -109,6 +120,7 @@ function Objects({ types }: { types: string[] }) {
 
 export function ConfigurationPage() {
   const tools = useTools();
+  const playground = Boolean(useConnection().data?.playground);
   const sheets = useSheets();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -167,6 +179,9 @@ export function ConfigurationPage() {
       header: "Refs",
       cell: (c) => (
         <span className="space-x-1">
+          {q.data?.loaded?.id === c.row.original.id && (
+            <Badge variant="secondary">Loaded at startup</Badge>
+          )}
           {c.row.original.refs.map((r) => (
             <Badge key={r} variant={r === "live" ? "default" : "secondary"}>
               {r}
@@ -193,16 +208,18 @@ export function ConfigurationPage() {
               </Button>
             )}
             {label && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 text-xs"
-                onClick={() => setConfirm(c.row.original)}
-                disabled={!tools.has("move_live")}
-                data-testid="move-live"
-              >
-                {label}
-              </Button>
+              <ControlHelp help={playground ? label : undefined}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => setConfirm(c.row.original)}
+                  disabled={!tools.has("move_live")}
+                  data-testid="move-live"
+                >
+                  {label}
+                </Button>
+              </ControlHelp>
             )}
           </span>
         );
@@ -215,41 +232,83 @@ export function ConfigurationPage() {
   return (
     <div className="mx-auto max-w-7xl space-y-4">
       <PageTitle
-        title="Configuration"
+        title={playground ? <Term term="Configuration" /> : "Configuration"}
         actions={<Button onClick={() => sheets.openNewType()}>New entity type</Button>}
       >
-        Each configuration version is immutable. Publishing a version only selects it for new saves
-        and calculates nothing. Applying a policy to an account selects the policy and stores one
-        answer per subject. Every answer in a policy run is calculated from the facts at the policy
-        activation position, including answers stored later. Each stored batch has its own write
-        position.
+        {playground ? (
+          <>
+            See which <Term term="version">versions</Term> define your{" "}
+            <Term term="entity type">entity types</Term>, which version is{" "}
+            <Term term="publish">published</Term>, and which <Term term="policy">policy</Term> ran
+            in the playground.
+          </>
+        ) : (
+          <>
+            Each configuration version is immutable. Publishing a version only selects it for new
+            saves and calculates nothing. Applying a policy to an account selects the policy and
+            stores one answer per subject. Every answer in a policy run is calculated from the facts
+            at the policy activation position, including answers stored later. Each stored batch has
+            its own write position.
+          </>
+        )}
       </PageTitle>
       <Tabs value={tab} onValueChange={(t) => setParams({ tab: t })}>
         <TabsList>
-          <TabsTrigger value="releases">Versions</TabsTrigger>
-          <TabsTrigger value="objects">Objects</TabsTrigger>
+          <ControlHelp help={playground ? "version" : undefined}>
+            <TabsTrigger value="releases">Versions</TabsTrigger>
+          </ControlHelp>
+          <ControlHelp help={playground ? "Objects" : undefined}>
+            <TabsTrigger value="objects">Objects</TabsTrigger>
+          </ControlHelp>
         </TabsList>
         <TabsContent value="releases" className="mt-4 space-y-4">
           <Slow show={q.slow} elapsed={q.elapsed}>
-            Reading the configuration from the refs.
+            {playground ? "Reading versions." : "Reading the configuration from the refs."}
           </Slow>
           {q.isError ? (
             <ErrorAlert error={q.error} onRetry={() => q.refetch()} />
           ) : q.isPending ? (
             <TableSkeleton />
           ) : !q.data?.releases.length ? (
-            <EmptyState title="No configuration version yet.">
+            <EmptyState
+              title={
+                playground ? "No versions have been created yet." : "No configuration version yet."
+              }
+            >
               <Button onClick={() => sheets.openNewType()}>New entity type</Button>
             </EmptyState>
           ) : (
             <>
               <div className="text-sm">
-                <span className="text-muted-foreground mr-3">Refs</span>
-                <RefLine name="live" r={q.data.refs.live} />
-                <RefLine name="test" r={q.data.refs.test} />
+                <span className="text-muted-foreground mr-3">
+                  {playground ? <Term term="Refs" /> : "Refs"}
+                </span>
+                <RefLine name="live" r={q.data.refs.live} showHelp={playground} />
+                <RefLine name="test" r={q.data.refs.test} showHelp={playground} />
               </div>
+              {q.data.loaded && (
+                <p className="text-sm">
+                  Version loaded at startup <strong>{q.data.loaded.label}</strong>
+                </p>
+              )}
+              {q.data.policyRun && (
+                <p className="text-sm" data-testid="seeded-policy-run">
+                  <Term term="policy">Policy run at startup</Term> {q.data.policyRun.label} for{" "}
+                  {q.data.policyRun.account}
+                  {" · "}
+                  {q.data.policyRun.written} of {q.data.policyRun.total} answers stored
+                  {" · started at "}
+                  <Term term="position">position</Term> {q.data.policyRun.position}
+                </p>
+              )}
               <AnswerLine answer={q.data} call={q.call} label="Head" />
-              <DataTable columns={columns} data={q.data.releases} dense rowKey={(r) => r.id} />
+              <DataTable
+                columns={columns}
+                data={q.data.releases}
+                dense
+                rowKey={(r) => r.id}
+                headerHelp={playground ? { objects: "Objects", refs: "Refs" } : undefined}
+              />
               {q.data.total !== undefined && q.data.total > q.data.releases.length && (
                 <p className="text-muted-foreground text-xs">
                   The newest {q.data.releases.length} of {q.data.total} versions.
@@ -312,7 +371,12 @@ export function ConfigurationPage() {
         </TabsContent>
         <TabsContent value="objects" className="mt-4">
           {q.data ? (
-            <Objects types={q.data.releases.find((r) => r.refs.includes("live"))?.types ?? []} />
+            <Objects
+              types={
+                q.data.releases.find((r) => r.id === (q.data?.refs.live ?? q.data?.loaded)?.id)
+                  ?.types ?? []
+              }
+            />
           ) : (
             <TableSkeleton />
           )}
@@ -329,25 +393,31 @@ export function ConfigurationPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              data-testid="confirm-move"
-              onClick={() =>
-                confirm &&
-                move.mutate(
-                  { snapshotId: confirm.id },
-                  {
-                    onSuccess: (answer) => {
-                      setMoved(answer);
-                      receiptToast(answer as never, `Published version ${answer.after.label}`, () =>
-                        navigate("/journal"),
-                      );
-                    },
-                  },
-                )
-              }
+            <ControlHelp
+              help={playground && confirm ? (publishVersionLabel(confirm) ?? undefined) : undefined}
             >
-              {confirm && publishVersionLabel(confirm)}
-            </AlertDialogAction>
+              <AlertDialogAction
+                data-testid="confirm-move"
+                onClick={() =>
+                  confirm &&
+                  move.mutate(
+                    { snapshotId: confirm.id },
+                    {
+                      onSuccess: (answer) => {
+                        setMoved(answer);
+                        receiptToast(
+                          answer as never,
+                          `Published version ${answer.after.label}`,
+                          () => navigate("/journal"),
+                        );
+                      },
+                    },
+                  )
+                }
+              >
+                {confirm && publishVersionLabel(confirm)}
+              </AlertDialogAction>
+            </ControlHelp>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

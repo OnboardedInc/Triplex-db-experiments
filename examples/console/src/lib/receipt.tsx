@@ -18,9 +18,11 @@ export function receiptToast(
       <div className="space-y-0.5 text-xs">
         {r?.recordedAt && <div>Recorded {time(r.recordedAt)}</div>}
         {r?.commandId && <div className="font-mono break-all">{r.commandId}</div>}
-        <div>
-          Store {ms(answer.timing?.serverMs)}, round trip {ms(answer.timing?.roundTripMs)}
-        </div>
+        {!answer.database?.playground && (
+          <div>
+            Store {ms(answer.timing?.serverMs)}, round trip {ms(answer.timing?.roundTripMs)}
+          </div>
+        )}
         {answer.readbackMatches !== undefined && (
           <div>
             {answer.readbackMatches

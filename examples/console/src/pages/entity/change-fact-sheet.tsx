@@ -1,3 +1,4 @@
+import { Term } from "@/components/console/term";
 // [DX-CON1] The Change a fact sheet (DESIGN.md 5.5, 8.8): change from now, correct from a past date, or retire; the
 // Transaction tab shows the exact tool call and the operations it commits before anything is sent.
 import { formatDatalog } from "@/lib/datalog-format";
@@ -242,6 +243,7 @@ export function ChangeFactSheet({
                           <div className="flex items-center gap-2">
                             <RadioGroupItem value="retire" id="a-retire" />
                             <Label htmlFor="a-retire">Retire the fact</Label>
+                            {connection?.playground && <Term term="retire">About retiring</Term>}
                           </div>
                         </RadioGroup>
                       </Field>
@@ -312,6 +314,9 @@ export function ChangeFactSheet({
                               </div>
                               <div className="flex items-center gap-2">
                                 <RadioGroupItem value="past" id="w-past" />
+                                {connection?.playground && (
+                                  <Term term="correct">About correcting</Term>
+                                )}
                                 <Label htmlFor="w-past">a past date (a correction)</Label>
                                 <Controller
                                   control={form.control}
