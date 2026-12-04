@@ -445,11 +445,11 @@ Here is everything that happened inside that one call, and where each refusal on
   <rect x="20" y="82" width="440" height="46" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
   <text x="36" y="110" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">2. The connection is a working copy</text>
   <rect x="20" y="144" width="440" height="46" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
-  <text x="36" y="172" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">3. Plain field names, text of 1 to 500 characters</text>
+  <text x="36" y="172" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">3. Check field names and values</text>
   <rect x="20" y="206" width="440" height="46" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
-  <text x="36" y="234" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">4. Read the entity's live facts at the head</text>
+  <text x="36" y="234" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">4. Read the entity at the requested position</text>
   <rect x="20" y="268" width="440" height="46" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-divider);stroke-width:1.5"/>
-  <text x="36" y="296" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">5. Commit as assistant, with a new command ID</text>
+  <text x="36" y="296" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">5. Compare the state and commit as assistant</text>
   <rect x="20" y="330" width="440" height="46" rx="6" style="fill:var(--vp-c-bg-soft);stroke:var(--vp-c-brand-1);stroke-width:2"/>
   <text x="36" y="358" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-1)">6. Read the saved values back at the new position</text>
   <line x1="240" y1="66" x2="240" y2="80" style="stroke:var(--vp-c-text-2);stroke-width:1.5" marker-end="url(#agent-arrow-2)"/>
@@ -464,16 +464,16 @@ Here is everything that happened inside that one call, and where each refusal on
   <line x1="460" y1="167" x2="482" y2="167" style="stroke:var(--vp-c-divider);stroke-width:1.5;stroke-dasharray:4 3"/>
   <text x="490" y="172" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">Refused: InvalidAttribute, InvalidValue, Reserved</text>
   <line x1="460" y1="229" x2="482" y2="229" style="stroke:var(--vp-c-divider);stroke-width:1.5;stroke-dasharray:4 3"/>
-  <text x="490" y="234" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">Refused: InvalidAttribute (a reference field)</text>
+  <text x="490" y="234" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">Refused: AccountMismatch, UnknownReference</text>
   <line x1="460" y1="291" x2="482" y2="291" style="stroke:var(--vp-c-divider);stroke-width:1.5;stroke-dasharray:4 3"/>
-  <text x="490" y="296" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">Refused: TransactionConflictError</text>
+  <text x="490" y="296" style="font-size:13px;font-family:inherit;fill:var(--vp-c-text-2)">Refused: StaleSave or TransactionConflictError</text>
   <line x1="460" y1="353" x2="482" y2="353" style="stroke:var(--vp-c-brand-1);stroke-width:1.5"/>
-  <text x="490" y="358" style="font-size:13px;font-family:inherit;fill:var(--vp-c-brand-1)">Reply: receipt, readback, readbackMatches</text>
+  <text x="490" y="358" style="font-size:13px;font-family:inherit;fill:var(--vp-c-brand-1)">Reply: receipt and read-back verification</text>
 </svg>
 
-Read the right-hand column from the top. Both refused saves stopped at step 3. The schema refusal you got from `read_subject` happens at step 1 for every tool. None of them got as far as step 5, which is the only step that writes. Step 5 is also where the store guards the agent's save against a save made by someone else at the same moment. The commit carries a precondition that the entity's live facts are still the ones read at step 4. If the Console page or another agent changed the subject in between, the commit is refused with `TransactionConflictError` and nothing is written.
+Read the right-hand column from the top. Both refused saves stopped at step 3. The schema refusal you got from `read_subject` happens at step 1 for every tool. None of them got as far as step 5, which is the only step that writes. Step 5 is also where the store guards the agent's save against a save made by someone else at the same moment. The commit carries a precondition that the entity's live facts are still the ones read at step 4. If the Console page or another agent changed the subject in between, the commit is refused and nothing is written.
 
-That precondition covers the time between steps 4 and 5, inside the call. It does not cover the time since the agent's own earlier read at position 89. `save_facts` has no input for the position the agent last read at, so a change made by someone else between the agent's read and its save is not detected, and the agent's save lands on top of it. The earlier value is not lost, because the save withdraws it and keeps it in history, but the agent would not know it had been there. If that matters for your task, have the agent call `database_summary` right before it saves and compare `head` with the position it read at, or save through the local API's `save`, which takes an `expectedPosition` and refuses with `StaleSave`, as on [Saves and receipts](/saves-and-receipts#preconditions).
+Give `save_facts` the position from the agent's earlier read as `expectedPosition`. If another save changed that record, the tool answers `StaleSave` and the agent can read again before deciding what to write. Supply a `commandId` to look up the receipt through `change_feed` if the reply gets lost. The tool returns a committed receipt even when the separate read-back is unavailable.
 
 ### Auditing the agent's changes
 

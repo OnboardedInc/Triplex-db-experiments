@@ -57,7 +57,9 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
     async remove() {
       // [DX-BLD1] Why: let the Console initiate removal on this fresh seed.
       // Rejected: counting a replay of the playground action as the first Console removal.
-      await call("remove_on_request", number, (body) => {
+      const expectedPosition = connection.playground.removalExample.position;
+      assert(Number.isSafeInteger(expectedPosition));
+      await call("remove_on_request", { ...number, expectedPosition }, (body) => {
         assert.equal(body.done, true);
         assert.equal(body.marker.entityId, root);
         assert.equal(body.marker.value.erasureTxId, body.receipt.txId);

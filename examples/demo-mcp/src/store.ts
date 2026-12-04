@@ -68,7 +68,7 @@ export type Connection = {
   playground?: {
     validAt: number;
     actionUrl?: string;
-    removalExample?: { account: string; subject: number; subjectId: string };
+    removalExample?: { account: string; subject: number; subjectId: string; position?: number };
   };
   unavailableTools?: Record<string, string>;
   subjectAttributeNamespace?: string;
@@ -1950,8 +1950,7 @@ export class Demo {
     this.requireWorkingCopy();
     return this.measure(async () => {
       const p = await this.subjectIds(accountInput, subjectNumber);
-      const { position, head } = await this.writeCut(write.expectedPosition);
-      if (write.expectedPosition !== undefined) await this.entityStates([p.root], position, head);
+      const { position } = await this.writeCut();
       const playground = this.connection.playground;
       if (playground) {
         const example = playground.removalExample;
@@ -1974,12 +1973,16 @@ export class Demo {
             "RemovalUnavailable",
             "Restart the playground to connect its removal tool.",
           );
-        // [DX-BLD1] Why: the playground action verifies the marker at the original cut before replying.
-        // Rejected: declaring protection on the populated fixture or reporting completion when the request was only sent.
+        // [DX-BLD1] Why: the action acknowledges the fixed removal command and checks the original cut.
+        // Rejected: declaring protection on the populated fixture or checking its unrelated clock.
         const response = await fetch(url + "/api/erase", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ accountId: example.account, subjectId: example.subjectId }),
+          body: JSON.stringify({
+            accountId: example.account,
+            subjectId: example.subjectId,
+            expectedPosition: write.expectedPosition,
+          }),
           redirect: "error",
           signal: AbortSignal.timeout(30_000),
         });
@@ -1993,8 +1996,11 @@ export class Demo {
             attribute: string;
             value: { type: string; erasureTxId: string; erasedAt: number };
           }[];
-          error?: { message: string };
+          verification?: { status: string };
+          error?: { code?: string; message: string };
         };
+        if (answer.error?.code === "StaleSave" || answer.error?.code === "InvalidInput")
+          throw new DemoError(answer.error.code, answer.error.message);
         const marker = answer.records?.[0];
         const receipt = answer.receipt;
         if (
@@ -2023,7 +2029,13 @@ export class Demo {
           message: verified
             ? "Removal complete. The playground verified the erased marker at the original position."
             : "Removal committed. The marker could not be verified.",
-          verification: { status: verified ? "verified" : "unavailable" },
+          verification: {
+            status: verified
+              ? "verified"
+              : answer.verification?.status === "unavailable"
+                ? "unavailable"
+                : "mismatch",
+          },
           receipt,
           removalPosition: answer.position,
           originalPosition: answer.originalPosition,

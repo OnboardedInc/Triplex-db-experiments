@@ -1015,7 +1015,13 @@ export const tools: Tool[] = [
     sentences: ["Remove subject 0's protected values."],
     description:
       "Remove protected values for the playground's example subject and verify the result. For other subjects or connections, explains whether protected values can be removed.",
-    input: { account, subject, expectedPosition: writeOptions.expectedPosition },
+    input: {
+      account,
+      subject,
+      expectedPosition: writeOptions.expectedPosition.describe(
+        "Position in the separate protected example, reported by the playground's accounts action.",
+      ),
+    },
     changes: true,
     destructive: true,
     run: (d, a) => d.removeOnRequest(a.account, a.subject, a),

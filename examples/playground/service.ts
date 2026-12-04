@@ -414,7 +414,14 @@ export class Playground {
 
   consoleRemovalExample() {
     const example = this.removalExample;
-    return example && { account: example.accountId, subject: 1, subjectId: example.subjectId };
+    return (
+      example && {
+        account: example.accountId,
+        subject: 1,
+        subjectId: example.subjectId,
+        position: example.position,
+      }
+    );
   }
 
   private async removeExample(input: Payload): Promise<Result> {
@@ -427,6 +434,18 @@ export class Playground {
         "NotRemovalExample",
         "Use the subject listed in accounts.removalExample",
       );
+    if (input.expectedPosition !== undefined) {
+      // [DX-CON5] Why: the removal scope has its own clock and one immutable assertion.
+      // Rejected: comparing positions from the ordinary fixture database.
+      const head = Number((await this.writer.basis(example.db)).position.v);
+      if (input.expectedPosition > head)
+        throw new ActionError(400, "InvalidInput", "The removal position is ahead of this scope");
+      if (input.expectedPosition !== head || input.expectedPosition < example.position)
+        throw new ActionError(409, "StaleSave", "The protected example changed at that position");
+      const rows = await this.removalRows(example.db, example.subjectId, input.expectedPosition);
+      if (!rows.some((row) => row.id === example.assertionId && row.value_type === "string"))
+        throw new ActionError(409, "StaleSave", "The protected assertion is no longer current");
+    }
     const receipt = await this.writer.erase(example.db, "playground:remove-example", [
       { id: example.assertionId },
     ]);
@@ -1055,6 +1074,7 @@ export class Playground {
           removalExample: this.removalExample && {
             accountId: this.removalExample.accountId,
             subjectId: this.removalExample.subjectId,
+            position: this.removalExample.position,
             attribute: removalAttribute,
           },
         };

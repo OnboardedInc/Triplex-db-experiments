@@ -524,35 +524,29 @@ Sixteen subjects, counted by the slow route that reads each subject, and the rep
 
 ### Saves through the Console tools
 
-The API's `save` makes you choose a command ID, and that is what makes a resend safe. Most of the Console's write tools do not take one. The catalogue says which do; ask it for every tool that changes data:
+The API's `save` requires a command ID. Eight of the nine Console write tools let you supply one. The protected removal example uses a fixed command for its single assertion. Ask the catalogue which tools let you supply a command ID:
 
 ```console
 $ curl --silent http://127.0.0.1:4187/api/catalogue \
     | jq -c '.tools[] | select(.changes) | {name, commandId: (.inputSchema.properties | has("commandId"))}'
-{"name":"define_entity_type","commandId":false}
-{"name":"move_live","commandId":false}
+{"name":"define_entity_type","commandId":true}
+{"name":"move_live","commandId":true}
+{"name":"create_account","commandId":true}
+{"name":"create_subject","commandId":true}
 {"name":"create_entity","commandId":true}
-{"name":"save_facts","commandId":false}
-{"name":"correct_past_value","commandId":false}
-{"name":"retire_fact","commandId":false}
+{"name":"save_facts","commandId":true}
+{"name":"correct_past_value","commandId":true}
+{"name":"retire_fact","commandId":true}
 {"name":"remove_on_request","commandId":false}
 ```
 
-Only `create_entity` takes one, and its description in the catalogue says what a repeat does:
+If the reply gets lost, ask `change_feed` for the command ID. Its receipt gives you the recorded position to read back. If the command is still in flight, check again before deciding what happened. For the removal example, repeat the call without a position to recover its fixed command's receipt.
 
-```console
-$ curl --silent http://127.0.0.1:4187/api/catalogue \
-    | jq -r '.tools[] | select(.name == "create_entity") | .inputSchema.properties.commandId.description'
-Idempotency key; repeating it returns CommandAlreadyCommitted
-```
-
-So a `create_entity` call with a `commandId` is safe to send again after a lost reply: if the first one committed, the second is refused with `CommandAlreadyCommitted` and nothing new is created. That refusal says the command ID is taken, not that it was taken by the entity you meant, so if your command IDs could ever be reused, read the entity it created and compare it with the values you sent before you treat the work as done. The other tools make up a new command ID on every call, so calling `save_facts` again after a lost reply can save a second time. Before you send one of those again, look in the subject's journal for the first call's change. Finding it settles the question. Not finding it does not, while the first call could still be on its way to the store, so wait and look again before you decide it failed; [Console and MCP tools](/console) shows how, and [MCP client connections](/agents) covers the same case for agents.
-
-The rest of what can go wrong in a Console save comes from reading the tools' code, because showing it would change the playground. `save_facts` commits only if the record's facts have not changed since the tool read them. If another save got in first, the call is refused with the store's own tag as the code, `TransactionConflictError`, and nothing is written: read the subject again and decide from what you see. `create_entity` handles that case itself by trying up to three times, and answers `Conflict` if every try loses. And because the Console passes store failures through by their tag, a save whose outcome is unknown on the Datomic store arrives as the code `WriteError`. It is not the only code that can follow a write, though. Several write tools commit first and then read the result back or check it, and that later step can fail with a read error, a gateway code or `RemovalUnavailable` after the change has been committed. So after any error from a write tool whose outcome you are not sure of, check the journal, or the operation's receipt, before you send it again.
+Pass the position from your earlier read as `expectedPosition`. If the relevant record changed, the tool returns `StaleSave` and writes nothing. Without a position, a fact edit still guards the record it reads while preparing the save. If a concurrent writer moves it before the commit, the store can return `TransactionConflictError`. The numbered creation tools retry the allocation up to three times when no position is supplied. Once a write is acknowledged, the tool returns its receipt even if a later verification read fails.
 
 ### Every code the Console tools return
 
-The table lists the codes by where they come from. The first rows are the server's own checks, which are the only ones with a status other than 400. As in the API's table, read the "Written?" column first. It describes the tool's save. A write tool that has already committed can still fail afterwards while it reads its result back, with one of the read or gateway codes below, so for a write tool any code other than a definite refusal of the input means you have to look. The table lists the common codes; a tool can also return its own code or a gateway's code from the operation it ran, and the server answers HTTP 500 if something fails outside a tool.
+The table lists the codes by where they come from. The first rows are the server's own checks, which are the only ones with a status other than 400. As in the API's table, read the "Written?" column first. It describes the tool's save. A write tool may report a transport failure while the commit is still in flight. Use the command ID to check for its receipt. The table lists the common codes; a tool can also return its own code or a gateway's code from the operation it ran, and the server answers HTTP 500 if something fails outside a tool.
 
 | HTTP | Code                       | Why it happens                                                                                                                                                     | Written?    | What to do                                                                          |
 | ---- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | ----------------------------------------------------------------------------------- |
@@ -565,7 +559,7 @@ The table lists the codes by where they come from. The first rows are the server
 | 400  | `InvalidInput`             | An input is missing, malformed or not allowed with another one, or the body is over 1,048,576 characters as JavaScript counts them (UTF-16 code units, not bytes). | No          | Fix the input. The message names it.                                                |
 | 400  | `Error`                    | The body is not JSON.                                                                                                                                              | No          | Send valid JSON.                                                                    |
 | 400  | `UnknownAccount`           | The account is not in the database.                                                                                                                                | No          | Use an account from `list_accounts`.                                                |
-| 400  | `UnknownSubject`           | The subject number is outside the account's range.                                                                                                                 | No          | Use a number in the range the message gives.                                        |
+| 400  | `UnknownSubject`           | No subject has that number in the account.                                                                                                                         | No          | Use a number in the range the message gives.                                        |
 | 400  | `UnknownType`              | The entity type is not in the version `live` points at.                                                                                                            | No          | Define it with `define_entity_type`.                                                |
 | 400  | `UnknownRelease`           | The configuration version ID is not in this database.                                                                                                              | No          | Use an ID from `list_releases`.                                                     |
 | 400  | `NoRelease`                | No version is published yet, so `live` points at nothing.                                                                                                          | No          | Define an entity type first.                                                        |
@@ -575,8 +569,8 @@ The table lists the codes by where they come from. The first rows are the server
 | 400  | `AttributeTypeFixed`       | The attribute already exists with another value type.                                                                                                              | No          | Add a new attribute key.                                                            |
 | 400  | `InvalidAttribute`         | The attribute name or value does not fit the record being changed.                                                                                                 | No          | Read the message. It says which rule applies.                                       |
 | 400  | `InvalidValue`             | A value does not match its tag or the SDK value domain.                                                                                                            | No          | Check the value and its type.                                                       |
-| 400  | `UnknownReference`         | `create_entity` names a referenced entity that has no current facts.                                                                                               | No          | Check the entity ID.                                                                |
-| 400  | `ReferenceTargetMismatch`  | `create_entity` names a referenced entity of another type.                                                                                                         | No          | Point the reference at an entity of the declared type.                              |
+| 400  | `UnknownReference`         | The referenced record has no facts at the write cut.                                                                                                               | No          | Check the entity ID.                                                                |
+| 400  | `ReferenceTargetMismatch`  | The referenced record has another type at the write cut.                                                                                                           | No          | Point the reference at an entity of the declared type.                              |
 | 400  | `NotAWorkingCopy`          | The tool changes data and this connection does not allow changes.                                                                                                  | No          | Connect to the playground.                                                          |
 | 400  | `NothingToCorrect`         | The field had no value on the correction date.                                                                                                                     | No          | Check the date with `field_history`.                                                |
 | 400  | `NothingToRetire`          | The field has no current value.                                                                                                                                    | No          | Nothing to do.                                                                      |

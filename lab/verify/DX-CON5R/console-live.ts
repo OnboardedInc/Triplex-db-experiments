@@ -62,6 +62,16 @@ async function runCases(file: string, api: string, out: string, head: string) {
   const account = "process-proof";
   const validAt = demo.validNow();
   try {
+    const removal = connection.playground?.removalExample;
+    assert(removal?.position !== undefined);
+    await assert.rejects(
+      run(demo, "remove_on_request", {
+        account: removal.account,
+        subject: removal.subject,
+        expectedPosition: removal.position,
+      }),
+      (error) => errorOf(error).error.code === "StaleSave",
+    );
     const accountRace = await race(file, "create_account", [
       { account, name: "Process One", commandId: "console-proof-account-one" },
       { account, name: "Process Two", commandId: "console-proof-account-two" },

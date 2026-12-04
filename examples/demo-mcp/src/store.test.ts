@@ -530,7 +530,7 @@ for (const attribute of [
 function workingPlayground() {
   const scope = '["triplex-scope-v1","test","test","console-unit",0]';
   const validAt = Date.UTC(2020, 1, 11);
-  const url = "http://127.0.0.1:1";
+  const url = "http://.:1";
   const demo = new Demo({
     version: "triplex-demo-connection/2",
     kind: "toy",

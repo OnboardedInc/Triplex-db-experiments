@@ -144,7 +144,7 @@ export const actions = {
     title: "Remove the protected example",
     description:
       "Remove the invented protected value listed in accounts.removalExample and read its marker at the original cut.",
-    schema: object(subject),
+    schema: object({ ...subject, expectedPosition: position }, ["accountId", "subjectId"]),
   },
   native: {
     title: "Run Datomic Datalog",
