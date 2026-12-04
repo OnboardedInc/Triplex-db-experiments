@@ -1404,3 +1404,7 @@ Decisions in it: the noun is "version" (not "release"); the verb for making a ve
 6. we already have one I think because i've put other things behind oauth from wrangler, like the compliance.build website"
 
 (1 the docs' voice; 2 rewrite Troubleshooting and Measured results in the guide's voice; 3 rename the page "Release profile" to "0.1 runtime settings"; 5 the eight naming questions are not sent to Ben; 6 Google sign-in for the docs: he believes an OAuth client already exists.)
+
+## 2026-12-04 (about 22:10 EST on 2026-12-03 by the Mac's clock): Sam, verbatim
+
+"also I feel like the triplex console should be updated as well based on the new docs, its not clear enough and easy enough to play with and understand what the hell you're using in the playground, like have a fable agent look at the docs and then look up what a best-in-class but still simple, lovable, and complete playground would be and what data needs to be in the playground for it to be good. Like I don't know what the queries are for, I don't know what a "wide" account is, there are no custom entities by default (which is weird? isn't everything supposed to be a custom entity?) etc.also how can you start that session as it's own child session I can see in claude code desktop app?"
