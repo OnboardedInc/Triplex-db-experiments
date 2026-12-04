@@ -1517,13 +1517,23 @@ export class Demo {
           .map((c) => accountOfId(c.entityId))
           .filter((a): a is string => a !== null && !reservedPlaygroundAccount(a)),
       );
+      const internal = tx?.changes.some((change) => {
+        const account = accountOfId(change.entityId);
+        return (
+          account !== null &&
+          reservedPlaygroundAccount(account) &&
+          ![...accounts].some((name) => change.entityId === directoryEntryId(name))
+        );
+      });
       const found =
         tx &&
+        !internal &&
         (declaredAccount === undefined
           ? accounts.size <= 1
           : accounts.size === 1 && accounts.has(declaredAccount));
       return {
         found: Boolean(found),
+        ...(declaredAccount === undefined ? {} : { account: declaredAccount }),
         receipt: found
           ? {
               commandId,

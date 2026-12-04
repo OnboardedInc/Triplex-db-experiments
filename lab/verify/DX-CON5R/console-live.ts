@@ -44,7 +44,7 @@ async function race(file: string, name: string, inputs: object[]) {
   const ready = children.map((child) => once(child, "message"));
   const exited = children.map((child) => once(child, "exit"));
   try {
-    for (const msg of await Promise.all(ready)) assert.deepEqual(msg, ["ready"]);
+    for (const [message] of await Promise.all(ready)) assert.equal(message, "ready");
     const replies = children.map((child) => once(child, "message"));
     for (const child of children) child.send("commit");
     const results = await Promise.all(replies);
@@ -80,10 +80,15 @@ async function runCases(file: string, api: string, out: string, head: string) {
     assert.equal(accountReplies.length, 1);
     assert.equal(accountRace.find((r) => r.error)?.error?.code, "AlreadyExists");
     const receipt = accountReplies[0]!.reply!.receipt;
-    assert.equal(
-      (await demo.lookupReceipt(receipt.commandId, account)).receipt?.txId,
-      receipt.txId,
-    );
+    const lookedUp = await run(demo, "change_feed", { commandId: receipt.commandId, account });
+    assert.deepEqual(lookedUp.receipt, { ...receipt, configSnapshot: null });
+    assert(!Object.hasOwn(lookedUp, "changes"));
+    assert.equal(new URL(lookedUp.consoleUrl).searchParams.get("account"), account);
+    const other = await run(demo, "change_feed", {
+      commandId: receipt.commandId,
+      account: "deep-1",
+    });
+    assert.equal(other.receipt, null);
     const subjectRace = await race(file, "create_subject", [
       { account, name: "Process One", status: "Active" },
       { account, name: "Process Two", status: "Review" },

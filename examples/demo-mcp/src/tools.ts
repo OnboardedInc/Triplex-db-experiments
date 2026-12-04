@@ -912,7 +912,7 @@ export const tools: Tool[] = [
       "Show the last changes the assistant made.",
     ],
     description:
-      "The committed transactions after a position, in order, with every change (assert or retract, entity, attribute, value, valid time), the actor, the command ID and the configuration version that governed the write. Optionally one account's changes or one actor's. Pass the returned next as after to continue; waitMs long-polls for new transactions. With entity, that entity's transactions newest first. With summary, who changed since after: the subjects changed with transaction and fact counts and how many transactions were read (at most 10 pages of 1,000).",
+      "The committed transactions after a position, in order, with every change (assert or retract, entity, attribute, value, valid time), the actor, the command ID and the configuration version that governed the write. Optionally one account's changes or one actor's. Pass the returned next as after to continue; waitMs long-polls for new transactions. With entity, that entity's transactions newest first. With summary, who changed since after: the subjects changed with transaction and fact counts and how many transactions were read (at most 10 pages of 1,000). With commandId, look up one receipt without returning fact values.",
     input: {
       commandId: writeOptions.commandId.describe("Look up a durable Console receipt by command ID"),
       after: z
@@ -965,7 +965,10 @@ export const tools: Tool[] = [
       a.entity
         ? routes.entity(a.entity, { tab: "journal" })
         : routes.journal({
-            after: out["after"] as number,
+            after:
+              a.commandId !== undefined && out["found"]
+                ? Math.max(0, Number(out["position"]) - 1)
+                : (out["after"] as number),
             account: a.account === undefined ? undefined : String(out["account"]),
             actor: a.actor,
             summary: a.summary ? 1 : undefined,
