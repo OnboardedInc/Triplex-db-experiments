@@ -50,7 +50,13 @@ function TabsList({
   );
 }
 
-function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
+// [DX-CON4] Why: tabs own the state that highlights their selected control.
+// Rejected: passing the tooltip's state through (it overrides the active tab state).
+function TabsTrigger({
+  className,
+  "data-state": _tooltipState,
+  ...props
+}: React.ComponentProps<typeof TabsPrimitive.Trigger> & { "data-state"?: string }) {
   return (
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"

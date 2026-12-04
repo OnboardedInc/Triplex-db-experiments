@@ -41,6 +41,7 @@ import { PageTitle } from "@/components/console/layout";
 import { ErrorAlert, Refused } from "@/components/console/states";
 import { callTool, ToolError, type Answer, type CatalogueTool, type JsonSchema } from "@/lib/api";
 import { REGISTER_COMMAND, useCatalogue, useDefaults } from "@/lib/catalogue";
+import { Term } from "@/components/console/term";
 import { cn } from "@/lib/utils";
 
 type Recorded = {
@@ -146,7 +147,9 @@ function TryIt({
     const v: Record<string, unknown> = {};
     const t: Record<string, string> = {};
     for (const [k, s] of Object.entries(props)) {
-      const init = initialValue(k, s, defaults);
+      const init = tool.exampleInput
+        ? (tool.exampleInput[k] ?? s.default)
+        : initialValue(k, s, defaults);
       v[k] = init;
       const c = controlOf(s);
       t[k] =
@@ -237,7 +240,9 @@ function TryIt({
             reason={
               tool.name === "remove_on_request"
                 ? "It removes the value from the separate protected example and returns a receipt."
-                : "It commits a real change on the working copy, with actor console. It appears in the Journal."
+                : tool.exampleInput
+                  ? "This saves a real change in your local playground."
+                  : "It commits a real change on the working copy, with actor console. It appears in the Journal."
             }
           />
         )}
@@ -383,6 +388,9 @@ function ToolRow({
               <div>
                 <div className="text-muted-foreground text-xs">What it does</div>
                 <p>{tool.description}</p>
+                {tool.exampleInput && tool.name === "remove_on_request" && (
+                  <Term term="protected field" />
+                )}
                 {tool.unavailable && <p>{tool.unavailable}</p>}
               </div>
               <div>
@@ -421,8 +429,20 @@ function ToolRow({
               <div>
                 <div className="text-muted-foreground text-xs">Returns</div>
                 <p className="text-xs">
-                  The answer above, with position, timing (serverMs, roundTripMs, requests, calls),
-                  database and consoleUrl.
+                  {tool.exampleInput ? (
+                    <>
+                      The answer includes its <Term term="position" /> and a Console link when
+                      available.
+                      {tool.changes && (
+                        <>
+                          {" "}
+                          A save can include a <Term term="receipt" />.
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    "The answer above, with position, timing (serverMs, roundTripMs, requests, calls), database and consoleUrl."
+                  )}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -439,7 +459,7 @@ function ToolRow({
                 </Button>
                 <CopyButton text={tool.sentences[0] ?? tool.name} label="Copy sentence" />
               </div>
-              {!tool.example && recorded?.tools[tool.name] ? (
+              {tool.exampleInput ? null : !tool.example && recorded?.tools[tool.name] ? (
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <Badge variant="outline">Recorded</Badge>
@@ -497,12 +517,13 @@ export function AssistantPage() {
       .map((g) => ({ group: g, tools: c.tools.filter((t) => t.group === g) }))
       .filter((g) => g.tools.length);
   }, [catalogue.data]);
+  const playground = Boolean(catalogue.data?.tools.some((tool) => tool.exampleInput));
   const total = catalogue.data?.tools.length ?? 0;
   const changing = catalogue.data?.tools.filter((t) => t.changes).length ?? 0;
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <PageTitle
-        title="Ask your assistant"
+        title={playground ? <Term term="Ask your assistant" /> : "Ask your assistant"}
         actions={
           <CopyButton
             text={catalogue.data?.register ?? REGISTER_COMMAND}
@@ -510,10 +531,17 @@ export function AssistantPage() {
           />
         }
       >
-        The MCP server <span className="font-mono">{catalogue.data?.server ?? "triplex-demo"}</span>{" "}
-        gives an assistant the same {total || ""} functions this console uses. Changes are real
-        commits on the working copy; they appear in the Journal with actor "assistant".{" "}
-        {changing ? `${changing} of ${total} change data.` : ""}
+        {playground ? (
+          "Try the same requests an agent can make to your playground."
+        ) : (
+          <>
+            The MCP server{" "}
+            <span className="font-mono">{catalogue.data?.server ?? "triplex-demo"}</span> gives an
+            assistant the same {total || ""} functions this console uses. Changes are real commits
+            on the working copy; they appear in the Journal with actor "assistant".{" "}
+            {changing ? `${changing} of ${total} change data.` : ""}
+          </>
+        )}
       </PageTitle>
       <p className="text-muted-foreground text-xs">
         Register it from the repository root:{" "}

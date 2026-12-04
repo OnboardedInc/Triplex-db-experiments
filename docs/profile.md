@@ -1,4 +1,4 @@
-# Release profile
+# 0.1 runtime settings
 
 Triplex 0.1 uses one Datomic database for all accounts, backed by PostgreSQL with synchronous commit on. Synchronous commit makes PostgreSQL wait for the commit record to reach durable storage before acknowledging it. A profile is the set of settings that run together, such as the writer's commit mode and the read gateway's cache size. The processes are described in [Architecture](/architecture).
 

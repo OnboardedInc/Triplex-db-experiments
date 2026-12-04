@@ -42,7 +42,7 @@ import { ErrorAlert, NotInCatalogue, Refused } from "@/components/console/states
 import type { EntityFormInit } from "@/components/console/sheets-context";
 import { useTool, useToolMutation } from "@/hooks/use-tool";
 import { ToolError } from "@/lib/api";
-import { useConnection, useDefaults, useTools } from "@/lib/catalogue";
+import { accountDescription, useConnection, useDefaults, useTools } from "@/lib/catalogue";
 import { kebab, useTypes } from "@/lib/config";
 import { json, shortId } from "@/lib/format";
 import { receiptToast } from "@/lib/receipt";
@@ -99,6 +99,7 @@ function RefPicker({
               {connection?.roster.map((x) => (
                 <SelectItem key={x.account} value={x.account}>
                   {x.account}
+                  {connection?.playground && ` · ${accountDescription(x)}`}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -431,6 +432,7 @@ export function EntityFormSheet({
                       {roster.map((r) => (
                         <SelectItem key={r.account} value={r.account}>
                           {r.account}
+                          {connection?.playground && ` · ${accountDescription(r)}`}
                         </SelectItem>
                       ))}
                     </SelectContent>

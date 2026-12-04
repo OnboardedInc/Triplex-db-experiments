@@ -6,16 +6,28 @@
 // Rejected: a second list of tools here (it drifted from the inspector page's list in the first demo).
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { playgroundToolExamples } from "./playground-examples.ts";
+import { loadConnection } from "./store.ts";
 import { annotations, errorOf, runTool, toJson, tools } from "./tools.ts";
 
 const server = new McpServer({ name: "triplex-demo", version: "0.2.0" });
+
+const examples = (() => {
+  try {
+    return playgroundToolExamples(loadConnection());
+  } catch {
+    return {};
+  }
+})();
 
 for (const t of tools)
   server.registerTool(
     t.name,
     {
       title: t.title,
-      description: t.description,
+      description:
+        (examples as ReturnType<typeof playgroundToolExamples>)[t.name]?.description ??
+        t.description,
       inputSchema: t.input,
       annotations: annotations(t),
     },

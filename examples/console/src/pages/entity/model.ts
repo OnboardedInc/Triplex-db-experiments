@@ -62,15 +62,17 @@ export function useEntityRead(target: Target | null, asSubject: boolean) {
   const viaEntity = tools.has("read_entity");
   const viaSubject = !viaEntity && target?.account !== undefined && target.subject !== undefined;
   const subjectBasis = tools.accepts("read_subject", "basis");
+  // [DX-CON4] Why: History and Both time axes use these facts to choose their own inputs.
+  // Rejected: using the previous subject's facts while the selected subject loads.
   const entityQ = useTool<ReadEntity>(
     "read_entity",
     { entity: target?.entity, basis: b, asSubject: asSubject || undefined },
-    { enabled: Boolean(target) && viaEntity, keepPrevious: true },
+    { enabled: Boolean(target) && viaEntity },
   );
   const subjectQ = useTool<ReadSubject>(
     "read_subject",
     { account: target?.account, subject: target?.subject, basis: subjectBasis ? b : undefined },
-    { enabled: Boolean(target) && viaSubject, keepPrevious: true },
+    { enabled: Boolean(target) && viaSubject },
   );
   const q = viaEntity ? entityQ : subjectQ;
   const ns = target?.account ? `acct/${target.account}/` : "";

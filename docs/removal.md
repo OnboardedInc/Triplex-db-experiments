@@ -414,7 +414,7 @@ $ api erase '{"accountId":"deep-1","subjectId":"acct/deep-1/pl:00000002"}' | jq 
 
 That is HTTP 400, and nothing was removed. If the playground could not set up the example database at startup, `erase` answers HTTP 503 `ErasureUnavailable` instead, and `accounts` has no `removalExample`.
 
-In the Console, the `remove_on_request` tool runs the same example: open it in **Ask your assistant**, choose **Try it here**, and enter account `deep-1` and subject `1`. Calling it from the shell with the `tool` helper does not work, and on purpose:
+In the Console, the `remove_on_request` tool runs the same example. Open it in **Ask your assistant**, choose **Try it here**, and enter account `deep-1` and subject `1`. If you supply `expectedPosition`, the tool checks the example's recorded position before requesting removal of its fixed assertion. Expected-position removal for arbitrary records is unavailable. The shell's `tool` helper gets this refusal:
 
 ```console
 $ tool remove_on_request '{"account":"deep-1","subject":2}' | jq -c '.error'

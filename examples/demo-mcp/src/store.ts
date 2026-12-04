@@ -59,6 +59,7 @@ import {
   reservedPlaygroundAccount,
   validPlaygroundAccount,
 } from "./playground-accounts.ts";
+import { historyDefault } from "./history-default.ts";
 import { DemoError } from "./errors.ts";
 import { GuardedClient } from "./guard.ts";
 
@@ -70,6 +71,17 @@ export type Connection = {
   kind: "1b" | "toy";
   playground?: {
     validAt: number;
+    earlyAt?: number;
+    policyRun?: {
+      ref: string;
+      versionId: string;
+      label: string;
+      account: string;
+      position: number;
+      written: number;
+      total: number;
+      state: string;
+    };
     actionUrl?: string;
     removalExample?: { account: string; subject: number; subjectId: string; position?: number };
   };
@@ -84,7 +96,13 @@ export type Connection = {
   headAtBringUp: number;
   physicalTAtBringUp: number;
   sealed: { head: number; physicalT: number; records: number };
-  roster: { account: string; namespace: string; firstSubject: number; subjects: number }[];
+  roster: {
+    account: string;
+    namespace: string;
+    firstSubject: number;
+    subjects: number;
+    recordsPerSubject?: number;
+  }[];
   clocks: Record<string, unknown> | null;
   /** Latest record time a fresh peer read at bring-up (the database's own record clock). */
   lastRecordedAtBringUp?: number | null;
@@ -896,15 +914,16 @@ export class Demo {
       const subjects = roster.reduce((n, r) => n + r.subjects, 0);
       return {
         kind: c.playground
-          ? "the playground database (working copy)"
+          ? "the local playground database"
           : c.kind === "1b"
             ? "the sealed 1 billion record database (working copy)"
             : "the toy database (working copy)",
         database: c.database,
         accounts: roster.length,
         subjects,
-        subjectsAre:
-          "worker records: in this test data each subject is one worker with a profile, placements, tasks, subtasks and files",
+        subjectsAre: c.playground
+          ? "Example worker records grouped by account"
+          : "worker records: in this test data each subject is one worker with a profile, placements, tasks, subtasks and files",
         recordsAtBringUp: c.recordsAtBringUp,
         recordsAtSeal: c.sealed.records,
         sealedHead: c.sealed.head,
@@ -917,7 +936,9 @@ export class Demo {
           lastAtBringUp: iso(
             c.lastRecordedAtBringUp ?? Number(c.clocks?.["lastRecordedAt"] ?? NaN),
           ),
-          note: "Record time is the store's own clock. The aging loader ran it about a year ahead of wall time; dates for the 'believed then' view must fall inside this range. New saves are recorded after the last one.",
+          note: c.playground
+            ? "Record time is when each save was recorded."
+            : "Record time is the store's own clock. The aging loader ran it about a year ahead of wall time; dates for the 'believed then' view must fall inside this range. New saves are recorded after the last one.",
         },
         compatibility: c.loaderPositionRows ? compatibilityNote : null,
         workingCopy: c.workingCopy,
@@ -926,7 +947,7 @@ export class Demo {
         serverReadyAt: c.readyAt ?? null,
         memory: c.memory ?? null,
         note: c.playground
-          ? "The playground count covers initial facts seeded during this run."
+          ? "The fact count is from when the playground loaded."
           : "Records are Datomic datoms counted by a fresh peer at bring-up (db-stats). Each save after that adds a few dozen.",
         position,
       };
@@ -962,13 +983,18 @@ export class Demo {
           })
         : undefined;
       return {
-        source: checkDirectories
-          ? "the sealed roster, with each account's directory entity read live at this position"
-          : "the sealed roster checked at bring-up (pass checkDirectories to read each account's directory entity live)",
+        source: this.connection.playground
+          ? checkDirectories
+            ? "Playground accounts, with directories checked at this position"
+            : "Accounts loaded in the playground"
+          : checkDirectories
+            ? "the sealed roster, with each account's directory entity read live at this position"
+            : "the sealed roster checked at bring-up (pass checkDirectories to read each account's directory entity live)",
         accounts: this.connection.roster.map((r) => ({
           account: r.account,
           namespace: r.namespace,
           subjects: r.subjects,
+          ...(r.recordsPerSubject === undefined ? {} : { recordsPerSubject: r.recordsPerSubject }),
           subjectNumbers: `${r.firstSubject} to ${r.firstSubject + r.subjects - 1}`,
           ...(rows
             ? {
@@ -1201,7 +1227,7 @@ export class Demo {
    * row the position and clock of the transaction that retired it); it filters to one attribute only afterwards. So the
    * cost follows how often the entity was saved, not the size of the database: entityHistoryRows says how many rows it read.
    */
-  fieldHistory(t: Target, attribute: string, limit = 40, basis?: ReadCut) {
+  fieldHistory(t: Target, attribute: string, limit = 40, basis?: ReadCut, chooseChanged = false) {
     return this.measure(async () => {
       const e = { entity: t.entity, account: t.account, subjectNumber: t.subjectNumber };
       const position = basis?.recordedPosition ?? (await this.head()).position;
@@ -1211,8 +1237,10 @@ export class Demo {
         history: true,
         basis: readBasis,
       });
+      const comparison = chooseChanged ? historyDefault(rows, readBasis.validAt) : undefined;
+      const field = comparison?.attribute ?? attribute;
       const entries = rows
-        .filter((r) => r.attribute === attribute)
+        .filter((r) => r.attribute === field)
         .map((r) => ({
           value: readValue(r),
           type: r.value_type,
@@ -1235,12 +1263,27 @@ export class Demo {
         account: e.account,
         subject: e.subjectNumber,
         entity: e.entity,
-        attribute,
+        attribute: field,
+        ...(comparison ? { comparison } : {}),
         totalRows: entries.length,
         rowsAfterFirst: Math.max(0, entries.length - 1),
+        // [DX-CON4] Why: count the first save and retractions in the playground caption.
+        // Rejected: changing savesOfThisField, which existing callers read as later saves.
+        ...(this.connection.playground
+          ? {
+              fieldSaveCount: new Set(
+                entries.flatMap((row) =>
+                  row.retiredPosition == null
+                    ? [row.recordedPosition]
+                    : [row.recordedPosition, row.retiredPosition],
+                ),
+              ).size,
+            }
+          : {}),
         savesOfThisField: Math.max(0, new Set(entries.map((r) => r.recordedPosition)).size - 1),
-        rowsAfterFirstNote:
-          "one per loader save of this field; a demo save adds two (the old value closed at the save, and the new value)",
+        rowsAfterFirstNote: this.connection.playground
+          ? "A save can add a row ending the old value and another row starting the new value."
+          : "one per loader save of this field; a demo save adds two (the old value closed at the save, and the new value)",
         entityHistoryRows: rows.length,
         rowsShown:
           entries.length > shown
@@ -1665,7 +1708,13 @@ export class Demo {
     const account = accountOfId(entity);
     if (!account || reservedPlaygroundAccount(account) || entity.includes("/console/"))
       throw new DemoError("Reserved", "Writes must name a record in an ordinary account");
-    await this.account(account);
+    // [DX-CON5] Why: a record ID names the literal namespace that will be written.
+    // Rejected: resolving the prefix as a selector (a numeric selector can name a different account).
+    if (
+      /^\d+$/.test(account) ||
+      !(await this.accountDirectory()).some((r) => r.account === account)
+    )
+      throw new DemoError("UnknownAccount", `No account has the key ${account}`);
     return account;
   }
 

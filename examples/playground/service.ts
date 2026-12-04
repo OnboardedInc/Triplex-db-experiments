@@ -1299,4 +1299,19 @@ export class Playground {
     this.writer.close();
     this.reader.close();
   }
+
+  consolePolicyRun() {
+    const run = this.releases.get(String(this.firstRelease?.["policyRunId"]));
+    if (!run) return undefined;
+    return {
+      ref: "playground-" + run.account.id,
+      versionId: run.id.slice(0, -String(run.receipt.position).length - 1),
+      label: run.policy.label,
+      account: run.account.id,
+      position: run.receipt.position,
+      written: run.written,
+      total: run.account.count,
+      state: run.state,
+    };
+  }
 }

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { fork } from "node:child_process";
 import { once } from "node:events";
 import { writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Demo, loadConnection } from "../../../examples/demo-mcp/src/store.ts";
 import { registerPlaygroundAccount } from "../../../examples/demo-mcp/src/playground-accounts.ts";
@@ -15,16 +16,27 @@ const run = (demo: Demo, name: string, input: object): Promise<Reply> =>
 async function worker(file: string, name: string, input: object) {
   const demo = new Demo(loadConnection(file));
   const transact = demo.transact.bind(demo);
+  const submit = demo.writer.transact.bind(demo.writer);
   let first = true;
-  demo.transact = async (ops, meta) => {
+  const barrier = async () => {
     if (first) {
       first = false;
       const released = once(process, "message");
       process.send?.("ready");
       await released;
     }
-    return transact(ops, meta);
   };
+  if (name === "move_live") {
+    demo.writer.transact = async (...args) => {
+      await barrier();
+      return submit(...args);
+    };
+  } else {
+    demo.transact = async (ops, meta) => {
+      await barrier();
+      return transact(ops, meta);
+    };
+  }
   try {
     const reply = await run(demo, name, input);
     process.send?.({ reply });
@@ -52,6 +64,74 @@ async function race(file: string, name: string, inputs: object[]) {
     return results.map(([result]) => result as { reply?: Reply; error?: { code: string } });
   } finally {
     for (const child of children) if (child.exitCode === null) child.kill();
+  }
+}
+
+async function firstPublication(demo: Demo, out: string) {
+  const scope = JSON.stringify([
+    "triplex-scope-v1",
+    "test",
+    "test",
+    `console-publication-${randomUUID()}`,
+    0,
+  ]);
+  const { db, created } = await demo.writer.create(scope, "lean", true, 30_000);
+  assert(created);
+  const connection = {
+    ...demo.connection,
+    scope,
+    database: db,
+    playground: { validAt: demo.validNow() },
+    sealed: { head: 0, physicalT: 0, records: 0 },
+  };
+  const file = join(dirname(out), "first-publication-connection.json");
+  await writeFile(file, JSON.stringify(connection), { flag: "wx", mode: 0o600 });
+  const empty = new Demo(connection);
+  try {
+    const ids = [];
+    for (const name of ["FirstVersion", "SecondVersion"]) {
+      const version = await run(empty, "define_entity_type", {
+        name,
+        attributes: [{ key: ":case/name", valueType: "text" }],
+        moveLive: false,
+      });
+      assert(version.receipt && version.liveReceipt === null);
+      ids.push(version.release.id);
+    }
+    assert.notEqual(ids[0], ids[1]);
+    const before = await run(empty, "list_releases", {});
+    assert.equal(before.refs.live, null);
+    const results = await race(
+      file,
+      "move_live",
+      ids.map((versionId) => ({ versionId })),
+    );
+    const winners = results.flatMap((result) => (result.reply ? [result.reply] : []));
+    assert.equal(winners.length, 1);
+    const [winner] = winners;
+    assert(winner);
+    const loser = results.find((result) => result.error);
+    assert.equal(loser?.error?.code, "ConfigurationMoved");
+    assert.equal(winner.position, before.position + 1);
+    assert.equal(winner.receipt.position, winner.position);
+    assert(ids.includes(winner.after.id));
+    empty.readFloor.raise(winner.position);
+    const after = await run(empty, "list_releases", {});
+    assert.equal(after.database.id, db);
+    assert.equal(after.refs.live.id, winner.after.id);
+    assert.equal(after.position, winner.position);
+    console.log(
+      "Two first publications yielded one committed default ref and one ConfigurationMoved refusal",
+    );
+    return {
+      database: db,
+      before: before.position,
+      winner: winner.after.id,
+      position: winner.position,
+      refusal: loser?.error?.code,
+    };
+  } finally {
+    empty.close();
   }
 }
 
@@ -128,6 +208,7 @@ async function runCases(file: string, api: string, out: string, head: string) {
     console.log(
       "SDK registration and seeded-account subject enumeration read back at live positions",
     );
+    const publication = await firstPublication(demo, out);
 
     const scope = JSON.stringify([
       "triplex-scope-v1",
@@ -218,6 +299,7 @@ async function runCases(file: string, api: string, out: string, head: string) {
             splitPosition: split.position,
             removalPosition: erased.position,
             removedRows: history.rows.length,
+            publication,
             refusal,
           },
           null,

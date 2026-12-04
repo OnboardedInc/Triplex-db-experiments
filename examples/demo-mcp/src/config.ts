@@ -63,7 +63,7 @@ const one = (rows: readonly TripleRow[], entity: string, attribute: string) =>
     .sort((a, b) => b.recorded_at - a.recorded_at || b.id.localeCompare(a.id))[0];
 
 export type Discovery = {
-  refs: Partial<Record<(typeof REFS)[number], string>>;
+  refs: Partial<Record<string, string>> & { test?: string; live?: string };
   ids: ConfigIds;
   /** Batched entity reads this discovery made (0 when the refs had not moved). */
   reads: number;
@@ -72,6 +72,14 @@ export type Discovery = {
 
 export const tagOf = (error: unknown): string | undefined =>
   (error as { _tag?: string })?._tag ?? (error as { cause?: { _tag?: string } })?.cause?._tag;
+
+const configurationConflict = (write: WriteOptions) =>
+  write.expectedPosition === undefined
+    ? new DemoError(
+        "ConfigurationMoved",
+        "A version pointer changed. Read the versions before retrying.",
+      )
+    : staleSave();
 
 const configWrite = new AsyncLocalStorage<{
   commandId: string;
@@ -84,6 +92,7 @@ export class Config {
   readonly db: string;
   private readonly scope: string;
   private readonly rt: Rt;
+  private readonly loadedRef: string | undefined;
   private seen: Discovery | undefined;
   private known = {
     snapshots: new Map<
@@ -100,10 +109,12 @@ export class Config {
     scope: string,
     db: string,
     layout: "legacy" | "lean" = "lean",
+    loadedRef?: string,
   ) {
     this.client = client;
     this.db = db;
     this.scope = scope;
+    this.loadedRef = loadedRef;
     const definition = Runtime.define({
       name: "datomic",
       storage: consoleStorage(client, scope, { layout, serverRecordTime: true }),
@@ -172,9 +183,11 @@ export class Config {
     return this.exclusive(() => this.discoverNow(force));
   }
   private async discoverNow(force = false): Promise<Discovery> {
-    const refRows = await this.read(REFS.map((r) => id.ref(r)));
+    // [DX-CON4] Why: discover the playground version at its own ref. Rejected: writing live or test on startup (it changes the fixture and implies publication).
+    const names = this.loadedRef ? [...REFS, this.loadedRef] : REFS;
+    const refRows = await this.read(names.map((r) => id.ref(r)));
     const refs: Discovery["refs"] = {};
-    for (const r of REFS) {
+    for (const r of names) {
       const target = one(refRows, id.ref(r), S.attribute.target)?.value_string;
       if (target) refs[r] = target;
     }
@@ -183,7 +196,9 @@ export class Config {
     let reads = 1;
     const k = this.known;
     // Snapshots: from each ref's target back through parentId, one batched read per level; known ones end the walk.
-    let level = [...new Set(Object.values(refs))].filter((e) => !k.snapshots.has(e));
+    let level = [...new Set(Object.values(refs))].filter(
+      (e): e is string => e !== undefined && !k.snapshots.has(e),
+    );
     while (level.length) {
       const rows = await this.read(level);
       reads++;
@@ -282,7 +297,7 @@ export class Config {
       "triplex.config-type": [...k.types].sort(),
       "triplex.config-revision": [...k.revisions].sort(),
       "triplex.config-snapshot": [...k.snapshots.keys()].sort(),
-      "triplex.config-ref": REFS.filter((r) => refs[r]).map((r) => id.ref(r)),
+      "triplex.config-ref": names.filter((r) => refs[r]).map((r) => id.ref(r)),
     };
     this.client.configIds = ids;
     this.seen = { refs, ids, reads, walked: true };
@@ -302,63 +317,54 @@ export class Config {
     label: string,
     refs: readonly ("live" | "test")[],
     write: WriteOptions,
+    observedPosition: number | undefined,
     work: () => Promise<A>,
   ) {
     const commandId = write.commandId ?? `console:${label}:${randomUUID()}`;
-    const preconditions: NonNullable<TransactionMeta["preconditions"]>[number][] = [];
-    let protectedWrite: { head: number; sequence: number } | undefined;
-    if (write.expectedPosition !== undefined) {
-      const expected = write.expectedPosition;
-      const head = Number((await this.client.basis(this.db)).position.v);
-      if (!Number.isSafeInteger(expected) || expected < 0 || expected > head)
-        throw new DemoError(
-          "InvalidInput",
-          "expectedPosition must name a committed position at or before the head",
-        );
-      const ids = refs.map((ref) => id.ref(ref));
-      const rows = await this.client.rows(this.db, {
-        entityIds: ids,
-        basis: { recordedPosition: expected },
-      });
-      const current = await this.client.rows(this.db, {
-        entityIds: ids,
-        basis: { recordedPosition: head },
-      });
+    const head = Number((await this.client.basis(this.db)).position.v);
+    const expected = write.expectedPosition ?? observedPosition ?? head;
+    if (!Number.isSafeInteger(expected) || expected < 0 || expected > head)
+      throw new DemoError(
+        "InvalidInput",
+        "expectedPosition must name a committed position at or before the head",
+      );
+    const ids = refs.map((ref) => id.ref(ref));
+    const read = (recordedPosition: number) =>
+      this.client.rows(this.db, { entityIds: ids, basis: { recordedPosition } });
+    const rows = await read(expected);
+    const idsAt = (facts: readonly TripleRow[], entity: string) =>
+      facts
+        .filter((r) => r.entity_id === entity)
+        .map((r) => r.id)
+        .sort();
+    if (expected !== head) {
+      const current = await read(head);
       if (
-        rows
-          .map((r) => r.id)
-          .sort()
-          .join() !==
-        current
-          .map((r) => r.id)
-          .sort()
-          .join()
+        ids.some(
+          (entity) =>
+            JSON.stringify(idsAt(rows, entity)) !== JSON.stringify(idsAt(current, entity)),
+        )
       )
-        throw staleSave();
-      const frontier = await this.client.erasureFrontier(this.db);
-      if (frontier.protected) protectedWrite = { head, sequence: frontier.seq };
-      else
-        for (const entity of ids)
-          preconditions.push({
-            _tag: "EntityState",
-            entityId: EntityId.make(entity),
-            tripleIds: rows.filter((r) => r.entity_id === entity).map((r) => TripleId.make(r.id)),
-          });
+        throw configurationConflict(write);
     }
+    const frontier = await this.client.erasureFrontier(this.db);
+    // [DX-CON5] Why: an empty ref is a state that the first publisher must hold through commit.
+    // Rejected: guarding only an existing ref's triple (two first publishers can observe its absence).
+    const preconditions: NonNullable<TransactionMeta["preconditions"]> = frontier.protected
+      ? []
+      : ids.map((entity) => ({
+          _tag: "EntityState",
+          entityId: EntityId.make(entity),
+          tripleIds: idsAt(rows, entity).map((triple) => TripleId.make(triple)),
+        }));
     const context: NonNullable<ReturnType<typeof configWrite.getStore>> = {
       commandId,
       preconditions,
     };
     try {
       const save = () => configWrite.run(context, work);
-      const result = protectedWrite
-        ? await atProtectedConsoleCut(
-            this.db,
-            this.scope,
-            protectedWrite.head,
-            protectedWrite.sequence,
-            save,
-          )
+      const result = frontier.protected
+        ? await atProtectedConsoleCut(this.db, this.scope, head, frontier.seq, save)
         : await save();
       if (!context.transaction)
         throw new DemoError("Inconsistent", "No configuration receipt was acknowledged");
@@ -373,7 +379,7 @@ export class Config {
         },
       };
     } catch (error) {
-      if (write.expectedPosition !== undefined && isConflict(error)) throw staleSave();
+      if (isConflict(error)) throw configurationConflict(write);
       throw error;
     }
   }
@@ -385,6 +391,7 @@ export class Config {
     basedOn?: string | null,
     write: WriteOptions = {},
     publish = false,
+    observedPosition?: number,
   ) {
     return this.exclusive(async () => {
       for (let attempt = 0; ; attempt++) {
@@ -393,17 +400,13 @@ export class Config {
           basedOn !== undefined &&
           (d.refs.test ?? null) !== (basedOn === null ? null : id.snapshot(basedOn))
         )
-          throw write.expectedPosition === undefined
-            ? new DemoError(
-                "ConfigurationMoved",
-                "Another version was created. Read the types again and retry.",
-              )
-            : staleSave();
+          throw configurationConflict(write);
         try {
           const { result, receipt } = await this.write(
             "version",
             publish ? ["test", "live"] : ["test"],
             write,
+            observedPosition,
             () =>
               this.run(
                 Effect.flatMap(ConfigStore.ConfigStore, (s) =>
@@ -413,12 +416,7 @@ export class Config {
           );
           return { ...result, receipt };
         } catch (error) {
-          if (
-            attempt === 0 &&
-            write.expectedPosition === undefined &&
-            (tagOf(error) === "CorruptConfigStoreError" || isConflict(error))
-          )
-            continue;
+          if (attempt === 0 && tagOf(error) === "CorruptConfigStoreError") continue;
           throw error;
         }
       }
@@ -426,22 +424,20 @@ export class Config {
   }
 
   /** Publish live and return the transaction captured on acknowledgement. */
-  moveLive(snapshotId: string, write: WriteOptions = {}) {
+  moveLive(snapshotId: string, write: WriteOptions = {}, observedPosition?: number) {
     return this.exclusive(async () => {
-      for (let attempt = 0; ; attempt++) {
-        await this.discoverNow(attempt > 0);
-        try {
-          const { result: snapshot, receipt } = await this.write("publish", ["live"], write, () =>
-            this.run(
-              Effect.flatMap(ConfigStore.ConfigStore, (s) => s.setRef("live", snapshotId as never)),
-            ),
-          );
-          return { snapshot, receipt };
-        } catch (error) {
-          if (attempt === 0 && write.expectedPosition === undefined && isConflict(error)) continue;
-          throw error;
-        }
-      }
+      await this.discoverNow();
+      const { result: snapshot, receipt } = await this.write(
+        "publish",
+        ["live"],
+        write,
+        observedPosition,
+        () =>
+          this.run(
+            Effect.flatMap(ConfigStore.ConfigStore, (s) => s.setRef("live", snapshotId as never)),
+          ),
+      );
+      return { snapshot, receipt };
     });
   }
 }

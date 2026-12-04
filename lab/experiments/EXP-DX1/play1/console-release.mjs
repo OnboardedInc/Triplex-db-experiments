@@ -25,7 +25,7 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
   assert.equal(connection.playground.actionUrl, api);
   const catalogueResponse = await fetch(consoleUrl + "/api/catalogue");
   assert.equal(catalogueResponse.status, 200);
-  /** @type {{name:string, unavailable?:string}[]} */
+  /** @type {{name:string, unavailable?:string, exampleInput?:Record<string, unknown>}[]} */
   const catalogue = (await catalogueResponse.json()).tools;
   const observed = new Map();
   /** @param {string} name @param {object} input @param {(body:any) => unknown} verify */
@@ -505,6 +505,42 @@ export async function openReleaseConsole({ api, consoleUrl, checkout, out, head 
         { flag: "wx" },
       );
       if (review.error) throw review.error;
+      // [DX-CON5] Why: execute the published inputs as-is after the fixed fixture assertions.
+      // Rejected: substituting test-only inputs for the examples shown to agents.
+      const examples = [];
+      for (const name of ["create_account", "create_subject"]) {
+        const input = catalogue.find((tool) => tool.name === name)?.exampleInput;
+        assert(input, name);
+        const response = await fetch(consoleUrl + "/api/tools/" + name, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: consoleUrl },
+          body: JSON.stringify(input),
+          signal: AbortSignal.timeout(30_000),
+        });
+        const answer = await response.json();
+        assert.equal(response.status, 200, name + ": " + JSON.stringify(answer.error));
+        assert.equal(answer.database.id, connection.database);
+        assert.equal(answer.account, input.account);
+        assert.equal(answer.receipt.position, answer.position);
+        assert.equal(answer.verification.status, "verified");
+        if (name === "create_account") assert.equal(answer.name, input.name);
+        else {
+          assert.equal(
+            answer.facts.find((fact) => fact.attribute === ":subject/name")?.value,
+            input.name,
+          );
+          assert.equal(
+            answer.facts.find((fact) => fact.attribute === ":subject/status")?.value,
+            input.status,
+          );
+        }
+        examples.push({ name, input, answer });
+      }
+      await writeFile(
+        join(out, "assistant-create-examples.json"),
+        JSON.stringify({ head, examples }, null, 2),
+        { flag: "wx" },
+      );
     },
   };
 }

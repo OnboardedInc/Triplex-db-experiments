@@ -427,12 +427,21 @@ export function runQuery(
       },
     );
     const consoleMs = performance.now() - c0;
+    // [DX-CON4] Why: record-time queries may read between two integer milliseconds.
+    // Rejected: using the envelope's head or rounding the timestamp to ISO milliseconds.
+    const recordedAt = b.wire.recordedAt;
+    const recorded =
+      recordedAt === undefined
+        ? `at position ${position}`
+        : Number.isInteger(recordedAt)
+          ? `as recorded at ${new Date(recordedAt).toISOString()}`
+          : `as recorded at ${recordedAt} milliseconds since epoch`;
     return {
       source: "subject" in input.from ? "one subject" : "several subjects",
       route:
         "pulled in one request, then evaluated in the console by Triplex's in-memory Datalog (KvTriples)",
       pulled,
-      summary: `${pulled["facts"]} facts in ${pulled["entities"]} entities pulled at position ${position}. Evaluated in the console in ${consoleMs.toFixed(2)} ms.`,
+      summary: `${pulled["facts"]} facts in ${pulled["entities"]} entities pulled ${recorded}. Evaluated in the console in ${consoleMs.toFixed(2)} ms.`,
       columns: columnsOf(q, evaluated.exact),
       ...page(evaluated.results, position),
       ...(evaluated.plan ? { plan: evaluated.plan } : {}),

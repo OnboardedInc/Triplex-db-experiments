@@ -85,11 +85,19 @@ const valueText = (v: unknown) =>
       ? JSON.stringify(v)
       : String(v);
 
+const playgroundDerivation = {
+  name: "subject-name",
+  note: "Find the saved fact that supplies this subject’s name at the selected cut.",
+  query: { find: ["?name"], where: [["?entity", ":subject/name", "?name"]] },
+  identity: ["?name"],
+};
+
 export function DerivationsTab({ target }: { target: Target }) {
   const { basis } = useBasis();
   const connection = useConnection().data;
-  const [chosen, setChosen] = useState(examples.derivations[0]!.name);
-  const ex = examples.derivations.find((d) => d.name === chosen) ?? examples.derivations[0]!;
+  const presets = connection?.playground ? [playgroundDerivation] : examples.derivations;
+  const [chosen, setChosen] = useState(presets[0]!.name);
+  const ex = presets.find((d) => d.name === chosen) ?? presets[0]!;
   const [text, setText] = useState(formatDatalog(ex.query));
   const [identity, setIdentity] = useState(ex.identity.join(", "));
   const [compare, setCompare] = useState(
@@ -161,7 +169,7 @@ export function DerivationsTab({ target }: { target: Target }) {
         <Select
           value={chosen}
           onValueChange={(name) => {
-            const d = examples.derivations.find((x) => x.name === name)!;
+            const d = presets.find((x) => x.name === name)!;
             setChosen(name);
             setText(formatDatalog(d.query));
             setIdentity(d.identity.join(", "));
@@ -172,7 +180,7 @@ export function DerivationsTab({ target }: { target: Target }) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {examples.derivations.map((d) => (
+            {presets.map((d) => (
               <SelectItem key={d.name} value={d.name} className="font-mono text-xs">
                 {d.name}
               </SelectItem>
@@ -187,14 +195,15 @@ export function DerivationsTab({ target }: { target: Target }) {
         />
         {answer?.derivation.pinnedTo && (
           <span className="text-muted-foreground text-xs">
-            pinned to configuration version{" "}
+            {connection?.playground ? "Using version" : "pinned to configuration version"}{" "}
             <span className="font-mono">{answer.derivation.pinnedTo.label}</span>
           </span>
         )}
       </div>
       <p className="text-muted-foreground text-xs">
-        {ex.note} Patterns, comparisons and not only: Triplex's provenance rejects rules, or and
-        aggregates.
+        {ex.note}
+        {!connection?.playground &&
+          " Patterns, comparisons and not only: Triplex's provenance rejects rules, or and aggregates."}
       </p>
       <CodeEditor value={text} onChange={setText} onRun={() => run(false)} minHeight="6rem" />
       <div className="flex flex-wrap items-center gap-2">

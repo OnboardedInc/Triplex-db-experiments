@@ -78,7 +78,7 @@ If you already know Triplex and need to look something up, start from what you a
 | Connecting a client or an agent             | [MCP client connections](/agents)                                                  |
 | Learning how the store works inside         | [Architecture](/architecture)                                                      |
 | Changing ports, data size or memory         | [Playground settings](/settings)                                                   |
-| Checking the settings Triplex 0.1 runs with | [Release profile](/profile)                                                        |
+| Checking the settings Triplex 0.1 runs with | [0.1 runtime settings](/profile)                                                   |
 | Checking what was measured and what was not | [Measured results and known limits](/current-state)                                |
 | Seeing what is planned after 0.1            | [Roadmap](/roadmap)                                                                |
 | Fixing a playground that did not start      | [Troubleshooting](/troubleshooting)                                                |

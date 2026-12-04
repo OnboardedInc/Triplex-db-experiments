@@ -17,7 +17,7 @@ import { Effect } from "effect";
 import { compile, snapshotFor, tagOf } from "./config.ts";
 import { directoryAttribute, directoryId } from "./playground-accounts.ts";
 import { DemoError } from "./errors.ts";
-import { configOf, kebab, setCreatedCounts } from "./releases.ts";
+import { loadedSnapshot, configOf, kebab, setCreatedCounts } from "./releases.ts";
 import {
   accountOfId,
   currentActor,
@@ -138,9 +138,10 @@ export function parseEntity(entity: string) {
   return m ? { account: m[1]!, prefix: m[2]!, number: Number(m[3]) } : undefined;
 }
 
-async function liveType(demo: Demo, typeName: string) {
+async function liveType(demo: Demo, typeName: string, readExampleSubject = false) {
   const { store } = await configOf(demo).load();
-  const live = snapshotFor(store, "live");
+  const live =
+    (readExampleSubject ? loadedSnapshot(demo, store) : undefined) ?? snapshotFor(store, "live");
   if (!live)
     throw new DemoError(
       "NoRelease",
@@ -153,7 +154,7 @@ async function liveType(demo: Demo, typeName: string) {
       "UnknownType",
       `${typeName} is not an entity type in the published configuration version ${live.label} (${compiled.entities.map((e) => e.entityType).join(", ")})`,
     );
-  if (typeName === "Subject")
+  if (typeName === "Subject" && !readExampleSubject)
     throw new DemoError(
       "Reserved",
       demo.connection.playground
@@ -292,7 +293,9 @@ async function checkReferences(
       ...t,
       checked:
         t.type === "Subject"
-          ? "exists at the requested cut"
+          ? demo.connection.playground
+            ? "The reference exists at the requested cut. Its Subject type is not checked."
+            : "exists at the requested cut (the bulk import did not tag its type)"
           : `holds ${t.type} facts at the requested cut`,
     };
   });
@@ -531,7 +534,11 @@ export function listEntities(
 ) {
   return demo.measure(async () => {
     const account = (await demo.account(input.account)).account;
-    const { descriptor } = await liveType(demo, input.type);
+    const { descriptor } = await liveType(
+      demo,
+      input.type,
+      Boolean(demo.connection.playground && input.type === "Subject"),
+    );
     const c = await counter(demo, account, input.type);
     const from = Math.max(0, input.from ?? 0);
     const count = Math.min(50, Math.max(1, input.count ?? 20));
@@ -562,7 +569,9 @@ export function listEntities(
       page: { from, count: ids.length, of: c.next },
       basis: b.words,
       readBasis: b.wire,
-      note: "Listed by entity number. This engine has no index by entity type (gap G2).",
+      note: demo.connection.playground
+        ? "Only records saved with this entity type are listed."
+        : "Listed by entity number. This engine has no index by entity type (gap G2).",
       position: b.position ?? (await demo.head()).position,
     };
   });
@@ -619,7 +628,9 @@ export function readEntity(
         ? {}
         : {
             kindFromId: parsed?.prefix ?? null,
-            note: "This record came from the bulk import, which did not tag records with a type; its ID prefix identifies the record family, such as task, profile or file.",
+            note: demo.connection.playground
+              ? "No entity type is recorded on these facts."
+              : "This record came from the bulk import, which did not tag records with a type; its ID prefix identifies the record family, such as task, profile or file.",
           }),
       account: accountOfId(entity),
       number: parsed?.number ?? null,

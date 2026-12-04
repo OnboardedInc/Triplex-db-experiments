@@ -65,7 +65,12 @@
                 <option>Active</option>
               </select></label
             >
-            <button id="publish">Apply policy to account</button>
+            <span class="policy-action">
+              <button id="publish" aria-describedby="policy-help">Apply policy to account</button>
+              <span id="policy-help" role="tooltip"
+                >Select a policy for the account and store one answer per subject.</span
+              >
+            </span>
             <p class="meta">
               Applying a policy selects it for the account and stores one answer per subject. Every
               answer in a policy run is calculated from the facts at the policy activation position,

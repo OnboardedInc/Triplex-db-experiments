@@ -155,6 +155,8 @@
     "examples/demo-mcp/src/entities.ts",
     "examples/demo-mcp/src/errors.ts",
     "examples/demo-mcp/src/guard.ts",
+    "examples/demo-mcp/src/history-default.ts",
+    "examples/demo-mcp/src/playground-examples.ts",
     "examples/demo-mcp/src/mcp.ts",
     "examples/demo-mcp/src/page.ts",
     "examples/demo-mcp/src/playground-accounts.ts",
@@ -435,16 +437,11 @@
     "examples/playground/runtime/Dockerfile": {
       "datomic": {
         "reason": "Launcher fetches and verifies the pinned vendor distribution before unpacking it into the build context.",
-        "paths": [
-          "examples/playground/runtime/SHA256SUMS"
-        ]
+        "paths": ["examples/playground/runtime/SHA256SUMS"]
       },
       "gateway": {
         "reason": "Launcher copies exported gateway source and resources into the context.",
-        "paths": [
-          "packages/datomic/gateway/src",
-          "packages/datomic/src/codec-spec.json"
-        ]
+        "paths": ["packages/datomic/gateway/src", "packages/datomic/src/codec-spec.json"]
       },
       "config": {
         "reason": "Launcher copies portable transactor settings and the entrypoint into the context.",

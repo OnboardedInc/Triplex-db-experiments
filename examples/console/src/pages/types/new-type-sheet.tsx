@@ -1,3 +1,4 @@
+import { ControlHelp } from "@/components/console/term";
 // [DX-LBL1] Why: creating a version and publishing it are distinct choices. Rejected: one label for both operations (publishing is optional).
 import { formatDatalog } from "@/lib/datalog-format";
 import { useEffect, useMemo } from "react";
@@ -447,15 +448,17 @@ export function NewTypeSheet({ init, onClose }: { init: NewTypeInit | null; onCl
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            form="new-type"
-            disabled={!ready || define.isPending}
-            data-testid="commit-release"
-          >
-            {define.isPending && <Spinner />}
-            Create version
-          </Button>
+          <ControlHelp help="Create version">
+            <Button
+              type="submit"
+              form="new-type"
+              disabled={!ready || define.isPending}
+              data-testid="commit-release"
+            >
+              {define.isPending && <Spinner />}
+              Create version
+            </Button>
+          </ControlHelp>
         </SheetFooter>
       </SheetContent>
     </Sheet>

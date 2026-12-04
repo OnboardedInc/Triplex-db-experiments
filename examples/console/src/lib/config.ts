@@ -2,23 +2,43 @@
 import { useQueries } from "@tanstack/react-query";
 import { callTool, type Answer } from "./api";
 import { useTool } from "@/hooks/use-tool";
-import { useTools } from "./catalogue";
+import { useConnection, useTools } from "./catalogue";
 import type { DescribeType, ListReleases, ListTypes } from "./types";
 
 export function useTypes() {
   const tools = useTools();
-  return useTool<ListTypes>("list_entity_types", {}, { enabled: tools.has("list_entity_types") });
+  const playground = useConnection().data?.playground;
+  return useTool<ListTypes>(
+    "list_entity_types",
+    {
+      includeLoaded:
+        playground && tools.accepts("list_entity_types", "includeLoaded") ? true : undefined,
+    },
+    { enabled: tools.has("list_entity_types") },
+  );
 }
 
 /** Every type of the live release, described; for the new-type sheet's checks and the Objects tab. */
+export function useTypeInput() {
+  const tools = useTools();
+  const playground = useConnection().data?.playground;
+  return playground && tools.accepts("describe_entity_type", "includeLoaded")
+    ? { includeLoaded: true }
+    : {};
+}
+
 export function useDescribedTypes(names: string[], enabled = true) {
+  const ref = useTypeInput();
   return useQueries({
-    queries: names.map((name) => ({
-      queryKey: ["tool", "describe_entity_type", { name }],
-      queryFn: () => callTool<DescribeType>("describe_entity_type", { name }),
-      enabled,
-      staleTime: 5_000,
-    })),
+    queries: names.map((name) => {
+      const input = { name, ...ref };
+      return {
+        queryKey: ["tool", "describe_entity_type", input],
+        queryFn: () => callTool<DescribeType>("describe_entity_type", input),
+        enabled,
+        staleTime: 5_000,
+      };
+    }),
   }) as { data?: Answer<DescribeType>; isPending: boolean; isError: boolean; error: unknown }[];
 }
 

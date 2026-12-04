@@ -370,7 +370,7 @@ The Console reads the playground roster from the account directories. The initia
 
 To add an account, call `create_account` with an ID such as `north-team` and a display name. Then call `create_subject` with the account ID, a name and a status. The receipt tells you where the save landed. `list_accounts` and the local API's `accounts` action include the new account as soon as they read that position. The Console keeps the fixture's numeric ordinals bound to the original five accounts. Use the ID to select an account you add.
 
-The playground keeps bookkeeping under the reserved ID `playground-internal`. Ordinary account tools refuse that ID, and it never appears in the roster. The SDK can write an entity whose ID contains an account prefix without creating a directory. When writing a directory from a script in this repository, use `registerPlaygroundAccount` with your Triplex transaction function so that the directory and discovery entry share one commit.
+The playground keeps bookkeeping under the reserved ID `playground-internal`. Ordinary account tools refuse that ID, and it never appears in the roster. The SDK can write an entity whose ID contains an account prefix without creating a directory. When writing a new directory from a script in this repository, use `registerPlaygroundAccount` with your Triplex transaction function so that the directory and discovery entry share one commit. The helper requires an empty directory. Existing standalone directories need a separate migration before the Console can list them.
 
 Console writes resolve the target's account, and a reference must point to a record in that account at the write's cut. The account rules the SDK applies by itself depend on the scope and the gateway configuration.
 

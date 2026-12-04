@@ -1,3 +1,5 @@
+import { Term } from "@/components/console/term";
+import { useConnection } from "@/lib/catalogue";
 // [DX-CON1] Facts tab: the entity tree beside the fact table (entity, attribute, value; references are links).
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
@@ -113,6 +115,7 @@ export function FactsTab({
   onHistory: (entity: string, attribute: string) => void;
   canEdit: (entity: string) => boolean;
 }) {
+  const playground = useConnection().data?.playground;
   const [filter, setFilter] = useState("");
   const tree = useMemo(() => buildTree(facts, root), [facts, root]);
   const own = facts.filter((f) => f.entity === selected);
@@ -206,7 +209,10 @@ export function FactsTab({
           <div className="flex flex-wrap items-center gap-2">
             <Mono className="text-sm">{selected}</Mono>
             <span className="text-muted-foreground text-xs">
-              Record family {kindOf(selected)}
+              {playground ? <Term term="ID prefix" /> : "Record family"}{" "}
+              {playground
+                ? (shortId(selected, ns).match(/^[^:]+:/)?.[0] ?? "none")
+                : kindOf(selected)}
               {entityType && entityType !== "untyped" ? "" : ", read from the ID"}
             </span>
             <Badge variant="outline" className="ml-auto">
@@ -219,7 +225,11 @@ export function FactsTab({
             dense
             rowKey={(f) => f.id}
             onRowClick={(f) => onHistory(f.entity, f.attribute)}
-            empty="This entity has no facts at this basis."
+            empty={
+              playground
+                ? "No facts were recorded for this record at the selected position and date."
+                : "This entity has no facts at this basis."
+            }
             toolbar={
               <Input
                 className="h-8 w-64"

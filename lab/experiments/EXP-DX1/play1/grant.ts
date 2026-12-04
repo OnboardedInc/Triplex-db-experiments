@@ -52,6 +52,8 @@ export async function labPrefix(checkout: string, host: string, context?: string
       "DX-FIX1",
       "DX-CON5",
       "DX-CON5R",
+      "DX-CON4",
+      "DX-CON4R",
     ].includes(owner.holder) ||
     owner.lane !== "datomic" ||
     !/^s[123]$/.test(owner.slot) ||

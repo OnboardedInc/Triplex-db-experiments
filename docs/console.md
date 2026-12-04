@@ -307,7 +307,7 @@ So a pinned read either returns the state at exactly that position or returns no
 
 ## Tools that change data
 
-You saw on [Corrections and retirements](/corrections-and-retirements) and again on [Error codes](/error-codes#refusals-from-the-console-tools) that `tool` cannot call a tool that changes data. Any of the seven, sent with the `tool` helper or any other request that has no `Origin` header, is refused with HTTP status 403 and the code `OriginRequired`, before the Console reads the request body, so nothing is written. Here is why, and what it protects.
+You saw on [Corrections and retirements](/corrections-and-retirements) and again on [Error codes](/error-codes#refusals-from-the-console-tools) that `tool` cannot call a tool that changes data. Any of the nine, sent with the `tool` helper or any other request that has no `Origin` header, is refused with HTTP status 403 and the code `OriginRequired`, before the Console reads the request body, so nothing is written. Here is why, and what it protects.
 
 The check is on the request's `Origin` header. When a web page sends a `POST` to another site, the browser adds `Origin` and fills in the address of the page that sent it. curl sends no `Origin` at all. The Console's HTTP server uses the header in two ways. A request with no `Origin` may read but not write; that is the case for your terminal. A request whose `Origin` is any page other than the Console's own is refused outright, even for a read. Pretend to be another site and ask for subject 1:
 
@@ -326,7 +326,7 @@ $ curl --silent -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4187/api/tools
 
 ### Actors
 
-Changes therefore come from two places: the Console page in your browser, and an agent connected over MCP. The store records which one made each change. Every commit carries an **actor**, and the Console sets it to `console` for a change made on its page and `assistant` for a change made by an agent. On a fresh playground, count the commits by actor:
+Changes therefore come from two places: the Console page in your browser, and an agent connected over MCP. The store records which one made each change. Every commit carries an **actor**. Ordinary Console writes use `console` on the page and `assistant` over MCP. Configuration writes use `triplex/config-store`, and the removal example has its own database and receipt. On a fresh playground, count the commits by actor:
 
 ```console
 $ tool change_feed '{"after":0,"limit":200}' \
@@ -368,7 +368,7 @@ Nothing has changed since position 89. Note the head before an agent session, ru
 Before you use the writing tools, know three things about them. They come from the tools' code; showing their output here would mean changing the playground:
 
 - **Each change is guarded by the record's current state.** `save_facts` reads the record's current facts and commits only if none of them changed in between. If another save got there first, the commit is refused and you read again, as with the precondition on [Saves and receipts](/saves-and-receipts).
-- **Keep the position and command ID with a write.** Pass the read's position as `expectedPosition` to refuse a changed record with `StaleSave`. Most Console writes also take your `commandId`. If the reply gets lost, call `change_feed` with that ID to look up the receipt. An acknowledged receipt still comes back if the separate read-back fails. Its `verification.status` says whether the read matched. The playground's removal example has its own position and fixed command. Use the position from the `database_summary.removalExample` when requesting removal. Repeat the call without that position to recover its receipt.
+- **Keep the position and command ID with a write.** Pass the read's position as `expectedPosition` to refuse a changed record with `StaleSave`. Most Console writes also take your `commandId`. If the reply gets lost, call `change_feed` with that ID and optionally its account. A command-only lookup covers the shared working-copy database. Use a separate feed call for entity, time, actor or pagination filters. An acknowledged receipt still comes back if the separate read-back fails. Its `verification.status` says whether the read matched. The playground's removal example has its own position and fixed command. Use the position from the `database_summary.removalExample` when requesting removal. Repeat the call without that position to recover its receipt.
 - **The reply checks itself.** `save_facts` returns the receipt (`txId`, `position`, `recordedAt`, `actor` and the command ID), then reads the values back at the receipt's position and returns them as `readback`, with `readbackMatches` set to `true` when they are what was sent. An agent can confirm its own save from the reply, without a second call.
 
 On the playground's subjects, `save_facts` takes text values of 1 to 500 characters, and refuses an empty or longer value with `InvalidValue`. It takes at most 20 attributes per call. It also refuses the store's own attributes, such as names that start with `:db/` or `:triplex`, with `InvalidAttribute`.
@@ -529,7 +529,7 @@ The agent then sees the 29 tools from [The tool catalogue](#the-tool-catalogue):
 
 - **A reply is text.** Each result has one text item holding the tool's JSON, the same text that `tool` prints. Unlike the API's server, there is no `structuredContent`, so an agent that wants fields has to parse the text.
 - **A wrong type is refused before the tool runs, in plain words.** A refusal from inside a tool, such as `UnknownSubject`, sets `isError` to `true` and its text is the same `{"error": ...}` object you get with curl. A value of the wrong type is different: the MCP library checks the input against the schema before the tool sees it, and the text is a sentence that starts `MCP error -32602: Input validation error`, not JSON. An agent that parses every refusal as JSON has to allow for both.
-- **The nine changing tools work.** No browser is involved, so there is no origin to check. Every change the agent makes is recorded with the actor `assistant`, which is what the `change_feed` calls in [Actors](#actors) look for.
+- **The nine changing tools work.** No browser is involved, so there is no origin to check. Ordinary record changes use `assistant`, which is what the `change_feed` calls in [Actors](#actors) look for. Configuration changes use `triplex/config-store`, and removal returns a receipt from its own database.
 
 ### Read-only marks
 

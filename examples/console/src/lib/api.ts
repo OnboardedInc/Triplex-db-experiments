@@ -14,7 +14,13 @@ export type Timing = {
   /** Work the console's local functions did themselves (query and derivation evaluation). */
   consoleMs?: number;
 };
-export type DatabaseRef = { id: string; kind: "toy" | "1b"; label: string; workingCopy: boolean };
+export type DatabaseRef = {
+  id: string;
+  kind: "toy" | "1b";
+  label: string;
+  workingCopy: boolean;
+  playground?: boolean;
+};
 export type Envelope = {
   position: number;
   timing: Timing;
@@ -56,6 +62,7 @@ export type CatalogueTool = {
   unavailable?: string;
   annotations?: Record<string, boolean>;
   inputSchema: JsonSchema;
+  exampleInput?: Record<string, unknown>;
   /** A recorded example, when the catalogue carries one. */
   example?: {
     date?: string;
@@ -75,7 +82,7 @@ export type Catalogue = {
 
 export type Connection = {
   kind: "toy" | "1b";
-  playground?: { validAt: number };
+  playground?: { validAt: number; earlyAt?: number };
   subjectAttributeNamespace?: string;
   database: string;
   label?: string;
@@ -90,6 +97,7 @@ export type Connection = {
     firstSubject: number;
     lastSubject?: number | null;
     subjects: number;
+    recordsPerSubject?: number;
   }[];
   subjects?: number;
   recordTimeRange?: { first: string | null; lastAtBringUp: string | null };

@@ -16,14 +16,17 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/s
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BasisProvider } from "@/lib/basis";
+import { useConnection } from "@/lib/catalogue";
 import { shortId } from "@/lib/format";
+import type { terms } from "@/lib/terms";
 import { AppSidebar } from "./app-sidebar";
 import { BasisControl } from "./basis-control";
 import { CommandPalette } from "./command-palette";
 import { GlobalSheets } from "./global-sheets";
 import { SheetsProvider } from "./sheets-context";
+import { Term } from "./term";
 
-type Crumb = { label: string; to?: string };
+type Crumb = { label: string; to?: string; help?: keyof typeof terms };
 
 function useCrumbs(): Crumb[] {
   const { pathname } = useLocation();
@@ -50,19 +53,20 @@ function useCrumbs(): Crumb[] {
       { label: "Entity types" },
       ...(p["name"] ? [{ label: p["name"] }] : []),
     ];
-  const screens: Record<string, string> = {
-    "/query": "Query",
-    "/questions": "Ask across subjects",
-    "/journal": "Journal",
-    "/configuration": "Configuration",
-    "/assistant": "Ask your assistant",
-    "/about": "About this database",
+  const screens: Record<string, Crumb> = {
+    "/query": { label: "Query" },
+    "/questions": { label: "Ask across subjects", help: "Ask across subjects" },
+    "/journal": { label: "Journal", help: "Journal" },
+    "/configuration": { label: "Configuration", help: "Configuration" },
+    "/assistant": { label: "Ask your assistant", help: "Ask your assistant" },
+    "/about": { label: "About this database" },
   };
-  return [{ label: screens[pathname] ?? "Not found" }];
+  return [screens[pathname] ?? { label: "Not found" }];
 }
 
 function Header({ onSearch }: { onSearch: () => void }) {
   const crumbs = useCrumbs();
+  const playground = useConnection().data?.playground;
   const { pathname } = useLocation();
   const current = pathname === "/journal" || pathname === "/configuration";
   const showBasis = !["/assistant", "/about", "/"].includes(pathname);
@@ -79,7 +83,7 @@ function Header({ onSearch }: { onSearch: () => void }) {
                 <BreadcrumbItem>
                   {i === crumbs.length - 1 ? (
                     <BreadcrumbPage className="font-mono text-xs sm:font-sans sm:text-sm">
-                      {c.label}
+                      {playground && c.help ? <Term term={c.help}>{c.label}</Term> : c.label}
                     </BreadcrumbPage>
                   ) : c.to ? (
                     <BreadcrumbLink asChild>
@@ -105,7 +109,7 @@ function Header({ onSearch }: { onSearch: () => void }) {
       </div>
       {showBasis && (
         <div className="flex h-10 items-center border-t px-4">
-          <BasisControl current={current} />
+          <BasisControl current={current} journal={pathname === "/journal"} />
         </div>
       )}
     </header>

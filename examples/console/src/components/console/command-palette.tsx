@@ -13,12 +13,12 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from "@/components/ui/command";
-import { useTool } from "@/hooks/use-tool";
 import { LATEST, useBasis } from "@/lib/basis";
-import { REGISTER_COMMAND, useConnection, useDefaults, useTools } from "@/lib/catalogue";
+import { accountDescription, REGISTER_COMMAND, useConnection, useDefaults } from "@/lib/catalogue";
 import { n } from "@/lib/format";
 import { beforeLastChange, loadLocal } from "@/lib/session";
-import type { ListTypes } from "@/lib/types";
+import { terms } from "@/lib/terms";
+import { useTypes } from "@/lib/config";
 import { useSheets } from "./sheets-context";
 
 export const SAVED_KEY = "triplex-console:saved-questions";
@@ -35,12 +35,13 @@ export function CommandPalette({
   const [search, setSearch] = useState("");
   const connection = useConnection().data;
   const defaults = useDefaults();
-  const tools = useTools();
-  const types = useTool<ListTypes>(
-    "list_entity_types",
-    {},
-    { enabled: tools.has("list_entity_types") && open },
-  );
+  const playground = connection?.playground;
+  const sample = defaults.account
+    ? `${defaults.account} ${defaults.subject}`
+    : playground
+      ? "an account and subject number"
+      : "account-003 5";
+  const types = useTypes();
   const { basis, setBasis } = useBasis();
   const sheets = useSheets();
   const saved = open ? loadLocal<SavedQuestion[]>(SAVED_KEY, []) : [];
@@ -87,15 +88,12 @@ export function CommandPalette({
     >
       <Command>
         <CommandInput
-          placeholder={`Type "${defaults.account ?? "account-003"} ${defaults.subject ?? 5}", an entity ID, a type or a screen`}
+          placeholder={`Type "${sample}", an entity ID, a type or a screen`}
           value={search}
           onValueChange={setSearch}
         />
         <CommandList>
-          <CommandEmpty>
-            Nothing matches. Try "{defaults.account ?? "account-003"} {defaults.subject ?? 5}" or an
-            entity ID.
-          </CommandEmpty>
+          <CommandEmpty>Nothing matches. Try "{sample}" or an entity ID.</CommandEmpty>
           {subjectTarget && m && (
             <CommandGroup heading="Subject">
               <CommandItem
@@ -124,11 +122,32 @@ export function CommandPalette({
               ["Configuration", "/configuration"],
               ["Ask your assistant", "/assistant"],
               ["About this database", "/about"],
-            ].map(([label, to]) => (
-              <CommandItem key={to} value={`screen ${label}`} onSelect={() => go(to!)}>
-                {label}
-              </CommandItem>
-            ))}
+            ].map(([label, to]) => {
+              const help =
+                playground && label && label in terms
+                  ? terms[label as keyof typeof terms][0]
+                  : undefined;
+              return (
+                <CommandItem
+                  key={to}
+                  value={`screen ${label}`}
+                  onSelect={() => go(to!)}
+                  aria-label={label}
+                  aria-description={help}
+                  className="group flex-wrap"
+                >
+                  {label}
+                  {help && (
+                    <span
+                      role="tooltip"
+                      className="hidden w-full text-xs text-muted-foreground group-hover:block group-data-[selected=true]:block"
+                    >
+                      {help}
+                    </span>
+                  )}
+                </CommandItem>
+              );
+            })}
           </CommandGroup>
           {!!types.data?.types.length && (
             <CommandGroup heading="Entity types">
@@ -151,7 +170,9 @@ export function CommandPalette({
                 onSelect={() => go(`/accounts/${r.account}`)}
               >
                 {r.account}
-                <CommandShortcut>{n(r.subjects)} subjects</CommandShortcut>
+                <CommandShortcut>
+                  {playground ? accountDescription(r) : `${n(r.subjects)} subjects`}
+                </CommandShortcut>
               </CommandItem>
             ))}
           </CommandGroup>
@@ -187,7 +208,8 @@ export function CommandPalette({
             </CommandItem>
             {sealed !== undefined && (
               <CommandItem value="basis sealed head" onSelect={() => setRecorded(sealed)}>
-                Basis: sealed head {n(sealed)}
+                {playground ? "Position when the playground loaded" : "Basis: sealed head"}{" "}
+                {n(sealed)}
               </CommandItem>
             )}
             {before !== null && (

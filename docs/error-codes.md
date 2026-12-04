@@ -359,7 +359,7 @@ The fresh playground starts at 89 and the three refusals leave that position unc
 
 Each definite code tells you what to change. `StaleSave` and `FuturePosition` mean your read is out of date, so read `current` again and decide from what you see. `CommandReused` means your command ID already belongs to a save with different content, so this change needs an ID of its own. `PublishBusy` and `LoadBusy` mean another run is in progress, so wait and send the same request.
 
-The one that is not definite is `BackendError` from a `save`. The save may or may not have committed. Send the exact same request again, with the same `commandId`, `expectedPosition` and `changes`, while the same playground run is up (stopping the playground deletes its database, and with it the record of which command IDs were saved). If the first attempt committed, you get its receipt back with `duplicate: true`, and no second save is made. If it did not, this attempt tries the save again, and it can still be refused like any other: with `StaleSave` if the subject's facts changed in the meantime, in which case you read again and decide, or with `BackendError` again if the gateway is still unreachable. So the same request, resent, saves at most once, and you keep resending it until you get a receipt or a definite refusal. That is why the command ID is a required field of `save`.
+The one that is not definite is `BackendError` from a `save`. The save may or may not have committed. Send the exact same request again, with the same `commandId`, `expectedPosition` and `changes`, while the same playground run is up (stopping the playground deletes its database, and with it the record of which command IDs were saved). If the first attempt committed, no second save is made: you get its receipt back with `duplicate: true` once the playground can read that save back, and `BackendError` again until it can. If it did not, this attempt tries the save again, and it can still be refused like any other: with `StaleSave` if the subject's facts changed in the meantime, in which case you read again and decide, or with `BackendError` again if the gateway is still unreachable. So the same request, resent, saves at most once, and you keep resending it until you get a receipt or a definite refusal. That is why the command ID is a required field of `save`.
 
 ### Every code the local API returns
 
@@ -419,12 +419,12 @@ The Console's tools run on a separate server with its own checks, and its refusa
 
 ```console
 $ tool read_subject '{"account":"deep-1","subject":999}' | jq -c '.'
-{"error":{"code":"UnknownSubject","message":"deep-1 has subjects 1 to 16"}}
+{"error":{"code":"UnknownSubject","message":"deep-1 does not have subject 999"}}
 $ status 4187/api/tools/read_subject '{"account":"deep-1","subject":999}'
 400
 ```
 
-The message gives the valid range, which is the thing you need to fix the request. Most Console refusals are HTTP status 400 like this one. A few come from the server's own checks, before the tool runs, and have other statuses. A tool name that does not exist is a 404:
+The message names the missing subject number. Use `find_subjects` to see which numbers exist in that account. Most Console refusals are HTTP status 400 like this one. A few come from the server's own checks, before the tool runs, and have other statuses. A tool name that does not exist is a 404:
 
 ```console
 $ tool read_everything '{}' | jq -c '.'
@@ -524,20 +524,20 @@ Sixteen subjects, counted by the slow route that reads each subject, and the rep
 
 ### Saves through the Console tools
 
-The API's `save` requires a command ID. Eight of the nine Console write tools let you supply one. The protected removal example uses a fixed command for its single assertion. Ask the catalogue which tools let you supply a command ID:
+The API's `save` requires a command ID. Eight of the nine Console write tools let you supply one. The protected removal example uses a fixed command for its single assertion. Ask the catalogue which tools accept an expected position and a command ID:
 
 ```console
 $ curl --silent http://127.0.0.1:4187/api/catalogue \
-    | jq -c '.tools[] | select(.changes) | {name, commandId: (.inputSchema.properties | has("commandId"))}'
-{"name":"create_account","commandId":true}
-{"name":"define_entity_type","commandId":true}
-{"name":"move_live","commandId":true}
-{"name":"create_entity","commandId":true}
-{"name":"create_subject","commandId":true}
-{"name":"save_facts","commandId":true}
-{"name":"correct_past_value","commandId":true}
-{"name":"retire_fact","commandId":true}
-{"name":"remove_on_request","commandId":false}
+    | jq -c '.tools[] | select(.changes) | {name, expectedPosition: (.inputSchema.properties | has("expectedPosition")), commandId: (.inputSchema.properties | has("commandId"))}'
+{"name":"create_account","expectedPosition":true,"commandId":true}
+{"name":"define_entity_type","expectedPosition":true,"commandId":true}
+{"name":"move_live","expectedPosition":true,"commandId":true}
+{"name":"create_entity","expectedPosition":true,"commandId":true}
+{"name":"create_subject","expectedPosition":true,"commandId":true}
+{"name":"save_facts","expectedPosition":true,"commandId":true}
+{"name":"correct_past_value","expectedPosition":true,"commandId":true}
+{"name":"retire_fact","expectedPosition":true,"commandId":true}
+{"name":"remove_on_request","expectedPosition":true,"commandId":false}
 ```
 
 If the reply gets lost, ask `change_feed` for the command ID. Its receipt gives you the recorded position to read back. If the command is still in flight, check again before deciding what happened. For the removal example, repeat the call without a position to recover its fixed command's receipt.
@@ -559,7 +559,7 @@ The table lists the codes by where they come from. The first rows are the server
 | 400  | `InvalidInput`             | An input is missing, malformed or not allowed with another one, or the body is over 1,048,576 characters as JavaScript counts them (UTF-16 code units, not bytes). | No          | Fix the input. The message names it.                                                |
 | 400  | `Error`                    | The body is not JSON.                                                                                                                                              | No          | Send valid JSON.                                                                    |
 | 400  | `UnknownAccount`           | The account is not in the database.                                                                                                                                | No          | Use an account from `list_accounts`.                                                |
-| 400  | `UnknownSubject`           | No subject has that number in the account.                                                                                                                         | No          | Use a number in the range the message gives.                                        |
+| 400  | `UnknownSubject`           | No subject has that number in the account.                                                                                                                         | No          | Use a number returned by `find_subjects`.                                           |
 | 400  | `UnknownType`              | The entity type is not in the version `live` points at.                                                                                                            | No          | Define it with `define_entity_type`.                                                |
 | 400  | `UnknownRelease`           | The configuration version ID is not in this database.                                                                                                              | No          | Use an ID from `list_releases`.                                                     |
 | 400  | `NoRelease`                | No version is published yet, so `live` points at nothing.                                                                                                          | No          | Define an entity type first.                                                        |
@@ -574,7 +574,7 @@ The table lists the codes by where they come from. The first rows are the server
 | 400  | `NotAWorkingCopy`          | The tool changes data and this connection does not allow changes.                                                                                                  | No          | Connect to the playground.                                                          |
 | 400  | `NothingToCorrect`         | The field had no value on the correction date.                                                                                                                     | No          | Check the date with `field_history`.                                                |
 | 400  | `NothingToRetire`          | The field has no current value.                                                                                                                                    | No          | Nothing to do.                                                                      |
-| 400  | `ConfigurationMoved`       | Another version was created while this one was prepared, twice in a row.                                                                                           | No          | Read the types again and retry.                                                     |
+| 400  | `ConfigurationMoved`       | A configuration pointer changed while the write was being prepared.                                                                                                | No          | Read the versions again before retrying.                                            |
 | 400  | `TransactionConflictError` | Another save changed the record between the tool's read and its save.                                                                                              | No          | Read again and decide whether to save.                                              |
 | 400  | `Conflict`                 | `create_entity` lost to another change three times in a row.                                                                                                       | No          | Send the same call again.                                                           |
 | 400  | `StaleSave`                | A record changed after `expectedPosition`.                                                                                                                         | No          | Read the record again before saving.                                                |

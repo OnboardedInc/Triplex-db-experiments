@@ -298,3 +298,28 @@ pre {
     display: none;
   }
 }
+
+.policy-action {
+  position: relative;
+  width: fit-content;
+}
+
+#policy-help {
+  display: none;
+  position: absolute;
+  inset: 100% auto auto 0;
+  z-index: 1;
+  width: max-content;
+  max-width: 16rem;
+  padding: 0.4rem 0.6rem;
+  background: Canvas;
+  color: CanvasText;
+  border: 1px solid currentColor;
+  border-radius: 0.25rem;
+  font-size: 0.8rem;
+}
+
+.policy-action:hover #policy-help,
+.policy-action:focus-within #policy-help {
+  display: block;
+}

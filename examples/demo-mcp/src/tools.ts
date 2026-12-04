@@ -6,6 +6,7 @@
 // Rejected: per-surface wrappers (the first demo had one in mcp.ts and another in page.ts, and they drifted).
 import { statSync } from "node:fs";
 import { z } from "zod";
+import { playgroundToolExamples } from "./playground-examples.ts";
 import { evaluateDerivation } from "./derive.ts";
 import { runQuery } from "./query.ts";
 import {
@@ -41,6 +42,7 @@ import {
   parseSubjectRoot,
   stateFile,
   type Actor,
+  type Connection,
   type ReadCut,
 } from "./store.ts";
 
@@ -419,9 +421,13 @@ export const tools: Tool[] = [
         .enum(["live", "test"])
         .default("live")
         .describe("Which ref's configuration version to read"),
+      includeLoaded: z
+        .boolean()
+        .optional()
+        .describe("Show the loaded playground version if no version has been published."),
     },
     changes: false,
-    run: (d, a) => listEntityTypes(d, a.ref),
+    run: (d, a) => listEntityTypes(d, a.ref, a.includeLoaded),
     route: () => routes.types(),
   }),
   tool({
@@ -434,9 +440,13 @@ export const tools: Tool[] = [
     input: {
       name: z.string().describe("Entity type name, PascalCase, e.g. Review"),
       ref: z.enum(["live", "test"]).default("live"),
+      includeLoaded: z
+        .boolean()
+        .optional()
+        .describe("Show the loaded playground version if no version has been published."),
     },
     changes: false,
-    run: (d, a) => describeEntityType(d, a.name, a.ref),
+    run: (d, a) => describeEntityType(d, a.name, a.ref, a.includeLoaded),
     route: (a) => routes.types(a.name) + "?tab=definition",
   }),
   tool({
@@ -721,6 +731,10 @@ export const tools: Tool[] = [
     input: {
       ...entityRef,
       attribute,
+      chooseChanged: z
+        .boolean()
+        .optional()
+        .describe("Choose a field with different earlier and current values."),
       // [DX-FIX1] Why: replay history at the position named in its Console link.
       // Rejected: preserving the link's label while reading history at head.
       basis,
@@ -739,11 +753,12 @@ export const tools: Tool[] = [
         a.attribute,
         a.limit,
         a.basis ? (await resolveBasis(d, a.basis)).wire : undefined,
+        a.chooseChanged,
       ),
     route: (a, out) =>
       routes.entity(String(out["entity"]), {
         tab: "history",
-        attribute: a.attribute,
+        attribute: String(out["attribute"]),
         ...basisParams(out),
         limit: a.limit,
       }),
@@ -914,7 +929,9 @@ export const tools: Tool[] = [
     description:
       "The committed transactions after a position, in order, with every change (assert or retract, entity, attribute, value, valid time), the actor, the command ID and the configuration version that governed the write. Optionally one account's changes or one actor's. Pass the returned next as after to continue; waitMs long-polls for new transactions. With entity, that entity's transactions newest first. With summary, who changed since after: the subjects changed with transaction and fact counts and how many transactions were read (at most 10 pages of 1,000). With commandId, look up one receipt without returning fact values.",
     input: {
-      commandId: writeOptions.commandId.describe("Look up a durable Console receipt by command ID"),
+      commandId: writeOptions.commandId.describe(
+        "Look up a durable receipt by command ID. Optionally restrict it to an account. Omit all feed filters.",
+      ),
       after: z
         .number()
         .int()
@@ -927,8 +944,10 @@ export const tools: Tool[] = [
         .int()
         .min(1)
         .max(1000)
-        .default(20)
-        .describe("Transactions per page (at most 200; with summary, 1,000 per page read)"),
+        .optional()
+        .describe(
+          "Transactions per page (default 20, at most 200; with summary, 1,000 per page read)",
+        ),
       entity: z.string().optional().describe("Only this entity's transactions, newest first"),
       before: z
         .number()
@@ -944,7 +963,7 @@ export const tools: Tool[] = [
         .describe(
           'Only transactions by this actor, e.g. "assistant", "console", "triplex/config-store"',
         ),
-      summary: z.boolean().default(false).describe("Who changed since after: subjects with counts"),
+      summary: z.boolean().optional().describe("Who changed since after: subjects with counts"),
       waitMs: z
         .number()
         .int()
@@ -954,13 +973,21 @@ export const tools: Tool[] = [
         .describe("Long poll: wait up to this long for a transaction after after"),
     },
     changes: false,
-    run: async (d, a) =>
-      a.commandId === undefined
-        ? d.changeFeed(a)
-        : d.lookupReceipt(
-            a.commandId,
-            a.account === undefined ? undefined : (await d.account(a.account)).account,
-          ),
+    run: async (d, a) => {
+      const { commandId, account, ...feed } = a;
+      if (commandId === undefined) return d.changeFeed(a);
+      // [DX-CON5] Why: the receipt lookup and its journal link share the same scope.
+      // Rejected: ignoring feed filters while presenting a link that appears to apply them.
+      if (Object.values(feed).some((value) => value !== undefined))
+        throw new DemoError(
+          "InvalidInput",
+          "Use commandId with an optional account and no feed filters",
+        );
+      return d.lookupReceipt(
+        commandId,
+        account === undefined ? undefined : (await d.account(account)).account,
+      );
+    },
     route: (a, out) =>
       a.entity
         ? routes.entity(a.entity, { tab: "journal" })
@@ -1354,11 +1381,12 @@ export function databaseOf(d: Demo) {
     id: c.database,
     kind: c.kind,
     label: c.playground
-      ? "Playground (working copy)"
+      ? "Playground (changes are local)"
       : c.kind === "1b"
         ? "The 1 billion record database (working copy)"
         : "Small database on this Mac (working copy)",
     workingCopy: c.workingCopy,
+    ...(c.playground ? { playground: true } : {}),
   };
 }
 
@@ -1453,24 +1481,69 @@ export async function runTool(
 export const toJson = (value: unknown) =>
   JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2);
 
+// [DX-CON4] Why: keep the wire schema and explain lab-specific examples in playground terms.
+function plainPlaygroundInputs(schema: unknown, exampleId: string) {
+  if (!schema || typeof schema !== "object") return;
+  if ("description" in schema && typeof schema.description === "string") {
+    schema.description = schema.description
+      .replace(
+        'Account key such as "account-001", or its number 1 to 10',
+        "Account name from the account list.",
+      )
+      .replace(
+        "Subject number in the account (0 to its subject count - 1)",
+        "Subject number in the account.",
+      )
+      .replace(
+        "Attribute name, e.g. :task/field-0, :placement/status, :review/outcome",
+        "Field name, such as :subject/note.",
+      )
+      .replace(/acct\/account-003\/(?:review:00000012|i9:00000000)/g, exampleId)
+      .replace(":task/status", ":subject/status")
+      .replace(
+        /, e\.g\. \{":review\/outcome": "pending", ":review\/of": "acct\/account-003\/pl:00000007"\}/,
+        ', for example {":vehicle/plate": "DEMO-01"}',
+      )
+      .replace("the 'believed' view", "the earlier recorded view")
+      .replace(/at the sealed head/g, "when the playground loaded");
+  }
+  for (const value of Object.values(schema)) plainPlaygroundInputs(value, exampleId);
+}
+
 /** The catalogue as the web app and the Assistant page read it. */
-export function catalogue(unavailableTools?: Record<string, string>) {
+export function catalogue(unavailableTools?: Record<string, string>, connection?: Connection) {
+  const examples = connection ? playgroundToolExamples(connection) : {};
   return {
     version: "triplex-console-catalogue/1",
     server: "triplex-demo",
     groups,
-    tools: tools.map((t) => ({
-      name: t.name,
-      title: t.title,
-      group: t.group,
-      sentences: t.sentences,
-      description: t.description,
-      changes: t.changes,
-      unavailable: Object.hasOwn(unavailableTools ?? {}, t.name)
-        ? unavailableTools?.[t.name]
-        : undefined,
-      annotations: annotations(t),
-      inputSchema: z.toJSONSchema(z.object(t.input), { io: "input", unrepresentable: "any" }),
-    })),
+    tools: tools.map((t) => {
+      const example = examples[t.name];
+      const inputSchema = z.toJSONSchema(z.object(t.input), {
+        io: "input",
+        unrepresentable: "any",
+      });
+      if (example)
+        plainPlaygroundInputs(
+          inputSchema,
+          String(examples["read_entity"]?.input["entity"] ?? "a subject ID"),
+        );
+      return {
+        name: t.name,
+        title: t.title,
+        group: t.group,
+        sentences: example ? [example.sentence] : t.sentences,
+        description: example
+          ? example.description + (t.description.includes(changeNote) ? changeNote : "")
+          : t.description,
+        ...(example ? { exampleInput: example.input } : {}),
+        changes: t.changes,
+        unavailable: Object.hasOwn(unavailableTools ?? {}, t.name)
+          ? unavailableTools?.[t.name]
+          : undefined,
+        annotations: annotations(t),
+        inputSchema,
+      };
+    }),
   };
 }

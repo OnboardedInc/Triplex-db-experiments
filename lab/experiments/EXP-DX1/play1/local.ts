@@ -298,6 +298,8 @@ export async function local(
   manager: Manager,
 ) {
   const holder = options.holder;
+  const consoleHolder =
+    holder === "DX-CON4" || holder === "DX-CON4R" || holder === "DX-CON5" || holder === "DX-CON5R";
   const questionsProof = options["questions-proof"] === true;
   // [DX-INT1] Why: the integrated playground diagnostic owns its own portable slot and image.
   // Rejected: using another builder's holder identity or cached image.
@@ -309,16 +311,10 @@ export async function local(
         (holder === "DX-BLD1" &&
           options.portable &&
           (options["clean-clone"] || options.snapshot)) ||
-        ((holder === "DX-SUBJ1" ||
-          holder === "DX-LBL1" ||
-          holder === "DX-FIX1" ||
-          holder === "DX-CON5" ||
-          holder === "DX-CON5R") &&
+        ((holder === "DX-SUBJ1" || holder === "DX-LBL1" || holder === "DX-FIX1" || consoleHolder) &&
           options.portable &&
           (options["clean-clone"] || options.snapshot || options.roundtrip)) ||
-        ((holder === "DX-FIX1" || holder === "DX-CON5" || holder === "DX-CON5R") &&
-          options.portable &&
-          questionsProof)),
+        ((holder === "DX-FIX1" || consoleHolder) && options.portable && questionsProof)),
   );
   assert(
     (process.env.TX2_DOCKER_HOST ?? DOCKER_HOST) === DOCKER_HOST,
@@ -328,7 +324,7 @@ export async function local(
   const checkout = options["clean-clone"];
   assert(
     !questionsProof ||
-      ((holder === "DX-FIX1" || holder === "DX-CON5" || holder === "DX-CON5R") &&
+      ((holder === "DX-FIX1" || consoleHolder) &&
         options.portable &&
         !checkout &&
         !options.snapshot &&
@@ -338,7 +334,7 @@ export async function local(
         !options["server-startup"] &&
         !options["release-console"] &&
         !options["capture-hosted"]),
-    "Use --questions-proof with the dedicated portable Questions slot",
+    "Use --questions-proof with a dedicated portable proof slot",
   );
   // [DX-BLD1] Why: run the published small fixture on the real CLI inside a private slot.
   // Rejected: an unreserved portable run on the lab daemon.
@@ -372,8 +368,7 @@ export async function local(
         holder === "DX-SUBJ1" ||
         holder === "DX-LBL1" ||
         holder === "DX-FIX1" ||
-        holder === "DX-CON5" ||
-        holder === "DX-CON5R") &&
+        consoleHolder) &&
         options.portable &&
         options.browser &&
         !options.snapshot &&

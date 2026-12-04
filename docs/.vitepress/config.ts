@@ -60,7 +60,7 @@ const sidebar = [
       { text: "Tool catalogue", link: "/tools" },
       { text: "MCP client connections", link: "/agents" },
       { text: "Playground settings", link: "/settings" },
-      { text: "Release profile", link: "/profile" },
+      { text: "0.1 runtime settings", link: "/profile" },
       { text: "Measured results and known limits", link: "/current-state" },
       { text: "Roadmap", link: "/roadmap" },
       { text: "Troubleshooting", link: "/troubleshooting" },

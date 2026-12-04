@@ -74,9 +74,10 @@ Each row is one way for a client to reach the gateway. The first two go through 
 
 1. List the tools with `tools/list`. The input schema in the reply lists the fields that each
    tool accepts. The playground catalogue lists 13 actions. The current Console catalogue lists 29 tools.
-   On both servers, tools that change data carry `readOnlyHint: false`. The playground's
-   `erase` and the Console's `remove_on_request` also carry `destructiveHint: true` because
-   they remove protected values. Every other tool carries `destructiveHint: false`.
+   On both servers, tools that change data carry `readOnlyHint: false`. The playground marks
+   `erase` with `destructiveHint: true`. The Console marks `save_facts`,
+   `correct_past_value`, `retire_fact` and `remove_on_request` because they can remove
+   visible values.
 2. Call `current` on either playground connection with these arguments. The `subjectId` field
    holds the subject ID.
 

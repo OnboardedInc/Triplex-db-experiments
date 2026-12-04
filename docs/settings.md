@@ -24,9 +24,9 @@ Stop and start the playground to change ports, memory or fixture size. Stopping 
 
 The laptop launcher uses the 0.1 profile's settings for the gateways and SDK. It assigns the read gateway two cores, a 32 MiB object cache and 12 read permits. The server profile uses three assigned cores and a 3,072 MiB object cache with the same permit count.
 
-The launcher starts PostgreSQL with `synchronous_commit=on` at every memory multiplier, passed on PostgreSQL's command line. At startup the playground checks the settings each gateway reports, not PostgreSQL's; the lab's launch check is what reads the PostgreSQL value back with `SHOW synchronous_commit`. The other profile settings are listed in the [Release profile](/profile).
+The launcher starts PostgreSQL with `synchronous_commit=on` at every memory multiplier, passed on PostgreSQL's command line. At startup the playground checks the settings each gateway reports, not PostgreSQL's; the lab's launch check is what reads the PostgreSQL value back with `SHOW synchronous_commit`. The other profile settings are listed in the [0.1 runtime settings](/profile).
 
-## Release profile settings
+## 0.1 runtime settings
 
 <!-- release-profile -->
 
