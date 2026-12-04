@@ -177,7 +177,8 @@ test.describe("Console playground", () => {
 
     await test.step("Open saved links at exact signed fractional valid cuts", async () => {
       for (const validFrom of [-1.25, 1.25]) {
-        const attribute = validFrom < 0 ? ":browser/negative-cut" : ":browser/positive-cut";
+        const sign = validFrom < 0 ? "negative" : "positive";
+        const attribute = `:browser/${sign}-cut-${testInfo.retry}`;
         const value = String(validFrom);
         const result = await call("save_facts", {
           entity: "acct/release-gate/pl:00000001",

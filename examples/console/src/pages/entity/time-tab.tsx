@@ -317,7 +317,11 @@ function ByEntity({
                 {shown.map((row) => (
                   <TableRow key={row.key} className="hover:bg-transparent">
                     <TableCell>
-                      {asSubject && <Mono className="block">{shortId(row.entity)}</Mono>}
+                      {asSubject && (
+                        <Mono className="block break-all">
+                          {row.entity === target.entity ? shortId(row.entity) : row.entity}
+                        </Mono>
+                      )}
                       <Mono>{row.attribute}</Mono>
                     </TableCell>
                     {row.values.map((values, i) => (
