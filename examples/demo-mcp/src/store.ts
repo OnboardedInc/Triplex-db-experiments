@@ -152,8 +152,10 @@ const accountIdPattern = /^[a-z0-9-]{1,64}$/;
 const reservedAccounts = new Set(["system", "triplex", "console", "admin", "all"]);
 const directoryAttribute = ":account/name";
 const directoryId = (account: string) => `acct/${account}/directory`;
-const directoryEntry = "playground/account/";
-const directoryEntryId = (account: string) => `_triplex/${directoryEntry}${account}`;
+const discoveryAccount = "triplex";
+const directoryEntry = "console/account/";
+const directoryEntryId = (account: string) =>
+  `acct/${discoveryAccount}/${directoryEntry}${account}`;
 const subjectPrefix = { prefix: "pl:", shape: "pl:{8 digits}" } as const;
 type AccountDirectory = {
   account: string;
@@ -192,8 +194,8 @@ export async function playgroundIdPage(
   return page;
 }
 
-// [DX-CON5] Why: the ID route lists one account at a time, so new directory IDs are discoverable in
-// a reserved range. Starting IDs support existing snapshots. Rejected: a scan of application facts.
+// [DX-CON5] Why: one Console-owned ID range discovers new directories through the account-local ID
+// route. Starting IDs support existing snapshots. Rejected: a database scan or a Triplex system write.
 export async function playgroundDirectories(
   reader: DatomicClient,
   db: string,
@@ -205,7 +207,7 @@ export async function playgroundDirectories(
   let cursor: string | undefined;
   do {
     const page = await playgroundIdPage(reader, db, position, {
-      account: "_system",
+      account: discoveryAccount,
       prefix: directoryEntry,
       limit: 1000,
       ...(cursor === undefined ? {} : { cursor }),
@@ -297,8 +299,7 @@ export function parseInstant(input: string | number, name: string): number {
   return ms;
 }
 
-function writeInstant(input: string | number | undefined, fallback: number, name: string) {
-  if (input === undefined) return fallback;
+export function parseValidInstant(input: string | number, name: string) {
   const at =
     typeof input === "number"
       ? input
@@ -942,7 +943,7 @@ export class Demo {
     believedPosition?: number,
   ) {
     return this.measure(async () => {
-      const when = parseInstant(at, "at");
+      const when = parseValidInstant(at, "at");
       const known = recordedAt === undefined ? when : parseInstant(recordedAt, "recordedAt");
       const p = await this.subjectOf(input);
       const ns = p.ns;
@@ -1454,7 +1455,7 @@ export class Demo {
         throw new DemoError("InvalidInput", "Give 1 to 20 changes");
       for (const [a] of entries) this.validateTarget(t, a);
       const now = this.validNow();
-      const at = writeInstant(validFrom, now, "validFrom");
+      const at = validFrom === undefined ? now : parseValidInstant(validFrom, "validFrom");
       const { position, live } = await this.liveRows(t.entity);
       if (!typed)
         await this.checkReferences(
@@ -1556,7 +1557,7 @@ export class Demo {
       this.validateTarget(t, attribute);
       const next = typed?.value ?? untypedValue(value)[0]!;
       const now = this.validNow();
-      const from = writeInstant(validFrom, now, "validFrom");
+      const from = parseValidInstant(validFrom, "validFrom");
       if (from >= now)
         throw new DemoError(
           "InvalidInput",
@@ -1655,7 +1656,7 @@ export class Demo {
     this.requireWorkingCopy();
     return this.measure(async () => {
       this.validateTarget(t, attribute);
-      const at = writeInstant(validTo, this.validNow(), "validTo");
+      const at = validTo === undefined ? this.validNow() : parseValidInstant(validTo, "validTo");
       const { live } = await this.liveRows(t.entity);
       const current = live.filter(
         (r) =>

@@ -242,7 +242,9 @@ function basisParams(out: Record<string, unknown>, key = "readBasis") {
     return {
       recorded: cut.recordedPosition,
       recordedAtMs: cut.recordedAt,
-      validAtMs: cut.validAt,
+      ...(cut.validAt < 0
+        ? { valid: new Date(cut.validAt).toISOString() }
+        : { validAtMs: cut.validAt }),
     };
   const holds = out["holdsFor"] as
     | { position: number | null; validAt: string | null; validAtMs?: number }
@@ -261,6 +263,7 @@ function timeComparisonParams(out: Record<string, unknown>) {
     ...believed,
     tab: "time",
     atMs: believed.validAtMs,
+    at: believed.valid,
     believed: believed.recorded,
     believedAtMs: believed.recordedAtMs,
     comparisonPosition: current.recorded,

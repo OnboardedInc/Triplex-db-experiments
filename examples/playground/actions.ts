@@ -30,8 +30,8 @@ const int = (minimum: number, maximum = Number.MAX_SAFE_INTEGER): Schema => ({
   minimum,
   maximum,
 });
-const accountId = text(32);
-const subject = { accountId, subjectId: text(80) };
+const accountId = text(64);
+const subject = { accountId, subjectId: text(96) };
 const position = int(0);
 const commandId: Schema = { ...text(100), pattern: "^[A-Za-z0-9:_-]+$" };
 const state: Schema = { type: "string", enum: ["Active", "Review"] };
@@ -57,7 +57,8 @@ type Definition = {
 export const actions = {
   accounts: {
     title: "Accounts",
-    description: "List fixture scopes, counts, dates and native query examples.",
+    description:
+      "List live playground accounts and subject counts, with fixture dates and native query examples.",
     schema: object({}),
   },
   subjects: {

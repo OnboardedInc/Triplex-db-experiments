@@ -567,8 +567,8 @@ function workingPlayground() {
   };
   const listIds: Demo["reader"]["listIds"] = async (db, request) => {
     const p = request.basis?.recordedPosition ?? position;
-    if (request.account === "_system") directoryReads++;
-    const base = request.account === "_system" ? "_triplex/" : "acct/" + request.account + "/";
+    if (request.account === "triplex") directoryReads++;
+    const base = "acct/" + request.account + "/";
     const prefix = base + (request.prefix ?? "");
     const ids = [...new Set(all.filter((r) => r.recorded_position <= p).map((r) => r.entity_id))]
       .filter(
@@ -847,4 +847,21 @@ test("dated saves and retirement preserve both time axes and existing call shape
   const defaultClose = await call("retire_fact", { entity, attribute });
   assert.equal(defaultClose["retiredFromCurrent"], true);
   await refuses("retire_fact", { entity, attribute }, "NothingToRetire");
+  const early = await call("save_facts", {
+    entity,
+    changes: { ":example/early": "Before the epoch" },
+    validFrom: "1969-12-31",
+  });
+  const cut = new URL(early["consoleUrl"]).searchParams;
+  assert.equal(cut.get("valid"), "1969-12-31T00:00:00.000Z");
+  const linked = await call("read_entity", {
+    entity,
+    basis: { position: early["position"], validAt: cut.get("valid") },
+  });
+  assert(
+    linked["facts"].some(
+      (fact: { attribute: string; value: unknown }) =>
+        fact.attribute === ":example/early" && fact.value === "Before the epoch",
+    ),
+  );
 });

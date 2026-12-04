@@ -22,6 +22,7 @@ import {
   currentActor,
   displayText,
   parseInstant,
+  parseValidInstant,
   type Connection,
   type Demo,
 } from "./store.ts";
@@ -36,6 +37,7 @@ const iso = (ms: number | null | undefined) =>
   ms === null || ms === undefined || !Number.isFinite(ms) ? null : new Date(ms).toISOString();
 
 export function parseBasisInstant(value: string | number, name: string) {
+  if (name === "validAt") return parseValidInstant(value, name);
   return parseInstant(
     typeof value === "string" && /^\d+\.\d+$/.test(value) ? Number(value) : value,
     name,
@@ -150,7 +152,9 @@ async function liveType(demo: Demo, typeName: string) {
   if (typeName === "Subject")
     throw new DemoError(
       "Reserved",
-      "The console does not create entities of type Subject; loader-built subjects are found by account and number",
+      demo.connection.playground
+        ? "Use create_subject to add a numbered playground subject"
+        : "The console does not create entities of type Subject; loader-built subjects are found by account and number",
     );
   return { live, descriptor, store };
 }
