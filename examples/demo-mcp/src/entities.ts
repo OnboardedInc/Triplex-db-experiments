@@ -17,7 +17,7 @@ import { Effect } from "effect";
 import { compile, snapshotFor, tagOf } from "./config.ts";
 import { DemoError } from "./errors.ts";
 import { configOf, kebab, setCreatedCounts } from "./releases.ts";
-import { currentActor, type Demo } from "./store.ts";
+import { currentActor, parseInstant, type Connection, type Demo } from "./store.ts";
 
 export type Basis = {
   validAt?: string | number | undefined;
@@ -27,29 +27,37 @@ export type Basis = {
 const pad8 = (n: number) => String(n).padStart(8, "0");
 const iso = (ms: number | null | undefined) =>
   ms === null || ms === undefined || !Number.isFinite(ms) ? null : new Date(ms).toISOString();
-const instant = (v: string | number, name: string) => {
-  const ms = typeof v === "number" ? v : /^\d+$/.test(v) ? Number(v) : Date.parse(v);
-  if (!Number.isFinite(ms) || ms < 0)
-    throw new DemoError("InvalidInput", `${name} must be an ISO date or epoch milliseconds`);
-  return ms;
-};
+
+export function parseBasisInstant(value: string | number, name: string) {
+  return parseInstant(
+    typeof value === "string" && /^\d+\.\d+$/.test(value) ? Number(value) : value,
+    name,
+  );
+}
+
+// [DX-FIX1] Why: a comparison link and the entity read it opens use the same connection floor.
+// Rejected: refusing comparisons before the seed marker, which can have historical facts.
+export function recordTimeRangeError(connection: Connection, recordedAt: number) {
+  const first = Number(connection.clocks?.["seedRecordedAt"] ?? NaN);
+  if (!Number.isFinite(first) || recordedAt >= first) return;
+  const last =
+    connection.lastRecordedAtBringUp ?? Number(connection.clocks?.["lastRecordedAt"] ?? NaN);
+  return new DemoError(
+    "RecordTimeOutOfRange",
+    `This database's record time runs from ${iso(first)} to ${iso(last)}. The loader ran its record clock about a year ahead.`,
+  );
+}
 
 /** A basis resolved to what the gateway takes: an exact position (head when none given) or a record time, and a valid time. */
 export async function resolveBasis(demo: Demo, basis: Basis = {}) {
   if (basis.position !== undefined && basis.recordedAt !== undefined)
     throw new DemoError("InvalidInput", "Give recordedAt or position, not both");
-  const validAt = basis.validAt === undefined ? demo.validNow() : instant(basis.validAt, "validAt");
+  const validAt =
+    basis.validAt === undefined ? demo.validNow() : parseBasisInstant(basis.validAt, "validAt");
   if (basis.recordedAt !== undefined) {
-    const recordedAt = instant(basis.recordedAt, "recordedAt");
-    const first = Number(demo.connection.clocks?.["seedRecordedAt"] ?? NaN);
-    const last =
-      demo.connection.lastRecordedAtBringUp ??
-      Number(demo.connection.clocks?.["lastRecordedAt"] ?? NaN);
-    if (Number.isFinite(first) && recordedAt < first)
-      throw new DemoError(
-        "RecordTimeOutOfRange",
-        `This database's record time runs from ${iso(first)} to ${iso(last)}. The loader ran its record clock about a year ahead.`,
-      );
+    const recordedAt = parseBasisInstant(basis.recordedAt, "recordedAt");
+    const outOfRange = recordTimeRangeError(demo.connection, recordedAt);
+    if (outOfRange) throw outOfRange;
     return {
       wire: { recordedAt, validAt },
       words: `recorded at ${iso(recordedAt)}, valid ${basis.validAt === undefined ? "now" : iso(validAt)}`,
@@ -285,7 +293,7 @@ export function createEntity(
     const values = await decode(descriptor, input.attributes);
     const references = await checkReferences(demo, descriptor, values as never);
     const validFrom =
-      input.validFrom === undefined ? Date.now() : instant(input.validFrom, "validFrom");
+      input.validFrom === undefined ? Date.now() : parseInstant(input.validFrom, "validFrom");
     const commandId = input.commandId ?? `console:create:${randomUUID()}`;
     // One process never races itself for a number: creates of one type in one account queue here. Another process's
     // create is caught by the counter precondition and retried (at most three times).
@@ -448,6 +456,7 @@ export function listEntities(
       }),
       page: { from, count: ids.length, of: c.next },
       basis: b.words,
+      readBasis: b.wire,
       note: "Listed by entity number. This engine has no index by entity type (gap G2).",
       position: b.position ?? (await demo.head()).position,
     };
@@ -513,6 +522,7 @@ export function readEntity(
       facts: rows.map(factOf).sort((x, y) => x.attribute.localeCompare(y.attribute)),
       ...(input.asSubject ? { subject: reach } : {}),
       basis: b.words,
+      readBasis: b.wire,
       position: b.position ?? (await demo.head()).position,
     };
   });

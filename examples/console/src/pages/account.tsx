@@ -11,7 +11,8 @@ import { DataTable, Mono } from "@/components/console/data-table";
 import { PageTitle } from "@/components/console/layout";
 import { ErrorAlert, Refused, TableSkeleton } from "@/components/console/states";
 import { useTool } from "@/hooks/use-tool";
-import { useConnection } from "@/lib/catalogue";
+import { basisParams, recordedWords, toBasis, useBasis, validWords } from "@/lib/basis";
+import { useConnection, useTools } from "@/lib/catalogue";
 import { n, time } from "@/lib/format";
 import type { FindSubjects, SubjectRow } from "@/lib/types";
 
@@ -21,6 +22,14 @@ export function AccountPage() {
   const { account = "" } = useParams();
   const [params, setParams] = useSearchParams();
   const connection = useConnection();
+  const tools = useTools();
+  const selected = params.get("subjects");
+  const subjectNumbers = selected?.split(",") ?? [];
+  const showSelection =
+    tools.has("read_many_subjects") &&
+    subjectNumbers.length > 0 &&
+    subjectNumbers.length <= 16 &&
+    subjectNumbers.every((value) => /^\d+$/.test(value) && Number.isSafeInteger(Number(value)));
   const r = connection.data?.roster.find((x) => x.account === account);
   if (connection.data && !r)
     return (
@@ -41,12 +50,59 @@ export function AccountPage() {
           )
         }
       />
-      <SubjectsList
-        account={account}
-        from={params.get("from")}
-        setFrom={(f) => setParams((p) => (p.set("from", String(f)), p))}
-      />
+      {showSelection ? (
+        <SelectedSubjects account={account} subjects={subjectNumbers.map(Number)} />
+      ) : (
+        <SubjectsList
+          account={account}
+          from={params.get("from")}
+          setFrom={(f) => setParams((p) => (p.set("from", String(f)), p))}
+        />
+      )}
     </div>
+  );
+}
+
+type SelectedSubject = Pick<SubjectRow, "subject" | "subjectId" | "status"> & {
+  entities: number;
+  facts: number;
+};
+
+function SelectedSubjects({ account, subjects }: { account: string; subjects: number[] }) {
+  const { basis } = useBasis();
+  const { accepts } = useTools();
+  const answer = useTool<{ subjects: SelectedSubject[] }>("read_many_subjects", {
+    account,
+    subjects,
+    basis: accepts("read_many_subjects", "basis") ? toBasis(basis) : undefined,
+  });
+  const search = new URLSearchParams(basisParams(basis)).toString();
+  const columns: ColumnDef<SelectedSubject, unknown>[] = [
+    {
+      accessorKey: "subjectId",
+      header: "Subject",
+      cell: ({ row }) => (
+        <Link to={{ pathname: `/accounts/${account}/subjects/${row.original.subject}`, search }}>
+          <Mono>{row.original.subjectId}</Mono>
+        </Link>
+      ),
+    },
+    { accessorKey: "status", header: "Status" },
+    { accessorKey: "entities", header: "Entities" },
+    { accessorKey: "facts", header: "Facts" },
+  ];
+  if (answer.isError) return <ErrorAlert error={answer.error} onRetry={() => answer.refetch()} />;
+  if (!answer.data) return <TableSkeleton rows={subjects.length} columns={4} />;
+  return (
+    <>
+      <AnswerLine
+        answer={answer.data}
+        call={answer.call}
+        recorded={recordedWords(basis)}
+        valid={validWords(basis)}
+      />
+      <DataTable columns={columns} data={answer.data.subjects} rowKey={(row) => row.subjectId} />
+    </>
   );
 }
 

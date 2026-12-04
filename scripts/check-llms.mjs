@@ -64,7 +64,7 @@ for (const [, href] of index.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)) {
 }
 const built = (await readdir(outDir)).filter((name) => name.endsWith(".md"));
 assert.deepEqual([...indexed].sort(), built.sort(), "Index must contain every built Markdown page");
-assert.equal(indexed.size, 18, "Expected all 18 Triplex 0.1 pages");
+assert.equal(indexed.size, 37, "Expected all 37 Triplex 0.1 pages");
 assert.equal(fullPages.size, 0, "Full guide contains unexpected pages");
 console.log(
   `Verified llms.txt, llms-full.txt, and paired HTML and Markdown for ${indexed.size} pages.`,

@@ -420,7 +420,24 @@ section = "ask_across_subjects";
   check("past record time and past valid time: stated position at or after the correction, exact there", rt.holdsFor.position >= corr.receipt.position && rt.count === e3.ids.length, { position: rt.holdsFor.position, got: rt.count, expected: e3.ids.length });
   // Each row links to the Subject or Entity page at the answer's position and valid time.
   const s = await tool("ask_across_subjects", { account: A, kind: { prefix: "pl:", shape: "pl:{8 digits}" }, limit: 2, basis: { position: P0, validAt: iso(V_NOW) } });
-  check("row links open the Subject page at the same position and valid time", s.rows.every((r: any) => r.consoleLink.includes(`/accounts/${A}/subjects/`) && r.consoleLink.includes(`recorded=${P0}`) && r.consoleLink.includes(encodeURIComponent(iso(V_NOW)))), s.rows.map((r: any) => r.consoleLink));
+  // [DX-FIX1] Why: compare the destination and both decoded clocks across link formats.
+  // Rejected: checking for a particular ISO substring, which misses exact numeric links.
+  const sameCut = (row: { id: string; consoleLink: string }) => {
+    if (!URL.canParse(row.consoleLink)) return false;
+    const url = new URL(row.consoleLink);
+    const subject = /^acct\/([^/]+)\/pl:(\d{8})$/.exec(row.id);
+    const recorded = url.searchParams.get("recorded");
+    const ms = url.searchParams.get("validAtMs");
+    const validAt = ms === null
+      ? Date.parse(url.searchParams.get("valid") ?? "")
+      : /^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(ms) ? Number(ms) : NaN;
+    return subject?.[1] === A &&
+      url.pathname === `/accounts/${A}/subjects/${Number(subject[2])}` &&
+      !url.searchParams.has("recordedAtMs") &&
+      /^\d+$/.test(recorded ?? "") && Number(recorded) === P0 && validAt === V_NOW;
+  };
+  check("row links open the Subject page at the same position and valid time",
+    s.rows.length > 0 && s.rows.every(sameCut), s.rows.map((r: any) => r.consoleLink));
 }
 
 section = "refusals";

@@ -33,8 +33,9 @@ It loads a small invented data set and starts a browser Console and a local JSON
 The fixture accounts share one Datomic database backed by PostgreSQL.
 The removal example uses a separate database.
 
-Start with Getting started, then choose the SDK guide, Console tour, Local API, or Operations and
-review. Every guide has a Markdown version. The home page is available as index.md.`;
+Start with the Getting started path and read its pages in order. Then use the Cheatsheets and the
+Reference and operations pages. Every page has a Markdown version. The home page is available as
+index.md.`;
 
 interface Page {
   readonly route: string;
@@ -74,10 +75,12 @@ const regionOf = (source: string, region: string | undefined) => {
   const start = lines.findIndex((line) => line.trim() === `// #region ${region}`);
   const end = lines.findIndex((line) => line.trim() === `// #endregion ${region}`);
   if (start === -1 || end === -1) throw new Error(`Missing snippet region "${region}"`);
-  return lines
-    .slice(start + 1, end)
-    .filter((line) => !marker.test(line))
-    .join("\n");
+  const body = lines.slice(start + 1, end).filter((line) => !marker.test(line));
+  // Regions sit inside a function body; remove the shared indent, as the HTML page does.
+  const indent = Math.min(
+    ...body.filter((line) => line.trim() !== "").map((line) => /^ */.exec(line)![0].length),
+  );
+  return body.map((line) => line.slice(Number.isFinite(indent) ? indent : 0)).join("\n");
 };
 
 /** Converts the small HTML vocabulary supported in Markdown pages. */
@@ -169,6 +172,7 @@ const sidebarGroups = (sidebar: DefaultTheme.SidebarItem[]) =>
   sidebar.map((group) => ({
     text: group.text ?? "Guides",
     routes: (group.items ?? [])
+      .flatMap((item) => [item, ...(item.items ?? [])])
       .map((item) => item.link)
       .filter((link): link is string => link !== undefined && link.startsWith("/")),
   }));
@@ -188,6 +192,8 @@ export const renderLlmsFiles = async (
 
   const index = ["# Triplex 0.1", "", `> ${summary}`, "", keyFacts, ""];
   const home = byRoute.get("/");
+  // The sidebar is the ordered guide; index the home page ahead of it when the sidebar omits it.
+  if (home && !listed.has("/")) index.push("## Home", "", entry(home), "");
   for (const group of groups) {
     const entries = group.routes.flatMap((route) => {
       const page = byRoute.get(route);

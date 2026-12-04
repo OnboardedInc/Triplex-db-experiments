@@ -10,6 +10,8 @@ export const rpcError = (id: Id, code: number, message: string) => ({
   error: { code, message },
 });
 
+// [DX-FIX1] Why: the catalogue marks writes, including removal, where their actions are defined.
+// Rejected: separate name lists in the transport (erase was missing from both).
 const tools = Object.entries(actions).map(([name, action]) => ({
   name,
   title: action.title,
@@ -17,8 +19,8 @@ const tools = Object.entries(actions).map(([name, action]) => ({
   inputSchema: action.schema,
   outputSchema,
   annotations: {
-    readOnlyHint: !["save", "duplicate", "publish", "load"].includes(name),
-    destructiveHint: ["save", "duplicate", "publish", "load"].includes(name),
+    readOnlyHint: !("effect" in action),
+    destructiveHint: "effect" in action && action.effect === "remove",
     openWorldHint: false,
   },
 }));

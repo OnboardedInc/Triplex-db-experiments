@@ -159,6 +159,8 @@ export function plainValue(v: { type: string; value: unknown }) {
 const iso = (ms: number | null | undefined) =>
   ms === null || ms === undefined || !Number.isFinite(ms) ? null : new Date(ms).toISOString();
 
+export type ReadCut = { validAt: number; recordedPosition?: number; recordedAt?: number };
+
 export function parseInstant(input: string | number, name: string): number {
   const ms =
     typeof input === "number" ? input : /^\d+$/.test(input) ? Number(input) : Date.parse(input);
@@ -340,10 +342,7 @@ export class Demo {
       );
   }
 
-  private async world(
-    root: string,
-    basis: { validAt: number; recordedPosition?: number; recordedAt?: number },
-  ) {
+  private async world(root: string, basis: ReadCut) {
     const world = await this.reader.readDemandWorld(this.scope, root, basis);
     if (!world)
       throw new DemoError("ReadDeclined", "The read gateway declined this subject read; try again");
@@ -527,7 +526,7 @@ export class Demo {
     },
     attribute?: string,
     basis?: {
-      wire: { recordedPosition?: number; recordedAt?: number; validAt: number };
+      wire: ReadCut;
       words: string;
       position?: number | undefined;
     },
@@ -537,10 +536,8 @@ export class Demo {
       const position =
         basis?.position ??
         (basis?.wire.recordedAt !== undefined ? undefined : (await this.head()).position);
-      const world = await this.world(
-        p.root,
-        basis?.wire ?? { recordedPosition: position!, validAt: this.validNow() },
-      );
+      const readBasis = basis?.wire ?? { recordedPosition: position!, validAt: this.validNow() };
+      const world = await this.world(p.root, readBasis);
       const ns = p.ns;
       const facts = Demo.facts(world.triples, ns).filter(
         (f) => !attribute || f.attribute === attribute,
@@ -553,6 +550,7 @@ export class Demo {
         factCount: world.triples.length,
         facts,
         ...(basis ? { basis: basis.words } : {}),
+        readBasis,
         position: position ?? (await this.head()).position,
       };
     });
@@ -577,15 +575,14 @@ export class Demo {
       const ns = p.ns;
       const { position } = await this.head();
       const now = this.validNow();
+      const believedBasis =
+        believedPosition === undefined
+          ? { recordedAt: known, validAt: when }
+          : { recordedPosition: believedPosition, validAt: when };
       const [current, trueThen, believedThen] = await Promise.all([
         this.world(p.root, { recordedPosition: position, validAt: now }),
         this.world(p.root, { recordedPosition: position, validAt: when }),
-        this.world(
-          p.root,
-          believedPosition === undefined
-            ? { recordedAt: known, validAt: when }
-            : { recordedPosition: believedPosition, validAt: when },
-        ),
+        this.world(p.root, believedBasis),
       ]);
       const keep = (f: { attribute: string }) => !attribute || f.attribute === attribute;
       const views = {
@@ -615,7 +612,10 @@ export class Demo {
       return {
         account: p.account,
         subject: p.subjectNumber,
+        subjectId: p.root,
         at: iso(when),
+        readBasis: { recordedPosition: position, validAt: now },
+        believedBasis,
         believedAsRecordedAt:
           believedPosition === undefined ? iso(known) : `position ${believedPosition}`,
         counts: {
@@ -636,14 +636,15 @@ export class Demo {
    * row the position and clock of the transaction that retired it); it filters to one attribute only afterwards. So the
    * cost follows how often the entity was saved, not the size of the database: entityHistoryRows says how many rows it read.
    */
-  fieldHistory(t: Target, attribute: string, limit = 40) {
+  fieldHistory(t: Target, attribute: string, limit = 40, basis?: ReadCut) {
     return this.measure(async () => {
       const e = { entity: t.entity, account: t.account, subjectNumber: t.subjectNumber };
-      const { position } = await this.head();
+      const position = basis?.recordedPosition ?? (await this.head()).position;
+      const readBasis = basis ?? { recordedPosition: position, validAt: this.validNow() };
       const rows = await this.reader.rows(this.db, {
         entityIds: [e.entity],
         history: true,
-        basis: { recordedPosition: position, validAt: this.validNow() },
+        basis: readBasis,
       });
       const entries = rows
         .filter((r) => r.attribute === attribute)
@@ -682,6 +683,7 @@ export class Demo {
             : `all ${entries.length}`,
         rows: entries.slice(-shown),
         ...(entries.length > shown ? { first: entries[0] } : {}),
+        readBasis,
         position,
       };
     });
@@ -887,7 +889,11 @@ export class Demo {
   }
 
   /** Many subjects at one exact cut in one request (the read gateway's multi-root pull, at most 16). */
-  readManySubjects(accountInput: string | number, subjectNumbers: readonly number[]) {
+  readManySubjects(
+    accountInput: string | number,
+    subjectNumbers: readonly number[],
+    basis?: ReadCut,
+  ) {
     return this.measure(async () => {
       if (
         !subjectNumbers.length ||
@@ -896,14 +902,14 @@ export class Demo {
       )
         throw new DemoError("InvalidInput", "Give 1 to 16 different subject numbers");
       const chosen = subjectNumbers.map((m) => this.subjectIds(accountInput, m));
-      const { position } = await this.head();
+      const readBasis = basis ?? {
+        recordedPosition: (await this.head()).position,
+        validAt: this.validNow(),
+      };
       const found = await this.reader.readHistoricalWorlds(
         this.scope,
         chosen.map((p) => p.root),
-        {
-          recordedPosition: position,
-          validAt: this.validNow(),
-        },
+        readBasis,
       );
       if (!found)
         throw new DemoError("ReadDeclined", "The read gateway declined this batch; try again");
@@ -924,6 +930,7 @@ export class Demo {
             )?.value.value ?? null,
         })),
         totalFacts: found.worlds.reduce((n, w) => n + w.triples.length, 0),
+        readBasis,
         position: found.position,
       };
     });
@@ -1162,14 +1169,18 @@ export class Demo {
         typed?.configSnapshot,
       );
       const probe = from + 1;
+      // [DX-FIX1] Why: the link replays the two cuts used by these readbacks.
+      // Rejected: deriving the earlier position or using the correction's start time in the browser.
+      const believedBasis = { recordedPosition: before, validAt: probe };
+      const readBasis = { recordedPosition: receipt.position, validAt: probe };
       const [oldBelief, newBelief] = await Promise.all([
         this.reader.rows(this.db, {
           entityIds: [t.entity],
-          basis: { recordedPosition: before, validAt: probe },
+          basis: believedBasis,
         }),
         this.reader.rows(this.db, {
           entityIds: [t.entity],
-          basis: { recordedPosition: receipt.position, validAt: probe },
+          basis: readBasis,
           basisWaitMs: 2000,
         }),
       ]);
@@ -1181,6 +1192,8 @@ export class Demo {
         correctedFrom: iso(from),
         correctedUntil: iso(end ?? null),
         receipt,
+        believedBasis,
+        readBasis,
         beliefs: {
           [`as recorded before the correction (position ${before}), value on ${iso(probe)}`]:
             pick(oldBelief),

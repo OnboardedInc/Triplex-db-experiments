@@ -11,15 +11,17 @@
 // Why: the gateway answers only point questions (F1, F2); joins, negation, aggregates and rules over one subject's facts
 // are what Triplex's in-memory engine does. Rejected: sending refused questions anyway (the gateway would read up to
 // 100,000 rows before giving the same refusal).
+import { createHash } from "node:crypto";
 import { Context, Effect, Layer, Option } from "effect";
 import { KvTriples, Triples, type Triple } from "@triplex-build/triplex";
-import { validateDatalogQuery } from "@triplex-build/triplex/datalog";
+import { CanonicalJson } from "@triplex-build/triplex/content";
+import { validateDatalogQuery, type DatalogQuery } from "@triplex-build/triplex/datalog";
 import { makeDatomicQueryExecutor } from "@triplex-build/triplex-datomic";
 import { subjectAttribute } from "../../shared/console-attributes.ts";
-import { resolveBasis, type Basis } from "./entities.ts";
+import { parseBasisInstant, resolveBasis, type Basis } from "./entities.ts";
 import { DemoError } from "./errors.ts";
 import { approvedQuery } from "./guard.ts";
-import type { Demo } from "./store.ts";
+import type { Demo, ReadCut } from "./store.ts";
 
 export type From =
   | "store"
@@ -183,24 +185,58 @@ function columnsOf(
   }));
 }
 
-const encodeCursor = (c: { position: number; offset: number; validAt: number }) =>
-  Buffer.from(JSON.stringify(c)).toString("base64url");
-const decodeCursor = (s: string) => {
+// [DX-FIX1] Why: a page offset belongs to one validated query and source, with JSON key order ignored.
+// Rejected: hashing request bytes (equivalent object key orders would refuse continuation).
+function queryFingerprint(query: DatalogQuery, from: From) {
+  return createHash("sha256").update(CanonicalJson.encodeOrThrow({ query, from })).digest("hex");
+}
+
+type QueryCursor = {
+  position: number;
+  offset: number;
+  validAt: number;
+  recordedAt?: number;
+  fingerprint: string;
+};
+const encodeCursor = (c: QueryCursor) => Buffer.from(JSON.stringify(c)).toString("base64url");
+const decodeCursor = (s: string, fingerprint: string) => {
   try {
-    const c = JSON.parse(Buffer.from(s, "base64url").toString()) as {
-      position: number;
-      offset: number;
-      validAt: number;
-    };
+    const c = JSON.parse(Buffer.from(s, "base64url").toString()) as QueryCursor;
     if (
+      c.fingerprint === fingerprint &&
       Number.isSafeInteger(c.position) &&
+      c.position >= 0 &&
       Number.isSafeInteger(c.offset) &&
-      Number.isFinite(c.validAt)
+      c.offset >= 0 &&
+      Number.isFinite(c.validAt) &&
+      (c.recordedAt === undefined || Number.isFinite(c.recordedAt))
     )
       return c;
   } catch {}
   throw new DemoError("InvalidCursor", "This cursor is not from this query");
 };
+
+// [DX-FIX1] Why: a supplied basis on continuation must agree with the original recorded selector
+// and valid instant. Rejected: resolving omitted axes again from the current head or clock.
+function checkCursorBasis(cursor: QueryCursor, basis: Basis) {
+  const mismatch = () =>
+    new DemoError("InvalidCursor", "The requested basis differs from the cursor");
+  const matchesTime = (input: string | number, expected: number | undefined) => {
+    if (expected === undefined) return false;
+    try {
+      return parseBasisInstant(input, "cursor basis") === expected;
+    } catch {
+      return false;
+    }
+  };
+  if (
+    (basis.position !== undefined &&
+      (cursor.recordedAt !== undefined || basis.position !== cursor.position)) ||
+    (basis.recordedAt !== undefined && !matchesTime(basis.recordedAt, cursor.recordedAt)) ||
+    (basis.validAt !== undefined && !matchesTime(basis.validAt, cursor.validAt))
+  )
+    throw mismatch();
+}
 
 export function runQuery(
   demo: Demo,
@@ -221,6 +257,9 @@ export function runQuery(
         String((e as { message?: string }).message ?? e),
       );
     });
+    const fingerprint = queryFingerprint(query, input.from);
+    const cursor = input.cursor === undefined ? undefined : decodeCursor(input.cursor, fingerprint);
+    if (cursor && input.basis) checkCursorBasis(cursor, input.basis);
     const q = query as unknown as {
       find: unknown[];
       where: unknown[];
@@ -251,13 +290,16 @@ export function runQuery(
         throw new QueryRefused(refusalText.many);
     }
     const pageSize = Math.min(1000, Math.max(1, input.pageSize ?? 100));
-    const cursor = input.cursor ? decodeCursor(input.cursor) : undefined;
-    const b = cursor
+    const b: { wire: ReadCut; position: number | undefined; words: string } = cursor
       ? {
-          wire: { recordedPosition: cursor.position, validAt: cursor.validAt },
-          words: `recorded at position ${cursor.position} (the first page's), valid ${new Date(cursor.validAt).toISOString()}`,
-          position: cursor.position,
-          latest: false,
+          wire: {
+            ...(cursor.recordedAt === undefined
+              ? { recordedPosition: cursor.position }
+              : { recordedAt: cursor.recordedAt }),
+            validAt: cursor.validAt,
+          },
+          words: `recorded at ${cursor.recordedAt === undefined ? `position ${cursor.position}` : new Date(cursor.recordedAt).toISOString()} (the first page's), valid ${new Date(cursor.validAt).toISOString()}`,
+          position: cursor.recordedAt === undefined ? cursor.position : undefined,
         }
       : await resolveBasis(demo, input.basis);
     const validAt = b.wire.validAt;
@@ -269,7 +311,13 @@ export function runQuery(
         .map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, plain(v)])));
       const next =
         offset + pageSize < all.length
-          ? encodeCursor({ position, offset: offset + pageSize, validAt })
+          ? encodeCursor({
+              position,
+              offset: offset + pageSize,
+              validAt,
+              ...(b.wire.recordedAt === undefined ? {} : { recordedAt: b.wire.recordedAt }),
+              fingerprint,
+            })
           : undefined;
       return {
         bindings: rows,
@@ -317,6 +365,7 @@ export function runQuery(
         ...page(result.results, b.position),
         ...(plan ? { plan } : {}),
         basis: b.words,
+        readBasis: b.wire,
         storeMs: Math.round(evaluatedMs * 100) / 100,
         position: b.position,
       };
@@ -391,6 +440,7 @@ export function runQuery(
           }
         : {}),
       basis: b.words,
+      readBasis: b.wire,
       consoleMs: Math.round(consoleMs * 100) / 100,
       consoleDetail: {
         seedMs: Math.round(evaluated.seedMs * 100) / 100,

@@ -8,7 +8,14 @@ import { statSync } from "node:fs";
 import { z } from "zod";
 import { evaluateDerivation } from "./derive.ts";
 import { runQuery } from "./query.ts";
-import { createEntity, listEntities, readEntity, resolveBasis, typingFor } from "./entities.ts";
+import {
+  createEntity,
+  listEntities,
+  readEntity,
+  recordTimeRangeError,
+  resolveBasis,
+  typingFor,
+} from "./entities.ts";
 import {
   askAcross,
   describeKind,
@@ -25,7 +32,15 @@ import {
   moveLive,
   VALUE_TYPES,
 } from "./releases.ts";
-import { caller, Demo, DemoError, entityKinds, stateFile, type Actor } from "./store.ts";
+import {
+  caller,
+  Demo,
+  DemoError,
+  entityKinds,
+  stateFile,
+  type Actor,
+  type ReadCut,
+} from "./store.ts";
 
 export type Group =
   | "The database"
@@ -63,9 +78,14 @@ export type Tool<S extends Shape = Shape> = {
   description: string;
   input: S;
   changes: boolean;
+  destructive?: true;
   run: (demo: Demo, input: z.infer<z.ZodObject<S>>) => Promise<object>;
   /** The console route that shows the same thing (path and query, no origin). */
-  route: (input: z.infer<z.ZodObject<S>>, output: Record<string, unknown>) => string;
+  route: (
+    input: z.infer<z.ZodObject<S>>,
+    output: Record<string, unknown>,
+    demo: Demo,
+  ) => string | undefined;
 };
 const tool = <S extends Shape>(t: Tool<S>) => t as unknown as Tool;
 
@@ -202,22 +222,38 @@ const questionCondition = z.object({
     .optional()
     .describe("For has: some (default), none, or a count comparison"),
 });
-const basisParams = (
-  b:
-    | {
-        validAt?: string | number | undefined;
-        recordedAt?: string | number | undefined;
-        position?: number | undefined;
-      }
-    | undefined,
-) =>
-  b
-    ? {
-        validAt: b.validAt as string | undefined,
-        recordedAt: b.recordedAt as string | undefined,
-        position: b.position,
-      }
-    : {};
+// [DX-FIX1] Why: numeric time parameters preserve the gateway's exact cut, including fractional milliseconds.
+// Rejected: ISO-only links, which round down fractional milliseconds through Date.
+function basisParams(out: Record<string, unknown>, key = "readBasis") {
+  const cut = out[key] as ReadCut | undefined;
+  if (cut)
+    return {
+      recorded: cut.recordedPosition,
+      recordedAtMs: cut.recordedAt,
+      validAtMs: cut.validAt,
+    };
+  const holds = out["holdsFor"] as
+    | { position: number | null; validAt: string | null; validAtMs?: number }
+    | undefined;
+  return {
+    recorded: holds?.position ?? undefined,
+    validAtMs: holds?.validAtMs,
+    valid: holds?.validAtMs === undefined ? (holds?.validAt ?? undefined) : undefined,
+  };
+}
+
+function timeComparisonParams(out: Record<string, unknown>) {
+  const believed = basisParams(out, "believedBasis");
+  const current = basisParams(out);
+  return {
+    ...believed,
+    tab: "time",
+    atMs: believed.validAtMs,
+    believed: believed.recorded,
+    believedAtMs: believed.recordedAtMs,
+    comparisonPosition: current.recorded,
+  };
+}
 const changeNote =
   " CHANGES THE DATABASE: a real, durable, synchronous commit through the write gateway. Refused unless the connection is a demo working copy.";
 
@@ -246,16 +282,16 @@ export const routes = {
   query: () => "/query",
   assistant: (toolName?: string) => `/assistant${toolName ? "#" + toolName : ""}`,
   // [DX-XQ8] The "Ask across subjects" page; ask carries the question so the link opens it filled in.
-  questions: (ask?: object) =>
-    `/questions${ask ? "?ask=" + encodeURIComponent(JSON.stringify(ask)) : ""}`,
+  questions: (ask: object, out: Record<string, unknown> = {}) =>
+    "/questions" + q({ ask: JSON.stringify(ask), ...basisParams(out) }),
 };
 
 /**
  * [DX-XQ8] Where one answer row opens: a subject's root on its Subject page, any other entity on its Entity page, both
  * at the position and valid time the answer holds for (the console's basis parameters).
  */
-export function rowRoute(d: Demo, id: string, position: number, validAt: string | null) {
-  const at = { recorded: position, valid: validAt ?? undefined };
+export function rowRoute(d: Demo, id: string, position: number, validAtMs: number) {
+  const at = { recorded: position, validAtMs };
   const m = /^acct\/([^/]+)\/pl:(\d{8})$/.exec(id);
   const known = m && d.connection.roster.some((r) => r.account === m[1]);
   return known ? routes.subject(m![1]!, Number(m![2]), at) : routes.entity(id, at);
@@ -460,7 +496,7 @@ export const tools: Tool[] = [
     group: "Entities",
     sentences: ["List the reviews in account-003."],
     description:
-      "The entities of one type in one account, by number (this engine has no index by entity type): one read of the type's counter, then one read of the page's entity IDs at the basis. Each entity with its attribute values.",
+      "The entities of one type in one account, by number (this engine has no index by entity type): one read of the type's counter, then one read of the page's entity IDs at the basis. Each entity with its attribute values. The Console link opens the type list at the answer's fact basis, with the current type definition and allocation counter.",
     input: {
       type: z.string().describe("Entity type name, e.g. Review"),
       account,
@@ -472,7 +508,7 @@ export const tools: Tool[] = [
     run: (d, a) => listEntities(d, a),
     route: (a, out) =>
       routes.types(a.type) +
-      q({ account: String(out["account"]), from: a.from, ...basisParams(a.basis) }),
+      q({ account: String(out["account"]), from: a.from, ...basisParams(out) }),
   }),
   tool({
     name: "read_entity",
@@ -492,10 +528,10 @@ export const tools: Tool[] = [
     },
     changes: false,
     run: (d, a) => readEntity(d, a),
-    route: (a) =>
-      routes.entity(a.entity, {
+    route: (a, out) =>
+      routes.entity(String(out["entity"]), {
         ...(a.asSubject ? { asSubject: 1 } : {}),
-        ...basisParams(a.basis),
+        ...basisParams(out),
       }),
   }),
   tool({
@@ -531,8 +567,8 @@ export const tools: Tool[] = [
       d.readSubject(a, a.attribute, a.basis ? await resolveBasis(d, a.basis) : undefined),
     route: (a, out) =>
       a.root
-        ? routes.entity(a.root, { asSubject: 1, ...basisParams(a.basis) })
-        : routes.subject(String(out["account"]), a.subject!, basisParams(a.basis)),
+        ? routes.entity(String(out["subjectId"]), { asSubject: 1, ...basisParams(out) })
+        : routes.subject(String(out["account"]), a.subject!, basisParams(out)),
   }),
   tool({
     name: "read_many_subjects",
@@ -540,13 +576,18 @@ export const tools: Tool[] = [
     group: "Subjects",
     sentences: ["Read subjects 50000 to 50015 of account-003 at one position."],
     description:
-      "Up to 16 subjects of one account read together at the identical position in one request (the read gateway's multi-root pull): facts and entities per subject.",
-    input: { account, subjects: z.array(z.number().int().min(0)).min(1).max(16) },
+      "Up to 16 subjects of one account read together at one basis in one request (the read gateway's multi-root pull): facts and entities per subject.",
+    input: { account, subjects: z.array(z.number().int().min(0)).min(1).max(16), basis },
     changes: false,
-    run: (d, a) => d.readManySubjects(a.account, a.subjects),
+    run: async (d, a) =>
+      d.readManySubjects(
+        a.account,
+        a.subjects,
+        a.basis ? (await resolveBasis(d, a.basis)).wire : undefined,
+      ),
     route: (a, out) =>
       routes.account(String(out["account"])) +
-      q({ subjects: a.subjects.join(","), position: out["position"] as number }),
+      q({ subjects: a.subjects.join(","), ...basisParams(out) }),
   }),
   tool({
     name: "read_subject_at",
@@ -554,15 +595,15 @@ export const tools: Tool[] = [
     group: "Time",
     sentences: ["What did we believe about subject 0 on 1 June 2025, and what do we know now?"],
     description:
-      "Both time axes: what we now believe was true on a date (valid time), and what the store believed about that date at a record time or an exact position (default: the same date), with the facts that differ from today. Give account and subject, or root.",
+      "Both time axes: what we now believe was true on a date (valid time), and what the store believed about that date at a record time or an exact position (default: the same date), with the facts that differ from today. Give account and subject, or root. A successful comparison before the connection's advertised record-time range returns its results without a Console link.",
     input: {
       ...subjectRef,
-      at: z.string().describe("ISO date-time or epoch milliseconds"),
+      at: z.union([z.string(), z.number()]).describe("ISO date-time or epoch milliseconds"),
       attribute: attribute
         .optional()
         .describe("Only this attribute; also lists the three views in full"),
       recordedAt: z
-        .string()
+        .union([z.string(), z.number()])
         .optional()
         .describe("Record time for the 'believed' view; default is the same instant as at"),
       position: z
@@ -578,16 +619,21 @@ export const tools: Tool[] = [
         throw new DemoError("InvalidInput", "Give recordedAt or position, not both");
       return d.readSubjectAt(a, a.at, a.attribute, a.recordedAt, a.position);
     },
-    route: (a, out) => {
+    route: (a, out, d) => {
+      const believed = out["believedBasis"] as ReadCut;
+      if (
+        believed.recordedAt !== undefined &&
+        recordTimeRangeError(d.connection, believed.recordedAt)
+      )
+        return;
       const extra = {
-        tab: "time",
-        at: a.at,
+        ...timeComparisonParams(out),
+        asSubject: 1,
         attribute: a.attribute,
-        recordedAt: a.recordedAt,
-        believedPosition: a.position,
+        comparisonValidAtMs: basisParams(out).validAtMs,
       };
       return a.root
-        ? routes.entity(a.root, extra)
+        ? routes.entity(String(out["subjectId"]), extra)
         : routes.subject(String(out["account"]), a.subject!, extra);
     },
   }),
@@ -601,6 +647,9 @@ export const tools: Tool[] = [
     input: {
       ...entityRef,
       attribute,
+      // [DX-FIX1] Why: replay history at the position named in its Console link.
+      // Rejected: preserving the link's label while reading history at head.
+      basis,
       limit: z
         .number()
         .int()
@@ -610,9 +659,20 @@ export const tools: Tool[] = [
         .describe("Rows to return, newest first kept; the total is always reported"),
     },
     changes: false,
-    run: (d, a) => d.fieldHistory(d.target(a as never), a.attribute, a.limit),
+    run: async (d, a) =>
+      d.fieldHistory(
+        d.target(a as never),
+        a.attribute,
+        a.limit,
+        a.basis ? (await resolveBasis(d, a.basis)).wire : undefined,
+      ),
     route: (a, out) =>
-      routes.entity(String(out["entity"]), { tab: "history", attribute: a.attribute }),
+      routes.entity(String(out["entity"]), {
+        tab: "history",
+        attribute: a.attribute,
+        ...basisParams(out),
+        limit: a.limit,
+      }),
   }),
   tool({
     name: "query",
@@ -621,6 +681,7 @@ export const tools: Tool[] = [
     sentences: ["Which tasks of subject 50000 are not complete?"],
     description:
       "Run a Triplex Datalog query (the public DatalogQuery JSON: find, where, and optionally aggregate, having, orderBy, limit, offset, rules) against one subject (default; pulled in one request, then evaluated by Triplex's in-memory engine, so joins, not, or, aggregates and recursive rules work), up to 16 subjects at one identical position, or the store directly (only when every where clause names a literal entity or compares values). Questions that would read every record are refused before anything is sent, with the reason. Exact integers are evaluated as numbers inside 53 bits." +
+      " A cursor continues the same query and source at the first page's basis. A mismatched query, source, or explicit basis, or an old-format cursor, returns InvalidCursor. Start again without a cursor. The cursor has no signature and should be treated as an opaque value from the previous reply. The Console link opens the Query page at the answer's basis. Enter the original query and source to run it again." +
       ' Example: {"query": {"find": ["?task"], "where": [["?p", ":placement/task", "?task"], ["not", ["?task", ":task/status", "complete"]]]}, "from": {"subject": {"account": "account-003", "subject": 50000}}}',
     input: {
       query: z
@@ -650,12 +711,12 @@ export const tools: Tool[] = [
       cursor: z
         .string()
         .optional()
-        .describe("The cursor of the previous page; the next page is read at the same position"),
+        .describe("Cursor from the previous page of the same query and source"),
       explain: z.boolean().default(false).describe("Include the plan"),
     },
     changes: false,
     run: (d, a) => runQuery(d, a as never),
-    route: () => routes.query(),
+    route: (_a, out) => routes.query() + q(basisParams(out)),
   }),
   tool({
     name: "save_facts",
@@ -716,9 +777,9 @@ export const tools: Tool[] = [
     },
     route: (a, out) =>
       routes.entity(String(out["entity"]), {
-        tab: "time",
+        ...timeComparisonParams(out),
+        asSubject: 0,
         attribute: a.attribute,
-        at: a.validFrom,
       }),
   }),
   tool({
@@ -806,7 +867,7 @@ export const tools: Tool[] = [
     group: "Derivations",
     sentences: ["Which tasks does subject 50000 still owe, and why?"],
     description:
-      "Evaluate a Triplex derivation (a name, a Datalog query of patterns, comparisons and not, and the identity variables) for one subject with Triplex's Derivation.evaluate: each candidate with its identity, its result, its source facts (fact ID, attribute, transaction, position) and its next valid-time boundary. With compareToPosition, evaluate again at that position and reconcile: added, removed, changed, unchanged. The derivation pins the published configuration version. Nothing is materialized." +
+      "Evaluate a Triplex derivation (a name, a Datalog query of patterns, comparisons and not, and the identity variables) for one subject with Triplex's Derivation.evaluate: each candidate with its identity, its result, its source facts (fact ID, attribute, transaction, position) and its next valid-time boundary. With compareToPosition, evaluate again at that position and reconcile: added, removed, changed, unchanged. The derivation pins the published configuration version. Nothing is materialized. The Console link opens the subject's Derivations tab at the answer's basis. Enter the original derivation and comparison position to replay it." +
       ' Example: {"derivation": {"name": "open-tasks", "query": {"find": ["?task", "?progress"], "where": [["?placement", ":placement/task", "?task"], ["?task", ":task/progress", "?progress"], ["not", ["?task", ":task/status", "complete"]]]}, "identity": ["?task"]}, "account": "account-003", "subject": 50000}',
     input: {
       derivation: z.object({
@@ -833,6 +894,7 @@ export const tools: Tool[] = [
     route: (a, out) =>
       routes.entity(String((out["subject"] as { root: string }).root), {
         tab: "derivations",
+        ...basisParams(out),
         ...(a.compareToPosition !== undefined ? { compare: a.compareToPosition } : {}),
       }),
   }),
@@ -845,6 +907,7 @@ export const tools: Tool[] = [
       "Remove protected values for the playground's example subject and verify the result. For other subjects or connections, explains whether protected values can be removed.",
     input: { account, subject },
     changes: true,
+    destructive: true,
     run: (d, a) => d.removeOnRequest(a.account, a.subject),
     route: () => routes.about() + "?tab=limits",
   }),
@@ -871,7 +934,7 @@ export const tools: Tool[] = [
     },
     changes: false,
     run: (d, a) => listKinds(d, a),
-    route: (a) => routes.questions({ account: a.account }),
+    route: (_a, out) => routes.questions({ account: out["account"] }, out),
   }),
   tool({
     name: "describe_kind",
@@ -906,8 +969,11 @@ export const tools: Tool[] = [
     },
     changes: false,
     run: (d, a) => describeKind(d, a),
-    route: (a) =>
-      routes.questions({ account: a.account, kind: { prefix: a.prefix, shape: a.shape } }),
+    route: (a, out) =>
+      routes.questions(
+        { account: out["account"], kind: { prefix: a.prefix, shape: a.shape } },
+        out,
+      ),
   }),
   tool({
     name: "indexed_attributes",
@@ -980,8 +1046,11 @@ export const tools: Tool[] = [
     },
     changes: false,
     run: (d, a) => listIds(d, a),
-    route: (a) =>
-      routes.questions({ account: a.account, kind: { prefix: a.prefix, shape: a.shape } }),
+    route: (a, out) =>
+      routes.questions(
+        { account: out["account"], kind: { prefix: a.prefix, shape: a.shape } },
+        out,
+      ),
   }),
   tool({
     name: "ask_across_subjects",
@@ -998,7 +1067,7 @@ export const tools: Tool[] = [
       "Which profiles in account-003 have a start date containing -11-?",
     ],
     description:
-      'A question across every entity with one ID prefix in one account, answered exactly by one of two routes of the store, the answer saying which (route.used, route.code: index or sweep) and, when the index did not answer, its typed refusal (route.indexRefusal). route (default auto): the commit-time index when the question is on attributes the database declares (indexed_attributes lists them), at a position the index covers and in a shape it takes (eq, in, range, prefix, exists, missing; up to 4 conditions; list, count, countByValue; reference columns only); otherwise the slow exact route at the same position and valid time. route index or sweep forces one; a forced index refuses what it cannot answer. Both routes give the same answer to every question both take (lab/experiments/EXP-DX1/xq10). The slow exact route: the store lists IDs with the selected prefix in order, reads each one\'s facts at ONE position and ONE valid time with the pinned read\'s own code, and tests up to 8 conditions, all required. Result: a list of matching IDs with chosen columns (their values), a count, or a count of subjects per value of one attribute. The answer states the position and valid time it holds for (holdsFor), whether it is complete, how many subjects were examined, and that it reads stored facts (policy answers appear after they are stored). Conditions: eq (is), in (is one of, 1 to 64 values), range (from and/or to, inclusive unless fromExclusive/toExclusive; text, integer, number or date), prefix (text starts with), exists (has a value), missing (has no value). Values are plain (true/false, numbers, text; an entity ID is taken as a reference) or { type, value } with type text, reference, integer, number, date or boolean; give type when it is not obvious (an integer attribute does not match a number condition). Also (TX2_SWEEP_SHAPES on the read gateway, on in every demo stack): ne (is not; a subject with no value counts as not that value), contains (text contains the value; caseInsensitive true lower-cases both; values searched whole up to 65,536 characters), and has: a condition over related entities, one level, e.g. {"op": "has", "related": {"prefix": "i9:", "link": "key"}, "where": [{"attribute": ":i9/status", "op": "eq", "value": "pending"}], "quantifier": "some"}; link key ties entities whose ID has the same number after the ID prefix (pl:00000005 and i9:00000005:t2), link {ref: attribute} follows a reference attribute of the entity asked about; quantifier some (default), none, or {op: gte|gt|lte|lt|eq, value}. anyOf: 1 to 4 groups of conditions, the entity matches when every where condition and at least one group hold; 8 conditions in all, a has counting one plus its own. result top: the N best (limit, at most 1,000) by order {by, type: text|integer|number|date, direction: asc|desc}, after reading every entity with the selected ID prefix once (ties by ID, entities without a value last). result sum with of: the exact sum and average of an integer attribute. Protected attributes are never filtered, grouped, ordered, summed or listed: such a question is refused (ProtectedValueLookup). mode: fill (default: pages until limit rows, the end, or ceilingMs, default 5 s), toEnd (to the end or ceilingMs, default 60 s; at most 5,000 rows returned), or page (one store page, for callers that page themselves). Pass next as cursor to continue at the same position and valid time; an edited cursor is refused (CursorMismatch). It is slow on a deep account (about 1 to 2 ms per subject at 1 billion records): count a sample first. Every refusal comes back with the store\'s code and one plain sentence. Example: {"account": "account-003", "kind": {"prefix": "i9:"}, "where": [{"attribute": ":i9/status", "op": "eq", "value": "pending"}], "columns": [":task/progress"]}',
+      'A question across every entity with one ID prefix in one account, answered exactly by one of two routes of the store, the answer saying which (route.used, route.code: index or sweep) and, when the index did not answer, its typed refusal (route.indexRefusal). route (default auto): the commit-time index when the question is on attributes the database declares (indexed_attributes lists them), at a position the index covers and in a shape it takes (eq, in, range, prefix, exists, missing; up to 4 conditions; list, count, countByValue; reference columns only); otherwise the slow exact route at the same position and valid time. route index or sweep forces one; a forced index refuses what it cannot answer. Both routes give the same answer to every question both take (lab/experiments/EXP-DX1/xq10). The slow exact route: the store lists IDs with the selected prefix in order, reads each one\'s facts at ONE position and ONE valid time with the pinned read\'s own code, and tests up to 8 conditions, all required. Result: a list of matching IDs with chosen columns (their values), a count, or a count of subjects per value of one attribute. The answer states the position and valid time it holds for (holdsFor), whether it is complete, how many subjects were examined, and that it reads stored facts (policy answers appear after they are stored). Conditions: eq (is), in (is one of, 1 to 64 values), range (from and/or to, inclusive unless fromExclusive/toExclusive; text, integer, number or date), prefix (text starts with), exists (has a value), missing (has no value). Values are plain (true/false, numbers, text; an entity ID is taken as a reference) or { type, value } with type text, reference, integer, number, date or boolean; give type when it is not obvious (an integer attribute does not match a number condition). Also (TX2_SWEEP_SHAPES on the read gateway, on in every demo stack): ne (is not; a subject with no value counts as not that value), contains (text contains the value; caseInsensitive true lower-cases both; values searched whole up to 65,536 characters), and has: a condition over related entities, one level, e.g. {"op": "has", "related": {"prefix": "i9:", "link": "key"}, "where": [{"attribute": ":i9/status", "op": "eq", "value": "pending"}], "quantifier": "some"}; link key ties entities whose ID has the same number after the ID prefix (pl:00000005 and i9:00000005:t2), link {ref: attribute} follows a reference attribute of the entity asked about; quantifier some (default), none, or {op: gte|gt|lte|lt|eq, value}. anyOf: 1 to 4 groups of conditions, the entity matches when every where condition and at least one group hold; 8 conditions in all, a has counting one plus its own. result top: the N best (limit, at most 1,000) by order {by, type: text|integer|number|date, direction: asc|desc}, after reading every entity with the selected ID prefix once (ties by ID, entities without a value last). result sum with of: the exact sum and average of an integer attribute. Protected attributes are never filtered, grouped, ordered, summed or listed: such a question is refused (ProtectedValueLookup). mode: fill (default: pages until limit rows, the end, or ceilingMs, default 5 s), toEnd (to the end or ceilingMs, default 60 s; at most 5,000 rows returned), or page (one store page, for callers that page themselves). Pass next as cursor to continue at the same position and valid time; an edited cursor is refused (CursorMismatch). At one billion records, a sweep counting all 100,000 subjects in a deep account took about 23 seconds in the measured runs. Every refusal comes back with the store\'s code and one plain sentence. Example: {"account": "account-003", "kind": {"prefix": "i9:"}, "where": [{"attribute": ":i9/status", "op": "eq", "value": "pending"}], "columns": [":task/progress"]}',
     input: {
       account,
       kind: z
@@ -1110,24 +1179,26 @@ export const tools: Tool[] = [
             ...out,
             rows: out.rows.map((r) => ({
               ...r,
-              consoleLink: consoleOrigin() + rowRoute(d, r.id, at.position, at.validAt),
+              consoleLink: consoleOrigin() + rowRoute(d, r.id, at.position, at.validAtMs),
             })),
           }
         : out;
     },
-    route: (a) =>
-      routes.questions({
-        account: a.account,
-        kind: a.kind,
-        where: a.where,
-        anyOf: a.anyOf,
-        result: a.result,
-        order: a.order,
-        limit: a.result === "top" ? a.limit : undefined,
-        columns: a.columns,
-        of: a.of,
-        basis: a.basis,
-      }),
+    route: (a, out) =>
+      routes.questions(
+        {
+          account: out["account"],
+          kind: a.kind,
+          where: a.where,
+          anyOf: a.anyOf,
+          result: a.result,
+          order: a.order,
+          limit: a.result === "top" ? a.limit : undefined,
+          columns: a.columns,
+          of: a.of,
+        },
+        out,
+      ),
   }),
 ];
 
@@ -1136,7 +1207,7 @@ export const annotations = (t: Tool) =>
   t.changes
     ? ({
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: t.destructive === true,
         idempotentHint: false,
         openWorldHint: false,
       } as const)
@@ -1252,10 +1323,11 @@ export async function runTool(
     out["timing"] = { ...(out["timing"] as object), consoleMs: out["consoleMs"] };
     delete out["consoleMs"];
   }
+  const route = t.route(input as never, out, demo);
   return {
     ...out,
     database: databaseOf(demo),
-    consoleUrl: consoleOrigin() + t.route(input as never, out),
+    ...(route === undefined ? {} : { consoleUrl: consoleOrigin() + route }),
   };
 }
 

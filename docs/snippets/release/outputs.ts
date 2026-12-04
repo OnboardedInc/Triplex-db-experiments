@@ -5,8 +5,8 @@ import { Effect } from "effect";
 
 const Subject = EntityType.make("PlaygroundSubject", {
   attributes: {
-    note: Attribute.use(Attribute.text(":person/note")),
-    status: Attribute.use(Attribute.text(":person/status"), { required: true }),
+    note: Attribute.use(Attribute.text(":subject/note")),
+    status: Attribute.use(Attribute.text(":subject/status"), { required: true }),
   },
 });
 const subject = EntityId.make("acct/deep-1/pl:00000001");
