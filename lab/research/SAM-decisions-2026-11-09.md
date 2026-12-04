@@ -1464,3 +1464,9 @@ Orchestrator's reading: no fixed starter type; every entity type in the playgrou
 > How does it work if I create, let's say, a policy or a new subject that has attributes that apply to a policy? When that gets created does the policy automatically make tasks? Does it automatically evaluate or no? Just curious how it would work.
 
 > It isn't about creating so it isn't about tasks. We don't need to build tasks into the system. It's more that policies automatically create an answer, right? The policies are reevaluated automatically, which creates an answer and then based on that answer being created, there could be a policy that then creates a task. Does that make sense? And then we should also have a feature that, when I go to make a change to the database, we can have policies that can have a way to reject submissions. You can reject it at the edge so it doesn't get saved or you can allow it in and then the policies get applied automatically. Can you play this back to me a little bit more? I think we're getting close to the same page.
+
+## 2026-12-04 17:13 EST: the evaluator belongs in the database (verbatim)
+
+> Also I don't want the evaluator in the playground code. This needs to be part of the database itself.
+
+Orchestrator's reading: automatic policy evaluation (answers produced when facts or policies change) and policy-based refusal of a save are features of the store itself, not of the playground or the Console's tool layer. This is new work in the store's packages, so the rule used for today's Console work ("packages and profile stay byte-identical to 0.1.0") does not apply to it.
