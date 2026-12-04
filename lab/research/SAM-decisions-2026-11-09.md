@@ -1509,3 +1509,17 @@ Orchestrator's reading: automatic policy evaluation (answers produced when facts
 > At some point the expiration day gets within, let's say, 30 days of expiring and then you'd have a policy that would say: if you're within 30 days of this thing, then you'd create an answer that says you're expired or you're nearing expiration. If it's nearing expiration as an answer, then we have a different policy that says: if you have a nearing expiration answer attached to you, then based on that answer you need to create a task if there's not already a task open.
 >
 > Does that make sense or maybe you could help me figure it out if we need that all based on the cases? Yes a policy is written as a derivation. I think that that's fine although what's the other option for question C? For question D let's go with 0.2.1 for this. Does that all make sense? I feel like there could be more questions again.
+
+## 2026-12-04 17:46 EST: a clock is needed; answers do not carry dated periods; version is 0.1.1 (verbatim)
+
+> I don't love the no-clock mechanism. I feel like we might need to have a clock mechanism. I think it makes the application code really hard because the policy might need to evaluate to then create the answer that then creates the task. Otherwise the application has to do that themselves and that kind of gets rid of it, right? That's for the time-passing one.
+>
+> I still think that the answers should carry the dates they hold for. I think that's true, right? I'm not sure. I think we need to have some kind of clock. I think that's just required but I also think that we need to think about answers carrying the dates they hold for as well. We shouldn't include that. I don't think we should do the "answers carry the dates they hold for" thing. I think that's mixing what those are supposed to be for.
+>
+> I think that policies should be temporal and policies should take into effect the valid from and valid to things. That's where they should read from. The valid from/valid to is used to calculate the current value that should be used for the policy or it's to calculate the time that it was valid from. The policy can use that to figure out what the truth was over the course of what the policy is trying to evaluate. Does that make sense?
+>
+> If everything in one commit does not fit, then let's do the background job one. That's fine. Let's do the "save exactly this record and then run the rest as a background job." That's fine for me and we can do that as part of 0.1.1. That's okay. I like the two-layer solution that you did as well. That works for me.
+>
+> No, no, no. I want 0.1.1 not 0.2.1. I didn't mean to say that. 0.1.1 is what we should call this new version. Fine I guess. Yeah let's call it 0.1.1. I don't want to make it 0.2 yet.
+>
+> Yeah policies should be the derivation one. Yeah I correct. I agree with that one.
