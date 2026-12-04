@@ -8823,3 +8823,11 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Label review:** NOT FIT with four findings (all fixed), then one finding at the recheck: if another operator publishes between the Console's two reads, a version already live can be offered as "Publish this version again" and the click is refused with `AlreadyLive`. Ruling: accepted for 0.1 (a screen can be stale after it is drawn; the store refuses cleanly).
 - **Hosted snapshot** `r2-smoke-v3` uploaded; a hosted-tier run restored it with no fallback, 13 of 13 actions.
 - **Docs branch** merged with rc6 (`da9ec2a1a`); measured numbers on the results page; cohesion pass done. A second playground from a clean export of rc6 runs on other ports; four builders are re-capturing every example with the new names and labels (read-only). Then: the 28 steps that write, the export allowlist for the new pages, an independent fact check.
+
+## 2026-12-03 19:59 EST: docs fact check returned 82 high findings; fixes and three product fixes running
+
+- **Docs branch** `15a71994a`: all examples re-captured on rc6 (zero old names, zero placeholders); exported gates green (721 files, zero privacy diagnostics, `pnpm check` exit 0, 11 Markdown TypeScript blocks type-checked, 37 pages).
+- **Independent fact check** (three reviewers, read-only, against the code, the running product and Datomic's public documentation): 82 high-severity statements (19, 45, 18), plus medium and low. Most are overclaims of a real but conditional guarantee (a read at a position "never changes" without naming valid time and removal; a retry "is always safe"; "exactly once" for the feed; an account check that guards direct targets only).
+- **Three product defects found by the reviewers**, being fixed on `exp/DX-FIX1-fact-check-defects` from rc6: Console links from tools open the latest view instead of the pinned one; the playground's MCP server annotates removal as read-only; a question cursor from one query is accepted by another.
+- **Docs fixes:** three writers (one per reviewer's report) correct every finding in the page's voice; passages that depend on the three product fixes are marked for a recheck.
+- Mac disk: 28 GiB free after clearing the lab VM's build cache and old images and removing finished worktrees.
