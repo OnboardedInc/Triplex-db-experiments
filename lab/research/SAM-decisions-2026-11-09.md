@@ -1409,7 +1409,7 @@ Decisions in it: the noun is "version" (not "release"); the verb for making a ve
 
 "also I feel like the triplex console should be updated as well based on the new docs, its not clear enough and easy enough to play with and understand what the hell you're using in the playground, like have a fable agent look at the docs and then look up what a best-in-class but still simple, lovable, and complete playground would be and what data needs to be in the playground for it to be good. Like I don't know what the queries are for, I don't know what a "wide" account is, there are no custom entities by default (which is weird? isn't everything supposed to be a custom entity?) etc.also how can you start that session as it's own child session I can see in claude code desktop app?"
 
-## 2026-12-04 (about 12:15 EST): Sam, verbatim, with two screenshots of the design study's mock-up (the 12-step "Start here" list and the "Step 3 of 12" screen)
+## 2026-12-04 (just before 12:10 EST by the clock): Sam, verbatim, with two screenshots of the design study's mock-up (the 12-step "Start here" list and the "Step 3 of 12" screen)
 
 "I hate this, no, it should be a real playground not a walkthrough, sprinkle in explanations and tooltips and etc not doing it this in your face"
 
