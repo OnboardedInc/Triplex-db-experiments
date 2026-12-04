@@ -391,7 +391,7 @@ If you read one page after the guide, make it [Architecture](/architecture). The
 | Check every action's and tool's inputs, results and refusals     | [Tool catalogue](/tools)                            |
 | Connect an agent over HTTP or standard input and output          | [MCP client connections](/agents)                   |
 | Change ports, data size or memory                                | [Playground settings](/settings)                    |
-| See the settings Triplex 0.1 runs with                           | [0.1 runtime settings](/profile)                         |
+| See the settings Triplex 0.1 runs with                           | [0.1 runtime settings](/profile)                    |
 | See what was measured, the results, and what was not measured    | [Measured results and known limits](/current-state) |
 | See what is planned after 0.1                                    | [Roadmap](/roadmap)                                 |
 | Work out why the playground did not start                        | [Troubleshooting](/troubleshooting)                 |
