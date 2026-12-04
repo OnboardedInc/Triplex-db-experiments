@@ -1535,3 +1535,7 @@ Orchestrator's reading: automatic policy evaluation (answers produced when facts
 > If the database was down when a boundary passed, yes, exactly as you recommended. That's correct, perfect.
 >
 > Number 4: a clock that reboots and reevaluates policies is a prod feature and that's a different thing. Yes that is allowed.
+
+## 2026-12-04 17:52 EST: which repository (verbatim)
+
+> And so did you publish this all onto the new repo by the way? Which repo is this in, like the tagged version 0.1.0?
