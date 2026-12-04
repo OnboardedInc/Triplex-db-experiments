@@ -1474,3 +1474,22 @@ Orchestrator's reading: automatic policy evaluation (answers produced when facts
 ## 2026-12-04 17:13 EST: brainstorm first (verbatim)
 
 > I want to brainstorm this here before you send it over to Codex. Please help me a little bit here.
+
+## 2026-12-04 17:23 EST: policy evaluation, answers to the five questions (verbatim)
+
+> I think for question one you got the shape of it correct by the way.
+>
+> Now for the questions I think we should try to save it all in the same commit. We could maybe accept the "just after" but really I think it should be in the same commit if we can.
+>
+> I think in the system that we're building, create task is like every policy writes answers. It's all one output for number two. Everything is one output. Because we need the system to be extendable to other ways of doing it, we'll have more other concepts besides just task, right? This needs to be one output. Every policy writes answers.
+>
+> The application code can deal with the idea of task needed docs, doc certification, and say, "Oh I have to make a task now," and actually make the task. That could be application code that you then make a task or something. In the future maybe in 0.2, we could maybe have it so that you can define policies that will immediately create new subjects inside of entities or something. But I think that's better set as application code for now.
+>
+> Yes a policy may read related records within the same account along declared references only. That's totally correct. That's what we should do for number 3. How do they work today? Isn't that how they work today? You make policies and then apply them. How do they work today? That'd be interesting to hear about.
+>
+> For number 4 yes, we should refuse to publish a policy version that creates a cycle. Check it at publish time. Yeah that works for me but we can do that as part of 0.2. We don't need to do that as part of 0.1. That's on the roadmap.
+>
+> Number 5: let's get rid of the refusal stuff. Let's put the refusal in the gate, as on the roadmap with open questions, into version 0.2. That's fine. We don't need those now.
+>
+> For backdated corrections I think policies should have a temporal rule for when they're in effect. If you look up the Dogwood policy, the Dogwood rules that are open source by Amazon, they have some ideas around temporal stuff. I think policies should have dates that they're in force so that you don't recalculate them over things that don't matter anymore.
+> I think policy changes themselves can have a special. You talked about scale. I think for policy changes themselves we can accept a background job. I really care more about the scale of inserting stuff and then making sure that's all saved in the one commit. We already know that we have to make policy changes be performant in the future so we don't need to deal with that more now. Any more questions on me?
