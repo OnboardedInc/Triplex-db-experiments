@@ -50,6 +50,9 @@ test.describe("Console playground", () => {
     const shot = (name: string) => page.screenshot({ path: info.outputPath(name + ".png") });
     await page.goto(consoleUrl!);
     await expect(page.getByText(/192 subjects across 5 accounts/)).toBeVisible();
+    await expect(page.getByTestId("record-clock-note")).toHaveText(
+      "Record time shows the UTC timestamp stored with each save.",
+    );
     await expect(page.getByRole("link", { name: /deep-1/ }).first()).toHaveAttribute(
       "title",
       /16 subjects, about \d+ records each/,
@@ -84,14 +87,24 @@ test.describe("Console playground", () => {
     await expect(chart).not.toContainText("2026");
     const attribute = await field.innerText();
     await shot("subject-history");
-    await page.getByRole("tab", { name: "Then and now" }).click();
+    const timeTab = page.getByRole("tab", { name: "Both time axes" });
+    await timeTab.focus();
+    await expect(page.getByRole("tooltip")).toContainText("Compare when a value was true");
+    await expect(timeTab).toHaveAttribute("data-state", "active");
+    await page.keyboard.press("Escape");
+    await timeTab.click();
+    await expect(timeTab).toHaveAttribute("data-state", "active");
     await expect(page.getByTestId("time-attribute")).toHaveText(attribute);
     await expect(page.getByTestId("time-summary")).toHaveText(/^[1-9]\d* of \d+ fields? differ/);
     await expect(page.getByTestId("time-date")).toHaveValue(/^2020-0[12]-/);
-    await shot("subject-then-and-now");
+    await shot("subject-both-time-axes");
 
     await page.goto(consoleUrl + "/configuration");
-    await expect(page.getByText("Loaded version Circuit 2")).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Versions", exact: true })).toHaveAttribute(
+      "data-state",
+      "active",
+    );
+    await expect(page.getByText("Version loaded at startup Circuit 2")).toBeVisible();
     await expect(page.getByTestId("seeded-policy-run")).toContainText("16 of 16 answers stored");
     await expect(page.getByRole("row").filter({ hasText: "Circuit 2" })).toContainText("Subject");
     await shot("configuration");
@@ -101,6 +114,7 @@ test.describe("Console playground", () => {
     test.setTimeout(90_000);
     await page.goto(consoleUrl + "/query");
     await expect(page.getByTestId("query-preset").first()).toBeVisible();
+    await expect(page.getByText("Checking examples for this selection…")).toBeHidden();
     const presets = page.getByTestId("query-preset");
     const count = await presets.count();
     expect(count).toBeGreaterThanOrEqual(3);
@@ -120,11 +134,12 @@ test.describe("Console playground", () => {
     await page.screenshot({ path: info.outputPath("query.png") });
 
     await page.goto(consoleUrl + "/questions");
-    const examples = page.getByTestId("examples").getByRole("button");
+    const examples = page.getByTestId("examples").locator("[data-testid^=example-]");
     for (const account of ["deep-1", "wide-2", "small-3", "small-4", "small-5"]) {
       await page.getByTestId("account-picker").click();
       await page.getByRole("option", { name: new RegExp(account) }).click();
       await expect(examples.first()).toBeEnabled();
+      await expect(page.getByText("Checking examples for this selection…")).toBeHidden();
       expect(await examples.count()).toBeGreaterThanOrEqual(3);
       for (const id of await examples.evaluateAll((buttons) =>
         buttons.map((b) => b.getAttribute("data-testid")!),
@@ -148,6 +163,199 @@ test.describe("Console playground", () => {
       }
       if (account === "deep-1") await page.screenshot({ path: info.outputPath("questions.png") });
     }
+  });
+
+  test("presets keep delayed and unverified answers visible and run the checked source and basis", async ({
+    page,
+  }) => {
+    const cut = { position: 89, validAt: Date.UTC(2020, 1, 11) };
+    const basisUrl = `?recorded=${cut.position}&validAtMs=${cut.validAt}`;
+    let releaseNote!: () => void;
+    const pendingNote = new Promise<void>((resolve) => {
+      releaseNote = resolve;
+    });
+    let checked: Record<string, unknown> | undefined;
+    let statusTries = 0;
+    await page.route("**/api/tools/query", async (route) => {
+      const input = route.request().postDataJSON();
+      if (input.pageSize !== 1) return route.continue();
+      const firstVariable = input.query.find[0];
+      if (firstVariable === "?note") {
+        checked = input;
+        await pendingNote;
+      }
+      if (firstVariable === "?status" && ++statusTries === 1)
+        return route.fulfill({
+          status: 503,
+          json: { error: { message: "Temporarily unavailable" } },
+        });
+      if (input.query.aggregate) return route.fulfill({ json: { bindings: [], total: 0 } });
+      return route.continue();
+    });
+    try {
+      await page.goto(consoleUrl + "/query" + basisUrl);
+      await expect(page.getByText("Checking examples for this selection…")).toBeVisible();
+      const note = page.getByTestId("query-preset").filter({ hasText: "This subject’s note" });
+      const status = page.getByTestId("query-preset").filter({ hasText: "This subject’s status" });
+      await expect(note).toBeVisible();
+      await expect(status).toBeVisible();
+      await expect(
+        page.getByTestId("query-preset").filter({ hasText: "Facts per field" }),
+      ).toHaveCount(0);
+      await expect(page.getByText("Some examples could not be checked.")).toBeVisible();
+      await page.getByRole("button", { name: "Retry", exact: true }).click();
+      await expect.poll(() => statusTries).toBe(2);
+      releaseNote();
+      await expect(page.getByText("Checking examples for this selection…")).toBeHidden();
+      await expect(note).toBeVisible();
+      await note.click();
+      const ran = page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/api/tools/query") && r.request().postDataJSON()?.pageSize === 1000,
+      );
+      await page.getByTestId("run-query").click();
+      const response = await ran;
+      expect(response.ok()).toBeTruthy();
+      const request = response.request().postDataJSON();
+      expect(checked).toMatchObject({
+        query: request.query,
+        from: { subject: { account: "deep-1", subject: 1 } },
+        basis: cut,
+      });
+      expect(request).toMatchObject({ from: checked?.from, basis: checked?.basis });
+      await page.getByTestId("query-source").click();
+      await page.getByRole("option", { name: "Several subjects" }).click();
+      await expect(page.getByTestId("query-preset")).toHaveCount(0);
+    } finally {
+      releaseNote();
+    }
+
+    let checkInput: Record<string, unknown> | undefined;
+    let countTries = 0;
+    await page.route("**/api/tools/ask_across_subjects", async (route) => {
+      const input = route.request().postDataJSON();
+      if (input.mode === "page" || input.limit !== 1 || input.result !== "count")
+        return route.continue();
+      if (input.where.length === 0) return route.fulfill({ json: { complete: true, count: 0 } });
+      checkInput = input;
+      if (++countTries === 1) return route.fulfill({ json: { complete: false, count: 0 } });
+      return route.continue();
+    });
+    await page.goto(consoleUrl + "/questions" + basisUrl);
+    await expect(page.getByTestId("example-active")).toBeVisible();
+    await expect(page.getByTestId("example-total")).toHaveCount(0);
+    await expect(page.getByText("Some examples could not be checked.")).toBeVisible();
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect.poll(() => countTries).toBe(2);
+    const ran = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/tools/ask_across_subjects") &&
+        r.request().postDataJSON()?.mode === "page",
+    );
+    await page.getByTestId("example-active").click();
+    const response = await ran;
+    expect(response.ok()).toBeTruthy();
+    const request = response.request().postDataJSON();
+    expect(checkInput).toMatchObject({
+      account: "deep-1",
+      kind: request.kind,
+      basis: cut,
+      where: request.where,
+    });
+    expect(request).toMatchObject({ account: checkInput?.account, basis: checkInput?.basis });
+  });
+
+  test("an empty account clears subject controls and leaves named records available", async ({
+    page,
+  }) => {
+    const account = "empty-example";
+    const roster = { account, namespace: "acct/empty-example/", firstSubject: 1, subjects: 0 };
+    await page.route("**/api/connection", async (route) => {
+      const response = await route.fetch();
+      const original = await response.json();
+      await route.fulfill({
+        response,
+        json: { ...original, roster: [...original.roster, roster] },
+      });
+    });
+    await page.route("**/api/tools/list_accounts", async (route) => {
+      const response = await route.fetch();
+      const original = await response.json();
+      await route.fulfill({
+        response,
+        json: {
+          ...original,
+          accounts: [...original.accounts, { ...roster, subjectNumbers: "1 to 0" }],
+        },
+      });
+    });
+    await page.route("**/api/tools/list_kinds", async (route) => {
+      if (route.request().postDataJSON()?.account !== account) return route.continue();
+      await route.fulfill({ json: { account, kinds: [] } });
+    });
+
+    await page.goto(consoleUrl + "/accounts/" + account);
+    await expect(page.getByText("This account has no subjects.")).toBeVisible();
+    await expect(page.locator("#screen [data-slot=skeleton]")).toHaveCount(0);
+    await expect(page.getByTestId("go-subject")).toHaveCount(0);
+    await expect(page.getByText("numbers 1 to 0")).toHaveCount(0);
+    await page.goto(consoleUrl + "/query");
+    await expect(page.getByPlaceholder("subject", { exact: true })).toHaveValue("1");
+    await page.getByTestId("query-account").click();
+    await page.getByRole("option", { name: /empty-example/ }).click();
+    await expect(page.getByText("This account has no subjects.").first()).toBeVisible();
+    await expect(page.getByPlaceholder("subject", { exact: true })).toBeDisabled();
+    await expect(page.getByPlaceholder("subject", { exact: true })).toHaveValue("");
+    await expect(page.getByTestId("run-query")).toBeDisabled();
+    await expect(page.getByTestId("query-preset")).toHaveCount(0);
+    await page.getByPlaceholder(/acct\/empty-example/).fill("acct/empty-example/review:00000000");
+    await expect(page.getByTestId("run-query")).toBeEnabled();
+
+    await page.goto(consoleUrl + "/questions");
+    await page.getByTestId("account-picker").click();
+    await page.getByRole("option", { name: /empty-example/ }).click();
+    await expect(page.getByTestId("question-empty")).toHaveText("This account has no subjects.");
+    await expect(page.getByTestId("examples").getByRole("button")).toHaveCount(0);
+    await expect(page.getByTestId("ask")).toBeDisabled();
+  });
+
+  test("a field saved once has one save and the unchanged comparison keeps its facts", async ({
+    page,
+  }, info) => {
+    await page.goto(consoleUrl + "/journal");
+    await expect(page.getByTestId("record-clock-note")).toHaveText(
+      "Record time shows the UTC timestamp stored with each save.",
+    );
+    await expect(page.getByRole("button", { name: "Position", exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath("journal.png") });
+
+    await page.goto(consoleUrl + "/accounts/wide-2/subjects/2");
+    await page.getByRole("tab", { name: "History", exact: true }).click();
+    await expect(page.getByText(/1 row of .*from 1 save/)).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /Retracted at/ })).toBeVisible();
+    await expect(page.getByText("Not retracted", { exact: true })).toBeVisible();
+    const compare = page.waitForResponse((r) => {
+      if (!r.url().endsWith("/api/tools/read_entity")) return false;
+      const input = r.request().postDataJSON();
+      return (
+        input.entity === "acct/wide-2/pl:00000002" &&
+        input.basis?.validAt === Date.UTC(2020, 1, 11) &&
+        typeof input.basis?.position === "number"
+      );
+    });
+    await page.getByRole("tab", { name: "Both time axes" }).click();
+    const response = await compare;
+    expect(response.ok()).toBeTruthy();
+    const answer = await response.json();
+    expect(answer.facts.length).toBeGreaterThan(0);
+    expect(answer.position).toBeGreaterThanOrEqual(answer.facts[0].position);
+    await expect(page.getByTestId("time-summary")).toHaveText(
+      "No field changed between these views.",
+    );
+    await expect(page.getByTestId("time-table").getByText("no value", { exact: true })).toHaveCount(
+      0,
+    );
+    await page.screenshot({ path: info.outputPath("subject-unchanged.png") });
   });
 
   test("all playground assistant read examples run as advertised", async ({
@@ -187,7 +395,7 @@ test.describe("Console playground", () => {
       contentType: "application/json",
     });
     await page.goto(consoleUrl + "/assistant");
-    await expect(page.getByRole("heading", { name: "Use it from an agent" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Ask your assistant" })).toBeVisible();
     await expect(
       page.getByText(
         tools.find((tool: { name: string }) => tool.name === "read_subject").sentences[0],
@@ -250,7 +458,7 @@ test.describe("Console playground", () => {
       });
       await page.goto(comparison.consoleUrl);
       const views = page.getByTestId("time-table");
-      await expect(views.getByText(/As recorded at position 46/)).toBeVisible();
+      await expect(views.getByText(/Believed at position 46/)).toBeVisible();
       await expect(views.getByText(oldValue, { exact: true })).toBeVisible();
 
       const history = await call("field_history", { ...subject, kind: "root", attribute, basis });

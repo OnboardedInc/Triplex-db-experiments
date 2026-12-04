@@ -37,15 +37,17 @@ import { useSlow } from "@/hooks/use-tool";
 import { callTool, ToolError, type Answer } from "@/lib/api";
 import { recordedWords, toBasis, useBasis, validWords } from "@/lib/basis";
 import { accountDescription, useConnection, useDefaults, useTools } from "@/lib/catalogue";
-import { n, plural, shortId } from "@/lib/format";
+import { n, plural, shortId, time } from "@/lib/format";
 import { loadLocal, saveLocal } from "@/lib/session";
 import { adaptExample, examples, playgroundExamples, type Example } from "@/lib/examples";
-import { hasExampleAnswer } from "@/lib/playground-preset";
+import { PresetStatus } from "@/components/console/preset-status";
+import { presetStatus } from "@/lib/playground-preset";
 import { cn } from "@/lib/utils";
 import { formatDatalog } from "@/lib/datalog-format";
 
 type SourceKind = "subject" | "subjects" | "store";
 type QueryAnswer = {
+  readBasis?: { validAt: number };
   columns?: (string | { name: string; note?: string })[];
   summary?: string;
   answeredBy?: string;
@@ -115,6 +117,24 @@ export function QueryPage() {
       : typeof ex.from === "object" && ex.from.subjects
         ? "subjects"
         : "subject";
+  const accountInfo = defaults.of(account);
+  const validNumber = (value: string | number) =>
+    String(value) !== "" &&
+    Number.isSafeInteger(Number(value)) &&
+    Boolean(accountInfo && Number(value) >= accountInfo.first && Number(value) <= accountInfo.last);
+  const noSubjects = Boolean(playground && accountInfo?.subjects === 0);
+  const subjectNumbers = parseSubjects(subjectsText);
+  const canRun =
+    !playground ||
+    source === "store" ||
+    (source === "subject"
+      ? Boolean(entity) || validNumber(subject)
+      : subjectNumbers.length > 0 && subjectNumbers.every(validNumber));
+  const checkPresets = Boolean(
+    playground && source === "subject" && !entity && validNumber(subject) && tools.has("query"),
+  );
+  const selectedBasis = toBasis(basis);
+  const numberedSource = { subject: { account, subject: Number(subject) } };
   const adapt = (ex: Example, a = account, n = subject) => {
     const info = defaults.of(a);
     return adaptExample(
@@ -141,29 +161,28 @@ export function QueryPage() {
     if (moved.basis?.position !== undefined)
       setBasis({ ...basis, recorded: { mode: "position", position: moved.basis.position } });
   };
-  /** Moving the source to another account or subject moves the chosen example with it. */
-  // [DX-CON4] Why: offer an example only after the selected source and dates return rows.
-  // Rejected: assuming the fixture's fields still exist after edits or in an earlier read.
+  // [DX-CON4] Why: check the same numbered source and basis used by a selected preset.
+  // Rejected: checking a numbered subject while editing a query for another source.
   const checks = useQueries({
     queries: playgroundExamples.map((example) => {
       const input = {
         query: example.query,
-        from: { subject: { account, subject: Number(subject) } },
-        basis: toBasis(basis),
+        from: numberedSource,
+        basis: selectedBasis,
         pageSize: 1,
       };
       return {
-        queryKey: ["query-preset", input],
+        queryKey: ["tool", "query", input],
         queryFn: ({ signal }) => callTool<QueryAnswer>("query", input, signal),
-        enabled: Boolean(playground && account && subject && tools.has("query")),
+        enabled: checkPresets,
         retry: false,
       };
     }),
   });
   const visibleExamples = playground
-    ? checks.some((c) => c.isFetching)
-      ? []
-      : candidates.filter((_, i) => hasExampleAnswer(checks[i]?.data))
+    ? checkPresets
+      ? candidates.filter((_, i) => presetStatus(checks[i]!) !== "empty")
+      : []
     : candidates;
   const reloadExample = (a: string, n: string) => {
     const ex = candidates.find((x) => x.name === selected);
@@ -173,12 +192,12 @@ export function QueryPage() {
   useEffect(() => {
     if (!defaults.ready || connectionPending || account) return;
     const a = defaults.account!;
-    const n = String(defaults.subject!);
+    const n = defaults.subject === undefined ? "" : String(defaults.subject);
     setAccount(a);
     setSubject(n);
     const info = defaults.of(a)!;
     const first = Math.max(info.first, Math.min(Number(n), info.last - 15));
-    setSubjectsText(`${first}-${Math.min(info.last, first + 15)}`);
+    setSubjectsText(info.subjects > 0 ? `${first}-${Math.min(info.last, first + 15)}` : "");
     const s = params.get("saved");
     if (s !== null && saved[Number(s)]) {
       const q = saved[Number(s)]!;
@@ -193,9 +212,10 @@ export function QueryPage() {
   }, [defaults.ready, connectionPending, params]);
 
   useEffect(() => {
-    if (playground && !text && visibleExamples[0]) load(visibleExamples[0]);
+    const first = playgroundExamples.find((_, i) => presetStatus(checks[i]!) === "available");
+    if (checkPresets && !text && first) load(first);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playground, text, visibleExamples[0]]);
+  }, [checkPresets, text, checks]);
 
   const from = (): Record<string, unknown> | string =>
     source === "store"
@@ -204,9 +224,10 @@ export function QueryPage() {
         ? { subjects: { account, subjects: parseSubjects(subjectsText) } }
         : entity
           ? { subject: { root: entity } }
-          : { subject: { account, subject: Number(subject) } };
+          : numberedSource;
 
   const run = async () => {
+    if (!canRun) return;
     let query: unknown;
     try {
       query = JSON.parse(text);
@@ -230,7 +251,7 @@ export function QueryPage() {
     const input = {
       query,
       from: from(),
-      basis: toBasis(basis),
+      basis: selectedBasis,
       pageSize: 1000,
       explain: source === "store" ? true : undefined,
     };
@@ -341,6 +362,12 @@ export function QueryPage() {
               </div>
               <div>
                 <div className="text-muted-foreground mb-1 text-xs">Examples</div>
+                {playground && (
+                  <p className="text-muted-foreground text-xs">
+                    Examples use one numbered subject.
+                  </p>
+                )}
+                {checkPresets && <PresetStatus checks={checks} />}
                 {visibleExamples.map((q) => (
                   <button
                     key={q.name}
@@ -406,7 +433,7 @@ export function QueryPage() {
               <div className="flex h-full flex-col gap-2 overflow-auto p-4">
                 {playground && (
                   <PageTitle title="Query">
-                    Write or try a query to find facts about one or more subjects.
+                    Write or try a query on subject facts or named records.
                   </PageTitle>
                 )}
                 <div className="flex flex-wrap items-center gap-2">
@@ -427,12 +454,25 @@ export function QueryPage() {
                       onValueChange={(a) => {
                         const info = defaults.of(a);
                         const n =
-                          info && (Number(subject) < info.first || Number(subject) > info.last)
-                            ? String(info.first + Math.floor(info.subjects / 2))
-                            : subject;
+                          playground && info?.subjects === 0
+                            ? ""
+                            : info &&
+                                (!subject ||
+                                  Number(subject) < info.first ||
+                                  Number(subject) > info.last)
+                              ? String(
+                                  info.first + (playground ? 0 : Math.floor(info.subjects / 2)),
+                                )
+                              : subject;
                         setAccount(a);
                         setSubject(n);
-                        reloadExample(a, n);
+                        if (playground && info)
+                          setSubjectsText(
+                            info.subjects > 0
+                              ? `${info.first}-${Math.min(info.last, info.first + 15)}`
+                              : "",
+                          );
+                        if (!playground) reloadExample(a, n);
                       }}
                     >
                       <SelectTrigger className="h-8 w-36" data-testid="query-account">
@@ -457,8 +497,9 @@ export function QueryPage() {
                           const n = e.target.value.replace(/[^\d]/g, "");
                           setSubject(n);
                           setEntity("");
-                          if (n) reloadExample(account, n);
+                          if (n && !playground) reloadExample(account, n);
                         }}
+                        disabled={noSubjects}
                         placeholder="subject"
                       />
                       <span className="text-muted-foreground text-xs">or entity</span>
@@ -475,6 +516,7 @@ export function QueryPage() {
                       className="h-8 w-40"
                       value={subjectsText}
                       onChange={(e) => setSubjectsText(e.target.value)}
+                      disabled={noSubjects}
                       placeholder="0-15 or 1,2,3"
                     />
                   )}
@@ -496,7 +538,7 @@ export function QueryPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
                     onClick={run}
-                    disabled={running || !tools.has("query")}
+                    disabled={running || !canRun || !tools.has("query")}
                     data-testid="run-query"
                   >
                     Run <Kbd className="bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>
@@ -541,11 +583,13 @@ export function QueryPage() {
                         ? "Running query…"
                         : `Running ${(run1.elapsed / 1000).toFixed(1)} s`}
                     </div>
-                    <Slow show={slow}>
-                      {source === "store"
-                        ? "The store reads the full history of each named entity."
-                        : "Pulling the subject and evaluating in the console."}
-                    </Slow>
+                    {!playground && (
+                      <Slow show={slow}>
+                        {source === "store"
+                          ? "The store reads the full history of each named entity."
+                          : "Pulling the subject and evaluating in the console."}
+                      </Slow>
+                    )}
                     <Skeleton className="h-6 w-2/3" />
                     <Skeleton className="h-40" />
                   </div>
@@ -559,15 +603,27 @@ export function QueryPage() {
                   <ErrorAlert error={error} />
                 ) : !answer ? (
                   <div className="text-muted-foreground py-10 text-center text-sm">
-                    Choose an example or write a query, then Run.
+                    {noSubjects && source !== "store" && !entity
+                      ? "This account has no subjects."
+                      : "Choose an example or write a query, then Run."}
                   </div>
                 ) : (
                   <>
                     <AnswerLine
                       answer={answer}
                       hideTiming={Boolean(playground)}
-                      recorded={recordedWords(basis)}
-                      valid={validWords(basis)}
+                      recorded={
+                        playground
+                          ? `Recorded at position ${n(answer.position)}`
+                          : recordedWords(basis)
+                      }
+                      valid={
+                        playground
+                          ? answer.readBasis
+                            ? `Valid at ${time(answer.readBasis.validAt)} UTC`
+                            : undefined
+                          : validWords(basis)
+                      }
                       extra={
                         <Button
                           variant="outline"
@@ -588,7 +644,11 @@ export function QueryPage() {
                     {playground ? (
                       <>
                         <p className="text-sm" data-testid="query-row-count">
-                          {rows.length ? `${plural(rows.length, "row")} returned.` : null}
+                          {answer.total !== undefined && answer.total > rows.length
+                            ? `Showing ${n(rows.length)} of ${n(answer.total)} rows.`
+                            : rows.length
+                              ? `${plural(rows.length, "row")} returned.`
+                              : null}
                         </p>
                         <Details label="How this was answered">
                           <Timing answer={answer} />
@@ -634,7 +694,7 @@ export function QueryPage() {
                           dense
                           empty={
                             playground
-                              ? "No rows match this query for the selected records and dates."
+                              ? "No rows match this query at the selected position and date."
                               : "No bindings."
                           }
                         />

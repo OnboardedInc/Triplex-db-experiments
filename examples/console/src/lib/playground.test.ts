@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { hasExampleAnswer } from "./playground-preset.ts";
+import { hasExampleAnswer, presetStatus } from "./playground-preset.ts";
 import { terms } from "./terms.ts";
 
 test("playground presets require rows or a positive count", () => {
@@ -33,7 +33,7 @@ test("each requested help term has an explanation and is used on the Console", (
     "protected field",
     "account",
   ] as const;
-  assert.deepEqual(Object.keys(terms).sort(), [...termsInTheBrief].sort());
+  assert.ok(termsInTheBrief.every((term) => Object.hasOwn(terms, term)));
   const ui = [
     "../components/console/answer-line.tsx",
     "../components/console/basis-control.tsx",
@@ -45,6 +45,7 @@ test("each requested help term has an explanation and is used on the Console", (
     "../pages/home.tsx",
     "../pages/journal.tsx",
     "../components/console/journal-table.tsx",
+    "../pages/entity/time-tab.tsx",
   ]
     .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
     .join("\n");
@@ -53,6 +54,23 @@ test("each requested help term has an explanation and is used on the Console", (
     assert.ok(text.length > 20, term);
     const path = page.split("#")[0];
     assert.ok(readFileSync(new URL(`../../../../docs/${path}.md`, import.meta.url), "utf8"));
-    assert.ok(ui.includes(`term="${term}"`), term);
+    assert.ok(ui.includes(`"${term}"`), term);
   }
+});
+
+test("pending, failed and partial preset replies are distinct from complete empty replies", () => {
+  assert.equal(presetStatus({ isFetching: true, isError: false }), "checking");
+  assert.equal(presetStatus({ isFetching: false, isError: true }), "unverified");
+  assert.equal(
+    presetStatus({ isFetching: false, isError: false, data: { complete: false, count: 0 } }),
+    "unverified",
+  );
+  assert.equal(
+    presetStatus({ isFetching: false, isError: false, data: { complete: true, count: 0 } }),
+    "empty",
+  );
+  assert.equal(
+    presetStatus({ isFetching: false, isError: false, data: { bindings: [{ value: "saved" }] } }),
+    "available",
+  );
 });

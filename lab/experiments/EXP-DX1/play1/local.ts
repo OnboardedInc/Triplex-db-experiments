@@ -298,6 +298,7 @@ export async function local(
   manager: Manager,
 ) {
   const holder = options.holder;
+  const consolePolishHolder = holder === "DX-CON4" || holder === "DX-CON4R";
   const questionsProof = options["questions-proof"] === true;
   // [DX-INT1] Why: the integrated playground diagnostic owns its own portable slot and image.
   // Rejected: using another builder's holder identity or cached image.
@@ -312,10 +313,10 @@ export async function local(
         ((holder === "DX-SUBJ1" ||
           holder === "DX-LBL1" ||
           holder === "DX-FIX1" ||
-          holder === "DX-CON4") &&
+          consolePolishHolder) &&
           options.portable &&
           (options["clean-clone"] || options.snapshot || options.roundtrip)) ||
-        ((holder === "DX-FIX1" || holder === "DX-CON4") && options.portable && questionsProof)),
+        ((holder === "DX-FIX1" || consolePolishHolder) && options.portable && questionsProof)),
   );
   assert(
     (process.env.TX2_DOCKER_HOST ?? DOCKER_HOST) === DOCKER_HOST,
@@ -325,7 +326,7 @@ export async function local(
   const checkout = options["clean-clone"];
   assert(
     !questionsProof ||
-      ((holder === "DX-FIX1" || holder === "DX-CON4") &&
+      ((holder === "DX-FIX1" || consolePolishHolder) &&
         options.portable &&
         !checkout &&
         !options.snapshot &&
@@ -369,7 +370,7 @@ export async function local(
         holder === "DX-SUBJ1" ||
         holder === "DX-LBL1" ||
         holder === "DX-FIX1" ||
-        holder === "DX-CON4") &&
+        consolePolishHolder) &&
         options.portable &&
         options.browser &&
         !options.snapshot &&

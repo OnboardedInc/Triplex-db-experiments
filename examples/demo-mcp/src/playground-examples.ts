@@ -6,7 +6,7 @@ type Example = { sentence: string; description: string; input: Record<string, un
 // Rejected: adapting the archived examples, which refer to records and fields absent here.
 export function playgroundToolExamples(connection: Connection): Record<string, Example> {
   const playground = connection.playground;
-  const first = connection.roster[0];
+  const first = connection.roster.find((account) => account.subjects > 0) ?? connection.roster[0];
   if (!playground || !first) return {};
   const account = first.account;
   const subject = first.firstSubject + (first.subjects > 2 ? 1 : 0);
@@ -33,7 +33,7 @@ export function playgroundToolExamples(connection: Connection): Record<string, E
   });
   return {
     database_summary: example(
-      "How many facts, subjects and accounts are here, and what is the latest position?",
+      "How many facts were loaded initially, how many subjects and accounts are there, and what is the head?",
       "Shows the size of this playground and where its latest save is.",
     ),
     list_accounts: example(
@@ -47,7 +47,7 @@ export function playgroundToolExamples(connection: Connection): Record<string, E
     ),
     describe_entity_type: example(
       "What fields and rules does the Subject type define?",
-      "Shows a type’s fields, rules and changes over time.",
+      "Shows a type’s fields and rules in the selected version, with revision details for its definitions.",
       { name: "Subject", includeLoaded: true },
     ),
     define_entity_type: example(
@@ -100,8 +100,8 @@ export function playgroundToolExamples(connection: Connection): Record<string, E
       { ...root, at, attribute: note },
     ),
     field_history: example(
-      `Show the full history of the note on ${who}.`,
-      "Shows the values of a field over time, including when each value was replaced.",
+      `Show the latest history rows for the note on ${who}.`,
+      "Lists saved intervals for a field and the position at which each withdrawn row was retracted.",
       { entity, attribute: note },
     ),
     query: example(
@@ -140,8 +140,8 @@ export function playgroundToolExamples(connection: Connection): Record<string, E
       { account: removal.account, subject: removal.subject },
     ),
     list_kinds: example(
-      `Which ID prefixes are in ${account} and how many records share each one?`,
-      "Lists the starts of record IDs in one account and counts the IDs for each.",
+      `Which ID prefixes are in ${account} and what count or lower bound is available for each?`,
+      "Lists prefixes and reports each count as exact or a lower bound.",
       { account },
     ),
     describe_kind: example(
@@ -151,7 +151,7 @@ export function playgroundToolExamples(connection: Connection): Record<string, E
     ),
     indexed_attributes: example(
       `Which fields on subject records in ${account} are indexed?`,
-      "Shows which fields the database can look up directly and when that lookup became available.",
+      "Shows which fields have lookups and which positions those lookups cover.",
       { account, kind: prefix },
     ),
     list_ids: example(
@@ -160,8 +160,8 @@ export function playgroundToolExamples(connection: Connection): Record<string, E
       { account, ...prefix, limit: 5 },
     ),
     ask_across_subjects: example(
-      `Which subjects are active in ${account}?`,
-      "Lists, counts or groups records in one account using the fields and dates you choose.",
+      `Which subject records in ${account} have Active status at this position and date?`,
+      "Lists, counts, groups, sorts or sums records with one ID prefix in an account at the selected position and date.",
       {
         account,
         kind: prefix,

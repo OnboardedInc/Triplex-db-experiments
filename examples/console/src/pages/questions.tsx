@@ -53,7 +53,8 @@ import { callTool, ToolError, type Answer, type Basis } from "@/lib/api";
 import { toBasis, useBasis, type BasisState } from "@/lib/basis";
 import { accountDescription, useConnection, useTools } from "@/lib/catalogue";
 import { subjectAttribute } from "../../../shared/console-attributes.ts";
-import { hasExampleAnswer } from "@/lib/playground-preset";
+import { PresetStatus } from "@/components/console/preset-status";
+import { presetStatus } from "@/lib/playground-preset";
 import { ms, n } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -439,7 +440,7 @@ const playgroundQuestions: Example[] = [
     id: "subjects",
     product: "",
     title: "Subjects in this account",
-    note: "Who is in this account, and what is each subject’s status?",
+    note: "Which subjects are in this account, and what status is recorded for each?",
     kind: subjectRoots,
     result: "list",
     columns: [":subject/name", ":subject/status"],
@@ -457,7 +458,7 @@ const playgroundQuestions: Example[] = [
     id: "review",
     product: "",
     title: "Subjects in review",
-    note: "Which subjects are still marked for review?",
+    note: "Which subjects have Review status at the selected position and date?",
     kind: subjectRoots,
     result: "list",
     where: [{ attribute: ":subject/status", op: "eq", type: "text", value: "Review" }],
@@ -972,17 +973,20 @@ function StatusLine({ run, playground }: { run: Run; playground?: boolean }) {
           Position and valid time arrive with the first page
         </Badge>
       )}
-      <Badge variant="outline" className="font-normal tabular-nums">
-        {n(run.examined)} subjects examined
-      </Badge>
-      {run.running && run.busy ? (
+      {!playground && (
+        <Badge variant="outline" className="font-normal tabular-nums">
+          {n(run.examined)} subjects examined
+        </Badge>
+      )}
+      {run.running && run.busy && !playground ? (
         <Badge variant="secondary" className="gap-1 font-normal" data-testid="busy">
           <Spinner className="size-3" /> Busy, retrying in {n(run.busy.retryAfterMs)} ms (
           {run.busy.code}, try {run.busy.attempt})
         </Badge>
       ) : run.running ? (
         <Badge variant="secondary" className="gap-1 font-normal">
-          <Spinner className="size-3" /> Reading page {run.pages.length + 1}
+          <Spinner className="size-3" />{" "}
+          {playground ? "Reading results…" : `Reading page ${run.pages.length + 1}`}
         </Badge>
       ) : run.complete ? (
         <Badge variant="secondary" className="font-normal" data-testid="complete">
@@ -1278,12 +1282,20 @@ function IndexedAttributes({
   );
 }
 
-function HowAnswered({ run, kind }: { run: Run; kind?: KindRow }) {
+function HowAnswered({
+  run,
+  kind,
+  disclosure,
+}: {
+  run: Run;
+  kind?: KindRow;
+  disclosure?: boolean;
+}) {
   const r = run.last?.route;
   return (
     <Card className="gap-3 py-4" data-testid="how-answered">
       <CardHeader className="px-4">
-        <CardTitle className="text-sm">How this was answered</CardTitle>
+        {!disclosure && <CardTitle className="text-sm">How this was answered</CardTitle>}
         <CardDescription className="text-xs">
           {r?.how ??
             "The store lists IDs with the selected prefix in order and reads each subject at one position and one valid time."}
@@ -1409,7 +1421,7 @@ function WhenControls() {
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="latest">
-            {playground ? "Latest position" : "Now (latest position)"}
+            {playground ? "Now (Head)" : "Now (latest position)"}
           </SelectItem>
           <SelectItem value="position">A past position</SelectItem>
           <SelectItem value="recordedAt">A past record time</SelectItem>
@@ -1450,7 +1462,7 @@ function WhenControls() {
       )}
       <Separator orientation="vertical" className="mx-1 h-5" />
       <span className="text-muted-foreground">
-        {playground ? <Term term="valid time">True on</Term> : "Valid at"}
+        {playground ? <Term term="valid time">Valid at</Term> : "Valid at"}
       </span>
       <Select
         value={basis.valid.mode}
@@ -1474,9 +1486,7 @@ function WhenControls() {
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="now">
-            {playground ? day(new Date(playground.validAt).toISOString()) : "Now"}
-          </SelectItem>
+          <SelectItem value="now">Now</SelectItem>
           <SelectItem value="date">Another time</SelectItem>
         </SelectContent>
       </Select>
@@ -1534,7 +1544,9 @@ export function QuestionsPage() {
   if (unavailable)
     return (
       <div className="mx-auto max-w-7xl space-y-4">
-        <PageTitle title={playground ? "Questions across subjects" : "Ask across subjects"} />
+        <PageTitle
+          title={playground ? <Term term="Ask across subjects" /> : "Ask across subjects"}
+        />
         <p>{unavailable}</p>
       </div>
     );
@@ -1650,7 +1662,15 @@ function ConnectedQuestionsPage() {
     { account, basis: listBasis(basis) },
     { enabled: Boolean(account) && tools.has("list_kinds"), keepPrevious: true },
   );
-  const kindList = kinds.data?.account === account ? kinds.data.kinds : [];
+  const noSubjects = Boolean(
+    playground && roster.find((r) => r.account === account)?.subjects === 0,
+  );
+  const kindList =
+    kinds.data?.account === account
+      ? kinds.data.kinds.filter(
+          (k) => !noSubjects || !(k.prefix === "pl:" && k.shape === "pl:{8 digits}"),
+        )
+      : [];
   const kind = kindList.find((k) => JSON.stringify([k.prefix, k.shape ?? ""]) === kindKey);
   // Default kind: the subjects' root records when the account has them, else the first kind.
   useEffect(() => {
@@ -1697,7 +1717,10 @@ function ConnectedQuestionsPage() {
       `${conditionsUsed} conditions; the store takes 8 in all (a "has" counts one plus its own).`,
     );
   const question: Question | null =
-    account && kindKey && !problems.length
+    account &&
+    kindKey &&
+    !(noSubjects && prefix === "pl:" && shape === "pl:{8 digits}") &&
+    !problems.length
       ? {
           account,
           kind: shape ? { prefix, shape } : { prefix },
@@ -1779,13 +1802,15 @@ function ConnectedQuestionsPage() {
     void go(q, { fresh: true, wantRows: PAGE });
   }
 
+  const checkPresets =
+    playground && !noSubjects && Boolean(account) && tools.has("ask_across_subjects");
   const probes = useQueries({
     queries: playgroundQuestions.map((example) => {
       const input = { ...questionFor(example), limit: 1 };
       return {
-        queryKey: ["questions-preset", input],
+        queryKey: ["tool", "ask_across_subjects", input],
         queryFn: ({ signal }) => callTool<AskAnswer>("ask_across_subjects", input, signal),
-        enabled: playground && Boolean(account) && tools.has("ask_across_subjects"),
+        enabled: checkPresets,
         retry: false,
       };
     }),
@@ -1803,11 +1828,9 @@ function ConnectedQuestionsPage() {
       : (run?.question.columns ?? []);
   const h = run?.last?.holdsFor;
   const examples = playground
-    ? probes.some((probe) => probe.isFetching)
-      ? []
-      : playgroundQuestions.filter((_, i) => {
-          return hasExampleAnswer(probes[i]?.data);
-        })
+    ? checkPresets
+      ? playgroundQuestions.filter((_, i) => presetStatus(probes[i]!) !== "empty")
+      : []
     : examplesFor(account || "account-003", connection.data?.subjectAttributeNamespace);
   const kindPrefixes = new Set(kindList.map((k) => k.prefix));
 
@@ -1857,10 +1880,10 @@ function ConnectedQuestionsPage() {
           Auto
         </ToggleGroupItem>
         <ToggleGroupItem value="index" data-testid="route-index">
-          {playground ? "Force the index" : "Index only"}
+          Index only
         </ToggleGroupItem>
         <ToggleGroupItem value="sweep" data-testid="route-sweep">
-          {playground ? "Force the full read" : "Slow route only"}
+          Slow route only
         </ToggleGroupItem>
       </ToggleGroup>
       <Select value={String(pageSubjects)} onValueChange={(v) => setPageSubjects(Number(v))}>
@@ -1885,7 +1908,7 @@ function ConnectedQuestionsPage() {
   return (
     <div className="mx-auto max-w-7xl">
       <PageTitle
-        title={playground ? "Questions across subjects" : "Ask across subjects"}
+        title={playground ? <Term term="Ask across subjects" /> : "Ask across subjects"}
         actions={
           !playground && (
             <span className="text-muted-foreground text-sm">
@@ -1910,6 +1933,7 @@ function ConnectedQuestionsPage() {
           <div className="text-muted-foreground text-xs font-medium">
             {playground ? "Examples" : "Examples from the product’s own questions"}
           </div>
+          {checkPresets && <PresetStatus checks={probes} />}
           {examples.map((e) => {
             const here = kindPrefixes.size === 0 || kindPrefixes.has(e.kind.prefix);
             return (
@@ -2397,7 +2421,9 @@ function ConnectedQuestionsPage() {
               className="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm"
               data-testid="question-empty"
             >
-              Choose an example or build a question, then Ask.
+              {noSubjects
+                ? "This account has no subjects."
+                : "Choose an example or build a question, then Ask."}
             </div>
           )}
 
@@ -2411,7 +2437,11 @@ function ConnectedQuestionsPage() {
               {run && (
                 <>
                   <Timing answer={run.last ?? undefined} />
-                  <HowAnswered run={run} {...(kind ? { kind } : {})} />
+                  <span>
+                    {n(run.examined)} records examined
+                    {run.busy ? ` · Retry in ${n(run.busy.retryAfterMs)} ms` : ""}
+                  </span>
+                  <HowAnswered disclosure run={run} {...(kind ? { kind } : {})} />
                 </>
               )}
             </Details>
@@ -2449,7 +2479,7 @@ function ConnectedQuestionsPage() {
                         empty={
                           run.complete
                             ? playground
-                              ? "No subjects match these conditions on the selected date."
+                              ? "No records with this ID prefix match at the selected position and date."
                               : "No entity with this ID prefix matches at this position and valid time."
                             : "None found yet."
                         }
@@ -2537,7 +2567,7 @@ function ConnectedQuestionsPage() {
                   <div className="text-muted-foreground text-sm">
                     {run.complete
                       ? playground && !run.last.count
-                        ? "No subjects match these conditions on the selected date."
+                        ? "No records with this ID prefix match at the selected position and date."
                         : "subjects match, exactly."
                       : "subjects match so far; the count is not complete."}
                   </div>

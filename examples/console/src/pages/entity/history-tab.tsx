@@ -90,6 +90,7 @@ export function HistoryTab({
     enabled: Boolean(chosenAttribute) && (byEntity || Boolean(kinds[chosenEntity])),
   });
   const rows = history.data?.rows ?? [];
+  const saves = history.data?.fieldSaveCount ?? history.data?.savesOfThisField;
   const now = playground
     ? Math.max(
         playground.validAt,
@@ -134,11 +135,11 @@ export function HistoryTab({
     },
     {
       id: "retired",
-      header: playground ? "Replaced at (position)" : "Retracted at (position)",
+      header: "Retracted at (position)",
       accessorFn: (r) => r.retiredPosition ?? Infinity,
       cell: (c) =>
         c.row.original.live ? (
-          <Badge variant="secondary">{playground ? "current" : "live"}</Badge>
+          <Badge variant="secondary">{playground ? "Not retracted" : "live"}</Badge>
         ) : (
           <span className="tabular-nums">
             {time(c.row.original.retiredAt, false)} ({n(c.row.original.retiredPosition)})
@@ -211,11 +212,9 @@ export function HistoryTab({
             }
           />
           <p className="text-sm">
-            {n(history.data.totalRows)} rows of <Mono>{history.data.attribute}</Mono>
-            {history.data.savesOfThisField !== undefined
-              ? `, from ${plural(history.data.savesOfThisField, "save")}`
-              : ""}
-            . Showing {history.data.rowsShown}.
+            {plural(history.data.totalRows, "row")} of <Mono>{history.data.attribute}</Mono>
+            {saves !== undefined ? `, from ${plural(saves, "save")}` : ""}. Showing{" "}
+            {history.data.rowsShown}.
           </p>
           {data.length > 0 && (
             <div className="rounded-md border p-3">
@@ -254,10 +253,10 @@ export function HistoryTab({
                         <div className="bg-background rounded-md border px-2 py-1 text-xs shadow-sm">
                           {p.live
                             ? playground
-                              ? "current"
+                              ? "Not retracted"
                               : "live"
                             : playground
-                              ? "replaced"
+                              ? "Retracted"
                               : "retracted"}
                           : {day(p.range[0])} to {p.open ? "open" : day(p.range[1])}
                         </div>
@@ -277,7 +276,13 @@ export function HistoryTab({
               </ChartContainer>
             </div>
           )}
-          <DataTable columns={columns} data={[...rows].reverse()} dense rowKey={(r) => r.id} />
+          <DataTable
+            headerHelp={playground ? { retired: "Retracted at (position)" } : undefined}
+            columns={columns}
+            data={[...rows].reverse()}
+            dense
+            rowKey={(r) => r.id}
+          />
         </>
       )}
     </div>

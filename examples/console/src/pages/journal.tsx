@@ -180,13 +180,16 @@ export function JournalPage() {
   const tools = useTools();
   const longPoll = tools.accepts("change_feed", "waitMs");
   const serverActor = tools.accepts("change_feed", "actor");
+  const unlabelled = connection?.playground ? "Actor not recorded" : "bulk import";
+  const filterByNamedActor =
+    serverActor && actor !== ALL && !(connection?.playground && actor === unlabelled);
   const isLive = live && after === undefined;
   const q = useTool<Feed>(
     "change_feed",
     {
       after,
       account: account === ALL ? undefined : account,
-      actor: serverActor && actor !== ALL ? actor : undefined,
+      actor: filterByNamedActor ? actor : undefined,
       limit: 20,
     },
     {
@@ -232,7 +235,6 @@ export function JournalPage() {
     });
   const labels = useReleaseLabels();
   const all = q.data?.transactions ?? [];
-  const unlabelled = connection?.playground ? "playground-seed" : "bulk import";
   const actors = [...new Set(all.map((t) => t.actor ?? unlabelled))].sort();
   const txs = all.filter((t) => actor === ALL || (t.actor ?? unlabelled) === actor);
   const shown = after === undefined ? [...txs].sort((a, b) => b.position - a.position) : txs;
@@ -240,7 +242,7 @@ export function JournalPage() {
   return (
     <div className="mx-auto max-w-7xl space-y-4">
       <PageTitle
-        title={connection?.playground ? "Change feed" : "Journal"}
+        title={connection?.playground ? <Term term="Journal" /> : "Journal"}
         actions={
           <>
             <div className="flex items-center gap-2">
@@ -387,6 +389,7 @@ export function JournalPage() {
             </div>
           )}
           <RecordClockNote
+            playground={Boolean(connection?.playground)}
             first={connection?.recordTimeRange?.first}
             last={connection?.recordTimeRange?.lastAtBringUp}
           />

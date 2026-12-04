@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Envelope } from "@/lib/api";
-import { day, ms, n } from "@/lib/format";
+import { ms, n } from "@/lib/format";
 import type { ToolCall } from "@/hooks/use-tool";
 import { Details, Timing } from "./details";
 import { Term } from "./term";
@@ -56,22 +56,14 @@ export function AnswerLine({
         }
       >
         {playground ? (
-          <Term term={label === "Head" ? "latest position" : "position"}>
-            {label === "Head" ? "Latest position" : label}
-          </Term>
+          <Term term={label === "Head" ? "latest position" : "position"}>{label}</Term>
         ) : (
           label
         )}{" "}
         {n(answer.position)}
       </Part>
-      {recorded && (
-        <Part>{playground && recorded === "Recorded latest" ? "Recorded: latest" : recorded}</Part>
-      )}
-      {valid && (
-        <Part>
-          {playground && valid === "Valid now" ? `True on: ${day(playground.validAt)}` : valid}
-        </Part>
-      )}
+      {recorded && <Part>{recorded}</Part>}
+      {valid && <Part>{valid}</Part>}
       {!playground && !hideTiming && (
         <>
           <Part tip="The gateways' own handling time, summed over the requests this answer needed (x-tx2-gateway-micros).">

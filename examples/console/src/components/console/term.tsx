@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { CircleHelpIcon } from "lucide-react";
+import type { ReactElement, ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { terms } from "@/lib/terms";
 
@@ -21,5 +22,32 @@ export function Term({ term, children }: { term: keyof typeof terms; children?: 
       </TooltipTrigger>
       <TooltipContent className="max-w-xs">{description} Open the guide for more.</TooltipContent>
     </Tooltip>
+  );
+}
+
+// [DX-CON4] Why: action help uses the existing control as the trigger.
+// Rejected: a second interactive element nested inside a button or link.
+export function ControlHelp({
+  help,
+  children,
+}: {
+  help?: keyof typeof terms;
+  children: ReactElement;
+}) {
+  if (!help) return children;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent className="max-w-xs">{terms[help][0]}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+export function TermIcon({ term }: { term: keyof typeof terms }) {
+  return (
+    <Term term={term}>
+      <CircleHelpIcon className="inline size-3" aria-hidden />
+      <span className="sr-only">About {term}</span>
+    </Term>
   );
 }

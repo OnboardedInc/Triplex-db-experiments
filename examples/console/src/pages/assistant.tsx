@@ -523,7 +523,7 @@ export function AssistantPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <PageTitle
-        title={playground ? "Use it from an agent" : "Ask your assistant"}
+        title={playground ? <Term term="Ask your assistant" /> : "Ask your assistant"}
         actions={
           <CopyButton
             text={catalogue.data?.register ?? REGISTER_COMMAND}

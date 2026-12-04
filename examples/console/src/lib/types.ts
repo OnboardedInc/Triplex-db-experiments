@@ -124,6 +124,7 @@ export type FieldHistory = {
   rowsShown: string;
   rows: HistoryRow[];
   savesOfThisField?: number;
+  fieldSaveCount?: number;
 };
 export type AtView = {
   entity: string;

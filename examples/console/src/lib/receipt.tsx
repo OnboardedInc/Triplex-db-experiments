@@ -32,9 +32,7 @@ export function receiptToast(
         )}
       </div>
     ),
-    action: open
-      ? { label: answer.database?.playground ? "Show saves" : "Journal", onClick: open }
-      : undefined,
+    action: open ? { label: "Journal", onClick: open } : undefined,
     duration: 8000,
   });
 }

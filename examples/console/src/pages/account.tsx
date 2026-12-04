@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { AnswerLine } from "@/components/console/answer-line";
 import { DataTable, Mono } from "@/components/console/data-table";
 import { PageTitle } from "@/components/console/layout";
-import { ErrorAlert, Refused, TableSkeleton } from "@/components/console/states";
+import { EmptyState, ErrorAlert, Refused, TableSkeleton } from "@/components/console/states";
 import { useTool } from "@/hooks/use-tool";
 import { basisParams, recordedWords, toBasis, useBasis, validWords } from "@/lib/basis";
 import { accountDescription, useConnection, useTools } from "@/lib/catalogue";
@@ -43,7 +43,8 @@ export function AccountPage() {
       <PageTitle
         title={account}
         actions={
-          r && (
+          r &&
+          (!connection.data?.playground || r.subjects > 0) && (
             <span className="text-muted-foreground text-sm tabular-nums">
               {n(r.subjects)} subjects, numbers {r.firstSubject} to{" "}
               {n(r.firstSubject + r.subjects - 1)}
@@ -58,7 +59,9 @@ export function AccountPage() {
           </>
         )}
       </PageTitle>
-      {showSelection ? (
+      {connection.data?.playground && r?.subjects === 0 ? (
+        <EmptyState title="This account has no subjects." />
+      ) : showSelection ? (
         <SelectedSubjects account={account} subjects={subjectNumbers.map(Number)} />
       ) : (
         <SubjectsList
@@ -138,6 +141,9 @@ export function SubjectsList({
     { account, from, count },
     { enabled: Boolean(r) && count > 0, keepPrevious: true },
   );
+
+  if (connection.data?.playground && r?.subjects === 0)
+    return <EmptyState title="This account has no subjects." />;
 
   const columns: ColumnDef<SubjectRow, unknown>[] = [
     {

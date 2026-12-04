@@ -24,8 +24,8 @@ export const examples = questions as Example[];
 // Rejected: following task links that are absent from the playground fixture.
 export const playgroundExamples: Example[] = [
   {
-    name: "Everything recorded about this subject",
-    note: "What facts are recorded about this subject?",
+    name: "This subject’s facts at the selected position and date",
+    note: "Which facts are visible at the selected position and date?",
     from: { subject: { account: "", subject: 1 } },
     query: { find: ["?record", "?field", "?value"], where: [["?record", "?field", "?value"]] },
   },
@@ -43,7 +43,7 @@ export const playgroundExamples: Example[] = [
   },
   {
     name: "Facts per field",
-    note: "How many facts does this subject have for each field?",
+    note: "How many values are returned for each field at this position and date?",
     from: { subject: { account: "", subject: 1 } },
     query: {
       find: ["?field", "?facts"],

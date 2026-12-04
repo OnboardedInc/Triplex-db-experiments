@@ -28,6 +28,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TermIcon } from "./term";
+import type { terms } from "@/lib/terms";
 import { cn } from "@/lib/utils";
 
 export function DataTable<T>({
@@ -43,6 +45,7 @@ export function DataTable<T>({
   selected,
   className,
   dense,
+  headerHelp,
 }: {
   columns: ColumnDef<T, unknown>[];
   data: T[];
@@ -56,6 +59,7 @@ export function DataTable<T>({
   selected?: (row: T) => boolean;
   className?: string;
   dense?: boolean;
+  headerHelp?: Record<string, keyof typeof terms>;
 }) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [visibility, setVisibility] = useState<VisibilityState>({});
@@ -115,6 +119,7 @@ export function DataTable<T>({
               <TableRow key={g.id}>
                 {g.headers.map((h) => {
                   const sorted = h.column.getIsSorted();
+                  const help = headerHelp?.[h.column.id];
                   return (
                     <TableHead key={h.id} className={cn("whitespace-nowrap", dense && "h-8")}>
                       {h.isPlaceholder ? null : h.column.getCanSort() ? (
@@ -131,6 +136,11 @@ export function DataTable<T>({
                         </button>
                       ) : (
                         flexRender(h.column.columnDef.header, h.getContext())
+                      )}
+                      {help && !h.isPlaceholder && (
+                        <span className="ml-1">
+                          <TermIcon term={help} />
+                        </span>
                       )}
                     </TableHead>
                   );

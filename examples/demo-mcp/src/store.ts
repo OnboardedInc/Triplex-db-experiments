@@ -702,6 +702,19 @@ export class Demo {
         ...(comparison ? { comparison } : {}),
         totalRows: entries.length,
         rowsAfterFirst: Math.max(0, entries.length - 1),
+        // [DX-CON4] Why: count the first save and retractions in the playground caption.
+        // Rejected: changing savesOfThisField, which existing callers read as later saves.
+        ...(this.connection.playground
+          ? {
+              fieldSaveCount: new Set(
+                entries.flatMap((row) =>
+                  row.retiredPosition == null
+                    ? [row.recordedPosition]
+                    : [row.recordedPosition, row.retiredPosition],
+                ),
+              ).size,
+            }
+          : {}),
         savesOfThisField: Math.max(0, new Set(entries.map((r) => r.recordedPosition)).size - 1),
         rowsAfterFirstNote: this.connection.playground
           ? "A save can add a row ending the old value and another row starting the new value."

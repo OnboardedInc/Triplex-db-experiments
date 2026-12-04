@@ -29,7 +29,7 @@ export const terms = {
     "entity-types-and-versions",
   ],
   publish: [
-    "Select a version to use for new typed saves. Publishing leaves existing facts as they are.",
+    "Point live at a version so new typed saves that follow live use its rules.",
     "entity-types-and-versions",
   ],
   policy: [
@@ -53,8 +53,55 @@ export const terms = {
     "change-feed",
   ],
   "protected field": [
-    "A text field whose value can be removed on request. Later reads, including reads of the past, show a removal marker.",
+    "A field configured so its saved value can be removed on request. Later reads of that value, including reads of the past, show a removal marker.",
     "removal",
+  ],
+  "Both time axes": [
+    "Compare when a value was true with what the database knew about that date.",
+    "valid-time-and-record-time",
+  ],
+  Journal: [
+    "See the saves that changed records, with their positions, times and actors.",
+    "history",
+  ],
+  Configuration: [
+    "See versions of the database rules and which version is published.",
+    "entity-types-and-versions",
+  ],
+  Objects: [
+    "The definitions saved in a version, such as its entity types and rules.",
+    "entity-types-and-versions",
+  ],
+  Refs: [
+    "Names that point to versions. A ref can move to a different version.",
+    "entity-types-at-runtime",
+  ],
+  live: ["The version used for new typed saves that follow this ref.", "entity-types-at-runtime"],
+  test: ["A ref used to try a version without changing live.", "entity-types-at-runtime"],
+  "Ask your assistant": [
+    "Use the same database tools through an assistant or try a request here.",
+    "using-triplex-from-an-agent",
+  ],
+  "Ask across subjects": ["Find, count or compare records in one account.", "questions"],
+  "Believed at": [
+    "Choose a position or record time to see what the database knew at that point.",
+    "valid-time-and-record-time",
+  ],
+  "Retracted at (position)": [
+    "The position at which this stored row was withdrawn. A closed valid interval can remain in the record.",
+    "history",
+  ],
+  "Create version": [
+    "Save the definitions as a new version so they can be reviewed or published.",
+    "entity-types-and-versions",
+  ],
+  "Publish version": [
+    "Point live at this version so new typed saves that follow live use its rules.",
+    "entity-types-and-versions",
+  ],
+  "Publish this version again": [
+    "Point live back at this previously published version for new typed saves.",
+    "entity-types-and-versions",
   ],
   account: [
     "A group of subjects and records in the same database. Each account has its own IDs.",

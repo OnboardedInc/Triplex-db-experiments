@@ -20,7 +20,7 @@ import { recordedWords, toBasis, urlMilliseconds, useBasis, validWords } from "@
 import { useConnection, useTools } from "@/lib/catalogue";
 import { n, plural, shortId } from "@/lib/format";
 import type { FieldHistory } from "@/lib/types";
-import { Term } from "@/components/console/term";
+import { ControlHelp, Term } from "@/components/console/term";
 import { ChangeFactSheet } from "./change-fact-sheet";
 import { FactsTab } from "./facts-tab";
 import { HistoryTab } from "./history-tab";
@@ -173,9 +173,11 @@ export function EntityPage() {
             <Term term="entity type">Entity type</Term> {read.entityType}.
           </>
         ) : playground ? (
-          <>
-            No <Term term="entity type" /> is recorded on these facts.
-          </>
+          read.data ? (
+            <>
+              No <Term term="entity type" /> is recorded on these facts.
+            </>
+          ) : null
         ) : (
           "No entity type: this record came from the bulk import, which did not tag records with a type. Its ID prefix identifies the record family, such as task, profile or file."
         )}
@@ -184,10 +186,12 @@ export function EntityPage() {
         <TabsList>
           <TabsTrigger value="facts">Facts</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
-          <TabsTrigger value="time">{playground ? "Then and now" : "Both time axes"}</TabsTrigger>
-          <TabsTrigger value="journal">
-            {playground ? "Saves to this subject" : "Journal"}
-          </TabsTrigger>
+          <ControlHelp help={playground ? "Both time axes" : undefined}>
+            <TabsTrigger value="time">Both time axes</TabsTrigger>
+          </ControlHelp>
+          <ControlHelp help={playground ? "Journal" : undefined}>
+            <TabsTrigger value="journal">Journal</TabsTrigger>
+          </ControlHelp>
           <TabsTrigger value="derivations">Derivations</TabsTrigger>
         </TabsList>
         <TabsContent value="facts" className="mt-4 space-y-3">
@@ -289,7 +293,11 @@ export function EntityPage() {
               believed={
                 search.get("believedPosition") ??
                 search.get("believed") ??
-                (comparison ? String(comparison.position) : undefined) ??
+                (comparison
+                  ? String(comparison.position)
+                  : automaticTime && read.data
+                    ? String(read.data.position)
+                    : undefined) ??
                 (search.has("recordedAt") && basis.recorded.mode === "recordedAt"
                   ? basis.recorded.at
                   : undefined)

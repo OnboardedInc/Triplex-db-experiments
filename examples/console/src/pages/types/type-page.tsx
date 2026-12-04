@@ -446,8 +446,10 @@ export function TypesPage() {
       >
         {playground ? (
           <>
-            Browse the <Term term="entity type">entity types</Term> defined in{" "}
-            {types.data?.release?.label ?? "the active version"}.
+            Browse the <Term term="entity type">entity types</Term>
+            {types.data?.release
+              ? ` defined in ${types.data.release.label}.`
+              : " available in this playground."}
           </>
         ) : (
           <>

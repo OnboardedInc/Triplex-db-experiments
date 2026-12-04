@@ -87,7 +87,7 @@ const valueText = (v: unknown) =>
 
 const playgroundDerivation = {
   name: "subject-name",
-  note: "Which saved fact supplies this subject’s name?",
+  note: "Find the saved fact that supplies this subject’s name at the selected cut.",
   query: { find: ["?name"], where: [["?entity", ":subject/name", "?name"]] },
   identity: ["?name"],
 };
@@ -217,7 +217,7 @@ export function DerivationsTab({ target }: { target: Target }) {
           onChange={(e) => setCompare(e.target.value.replace(/[^\d]/g, ""))}
         />
         <Button variant="outline" onClick={() => run(true)} disabled={running || !compare}>
-          {connection?.playground ? "Evaluate and compare" : "Evaluate and reconcile"}
+          Evaluate and reconcile
         </Button>
       </div>
       <Slow show={slow} elapsed={elapsed}>

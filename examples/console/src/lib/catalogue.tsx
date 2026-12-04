@@ -46,7 +46,7 @@ export type AccountInfo = {
  */
 export function accountDescription(a: { subjects: number; recordsPerSubject?: number }) {
   const records = a.recordsPerSubject;
-  const count = `${a.subjects.toLocaleString()} subjects`;
+  const count = `${a.subjects.toLocaleString()} ${a.subjects === 1 ? "subject" : "subjects"}`;
   if (records === 1) return `${count}, one record each`;
   if (records && records > 1) return `${count}, about ${records.toLocaleString()} records each`;
   return count;
@@ -80,12 +80,17 @@ export function useDefaults() {
       recordsPerSubject: a.recordsPerSubject,
     };
   });
-  const chosen = playground ? accounts[0] : (accounts[2] ?? accounts[0]);
+  const chosen = playground
+    ? (accounts.find((a) => a.subjects > 0) ?? accounts[0])
+    : (accounts[2] ?? accounts[0]);
   return {
     ready: Boolean(chosen),
     accounts,
     account: chosen?.account,
-    subject: chosen ? chosen.first + (playground ? 0 : Math.floor(chosen.subjects / 2)) : undefined,
+    subject:
+      chosen && (!playground || chosen.subjects > 0)
+        ? chosen.first + (playground ? 0 : Math.floor(chosen.subjects / 2))
+        : undefined,
     of: (account: string) => accounts.find((a) => a.account === account),
   };
 }

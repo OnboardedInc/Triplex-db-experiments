@@ -209,7 +209,10 @@ export function FactsTab({
           <div className="flex flex-wrap items-center gap-2">
             <Mono className="text-sm">{selected}</Mono>
             <span className="text-muted-foreground text-xs">
-              {playground ? <Term term="ID prefix" /> : "Record family"} {kindOf(selected)}
+              {playground ? <Term term="ID prefix" /> : "Record family"}{" "}
+              {playground
+                ? (shortId(selected, ns).match(/^[^:]+:/)?.[0] ?? "none")
+                : kindOf(selected)}
               {entityType && entityType !== "untyped" ? "" : ", read from the ID"}
             </span>
             <Badge variant="outline" className="ml-auto">

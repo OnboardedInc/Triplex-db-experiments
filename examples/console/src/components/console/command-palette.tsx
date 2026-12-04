@@ -17,6 +17,7 @@ import { LATEST, useBasis } from "@/lib/basis";
 import { accountDescription, REGISTER_COMMAND, useConnection, useDefaults } from "@/lib/catalogue";
 import { n } from "@/lib/format";
 import { beforeLastChange, loadLocal } from "@/lib/session";
+import { terms } from "@/lib/terms";
 import { useTypes } from "@/lib/config";
 import { useSheets } from "./sheets-context";
 
@@ -117,15 +118,36 @@ export function CommandPalette({
             {[
               ["Home", "/"],
               ["Query", "/query"],
-              [playground ? "Change feed" : "Journal", "/journal"],
-              [playground ? "Versions and policies" : "Configuration", "/configuration"],
-              [playground ? "Use it from an agent" : "Ask your assistant", "/assistant"],
+              ["Journal", "/journal"],
+              ["Configuration", "/configuration"],
+              ["Ask your assistant", "/assistant"],
               ["About this database", "/about"],
-            ].map(([label, to]) => (
-              <CommandItem key={to} value={`screen ${label}`} onSelect={() => go(to!)}>
-                {label}
-              </CommandItem>
-            ))}
+            ].map(([label, to]) => {
+              const help =
+                playground && label && label in terms
+                  ? terms[label as keyof typeof terms][0]
+                  : undefined;
+              return (
+                <CommandItem
+                  key={to}
+                  value={`screen ${label}`}
+                  onSelect={() => go(to!)}
+                  aria-label={label}
+                  aria-description={help}
+                  className="group flex-wrap"
+                >
+                  {label}
+                  {help && (
+                    <span
+                      role="tooltip"
+                      className="hidden w-full text-xs text-muted-foreground group-hover:block group-data-[selected=true]:block"
+                    >
+                      {help}
+                    </span>
+                  )}
+                </CommandItem>
+              );
+            })}
           </CommandGroup>
           {!!types.data?.types.length && (
             <CommandGroup heading="Entity types">

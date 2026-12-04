@@ -5,7 +5,6 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/badge";
 import { changesWords } from "@/pages/home";
 import { useConnection } from "@/lib/catalogue";
-import { Term } from "./term";
 import { day, n, shortId, time, timeMs } from "@/lib/format";
 import type { Transaction } from "@/lib/types";
 import { DataTable, Mono } from "./data-table";
@@ -30,14 +29,12 @@ export function JournalTable({
   const columns: ColumnDef<Transaction, unknown>[] = [
     {
       accessorKey: "position",
-      enableSorting: !playground,
-      header: playground ? () => <Term term="position">Position</Term> : "Position",
+      header: "Position",
       cell: (c) => <span className="tabular-nums">{n(c.row.original.position)}</span>,
     },
     {
       accessorKey: "recordedAt",
-      enableSorting: !playground,
-      header: playground ? () => <Term term="record time">Record time</Term> : "Record time",
+      header: "Record time",
       cell: (c) => (
         <span className="tabular-nums whitespace-nowrap">{timeMs(c.row.original.recordedAt)}</span>
       ),
@@ -48,7 +45,7 @@ export function JournalTable({
       cell: (c) =>
         c.row.original.actor ?? (
           <span className="text-muted-foreground">
-            {playground ? "playground-seed" : "bulk import"}
+            {playground ? "Actor not recorded" : "bulk import"}
           </span>
         ),
     },
@@ -59,7 +56,7 @@ export function JournalTable({
     },
     {
       id: "release",
-      header: playground ? () => <Term term="version">Version</Term> : "Configuration version",
+      header: "Configuration version",
       cell: (c) => {
         const r = releaseOf(c.row.original, labels);
         if (!("configSnapshot" in c.row.original) && !("release" in c.row.original)) return null;
@@ -93,6 +90,11 @@ export function JournalTable({
   return (
     <DataTable
       columns={columns}
+      headerHelp={
+        playground
+          ? { position: "position", recordedAt: "record time", release: "version" }
+          : undefined
+      }
       data={transactions}
       dense
       rowKey={(t) => String(t.position)}

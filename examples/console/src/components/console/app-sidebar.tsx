@@ -1,5 +1,5 @@
 import { useTypes } from "@/lib/config";
-import { Term } from "@/components/console/term";
+import { ControlHelp, Term } from "@/components/console/term";
 // [DX-CON1] The one sidebar (DESIGN.md 8.2): which database, Home, Data (entity types, accounts), Query, Journal,
 // Configuration, Ask your assistant, and About this database with the head position. Text labels, no icons.
 import { useState } from "react";
@@ -30,14 +30,26 @@ import { n } from "@/lib/format";
 import type { Summary } from "@/lib/types";
 import { useNewType } from "./sheets-context";
 
-function Item({ to, children, end }: { to: string; children: React.ReactNode; end?: boolean }) {
+function Item({
+  to,
+  children,
+  end,
+  help,
+}: {
+  to: string;
+  children: React.ReactNode;
+  end?: boolean;
+  help?: Parameters<typeof ControlHelp>[0]["help"];
+}) {
   const { pathname } = useLocation();
   const active = end ? pathname === to : pathname === to || pathname.startsWith(to + "/");
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={active}>
-        <NavLink to={to}>{children}</NavLink>
-      </SidebarMenuButton>
+      <ControlHelp help={help}>
+        <SidebarMenuButton asChild isActive={active}>
+          <NavLink to={to}>{children}</NavLink>
+        </SidebarMenuButton>
+      </ControlHelp>
     </SidebarMenuItem>
   );
 }
@@ -66,7 +78,7 @@ export function AppSidebar() {
         {c ? (
           <div className="text-muted-foreground text-xs leading-relaxed">
             {c.playground ? (
-              <>Playground, {n(records)} facts loaded</>
+              <>Playground, {n(records)} initial facts loaded</>
             ) : c.kind === "toy" ? (
               <>Small database on this Mac, {n(records)} records</>
             ) : (
@@ -127,7 +139,9 @@ export function AppSidebar() {
                       ) : types.data && !types.data.types.length ? (
                         <SidebarMenuSubItem>
                           <span className="text-muted-foreground px-2 py-1 text-xs">
-                            {c?.playground ? "No version yet." : "No configuration version yet."}{" "}
+                            {c?.playground
+                              ? "No entity types are available in this version."
+                              : "No configuration version yet."}{" "}
                             Define the first entity type.
                           </span>
                         </SidebarMenuSubItem>
@@ -217,12 +231,14 @@ export function AppSidebar() {
           <SidebarMenu>
             <Item to="/query">Query</Item>
             <Item to="/questions">Ask across subjects</Item>
-            <Item to="/journal">{c?.playground ? "Change feed" : "Journal"}</Item>
-            <Item to="/configuration">
-              {c?.playground ? "Versions and policies" : "Configuration"}
+            <Item to="/journal" help={c?.playground ? "Journal" : undefined}>
+              Journal
             </Item>
-            <Item to="/assistant">
-              {c?.playground ? "Use it from an agent" : "Ask your assistant"}
+            <Item to="/configuration" help={c?.playground ? "Configuration" : undefined}>
+              Configuration
+            </Item>
+            <Item to="/assistant" help={c?.playground ? "Ask your assistant" : undefined}>
+              Ask your assistant
             </Item>
           </SidebarMenu>
         </SidebarGroup>
@@ -239,7 +255,7 @@ export function AppSidebar() {
                 className="text-muted-foreground px-2 pt-1 text-xs tabular-nums"
                 data-testid="sidebar-head"
               >
-                {c?.playground ? <Term term="latest position">Latest position</Term> : "Head"}{" "}
+                {c?.playground ? <Term term="latest position">Head</Term> : "Head"}{" "}
                 {n(summary.data.head)}
               </div>
             )}

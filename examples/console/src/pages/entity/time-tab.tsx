@@ -75,7 +75,7 @@ function Controls({
         </SelectContent>
       </Select>
       <span className="text-sm">
-        {playground ? <Term term="valid time">True on</Term> : "Valid on"}
+        {playground ? <Term term="valid time">Valid on</Term> : "Valid on"}
       </span>
       <Input
         type="date"
@@ -87,9 +87,7 @@ function Controls({
           if (e.target.value) onChange({ at: e.target.value });
         }}
       />
-      <span className="text-sm">
-        {playground ? <Term term="record time">As recorded at</Term> : "Believed at"}
-      </span>
+      <span className="text-sm">{playground ? <Term term="Believed at" /> : "Believed at"}</span>
       <Input
         className="h-8 w-44 tabular-nums"
         value={believedDraft}
@@ -194,7 +192,9 @@ function useDefaults(
         ? preciseAt
         : typeof at === "string" && !/^\d{4}-\d{2}-\d{2}$/.test(at) && Number.isFinite(linkedAt)
           ? new Date(linkedAt).toISOString()
-          : new Date(date + "T12:00:00Z").toISOString(),
+          : at === undefined && connection?.playground
+            ? connection.playground.validAt
+            : new Date(date + "T12:00:00Z").toISOString(),
   };
 }
 
@@ -294,7 +294,7 @@ function ByEntity({
     : [
         "Now",
         `True on ${dayWords}, as known now`,
-        `${d.connection?.playground ? "As recorded at" : "Believed at"} ${d.position !== undefined ? `position ${n(d.position)}` : d.believedText} about ${dayWords}`,
+        `Believed at ${d.position !== undefined ? `position ${n(d.position)}` : d.believedText} about ${dayWords}`,
       ];
   return (
     <div className="space-y-3">
@@ -396,14 +396,15 @@ function ByEntity({
             </Details>
           )}
           <p className="text-sm" data-testid="time-summary">
-            {n(differs.length)} of {n(rows.length)}{" "}
-            {rows.length === 1 ? "field differs" : "fields differ"} between the views.
+            {d.connection?.playground && differs.length === 0 ? (
+              "No field changed between these views."
+            ) : (
+              <>
+                {n(differs.length)} of {n(rows.length)}{" "}
+                {rows.length === 1 ? "field differs" : "fields differ"} between the views.
+              </>
+            )}
           </p>
-          {d.connection?.playground && differs.length === 0 && (
-            <p className="text-muted-foreground text-xs">
-              These views show the same saved values for the selected dates.
-            </p>
-          )}
           {!correction && views[2]?.length === 0 && (
             <p className="text-muted-foreground text-xs">
               Nothing was recorded about this entity at that position or record time.

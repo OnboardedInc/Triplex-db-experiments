@@ -18,7 +18,7 @@ import {
   type BasisState,
 } from "@/lib/basis";
 import { useConnection } from "@/lib/catalogue";
-import { Term } from "./term";
+import { Term, TermIcon } from "./term";
 import { day, n, time } from "@/lib/format";
 import { beforeLastChange } from "@/lib/session";
 
@@ -34,7 +34,13 @@ export function BasisBadge({ basis }: { basis: BasisState }) {
   );
 }
 
-export function BasisControl({ current = false }: { current?: boolean }) {
+export function BasisControl({
+  current = false,
+  journal = false,
+}: {
+  current?: boolean;
+  journal?: boolean;
+}) {
   const { basis, setBasis } = useBasis();
   const connection = useConnection().data;
   const playground = connection?.playground;
@@ -57,7 +63,9 @@ export function BasisControl({ current = false }: { current?: boolean }) {
       <div className="text-muted-foreground flex items-center gap-2 text-xs">
         <Badge variant="secondary">LATEST</Badge>{" "}
         {playground
-          ? "This page shows the latest saved information."
+          ? journal
+            ? "This page has its own filters."
+            : "This page shows the current configuration."
           : "This screen always reads the current journal and configuration."}
       </div>
     );
@@ -88,22 +96,16 @@ export function BasisControl({ current = false }: { current?: boolean }) {
   return (
     <div className="flex items-center gap-2">
       <span className="text-muted-foreground text-xs">
-        {playground ? <Term term="reading as of">Reading as of</Term> : "Basis"}
+        {playground ? <Term term="reading as of">Basis</Term> : "Basis"}
       </span>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button className="flex items-center gap-1.5" data-testid="basis-control">
             <span className="border-input hover:bg-accent inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs tabular-nums">
-              {playground && basis.recorded.mode === "latest"
-                ? "Recorded: latest"
-                : recordedWords(basis)}{" "}
-              <ChevronDownIcon className="size-3" />
+              {recordedWords(basis)} <ChevronDownIcon className="size-3" />
             </span>
             <span className="border-input hover:bg-accent inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs tabular-nums">
-              {playground && basis.valid.mode === "now"
-                ? `True on: ${day(playground.validAt)}`
-                : validWords(basis)}{" "}
-              <ChevronDownIcon className="size-3" />
+              {validWords(basis)} <ChevronDownIcon className="size-3" />
             </span>
           </button>
         </PopoverTrigger>
@@ -132,8 +134,9 @@ export function BasisControl({ current = false }: { current?: boolean }) {
                 <div className="flex items-center gap-2">
                   <RadioGroupItem value="position" id="r-position" />
                   <Label htmlFor="r-position" className="w-28">
-                    {playground ? <Term term="position">At position</Term> : "At position"}
+                    At position
                   </Label>
+                  {playground && <TermIcon term="position" />}
                   <Input
                     className="h-7 w-36 tabular-nums"
                     data-testid="basis-position"
@@ -187,8 +190,9 @@ export function BasisControl({ current = false }: { current?: boolean }) {
                 <div className="flex items-center gap-2">
                   <RadioGroupItem value="recordedAt" id="r-at" />
                   <Label htmlFor="r-at" className="w-28">
-                    {playground ? <Term term="record time">At record time</Term> : "At record time"}
+                    At record time
                   </Label>
+                  {playground && <TermIcon term="record time" />}
                   <Input
                     type="datetime-local"
                     className="h-7 w-52"
@@ -226,7 +230,12 @@ export function BasisControl({ current = false }: { current?: boolean }) {
               >
                 <div className="flex items-center gap-2">
                   <RadioGroupItem value="now" id="v-now" />
-                  <Label htmlFor="v-now">{playground ? day(playground.validAt) : "Now"}</Label>
+                  <Label htmlFor="v-now">Now</Label>
+                  {playground && (
+                    <span className="text-muted-foreground text-xs">
+                      ({day(playground.validAt)} in the playground)
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <RadioGroupItem value="date" id="v-date" />

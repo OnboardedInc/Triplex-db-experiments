@@ -167,7 +167,23 @@ export function RecordedBadgeText({ date, source }: { date?: string; source?: st
  * Record time is the database's own clock, not the Mac's. The bulk import that built this database ran that clock about a
  * year ahead of wall time, and the store never moves it backwards, so new commits are stamped just after its last time.
  */
-export function RecordClockNote({ first, last }: { first?: string | null; last?: string | null }) {
+export function RecordClockNote({
+  first,
+  last,
+  playground,
+}: {
+  first?: string | null;
+  last?: string | null;
+  playground?: boolean;
+}) {
+  // [DX-CON4] Why: the seeded saves carry their example UTC dates.
+  // Rejected: describing the historical import clock or treating seed dates as wall time.
+  if (playground)
+    return (
+      <p className="text-muted-foreground text-xs" data-testid="record-clock-note">
+        Record time shows the UTC timestamp stored with each save.
+      </p>
+    );
   return (
     <p className="text-muted-foreground text-xs" data-testid="record-clock-note">
       Record time is the database's own clock, in UTC, not this computer's. The bulk import that

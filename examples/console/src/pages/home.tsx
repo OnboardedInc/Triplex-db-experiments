@@ -1,5 +1,5 @@
 import { useTypes } from "@/lib/config";
-import { Term } from "@/components/console/term";
+import { ControlHelp, Term } from "@/components/console/term";
 // [DX-CON1] Home (DESIGN.md 8.3): what this database is, three ways in, the assistant, and the latest changes.
 import { useState } from "react";
 import { Link } from "react-router";
@@ -96,7 +96,7 @@ export function HomePage() {
 
   const figures: [string, string | undefined, string | undefined][] = [
     [
-      playground ? "Facts loaded" : "Records",
+      playground ? "Initial facts loaded" : "Records",
       s && n(s.recordsAtBringUp),
       playground || !s
         ? undefined
@@ -109,7 +109,7 @@ export function HomePage() {
       s && n(s.head),
       s &&
         (playground
-          ? `${n(s.transactionsSinceSeal)} saves since the playground loaded`
+          ? `${n(s.transactionsSinceSeal)} positions since the playground loaded`
           : `${n(s.transactionsSinceSeal)} since the seal`),
     ],
     [
@@ -148,7 +148,7 @@ export function HomePage() {
                   {figures.map(([label]) => (
                     <TableHead key={label}>
                       {playground && label === "Head position" ? (
-                        <Term term="latest position">Latest position</Term>
+                        <Term term="latest position">Head position</Term>
                       ) : playground && label === "Accounts" ? (
                         <Term term="account">Accounts</Term>
                       ) : playground && label === "Entity types" ? (
@@ -253,7 +253,9 @@ export function HomePage() {
           <h2 className="text-sm font-medium">Ask your assistant the same things</h2>
           <p className="text-muted-foreground mt-1 text-sm">
             {playground
-              ? `For example, “Show the facts for subject ${defaults.subject ?? 1} of ${firstAccount ?? "the first account"}.”`
+              ? defaults.subject === undefined
+                ? "Try a request from the tool catalogue."
+                : `For example, “Show the facts for subject ${defaults.subject} of ${firstAccount}.”`
               : `For example: "What did we believe about subject ${defaults.subject ?? 0} of ${firstAccount ?? "an account"} on 1 June 2025?"`}
           </p>
         </div>
@@ -265,9 +267,11 @@ export function HomePage() {
       <section className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-medium">Latest changes</h2>
-          <Button asChild variant="outline" size="sm">
-            <Link to="/journal">{playground ? "Open change feed" : "Open Journal"}</Link>
-          </Button>
+          <ControlHelp help={playground ? "Journal" : undefined}>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/journal">Open Journal</Link>
+            </Button>
+          </ControlHelp>
         </div>
         <Slow show={feed.slow && !feed.data} elapsed={feed.elapsed}>
           Reading the journal.
@@ -307,7 +311,7 @@ export function HomePage() {
                           <TableCell className="tabular-nums">{n(tx.position)}</TableCell>
                           <TableCell className="tabular-nums">{timeMs(tx.recordedAt)}</TableCell>
                           <TableCell>
-                            {tx.actor ?? (playground ? "playground-seed" : "bulk import")}
+                            {tx.actor ?? (playground ? "Actor not recorded" : "bulk import")}
                           </TableCell>
                           <TableCell>
                             <span
@@ -327,6 +331,7 @@ export function HomePage() {
           </div>
         )}
         <RecordClockNote
+          playground={Boolean(playground)}
           first={s?.recordTimeRange?.first}
           last={s?.recordTimeRange?.lastAtBringUp}
         />

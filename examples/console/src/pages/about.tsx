@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AnswerLine } from "@/components/console/answer-line";
 import { DataTable, Mono } from "@/components/console/data-table";
+import { Term } from "@/components/console/term";
 import { PageTitle } from "@/components/console/layout";
 import { EmptyState, ErrorAlert } from "@/components/console/states";
 import { limits, type Limit } from "@/data/limits";
@@ -36,7 +37,7 @@ const measuredFiles = import.meta.glob<{ default: Measured }>("../../../../demo/
 });
 const measured: Measured | undefined = Object.values(measuredFiles)[0]?.default;
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
     <TableRow className="hover:bg-transparent">
       <TableCell className="text-muted-foreground w-64 align-top">{label}</TableCell>
@@ -65,7 +66,7 @@ function Identity() {
               <Mono>{c.database}</Mono>
             </Row>
             {c.playground ? (
-              <Row label="Facts loaded">{n(c.recordsAtBringUp)}</Row>
+              <Row label="Initial facts loaded">{n(c.recordsAtBringUp)}</Row>
             ) : (
               <>
                 <Row label="Records">
@@ -91,7 +92,7 @@ function Identity() {
                 <span className="tabular-nums">{n(c.headAtBringUp)}</span>
               </Row>
             )}
-            <Row label={c.playground ? "Latest position" : "Live head"}>
+            <Row label={c.playground ? <Term term="latest position">Live head</Term> : "Live head"}>
               {s ? (
                 <span className="tabular-nums">{n(s.head)}</span>
               ) : (
@@ -314,8 +315,8 @@ export function AboutPage() {
         <TabsContent value="limits" className="mt-4">
           {playground ? (
             <p className="text-muted-foreground text-sm">
-              A query can read up to 16 subjects at once. Questions across subjects can ask about
-              everyone in one account.
+              A query can read up to 16 subjects at once. Ask about records with the selected ID
+              prefix in one account.
             </p>
           ) : (
             <Limits />

@@ -267,7 +267,9 @@ async function checkReferences(
       ...t,
       checked:
         t.type === "Subject"
-          ? "exists (it came from the bulk import, which did not tag it with a type, so that it is a Subject is not checked)"
+          ? demo.connection.playground
+            ? "The reference exists. Its Subject type is not checked."
+            : "exists (it came from the bulk import, which did not tag it with a type, so that it is a Subject is not checked)"
           : `holds current ${t.type} facts`,
     };
   });
@@ -521,7 +523,9 @@ export function readEntity(
         ? {}
         : {
             kindFromId: parsed?.prefix ?? null,
-            note: "This record came from the bulk import, which did not tag records with a type; its ID prefix identifies the record family, such as task, profile or file.",
+            note: demo.connection.playground
+              ? "No entity type is recorded on these facts."
+              : "This record came from the bulk import, which did not tag records with a type; its ID prefix identifies the record family, such as task, profile or file.",
           }),
       account: parsed?.account ?? null,
       number: parsed?.number ?? null,
