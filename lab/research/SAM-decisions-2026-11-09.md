@@ -1414,3 +1414,9 @@ Decisions in it: the noun is "version" (not "release"); the verb for making a ve
 "I hate this, no, it should be a real playground not a walkthrough, sprinkle in explanations and tooltips and etc not doing it this in your face"
 
 Decision: the Console stays a playground a person explores freely; no guided step list; explanations are small and in place (tooltips, short inline text).
+
+## 2026-12-04 (12:12 EST by the clock): Sam, verbatim, with a screenshot of the four-phase build plan table
+
+"I want to do 1, 2, and 3. I don't hate the current playground's gist right now, just needs to be polished more"
+
+Orchestrator's reading (mine, to be confirmed by him): phases 1 (make today's playground honest) and 2 (the new data set) as proposed; phase 3 without the guided path he rejected minutes earlier, i.e. the in-place help only (tooltips, glossary, short hints, empty states); phase 4 (one UI) not requested. The current Console's structure stays; it is polished, not redesigned.
