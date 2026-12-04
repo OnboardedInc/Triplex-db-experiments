@@ -1543,3 +1543,15 @@ Orchestrator's reading: automatic policy evaluation (answers produced when facts
 ## 2026-12-04 17:54 EST: build it; work moves to the triplex-db repository; the experiments repository will be deleted (verbatim)
 
 > Yeah I want everything to be built. What the agents should build and review should be on Triplex DB. I'm going to delete the Triplex DB experiments. I want to get rid of that entirely. I just want to use the Triplex DB repository so have it run off of Triplex DB. Triplex DB experiments: I'm literally going to go and delete the repo at some point.
+
+## 2026-12-04 18:17 EST: datetimes only; two kinds of read and no "pending"; protected fields not readable by rules in 0.1.1 (verbatim)
+
+> Yes it should be valid through March but are we doing datetimes? I don't want to do dates. Everything should require a datetime so that we don't have to guess. That's question one answered.
+>
+> Question two: is there a third option? If I read something can I just read exactly what's in the database yet even if the new thing hasn't been applied? I guess we should have two options for reads: you can do predictive reads and then you can do exact reads maybe so you can do either. Does that make sense?
+>
+> I don't like the pending option. I don't want that one. That doesn't make a lot of sense. Everything with pending, we'd be pending all the time. You can't have a database like that.
+>
+> For protected fields in 0.1.1, the rule can't read from a protected field at all but it can read if the subject exists, right? In the future the I-9 would be a task not a field, right? You could look up if that I-9 exists and is set to completed because that would be protected. The I-9 tasks, like the Social Security number field, would be protected so you couldn't read on that essentially.
+>
+> For version 0.2 we should build in the "is a value present" one. That one would be added as well. I agree but that's for 0.2.
