@@ -81,6 +81,7 @@ export async function openInstance(options: InstanceOptions) {
           fixture: current.fixture,
           initialFacts: current.seedCounts.initialFacts,
           removalExample: current.consoleRemovalExample(),
+          policyRun: current.consolePolicyRun(),
         };
       },
       snapshotCheckpoint: playground.snapshotCheckpoint.bind(playground),

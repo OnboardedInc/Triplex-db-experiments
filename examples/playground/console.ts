@@ -2,12 +2,24 @@ import { fork } from "node:child_process";
 import { once } from "node:events";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { ownedSubjects, type Profile } from "./model.ts";
 import type { openInstance } from "./instance.ts";
 import { repo } from "./stack.ts";
 
 type Ready = Awaited<Awaited<ReturnType<typeof openInstance>>["ready"]>;
 
 export const connectionFile = (directory: string) => join(directory, "console.json");
+
+// [DX-CON4] Why: count the actual records generated for each subject shape across its ten-subject cycle.
+function recordsPerSubject(profile: Profile) {
+  const sample = Math.min(profile.count, 10);
+  if (!sample) return 0;
+  const counts = Array.from(
+    { length: sample },
+    (_, index) => 1 + [...ownedSubjects(profile, index)].length,
+  );
+  return Math.round(counts.reduce((total, count) => total + count, 0) / sample);
+}
 
 export async function openConsole(
   directory: string,
@@ -21,7 +33,13 @@ export async function openConsole(
   const connection = {
     version: "triplex-demo-connection/2",
     kind: "toy",
-    playground: { validAt: live.fixture.currentAt, actionUrl, removalExample: live.removalExample },
+    playground: {
+      validAt: live.fixture.currentAt,
+      earlyAt: live.fixture.earlyAt,
+      actionUrl,
+      removalExample: live.removalExample,
+      policyRun: live.policyRun,
+    },
     database: live.database,
     scope: live.scope,
     writeUrl: ready.urls.write,
@@ -31,11 +49,12 @@ export async function openConsole(
     headAtBringUp: live.head,
     physicalTAtBringUp: live.physicalT,
     sealed: { head: live.head, physicalT: live.physicalT, records: live.initialFacts },
-    roster: live.fixture.accounts.map(({ id, count }) => ({
-      account: id,
-      namespace: `acct/${id}/`,
+    roster: live.fixture.accounts.map((profile) => ({
+      account: profile.id,
+      namespace: `acct/${profile.id}/`,
       firstSubject: 1,
-      subjects: count,
+      subjects: profile.count,
+      recordsPerSubject: recordsPerSubject(profile),
     })),
     clocks: null,
     connectedAt: new Date().toISOString(),

@@ -1,3 +1,4 @@
+import { Term } from "@/components/console/term";
 // [DX-CON1] The one sidebar (DESIGN.md 8.2): which database, Home, Data (entity types, accounts), Query, Journal,
 // Configuration, Ask your assistant, and About this database with the head position. Text labels, no icons.
 import { useState } from "react";
@@ -23,7 +24,7 @@ import {
   SidebarSeparator,
 } from "@/components/ui/sidebar";
 import { useTool } from "@/hooks/use-tool";
-import { useConnection, useTools } from "@/lib/catalogue";
+import { accountDescription, useConnection, useTools } from "@/lib/catalogue";
 import { n } from "@/lib/format";
 import type { ListTypes, Summary } from "@/lib/types";
 import { useNewType } from "./sheets-context";
@@ -68,14 +69,18 @@ export function AppSidebar() {
         {c ? (
           <div className="text-muted-foreground text-xs leading-relaxed">
             {c.playground ? (
-              <>Playground, {n(records)} initial facts seeded</>
+              <>Playground, {n(records)} facts loaded</>
             ) : c.kind === "toy" ? (
               <>Small database on this Mac, {n(records)} records</>
             ) : (
               <>{n(records)} records</>
             )}
             <br />
-            {c.workingCopy ? "Working copy" : "Read only"}
+            {c.workingCopy
+              ? c.playground
+                ? "Your changes are local"
+                : "Working copy"
+              : "Read only"}
           </div>
         ) : connection.isError ? (
           <div className="text-destructive text-xs">Not connected</div>
@@ -125,7 +130,8 @@ export function AppSidebar() {
                       ) : types.data && !types.data.types.length ? (
                         <SidebarMenuSubItem>
                           <span className="text-muted-foreground px-2 py-1 text-xs">
-                            No configuration version yet. Define the first entity type.
+                            {c?.playground ? "No version yet." : "No configuration version yet."}{" "}
+                            Define the first entity type.
                           </span>
                         </SidebarMenuSubItem>
                       ) : (
@@ -181,7 +187,10 @@ export function AppSidebar() {
                             asChild
                             isActive={pathname.startsWith(`/accounts/${r.account}`)}
                           >
-                            <NavLink to={`/accounts/${r.account}`}>
+                            <NavLink
+                              to={`/accounts/${r.account}`}
+                              title={c?.playground ? accountDescription(r) : undefined}
+                            >
                               <span>{r.account}</span>
                               <span className="text-muted-foreground ml-auto text-xs tabular-nums">
                                 {n(r.subjects)}
@@ -211,9 +220,13 @@ export function AppSidebar() {
           <SidebarMenu>
             <Item to="/query">Query</Item>
             <Item to="/questions">Ask across subjects</Item>
-            <Item to="/journal">Journal</Item>
-            <Item to="/configuration">Configuration</Item>
-            <Item to="/assistant">Ask your assistant</Item>
+            <Item to="/journal">{c?.playground ? "Change feed" : "Journal"}</Item>
+            <Item to="/configuration">
+              {c?.playground ? "Versions and policies" : "Configuration"}
+            </Item>
+            <Item to="/assistant">
+              {c?.playground ? "Use it from an agent" : "Ask your assistant"}
+            </Item>
           </SidebarMenu>
         </SidebarGroup>
       </SidebarContent>
@@ -229,7 +242,8 @@ export function AppSidebar() {
                 className="text-muted-foreground px-2 pt-1 text-xs tabular-nums"
                 data-testid="sidebar-head"
               >
-                Head {n(summary.data.head)}
+                {c?.playground ? <Term term="latest position">Latest position</Term> : "Head"}{" "}
+                {n(summary.data.head)}
               </div>
             )}
           </SidebarMenuItem>

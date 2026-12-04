@@ -1,3 +1,4 @@
+import { Term } from "@/components/console/term";
 // [DX-CON1] Account page (DESIGN.md 8.6): find a subject by its number. SubjectsList is also the Subject type's
 // Entities tab, so subjects are listed the same way wherever they are listed.
 import { useState } from "react";
@@ -12,7 +13,7 @@ import { PageTitle } from "@/components/console/layout";
 import { ErrorAlert, Refused, TableSkeleton } from "@/components/console/states";
 import { useTool } from "@/hooks/use-tool";
 import { basisParams, recordedWords, toBasis, useBasis, validWords } from "@/lib/basis";
-import { useConnection, useTools } from "@/lib/catalogue";
+import { accountDescription, useConnection, useTools } from "@/lib/catalogue";
 import { n, time } from "@/lib/format";
 import type { FindSubjects, SubjectRow } from "@/lib/types";
 
@@ -49,7 +50,14 @@ export function AccountPage() {
             </span>
           )
         }
-      />
+      >
+        {connection.data?.playground && (
+          <>
+            Browse the example subjects in this <Term term="account" />
+            {r ? ` (${accountDescription(r)})` : ""}.
+          </>
+        )}
+      </PageTitle>
       {showSelection ? (
         <SelectedSubjects account={account} subjects={subjectNumbers.map(Number)} />
       ) : (
@@ -146,7 +154,7 @@ export function SubjectsList({
     },
     {
       accessorKey: "subjectId",
-      header: "Root entity",
+      header: connection.data?.playground ? "Subject ID" : "Root entity",
       cell: (c) => (
         <Link to={`/accounts/${account}/subjects/${c.row.original.subject}`}>
           <Mono>{c.row.original.subjectId}</Mono>
@@ -159,11 +167,7 @@ export function SubjectsList({
       cell: (c) =>
         c.row.original.status ? <Badge variant="outline">{c.row.original.status}</Badge> : null,
     },
-    {
-      accessorKey: "placements",
-      header: "Placements",
-      cell: (c) => <span className="tabular-nums">{c.row.original.placements}</span>,
-    },
+    ...(!connection.data?.playground ? [{ accessorKey: "placements", header: "Placements" }] : []),
     {
       accessorKey: "lastRecordedAt",
       header: "Last recorded",

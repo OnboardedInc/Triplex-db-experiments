@@ -30,6 +30,8 @@ import { day, ms, n, shortId } from "@/lib/format";
 import { beforeLastChange } from "@/lib/session";
 import type { AtView, Fact, ReadAt, ReadEntity } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { Term } from "@/components/console/term";
+import { Details, Timing } from "@/components/console/details";
 import type { Target } from "./model";
 
 function Controls({
@@ -47,6 +49,7 @@ function Controls({
   believed: string;
   onChange: (p: Record<string, string | undefined>) => void;
 }) {
+  const playground = useConnection().data?.playground;
   const [dateDraft, setDateDraft] = useState(date);
   const [believedDraft, setBelievedDraft] = useState(believed);
   const applyBelieved = () => {
@@ -71,7 +74,9 @@ function Controls({
           ))}
         </SelectContent>
       </Select>
-      <span className="text-sm">Valid on</span>
+      <span className="text-sm">
+        {playground ? <Term term="valid time">True on</Term> : "Valid on"}
+      </span>
       <Input
         type="date"
         className="h-8 w-40"
@@ -82,7 +87,9 @@ function Controls({
           if (e.target.value) onChange({ at: e.target.value });
         }}
       />
-      <span className="text-sm">Believed at</span>
+      <span className="text-sm">
+        {playground ? <Term term="record time">As recorded at</Term> : "Believed at"}
+      </span>
       <Input
         className="h-8 w-44 tabular-nums"
         value={believedDraft}
@@ -159,7 +166,11 @@ function useDefaults(
   // Rejected: changing an exact timestamp to the date control's default noon.
   const preciseAt = typeof at === "string" ? (urlMilliseconds(at) ?? at) : at;
   const linkedAt = preciseAt === undefined ? NaN : new Date(preciseAt).getTime();
-  const date = (Number.isFinite(linkedAt) ? new Date(linkedAt) : new Date())
+  const date = (
+    Number.isFinite(linkedAt)
+      ? new Date(linkedAt)
+      : new Date(connection?.playground?.validAt ?? Date.now())
+  )
     .toISOString()
     .slice(0, 10);
   const position =
@@ -283,7 +294,7 @@ function ByEntity({
     : [
         "Now",
         `True on ${dayWords}, as known now`,
-        `Believed at ${d.position !== undefined ? `position ${n(d.position)}` : d.believedText} about ${dayWords}`,
+        `${d.connection?.playground ? "As recorded at" : "Believed at"} ${d.position !== undefined ? `position ${n(d.position)}` : d.believedText} about ${dayWords}`,
       ];
   return (
     <div className="space-y-3">
@@ -343,22 +354,26 @@ function ByEntity({
                     </TableCell>
                   ))}
                 </TableRow>
-                <TableRow className="hover:bg-transparent">
-                  <TableCell className="text-muted-foreground">Store</TableCell>
-                  {results.map((r, i) => (
-                    <TableCell key={i} className="tabular-nums">
-                      {ms(r.data!.timing.serverMs)}
-                    </TableCell>
-                  ))}
-                </TableRow>
-                <TableRow className="hover:bg-transparent">
-                  <TableCell className="text-muted-foreground">Round trip</TableCell>
-                  {results.map((r, i) => (
-                    <TableCell key={i} className="tabular-nums">
-                      {ms(r.data!.timing.roundTripMs)}
-                    </TableCell>
-                  ))}
-                </TableRow>
+                {!d.connection?.playground && (
+                  <>
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell className="text-muted-foreground">Store</TableCell>
+                      {results.map((r, i) => (
+                        <TableCell key={i} className="tabular-nums">
+                          {ms(r.data!.timing.serverMs)}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell className="text-muted-foreground">Round trip</TableCell>
+                      {results.map((r, i) => (
+                        <TableCell key={i} className="tabular-nums">
+                          {ms(r.data!.timing.roundTripMs)}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  </>
+                )}
                 <TableRow className="hover:bg-transparent">
                   <TableCell className="text-muted-foreground">Ask</TableCell>
                   {calls.map((c, i) => (
@@ -370,16 +385,25 @@ function ByEntity({
               </TableBody>
             </Table>
           </div>
+          {d.connection?.playground && (
+            <Details>
+              {headers.map((header, i) => (
+                <div key={header}>
+                  {header}
+                  <Timing answer={results[i]?.data} />
+                </div>
+              ))}
+            </Details>
+          )}
           <p className="text-sm" data-testid="time-summary">
             {n(differs.length)} of {n(rows.length)}{" "}
             {rows.length === 1 ? "field differs" : "fields differ"} between the views.
           </p>
           {!correction && views[2]?.length === 0 && (
             <p className="text-muted-foreground text-xs">
-              Nothing was recorded about this entity at that position or record time. Record time on
-              this database runs from{" "}
-              {d.connection?.recordTimeRange?.first?.slice(0, 16).replace("T", " ")} and runs about
-              a year ahead of wall time.
+              Nothing was recorded about this entity at that position or record time.
+              {!d.connection?.playground &&
+                ` Record time on this database runs from ${d.connection?.recordTimeRange?.first?.slice(0, 16).replace("T", " ")} and runs about a year ahead of wall time.`}
             </p>
           )}
         </>

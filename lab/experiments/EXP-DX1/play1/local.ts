@@ -309,10 +309,13 @@ export async function local(
         (holder === "DX-BLD1" &&
           options.portable &&
           (options["clean-clone"] || options.snapshot)) ||
-        ((holder === "DX-SUBJ1" || holder === "DX-LBL1" || holder === "DX-FIX1") &&
+        ((holder === "DX-SUBJ1" ||
+          holder === "DX-LBL1" ||
+          holder === "DX-FIX1" ||
+          holder === "DX-CON4") &&
           options.portable &&
           (options["clean-clone"] || options.snapshot || options.roundtrip)) ||
-        (holder === "DX-FIX1" && options.portable && questionsProof)),
+        ((holder === "DX-FIX1" || holder === "DX-CON4") && options.portable && questionsProof)),
   );
   assert(
     (process.env.TX2_DOCKER_HOST ?? DOCKER_HOST) === DOCKER_HOST,
@@ -322,7 +325,7 @@ export async function local(
   const checkout = options["clean-clone"];
   assert(
     !questionsProof ||
-      (holder === "DX-FIX1" &&
+      ((holder === "DX-FIX1" || holder === "DX-CON4") &&
         options.portable &&
         !checkout &&
         !options.snapshot &&
@@ -365,7 +368,8 @@ export async function local(
         holder === "DX-THIN1" ||
         holder === "DX-SUBJ1" ||
         holder === "DX-LBL1" ||
-        holder === "DX-FIX1") &&
+        holder === "DX-FIX1" ||
+        holder === "DX-CON4") &&
         options.portable &&
         options.browser &&
         !options.snapshot &&

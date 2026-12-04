@@ -16,7 +16,7 @@ import type { TripleRow } from "@triplex-build/triplex/runtime";
 import { Effect } from "effect";
 import { compile, snapshotFor, tagOf } from "./config.ts";
 import { DemoError } from "./errors.ts";
-import { configOf, kebab, setCreatedCounts } from "./releases.ts";
+import { loadedSnapshot, configOf, kebab, setCreatedCounts } from "./releases.ts";
 import { currentActor, parseInstant, type Connection, type Demo } from "./store.ts";
 
 export type Basis = {
@@ -125,9 +125,10 @@ export function parseEntity(entity: string) {
 const reservedEntity = (e: string) =>
   e.startsWith("_triplex/") || /\/console\//.test(e) || e.startsWith("_tx/");
 
-async function liveType(demo: Demo, typeName: string) {
+async function liveType(demo: Demo, typeName: string, readExampleSubject = false) {
   const { store } = await configOf(demo).load();
-  const live = snapshotFor(store, "live");
+  const live =
+    (readExampleSubject ? loadedSnapshot(demo, store) : undefined) ?? snapshotFor(store, "live");
   if (!live)
     throw new DemoError(
       "NoRelease",
@@ -140,7 +141,7 @@ async function liveType(demo: Demo, typeName: string) {
       "UnknownType",
       `${typeName} is not an entity type in the published configuration version ${live.label} (${compiled.entities.map((e) => e.entityType).join(", ")})`,
     );
-  if (typeName === "Subject")
+  if (typeName === "Subject" && !readExampleSubject)
     throw new DemoError(
       "Reserved",
       "The console does not create entities of type Subject; loader-built subjects are found by account and number",
@@ -426,7 +427,11 @@ export function listEntities(
 ) {
   return demo.measure(async () => {
     const account = demo.account(input.account).account;
-    const { descriptor } = await liveType(demo, input.type);
+    const { descriptor } = await liveType(
+      demo,
+      input.type,
+      Boolean(demo.connection.playground && input.type === "Subject"),
+    );
     const c = await counter(demo, account, input.type);
     const from = Math.max(0, input.from ?? 0);
     const count = Math.min(50, Math.max(1, input.count ?? 20));
@@ -457,7 +462,9 @@ export function listEntities(
       page: { from, count: ids.length, of: c.next },
       basis: b.words,
       readBasis: b.wire,
-      note: "Listed by entity number. This engine has no index by entity type (gap G2).",
+      note: demo.connection.playground
+        ? "Only records saved with this entity type are listed."
+        : "Listed by entity number. This engine has no index by entity type (gap G2).",
       position: b.position ?? (await demo.head()).position,
     };
   });

@@ -13,6 +13,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AnswerLine } from "@/components/console/answer-line";
 import { DataTable, Mono } from "@/components/console/data-table";
+import { Term } from "@/components/console/term";
 import { PageTitle } from "@/components/console/layout";
 import { useSheets } from "@/components/console/sheets-context";
 import {
@@ -26,7 +27,7 @@ import { useTool } from "@/hooks/use-tool";
 import { SubjectsList } from "@/pages/account";
 import { ToolError } from "@/lib/api";
 import { recordedWords, toBasis, useBasis, validWords } from "@/lib/basis";
-import { useConnection, useDefaults, useTools } from "@/lib/catalogue";
+import { accountDescription, useConnection, useDefaults, useTools } from "@/lib/catalogue";
 import { useTypes, valueTypeWords } from "@/lib/config";
 import { n, shortId, time } from "@/lib/format";
 import type { AttributeDef, DescribeType, ListEntities } from "@/lib/types";
@@ -124,6 +125,7 @@ function Entities({ name, attrs }: { name: string; attrs: AttributeDef[] }) {
               <SelectItem key={r.account} value={r.account}>
                 {r.account}
                 {byAccount[r.account] ? ` (${byAccount[r.account]})` : ""}
+                {connection?.playground && ` · ${accountDescription(r)}`}
               </SelectItem>
             ))}
           </SelectContent>
@@ -186,13 +188,15 @@ function Entities({ name, attrs }: { name: string; attrs: AttributeDef[] }) {
               </Button>
             </div>
           </div>
-          <p className="text-muted-foreground text-xs">
-            Listed by entity number. This engine has no index by entity type. See{" "}
-            <Link to="/about?tab=limits" className="underline underline-offset-4">
-              About this database, gap G2
-            </Link>
-            .
-          </p>
+          {!connection?.playground && (
+            <p className="text-muted-foreground text-xs">
+              Listed by entity number. This engine has no index by entity type. See{" "}
+              <Link to="/about?tab=limits" className="underline underline-offset-4">
+                About this database, gap G2
+              </Link>
+              .
+            </p>
+          )}
         </>
       )}
     </div>
@@ -295,6 +299,7 @@ function Definition({ d }: { d: DescribeType }) {
 
 /** The Subject type's entities: the subjects of one account, chosen from every account, by number. */
 function SubjectEntities() {
+  const playground = useConnection().data?.playground;
   const [params, setParams] = useSearchParams();
   const defaults = useDefaults();
   const account = params.get("account") ?? defaults.account ?? "";
@@ -312,7 +317,7 @@ function SubjectEntities() {
           <SelectContent>
             {defaults.accounts.map((a) => (
               <SelectItem key={a.account} value={a.account}>
-                {a.account} ({n(a.subjects)} subjects)
+                {a.account} ({playground ? accountDescription(a) : `${n(a.subjects)} subjects`})
               </SelectItem>
             ))}
           </SelectContent>
@@ -379,8 +384,9 @@ export function TypePage() {
           )
         }
       >
-        Entity type in version {d.data?.release?.label ?? types.data?.release?.label ?? "..."} (
-        {d.data?.ref ?? "live"}).
+        <Term term="entity type">Entity type</Term> in <Term term="version" />{" "}
+        {d.data?.release?.label ?? types.data?.release?.label ?? "..."}
+        {d.data?.loaded ? " (loaded in the playground)" : ` (${d.data?.ref ?? "live"})`}.
         {summary?.created !== undefined &&
           summary?.created !== null &&
           ` ${n(summary.created)} created.`}
@@ -426,6 +432,7 @@ export function TypePage() {
 }
 
 export function TypesPage() {
+  const playground = useConnection().data?.playground;
   const types = useTypes();
   const tools = useTools();
   const sheets = useSheets();
@@ -437,8 +444,17 @@ export function TypesPage() {
         title="Entity types"
         actions={<Button onClick={() => sheets.openNewType()}>New entity type</Button>}
       >
-        The types in the published configuration version
-        {types.data?.release ? `: ${types.data.release.label}` : ""}.
+        {playground ? (
+          <>
+            Browse the <Term term="entity type">entity types</Term> defined in{" "}
+            {types.data?.release?.label ?? "the active version"}.
+          </>
+        ) : (
+          <>
+            The types in the published configuration version
+            {types.data?.release ? `: ${types.data.release.label}` : ""}.
+          </>
+        )}
       </PageTitle>
       {types.isError ? (
         <ErrorAlert error={types.error} onRetry={() => types.refetch()} />

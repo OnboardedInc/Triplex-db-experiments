@@ -93,11 +93,18 @@ function connectionView() {
   return {
     ...rest,
     ...(playground
-      ? { playground: { validAt: playground.validAt, removalExample: playground.removalExample } }
+      ? {
+          playground: {
+            validAt: playground.validAt,
+            earlyAt: playground.earlyAt,
+            removalExample: playground.removalExample,
+            policyRun: playground.policyRun,
+          },
+        }
       : {}),
     file: stateFile(),
     label: c.playground
-      ? "Playground (working copy)"
+      ? "Playground (changes are local)"
       : c.kind === "1b"
         ? "The 1 billion record database (working copy)"
         : "Small database on this Mac (working copy)",
@@ -155,12 +162,10 @@ const server = createServer(async (req, res) => {
         error: { code: "OriginRefused", message: "Requests come only from the console's own page" },
       });
     const path = (req.url ?? "/").split("?")[0]!;
-    if (req.method === "GET" && path === "/api/catalogue")
-      return send(
-        res,
-        200,
-        catalogue(managedPlayground ? loadConnection().unavailableTools : undefined),
-      );
+    if (req.method === "GET" && path === "/api/catalogue") {
+      const connection = managedPlayground ? loadConnection() : undefined;
+      return send(res, 200, catalogue(connection?.unavailableTools, connection));
+    }
     if (req.method === "GET" && path === "/api/connection") {
       try {
         return send(res, 200, connectionView());

@@ -31,22 +31,41 @@ export function useTools() {
 /** The command that registers the MCP server with Claude Code, run from the repository root. */
 export const REGISTER_COMMAND = "claude mcp add triplex-demo -- node examples/demo-mcp/src/mcp.ts";
 
-export type AccountInfo = { account: string; first: number; last: number; subjects: number };
+export type AccountInfo = {
+  account: string;
+  first: number;
+  last: number;
+  subjects: number;
+  recordsPerSubject?: number;
+};
 
 /**
  * The accounts of the connected database and the default subject every screen starts from, read from the
  * list_accounts tool (never hard-coded): the third account when there is one (account-003, as in the design's demo),
  * and the subject in the middle of its numbers (50000 of 0 to 99999 on the 1 billion database).
  */
+export function accountDescription(a: { subjects: number; recordsPerSubject?: number }) {
+  const records = a.recordsPerSubject;
+  const count = `${a.subjects.toLocaleString()} subjects`;
+  if (records === 1) return `${count}, one record each`;
+  if (records && records > 1) return `${count}, about ${records.toLocaleString()} records each`;
+  return count;
+}
+
 export function useDefaults() {
+  const playground = useConnection().data?.playground;
   const tools = useTools();
   const q = useQuery({
     queryKey: ["tool", "list_accounts", {}],
     queryFn: () =>
-      callTool<{ accounts: { account: string; subjects: number; subjectNumbers: string }[] }>(
-        "list_accounts",
-        {},
-      ),
+      callTool<{
+        accounts: {
+          account: string;
+          subjects: number;
+          recordsPerSubject?: number;
+          subjectNumbers: string;
+        }[];
+      }>("list_accounts", {}),
     enabled: tools.has("list_accounts"),
     staleTime: 60_000,
   });
@@ -58,14 +77,15 @@ export function useDefaults() {
       first,
       last: m ? Number(m[2]) : first + a.subjects - 1,
       subjects: a.subjects,
+      recordsPerSubject: a.recordsPerSubject,
     };
   });
-  const chosen = accounts[2] ?? accounts[0];
+  const chosen = playground ? accounts[0] : (accounts[2] ?? accounts[0]);
   return {
     ready: Boolean(chosen),
     accounts,
     account: chosen?.account,
-    subject: chosen ? chosen.first + Math.floor(chosen.subjects / 2) : undefined,
+    subject: chosen ? chosen.first + (playground ? 0 : Math.floor(chosen.subjects / 2)) : undefined,
     of: (account: string) => accounts.find((a) => a.account === account),
   };
 }

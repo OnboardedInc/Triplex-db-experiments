@@ -16,9 +16,10 @@ import { DataTable, Mono } from "@/components/console/data-table";
 import { EmptyState, ErrorAlert, Slow, TableSkeleton } from "@/components/console/states";
 import { useTool } from "@/hooks/use-tool";
 import { recordedWords, toBasis, useBasis } from "@/lib/basis";
-import { useTools } from "@/lib/catalogue";
+import { useConnection, useTools } from "@/lib/catalogue";
 import { day, n, plural, shortId, time } from "@/lib/format";
 import type { Fact, FieldHistory, HistoryRow } from "@/lib/types";
+import { Term } from "@/components/console/term";
 import type { Target } from "./model";
 
 const chartConfig = {
@@ -42,6 +43,7 @@ export function HistoryTab({
   onChange: (entity: string, attribute: string) => void;
 }) {
   const tools = useTools();
+  const playground = useConnection().data?.playground;
   const { basis } = useBasis();
   const pinned = tools.accepts("field_history", "basis");
   const byEntity = tools.accepts("field_history", "entity");
@@ -71,6 +73,10 @@ export function HistoryTab({
         entity: chosenEntity,
         attribute: chosenAttribute,
         limit,
+        chooseChanged:
+          playground && !attribute && tools.accepts("field_history", "chooseChanged")
+            ? true
+            : undefined,
         basis: pinned ? toBasis(basis) : undefined,
       }
     : {
@@ -84,7 +90,12 @@ export function HistoryTab({
     enabled: Boolean(chosenAttribute) && (byEntity || Boolean(kinds[chosenEntity])),
   });
   const rows = history.data?.rows ?? [];
-  const now = Date.now();
+  const now = playground
+    ? Math.max(
+        playground.validAt,
+        ...rows.map((r) => Date.parse(r.validTo ?? r.validFrom ?? "") || 0),
+      ) + 86_400_000
+    : Date.now();
   const data = [...rows].reverse().map((r, i) => {
     const from = r.validFrom ? Date.parse(r.validFrom) : now;
     const to = r.validTo ? Date.parse(r.validTo) : now;
@@ -123,11 +134,11 @@ export function HistoryTab({
     },
     {
       id: "retired",
-      header: "Retracted at (position)",
+      header: playground ? "Replaced at (position)" : "Retracted at (position)",
       accessorFn: (r) => r.retiredPosition ?? Infinity,
       cell: (c) =>
         c.row.original.live ? (
-          <Badge variant="secondary">live</Badge>
+          <Badge variant="secondary">{playground ? "current" : "live"}</Badge>
         ) : (
           <span className="tabular-nums">
             {time(c.row.original.retiredAt, false)} ({n(c.row.original.retiredPosition)})
@@ -152,8 +163,11 @@ export function HistoryTab({
           </SelectContent>
         </Select>
         <span className="text-sm">Attribute</span>
-        <Select value={chosenAttribute ?? ""} onValueChange={(a) => onChange(chosenEntity, a)}>
-          <SelectTrigger className="h-8 w-64 font-mono text-xs">
+        <Select
+          value={history.data?.attribute ?? chosenAttribute ?? ""}
+          onValueChange={(a) => onChange(chosenEntity, a)}
+        >
+          <SelectTrigger className="h-8 w-64 font-mono text-xs" data-testid="history-attribute">
             <SelectValue placeholder="Choose an attribute" />
           </SelectTrigger>
           <SelectContent>
@@ -172,8 +186,9 @@ export function HistoryTab({
         </p>
       )}
       <Slow show={history.slow} elapsed={history.elapsed}>
-        Reading this entity's whole history. Recorded for a heavily saved entity on the 1 billion
-        database: 4.4 s on a first read, 225 ms after.
+        {playground
+          ? "Reading earlier values."
+          : "Reading this entity's whole history. Recorded for a heavily saved entity on the 1 billion database: 4.4 s on a first read, 225 ms after."}
       </Slow>
       {history.isError ? (
         <ErrorAlert error={history.error} onRetry={() => history.refetch()} />
@@ -203,7 +218,7 @@ export function HistoryTab({
           {data.length > 0 && (
             <div className="rounded-md border p-3">
               <div className="text-muted-foreground mb-1 text-xs">
-                Valid time of each stored row, newest at the top
+                <Term term="valid time">Valid time</Term> of each stored row, newest at the top
               </div>
               <ChartContainer
                 config={chartConfig}
@@ -235,8 +250,14 @@ export function HistoryTab({
                       if (!p) return null;
                       return (
                         <div className="bg-background rounded-md border px-2 py-1 text-xs shadow-sm">
-                          {p.live ? "live" : "retracted"}: {day(p.range[0])} to{" "}
-                          {p.open ? "open" : day(p.range[1])}
+                          {p.live
+                            ? playground
+                              ? "current"
+                              : "live"
+                            : playground
+                              ? "replaced"
+                              : "retracted"}
+                          : {day(p.range[0])} to {p.open ? "open" : day(p.range[1])}
                         </div>
                       );
                     }}

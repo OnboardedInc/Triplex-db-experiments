@@ -65,7 +65,7 @@ function Identity() {
               <Mono>{c.database}</Mono>
             </Row>
             {c.playground ? (
-              <Row label="Initial facts seeded">{n(c.recordsAtBringUp)}</Row>
+              <Row label="Facts loaded">{n(c.recordsAtBringUp)}</Row>
             ) : (
               <>
                 <Row label="Records">
@@ -83,13 +83,15 @@ function Identity() {
               {n(c.subjects ?? c.roster.reduce((a, r) => a + r.subjects, 0))} subjects in{" "}
               {c.roster.length} accounts
             </Row>
-            <Row label="Sealed head">
+            <Row label={c.playground ? "Position when the playground loaded" : "Sealed head"}>
               <span className="tabular-nums">{n(c.sealed.head)}</span>
             </Row>
-            <Row label="Head at bring-up">
-              <span className="tabular-nums">{n(c.headAtBringUp)}</span>
-            </Row>
-            <Row label="Live head">
+            {!c.playground && (
+              <Row label="Head at bring-up">
+                <span className="tabular-nums">{n(c.headAtBringUp)}</span>
+              </Row>
+            )}
+            <Row label={c.playground ? "Latest position" : "Live head"}>
               {s ? (
                 <span className="tabular-nums">{n(s.head)}</span>
               ) : (
@@ -98,20 +100,24 @@ function Identity() {
             </Row>
             <Row label="Record-time range">
               {time(c.recordTimeRange?.first)} to {time(c.recordTimeRange?.lastAtBringUp)} at
-              bring-up (UTC).{" "}
+              {c.playground ? "load (UTC)." : "bring-up (UTC)."}{" "}
               <span className="text-muted-foreground">{s?.recordTimeRange?.note}</span>
             </Row>
-            <Row label="Working copy">
-              {c.workingCopy
-                ? "Yes: changes are real commits on a byte copy; the original is never started."
-                : "No: changes are refused."}
-              {c["workingCopyMadeAt"] ? ` Made ${time(c["workingCopyMadeAt"] as string)}.` : ""}
-            </Row>
-            <Row label="Pinned-read options">
-              {c.pinnedReads
-                ? `shortcut ${c.pinnedReads.shortcut ? "on" : "off"}, cut lookup ${c.pinnedReads.cutLookup ? "on" : "off"}`
-                : "not recorded"}
-            </Row>
+            {!c.playground && (
+              <Row label="Working copy">
+                {c.workingCopy
+                  ? "Yes: changes are real commits on a byte copy; the original is never started."
+                  : "No: changes are refused."}
+                {c["workingCopyMadeAt"] ? ` Made ${time(c["workingCopyMadeAt"] as string)}.` : ""}
+              </Row>
+            )}
+            {!c.playground && (
+              <Row label="Pinned-read options">
+                {c.pinnedReads
+                  ? `shortcut ${c.pinnedReads.shortcut ? "on" : "off"}, cut lookup ${c.pinnedReads.cutLookup ? "on" : "off"}`
+                  : "not recorded"}
+              </Row>
+            )}
             {c.loaderPositionRows && (
               <Row label="The bulk import's changes">
                 The bulk import that built this database wrote its change records in its own form.

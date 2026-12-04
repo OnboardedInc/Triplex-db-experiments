@@ -58,7 +58,7 @@ const one = (rows: readonly TripleRow[], entity: string, attribute: string) =>
     .sort((a, b) => b.recorded_at - a.recorded_at || b.id.localeCompare(a.id))[0];
 
 export type Discovery = {
-  refs: Partial<Record<(typeof REFS)[number], string>>;
+  refs: Partial<Record<string, string>> & { test?: string; live?: string };
   ids: ConfigIds;
   /** Batched entity reads this discovery made (0 when the refs had not moved). */
   reads: number;
@@ -72,6 +72,7 @@ export class Config {
   readonly client: GuardedClient;
   readonly db: string;
   private readonly rt: Rt;
+  private readonly loadedRef: string | undefined;
   private seen: Discovery | undefined;
   private known = {
     snapshots: new Map<
@@ -88,9 +89,11 @@ export class Config {
     scope: string,
     db: string,
     layout: "legacy" | "lean" = "lean",
+    loadedRef?: string,
   ) {
     this.client = client;
     this.db = db;
+    this.loadedRef = loadedRef;
     const definition = Runtime.define({
       name: "datomic",
       storage: Layer.succeed(
@@ -137,9 +140,11 @@ export class Config {
     return this.exclusive(() => this.discoverNow(force));
   }
   private async discoverNow(force = false): Promise<Discovery> {
-    const refRows = await this.read(REFS.map((r) => id.ref(r)));
+    // [DX-CON4] Why: discover the playground version at its own ref. Rejected: writing live or test on startup (it changes the fixture and implies publication).
+    const names = this.loadedRef ? [...REFS, this.loadedRef] : REFS;
+    const refRows = await this.read(names.map((r) => id.ref(r)));
     const refs: Discovery["refs"] = {};
-    for (const r of REFS) {
+    for (const r of names) {
       const target = one(refRows, id.ref(r), S.attribute.target)?.value_string;
       if (target) refs[r] = target;
     }
@@ -148,7 +153,9 @@ export class Config {
     let reads = 1;
     const k = this.known;
     // Snapshots: from each ref's target back through parentId, one batched read per level; known ones end the walk.
-    let level = [...new Set(Object.values(refs))].filter((e) => !k.snapshots.has(e));
+    let level = [...new Set(Object.values(refs))].filter(
+      (e): e is string => e !== undefined && !k.snapshots.has(e),
+    );
     while (level.length) {
       const rows = await this.read(level);
       reads++;
@@ -247,7 +254,7 @@ export class Config {
       "triplex.config-type": [...k.types].sort(),
       "triplex.config-revision": [...k.revisions].sort(),
       "triplex.config-snapshot": [...k.snapshots.keys()].sort(),
-      "triplex.config-ref": REFS.filter((r) => refs[r]).map((r) => id.ref(r)),
+      "triplex.config-ref": names.filter((r) => refs[r]).map((r) => id.ref(r)),
     };
     this.client.configIds = ids;
     this.seen = { refs, ids, reads, walked: true };

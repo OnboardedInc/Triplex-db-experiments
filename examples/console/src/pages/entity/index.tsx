@@ -16,9 +16,11 @@ import {
   Slow,
   TableSkeleton,
 } from "@/components/console/states";
-import { recordedWords, urlMilliseconds, useBasis, validWords } from "@/lib/basis";
-import { useTools } from "@/lib/catalogue";
+import { recordedWords, toBasis, urlMilliseconds, useBasis, validWords } from "@/lib/basis";
+import { useConnection, useTools } from "@/lib/catalogue";
 import { n, plural, shortId } from "@/lib/format";
+import type { FieldHistory } from "@/lib/types";
+import { Term } from "@/components/console/term";
 import { ChangeFactSheet } from "./change-fact-sheet";
 import { FactsTab } from "./facts-tab";
 import { HistoryTab } from "./history-tab";
@@ -31,6 +33,7 @@ export function EntityPage() {
   const params = useParams();
   const [search, setSearch] = useSearchParams();
   const tools = useTools();
+  const playground = useConnection().data?.playground;
   const requested = targetOf(params);
   // [DX-BLD1] Why: both numbered tools use the connection's subject resolver.
   // Rejected: deriving the ID from the URL, since the playground and imported accounts use different IDs.
@@ -57,6 +60,33 @@ export function EntityPage() {
   const selected = search.get("e") ?? target?.entity ?? "";
   const attribute = search.get("attribute") ?? undefined;
   const historyLimit = Number(search.get("limit"));
+  const automaticTime = Boolean(
+    playground &&
+    tab === "time" &&
+    !search.has("comparisonPosition") &&
+    !search.has("at") &&
+    !search.has("atMs") &&
+    !search.has("believed") &&
+    !search.has("believedAtMs") &&
+    !search.has("believedPosition") &&
+    !search.has("recordedAt"),
+  );
+  const firstField = read.facts.find((fact) => fact.entity === selected)?.attribute;
+  const changed = useTool<FieldHistory>(
+    "field_history",
+    {
+      entity: selected,
+      attribute: attribute ?? firstField,
+      chooseChanged: !attribute,
+      limit: 1,
+      basis: toBasis(basis),
+    },
+    {
+      enabled:
+        automaticTime && Boolean(firstField) && tools.accepts("field_history", "chooseChanged"),
+    },
+  );
+  const comparison = automaticTime ? changed.data?.comparison : undefined;
   const [sheet, setSheet] = useState<{ entity: string; attribute?: string } | null>(null);
   const set = (p: Record<string, string | undefined>) =>
     setSearch(
@@ -135,16 +165,29 @@ export function EntityPage() {
             .{" "}
           </>
         )}
-        {read.entityType && read.entityType !== "untyped"
-          ? `Entity type ${read.entityType}.`
-          : "No entity type: this record came from the bulk import, which did not tag records with a type. Its ID prefix identifies the record family, such as task, profile or file."}
+        {playground ? "See this record’s facts, earlier values and saves." : null}
       </PageTitle>
+      <p className="text-muted-foreground text-sm">
+        {read.entityType && read.entityType !== "untyped" ? (
+          <>
+            <Term term="entity type">Entity type</Term> {read.entityType}.
+          </>
+        ) : playground ? (
+          <>
+            No <Term term="entity type" /> is recorded on these facts.
+          </>
+        ) : (
+          "No entity type: this record came from the bulk import, which did not tag records with a type. Its ID prefix identifies the record family, such as task, profile or file."
+        )}
+      </p>
       <Tabs value={tab} onValueChange={(t) => set({ tab: t })}>
         <TabsList>
           <TabsTrigger value="facts">Facts</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
-          <TabsTrigger value="time">Both time axes</TabsTrigger>
-          <TabsTrigger value="journal">Journal</TabsTrigger>
+          <TabsTrigger value="time">{playground ? "Then and now" : "Both time axes"}</TabsTrigger>
+          <TabsTrigger value="journal">
+            {playground ? "Saves to this subject" : "Journal"}
+          </TabsTrigger>
           <TabsTrigger value="derivations">Derivations</TabsTrigger>
         </TabsList>
         <TabsContent value="facts" className="mt-4 space-y-3">
@@ -170,11 +213,19 @@ export function EntityPage() {
                 </p>
               )}
               <p className="text-sm">
-                {plural(read.facts.length, "fact")} in {plural(entityCount, "entity", "entities")},{" "}
-                {plural(read.data?.timing.requests ?? 0, "request")}, one position
+                {plural(read.facts.length, "fact")} in {plural(entityCount, "entity", "entities")}
+                {!playground && ", "}
+                {!playground &&
+                  `${plural(read.data?.timing.requests ?? 0, "request")}, one position`}
               </p>
               {read.facts.length === 0 ? (
-                <EmptyState title="This entity has no facts at this basis.">
+                <EmptyState
+                  title={
+                    playground
+                      ? "No facts were recorded for this record at the selected position and date."
+                      : "This entity has no facts at this basis."
+                  }
+                >
                   <Button variant="outline" size="sm" onClick={reset}>
                     Back to latest
                   </Button>
@@ -216,22 +267,29 @@ export function EntityPage() {
           )}
         </TabsContent>
         <TabsContent value="time" className="mt-4">
-          {read.facts.length || search.has("comparisonPosition") ? (
+          {(read.facts.length || search.has("comparisonPosition")) &&
+          !(automaticTime && changed.isFetching) ? (
             <TimeTab
               target={target}
               facts={read.facts}
               entity={read.facts.some((f) => f.entity === selected) ? selected : target.entity}
-              attribute={attribute}
+              attribute={attribute ?? comparison?.attribute}
               asSubject={
                 asSubject &&
                 search.has("comparisonPosition") &&
                 (search.has("comparisonValid") || search.has("comparisonValidAtMs"))
               }
-              at={urlMilliseconds(search.get("atMs")) ?? search.get("at") ?? undefined}
+              at={
+                urlMilliseconds(search.get("atMs")) ??
+                search.get("at") ??
+                comparison?.validAt ??
+                undefined
+              }
               believedAtMs={urlMilliseconds(search.get("believedAtMs"))}
               believed={
                 search.get("believedPosition") ??
                 search.get("believed") ??
+                (comparison ? String(comparison.position) : undefined) ??
                 (search.has("recordedAt") && basis.recorded.mode === "recordedAt"
                   ? basis.recorded.at
                   : undefined)

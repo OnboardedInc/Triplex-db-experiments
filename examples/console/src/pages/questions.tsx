@@ -8,6 +8,7 @@
 // Why: the owner asks questions across subjects himself, with the feel of Metabase's question builder, and sees what
 // the store did to answer. Rejected: a single hard-wired account or kind (every picker lists what the database has);
 // evaluating in the browser (every answer is the store's).
+import { useQueries } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -41,6 +42,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Details, Timing } from "@/components/console/details";
+import { Term } from "@/components/console/term";
 import { AnswerLine } from "@/components/console/answer-line";
 import { DataTable, Mono } from "@/components/console/data-table";
 import { PageTitle } from "@/components/console/layout";
@@ -48,7 +51,7 @@ import { ErrorAlert, NotInCatalogue } from "@/components/console/states";
 import { useTool, type ToolCall } from "@/hooks/use-tool";
 import { callTool, ToolError, type Answer, type Basis } from "@/lib/api";
 import { toBasis, useBasis, type BasisState } from "@/lib/basis";
-import { useConnection, useTools } from "@/lib/catalogue";
+import { accountDescription, useConnection, useTools } from "@/lib/catalogue";
 import { subjectAttribute } from "../../../shared/console-attributes.ts";
 import { ms, n } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -429,6 +432,65 @@ type Example = {
   columns?: string[];
   of?: string;
 };
+const subjectRoots = { prefix: "pl:", shape: "pl:{8 digits}" };
+const playgroundQuestions: Example[] = [
+  {
+    id: "subjects",
+    product: "",
+    title: "Subjects in this account",
+    note: "Who is in this account, and what is each subject’s status?",
+    kind: subjectRoots,
+    result: "list",
+    columns: [":subject/name", ":subject/status"],
+  },
+  {
+    id: "active",
+    product: "",
+    title: "Active subjects",
+    note: "How many subjects in this account are active?",
+    kind: subjectRoots,
+    result: "count",
+    where: [{ attribute: ":subject/status", op: "eq", type: "text", value: "Active" }],
+  },
+  {
+    id: "review",
+    product: "",
+    title: "Subjects in review",
+    note: "Which subjects are still marked for review?",
+    kind: subjectRoots,
+    result: "list",
+    where: [{ attribute: ":subject/status", op: "eq", type: "text", value: "Review" }],
+    columns: [":subject/name", ":subject/status"],
+  },
+  {
+    id: "status",
+    product: "",
+    title: "Subjects by status",
+    note: "How many subjects are there in each status?",
+    kind: subjectRoots,
+    result: "countByValue",
+    of: ":subject/status",
+  },
+  {
+    id: "total",
+    product: "",
+    title: "Subject count",
+    note: "How many subjects are in this account altogether?",
+    kind: subjectRoots,
+    result: "count",
+  },
+  {
+    id: "notes",
+    product: "",
+    title: "Subjects with notes",
+    note: "Which subjects have a note on the selected date?",
+    kind: subjectRoots,
+    result: "list",
+    where: [{ attribute: ":subject/note", op: "exists" }],
+    columns: [":subject/name", ":subject/note"],
+  },
+];
+
 const examplesFor = (account: string, subjectNamespace?: string): Example[] => [
   {
     id: "subjects",
@@ -886,7 +948,7 @@ const day = (iso: string | null | undefined) =>
   iso ? iso.replace("T", " ").replace(/\.\d+Z$|Z$/, "") + " UTC" : "";
 
 /** The status line: what the answer holds for, how much was read, whether it is complete, how long it took. */
-function StatusLine({ run }: { run: Run }) {
+function StatusLine({ run, playground }: { run: Run; playground?: boolean }) {
   const h = run.last?.holdsFor;
   const state = run.running ? "running" : run.complete ? "complete" : "partial";
   return (
@@ -934,20 +996,24 @@ function StatusLine({ run }: { run: Run }) {
           Not complete{run.stoppedByYou ? ": stopped by you" : ""}
         </Badge>
       )}
-      <Tooltip>
-        <TooltipTrigger asChild>
+      {!playground && (
+        <>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Badge variant="outline" className="font-normal tabular-nums">
+                Took {ms(run.elapsedMs)}
+              </Badge>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-xs">
+              Wall time of this question on this page, {n(run.pages.length)} store pages. The
+              store's own time: {ms(run.storeMs)}. Times on the Mac are diagnostic.
+            </TooltipContent>
+          </Tooltip>
           <Badge variant="outline" className="font-normal tabular-nums">
-            Took {ms(run.elapsedMs)}
+            Store {ms(run.storeMs)}
           </Badge>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-xs">
-          Wall time of this question on this page, {n(run.pages.length)} store pages. The store's
-          own time: {ms(run.storeMs)}. Times on the Mac are diagnostic.
-        </TooltipContent>
-      </Tooltip>
-      <Badge variant="outline" className="font-normal tabular-nums">
-        Store {ms(run.storeMs)}
-      </Badge>
+        </>
+      )}
       <Badge variant="outline" className="font-normal">
         Stored facts
       </Badge>
@@ -1446,19 +1512,27 @@ function entityLink(
 // ---- the page ----------------------------------------------------------------------------------------------------
 
 export function QuestionsPage() {
+  const playground = useConnection().data?.playground;
   const tools = useTools();
   const unavailable = tools.byName.get("ask_across_subjects")?.unavailable;
   if (unavailable)
     return (
       <div className="mx-auto max-w-7xl space-y-4">
-        <PageTitle title="Ask across subjects" />
+        <PageTitle title={playground ? "Questions across subjects" : "Ask across subjects"} />
         <p>{unavailable}</p>
       </div>
     );
   return <ConnectedQuestionsPage />;
 }
 
-function CompareAccountCount({ run, accounts }: { run: Run; accounts: string[] }) {
+function CompareAccountCount({
+  run,
+  accounts,
+}: {
+  run: Run;
+  accounts: { account: string; subjects: number; recordsPerSubject?: number }[];
+}) {
+  const playground = useConnection().data?.playground;
   const [account, setAccount] = useState("");
   const cut = run.last?.holdsFor;
   // [DX-BLD1] Why: each gateway question is scoped to one account.
@@ -1484,10 +1558,11 @@ function CompareAccountCount({ run, accounts }: { run: Run; accounts: string[] }
         >
           <option value="">Choose account</option>
           {accounts
-            .filter((name) => name !== run.question.account)
-            .map((name) => (
-              <option key={name} value={name}>
-                {name}
+            .filter((r) => r.account !== run.question.account)
+            .map((r) => (
+              <option key={r.account} value={r.account}>
+                {r.account}
+                {playground && ` · ${accountDescription(r)}`}
               </option>
             ))}
         </select>
@@ -1510,6 +1585,7 @@ function CompareAccountCount({ run, accounts }: { run: Run; accounts: string[] }
 function ConnectedQuestionsPage() {
   const tools = useTools();
   const connection = useConnection();
+  const playground = Boolean(connection.data?.playground);
   const roster = connection.data?.roster ?? [];
   const { basis } = useBasis();
   const [params, setParams] = useSearchParams();
@@ -1549,8 +1625,9 @@ function ConnectedQuestionsPage() {
 
   // Every account of the database is offered; the default is the third (account-003) when there is one.
   useEffect(() => {
-    if (!account && roster.length) setAccount((roster[2] ?? roster[0])!.account);
-  }, [roster, account]);
+    if (!account && roster.length)
+      setAccount((playground ? roster[0] : (roster[2] ?? roster[0]))!.account);
+  }, [roster, account, playground]);
 
   const kinds = useTool<KindsAnswer>(
     "list_kinds",
@@ -1633,22 +1710,8 @@ function ConnectedQuestionsPage() {
     });
     void go(q, { fresh: true, wantRows: PAGE });
   }
-  function choose(e: Example) {
-    clear();
-    setKindKey(JSON.stringify([e.kind.prefix, e.kind.shape ?? ""]));
-    setDrafts((e.where ?? []).map((c) => conditionToDraft(c)));
-    setGroups((e.anyOf ?? []).map((g) => g.map((c) => conditionToDraft(c))));
-    if (e.order)
-      setOrder({
-        by: e.order.by,
-        type: asValueKind(e.order.type),
-        direction: e.order.direction,
-        n: e.limit ?? 10,
-      });
-    setResult(e.result);
-    setColumns(e.columns ?? []);
-    setOf(e.of ?? "");
-    const q: Question = {
+  function questionFor(e: Example): Question {
+    return {
       account,
       kind: e.kind,
       where: (e.where ?? []).map((c) => draftToCondition(conditionToDraft(c)).condition!),
@@ -1676,6 +1739,23 @@ function ConnectedQuestionsPage() {
       ...(pageSubjects !== 256 ? { pageSubjects } : {}),
       ...(route !== "auto" ? { route } : {}),
     };
+  }
+  function choose(e: Example) {
+    clear();
+    setKindKey(JSON.stringify([e.kind.prefix, e.kind.shape ?? ""]));
+    setDrafts((e.where ?? []).map((c) => conditionToDraft(c)));
+    setGroups((e.anyOf ?? []).map((g) => g.map((c) => conditionToDraft(c))));
+    if (e.order)
+      setOrder({
+        by: e.order.by,
+        type: asValueKind(e.order.type),
+        direction: e.order.direction,
+        n: e.limit ?? 10,
+      });
+    setResult(e.result);
+    setColumns(e.columns ?? []);
+    setOf(e.of ?? "");
+    const q = questionFor(e);
     setResultPage(0);
     setParams((p) => (p.set("ask", JSON.stringify({ ...q, basis: undefined })), p), {
       replace: true,
@@ -1683,6 +1763,17 @@ function ConnectedQuestionsPage() {
     void go(q, { fresh: true, wantRows: PAGE });
   }
 
+  const probes = useQueries({
+    queries: playgroundQuestions.map((example) => {
+      const input = { ...questionFor(example), limit: 1 };
+      return {
+        queryKey: ["questions-preset", input],
+        queryFn: ({ signal }) => callTool<AskAnswer>("ask_across_subjects", input, signal),
+        enabled: playground && Boolean(account) && tools.has("ask_across_subjects"),
+        retry: false,
+      };
+    }),
+  });
   if (tools.isSuccess && !tools.has("ask_across_subjects"))
     return <NotInCatalogue tool="ask_across_subjects" what="Asking across subjects" />;
 
@@ -1695,10 +1786,14 @@ function ConnectedQuestionsPage() {
       ? [run.question.order.by]
       : (run?.question.columns ?? []);
   const h = run?.last?.holdsFor;
-  const examples = examplesFor(
-    account || "account-003",
-    connection.data?.subjectAttributeNamespace,
-  );
+  const examples = playground
+    ? probes.some((probe) => probe.isFetching)
+      ? []
+      : playgroundQuestions.filter((_, i) => {
+          const data = probes[i]?.data;
+          return Boolean(data && (data.rows?.length || data.count || data.groups?.length));
+        })
+    : examplesFor(account || "account-003", connection.data?.subjectAttributeNamespace);
   const kindPrefixes = new Set(kindList.map((k) => k.prefix));
 
   const columnsDef: ColumnDef<AskRow, unknown>[] = [
@@ -1732,25 +1827,73 @@ function ConnectedQuestionsPage() {
     ),
   ];
 
+  const routeControls = (
+    <>
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        value={route}
+        onValueChange={(v) => v && setRoute(v as RouteChoice)}
+        data-testid="route-choice"
+        title="Auto: the index when it can answer, else the slow exact route. Or force one."
+      >
+        <ToggleGroupItem value="auto" data-testid="route-auto">
+          Auto
+        </ToggleGroupItem>
+        <ToggleGroupItem value="index" data-testid="route-index">
+          {playground ? "Force the index" : "Index only"}
+        </ToggleGroupItem>
+        <ToggleGroupItem value="sweep" data-testid="route-sweep">
+          {playground ? "Force the full read" : "Slow route only"}
+        </ToggleGroupItem>
+      </ToggleGroup>
+      <Select value={String(pageSubjects)} onValueChange={(v) => setPageSubjects(Number(v))}>
+        <SelectTrigger
+          size="sm"
+          className="w-60"
+          data-testid="page-subjects"
+          title="How many subjects the store reads before it reports back; smaller pages show progress sooner"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {[1, 4, 16, 64, 256, 1000, 10000].map((v) => (
+            <SelectItem key={v} value={String(v)}>
+              {n(v)} {v === 1 ? "subject" : "subjects"} per store page
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </>
+  );
   return (
     <div className="mx-auto max-w-7xl">
       <PageTitle
-        title="Ask across subjects"
+        title={playground ? "Questions across subjects" : "Ask across subjects"}
         actions={
-          <span className="text-muted-foreground text-sm">
-            Exact answers, from the index or read subject by subject
-          </span>
+          !playground && (
+            <span className="text-muted-foreground text-sm">
+              Exact answers, from the index or read subject by subject
+            </span>
+          )
         }
       >
-        One account, one ID prefix, up to eight conditions (all of them, or any of up to four
-        groups), on the entity or on its related entities. A list, a count, a count per value, the
-        top N or a sum. Every answer is the store's, at one position and one valid time, and says
-        so.
+        {playground ? (
+          "Find, count or compare subjects in an account at a date you choose."
+        ) : (
+          <>
+            One account, one ID prefix, up to eight conditions (all of them, or any of up to four
+            groups), on the entity or on its related entities. A list, a count, a count per value,
+            the top N or a sum. Every answer is the store's, at one position and one valid time, and
+            says so.
+          </>
+        )}
       </PageTitle>
       <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
         <aside className="space-y-2" data-testid="examples">
           <div className="text-muted-foreground text-xs font-medium">
-            Examples from the product's own questions
+            {playground ? "Examples" : "Examples from the product’s own questions"}
           </div>
           {examples.map((e) => {
             const here = kindPrefixes.size === 0 || kindPrefixes.has(e.kind.prefix);
@@ -1768,9 +1911,11 @@ function ConnectedQuestionsPage() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <span>{e.title}</span>
-                  <Badge variant="outline" className="shrink-0 font-normal">
-                    {e.product}
-                  </Badge>
+                  {!playground && (
+                    <Badge variant="outline" className="shrink-0 font-normal">
+                      {e.product}
+                    </Badge>
+                  )}
                 </div>
                 <div className="text-muted-foreground mt-0.5 text-xs">
                   {here ? e.note : `Not in ${account}.`}
@@ -1778,32 +1923,38 @@ function ConnectedQuestionsPage() {
               </button>
             );
           })}
-          <div
-            className="rounded-md border border-dashed px-3 py-2 text-sm"
-            data-testid="example-protected"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-muted-foreground">Subjects by a protected value</span>
-              <Badge variant="outline" className="shrink-0 font-normal">
-                S12
-              </Badge>
+          {!playground && (
+            <div
+              className="rounded-md border border-dashed px-3 py-2 text-sm"
+              data-testid="example-protected"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-muted-foreground">Subjects by a protected value</span>
+                <Badge variant="outline" className="shrink-0 font-normal">
+                  S12
+                </Badge>
+              </div>
+              <div className="text-muted-foreground mt-0.5 text-xs">
+                Refused, always: the store never looks subjects up by a protected value, so this
+                console never offers it.
+              </div>
             </div>
-            <div className="text-muted-foreground mt-0.5 text-xs">
-              Refused, always: the store never looks subjects up by a protected value, so this
-              console never offers it.
-            </div>
-          </div>
-          <IndexedAttributes
-            account={account}
-            {...(kindKey ? { kind: shape ? { prefix, shape } : { prefix } } : {})}
-          />
+          )}
+          {!playground && (
+            <IndexedAttributes
+              account={account}
+              {...(kindKey ? { kind: shape ? { prefix, shape } : { prefix } } : {})}
+            />
+          )}
         </aside>
 
         <div className="min-w-0 space-y-4">
           <Card className="gap-4 py-4">
             <CardContent className="space-y-4 px-4">
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="text-muted-foreground w-14">Account</span>
+                <span className="text-muted-foreground w-14">
+                  {playground ? <Term term="account">Account</Term> : "Account"}
+                </span>
                 <Select
                   value={account}
                   onValueChange={(a) => {
@@ -1823,11 +1974,14 @@ function ConnectedQuestionsPage() {
                     {roster.map((r) => (
                       <SelectItem key={r.account} value={r.account}>
                         {r.account}
+                        {playground && ` · ${accountDescription(r)}`}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <span className="text-muted-foreground ml-2">ID prefix</span>
+                <span className="text-muted-foreground ml-2">
+                  {playground ? <Term term="ID prefix" /> : "ID prefix"}
+                </span>
                 <Select
                   value={kindKey}
                   onValueChange={(k) => {
@@ -2208,45 +2362,7 @@ function ConnectedQuestionsPage() {
                     Continue from where it stopped
                   </Button>
                 )}
-                <ToggleGroup
-                  type="single"
-                  variant="outline"
-                  size="sm"
-                  value={route}
-                  onValueChange={(v) => v && setRoute(v as RouteChoice)}
-                  data-testid="route-choice"
-                  title="Auto: the index when it can answer, else the slow exact route. Or force one."
-                >
-                  <ToggleGroupItem value="auto" data-testid="route-auto">
-                    Auto
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="index" data-testid="route-index">
-                    Index only
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="sweep" data-testid="route-sweep">
-                    Slow route only
-                  </ToggleGroupItem>
-                </ToggleGroup>
-                <Select
-                  value={String(pageSubjects)}
-                  onValueChange={(v) => setPageSubjects(Number(v))}
-                >
-                  <SelectTrigger
-                    size="sm"
-                    className="w-60"
-                    data-testid="page-subjects"
-                    title="How many subjects the store reads before it reports back; smaller pages show progress sooner"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[1, 4, 16, 64, 256, 1000, 10000].map((v) => (
-                      <SelectItem key={v} value={String(v)}>
-                        {n(v)} {v === 1 ? "subject" : "subjects"} per store page
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                {!playground && <> {routeControls}</>}
                 {problems.length > 0 && drafts.length > 0 && (
                   <span className="text-muted-foreground text-xs">{problems[0]}</span>
                 )}
@@ -2270,12 +2386,33 @@ function ConnectedQuestionsPage() {
             </div>
           )}
 
+          {playground && (
+            <Details label="How this was answered">
+              <div className="flex flex-wrap gap-2"> {routeControls}</div>
+              <IndexedAttributes
+                account={account}
+                {...(kindKey ? { kind: shape ? { prefix, shape } : { prefix } } : {})}
+              />
+              {run && (
+                <>
+                  <Timing answer={run.last ?? undefined} />
+                  <HowAnswered run={run} {...(kind ? { kind } : {})} />
+                </>
+              )}
+            </Details>
+          )}
+
           {run && (
             <div className="space-y-3">
-              <StatusLine run={run} />
+              <StatusLine run={run} playground={playground} />
               {run.error ? <QuestionRefusal error={run.error} /> : null}
               {run.last && (
-                <AnswerLine answer={run.last} call={run.call} label="Last page at position" />
+                <AnswerLine
+                  answer={run.last}
+                  call={run.call}
+                  label="Last page at position"
+                  hideTiming={playground}
+                />
               )}
 
               {!(run.error && !run.last) &&
@@ -2296,7 +2433,9 @@ function ConnectedQuestionsPage() {
                         dense
                         empty={
                           run.complete
-                            ? "No entity with this ID prefix matches at this position and valid time."
+                            ? playground
+                              ? "No subjects match these conditions on the selected date."
+                              : "No entity with this ID prefix matches at this position and valid time."
                             : "None found yet."
                         }
                       />
@@ -2382,11 +2521,13 @@ function ConnectedQuestionsPage() {
                   </div>
                   <div className="text-muted-foreground text-sm">
                     {run.complete
-                      ? "subjects match, exactly."
+                      ? playground && !run.last.count
+                        ? "No subjects match these conditions on the selected date."
+                        : "subjects match, exactly."
                       : "subjects match so far; the count is not complete."}
                   </div>
                   {run.complete && roster.length > 1 && (
-                    <CompareAccountCount run={run} accounts={roster.map((r) => r.account)} />
+                    <CompareAccountCount run={run} accounts={roster} />
                   )}
                 </div>
               )}
@@ -2399,7 +2540,9 @@ function ConnectedQuestionsPage() {
                 />
               )}
 
-              {!(run.error && !run.last) && <HowAnswered run={run} {...(kind ? { kind } : {})} />}
+              {!playground && !(run.error && !run.last) && (
+                <HowAnswered run={run} {...(kind ? { kind } : {})} />
+              )}
             </div>
           )}
         </div>

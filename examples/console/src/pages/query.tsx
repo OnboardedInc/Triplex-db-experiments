@@ -1,5 +1,6 @@
 // [DX-CON1] Query (DESIGN.md 4, 8.9): Triplex Datalog as Triplex documents it, against one subject, up to 16 subjects at
 // one position, or the store. Refusals are shown with their reason; the basis control applies; Pin this position.
+import { useQueries } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
@@ -25,6 +26,8 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Details, Timing } from "@/components/console/details";
+import { PageTitle } from "@/components/console/layout";
 import { AnswerLine } from "@/components/console/answer-line";
 import { AskAssistant } from "@/components/console/ask-assistant";
 import { CodeEditor, JsonView } from "@/components/console/code";
@@ -34,10 +37,10 @@ import { ErrorAlert, NotInCatalogue, Refused, Slow } from "@/components/console/
 import { useSlow } from "@/hooks/use-tool";
 import { callTool, ToolError, type Answer } from "@/lib/api";
 import { recordedWords, toBasis, useBasis, validWords } from "@/lib/basis";
-import { useConnection, useDefaults, useTools } from "@/lib/catalogue";
+import { accountDescription, useConnection, useDefaults, useTools } from "@/lib/catalogue";
 import { n, plural, shortId } from "@/lib/format";
 import { loadLocal, saveLocal } from "@/lib/session";
-import { adaptExample, examples, type Example } from "@/lib/examples";
+import { adaptExample, examples, playgroundExamples, type Example } from "@/lib/examples";
 import { cn } from "@/lib/utils";
 import { formatDatalog } from "@/lib/datalog-format";
 
@@ -79,6 +82,8 @@ const chartConfig = { value: { label: "value", color: "var(--primary)" } } satis
 export function QueryPage() {
   const tools = useTools();
   const { data: connection, isPending: connectionPending } = useConnection();
+  const playground = connection?.playground;
+  const candidates = playground ? playgroundExamples : examples;
   const { basis, setBasis } = useBasis();
   const [params, setParams] = useSearchParams();
   const [source, setSource] = useState<SourceKind>("subject");
@@ -137,8 +142,31 @@ export function QueryPage() {
       setBasis({ ...basis, recorded: { mode: "position", position: moved.basis.position } });
   };
   /** Moving the source to another account or subject moves the chosen example with it. */
+  // [DX-CON4] Why: offer an example only after the selected source and dates return rows.
+  // Rejected: assuming the fixture's fields still exist after edits or in an earlier read.
+  const checks = useQueries({
+    queries: playgroundExamples.map((example) => {
+      const input = {
+        query: example.query,
+        from: { subject: { account, subject: Number(subject) } },
+        basis: toBasis(basis),
+        pageSize: 1,
+      };
+      return {
+        queryKey: ["query-preset", input],
+        queryFn: ({ signal }) => callTool<QueryAnswer>("query", input, signal),
+        enabled: Boolean(playground && account && subject && tools.has("query")),
+        retry: false,
+      };
+    }),
+  });
+  const visibleExamples = playground
+    ? checks.some((c) => c.isFetching)
+      ? []
+      : candidates.filter((_, i) => checks[i]?.data?.bindings?.length)
+    : candidates;
   const reloadExample = (a: string, n: string) => {
-    const ex = examples.find((x) => x.name === selected);
+    const ex = candidates.find((x) => x.name === selected);
     if (ex) load(ex, a, n);
   };
   // Start on the connected database's default subject (from list_accounts), then the default example.
@@ -160,9 +188,14 @@ export function QueryPage() {
       if (typeof q.source === "object" && q.source && "kind" in q.source)
         setSource((q.source as { kind: SourceKind }).kind);
       setParams({}, { replace: true });
-    } else if (!text) load(examples[2]!, a, n);
+    } else if (!text && !playground) load(examples[2]!, a, n);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaults.ready, connectionPending, params]);
+
+  useEffect(() => {
+    if (playground && !text && visibleExamples[0]) load(visibleExamples[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playground, text, visibleExamples[0]]);
 
   const from = (): Record<string, unknown> | string =>
     source === "store"
@@ -308,16 +341,23 @@ export function QueryPage() {
               </div>
               <div>
                 <div className="text-muted-foreground mb-1 text-xs">Examples</div>
-                {examples.map((q) => (
+                {visibleExamples.map((q) => (
                   <button
                     key={q.name}
                     className={cn(
                       "hover:bg-muted block w-full rounded-sm px-2 py-1 text-left",
                       selected === q.name && "bg-muted font-medium",
                     )}
-                    onClick={() => load(q)}
+                    data-testid={playground ? "query-preset" : undefined}
+                    onClick={() => {
+                      setEntity("");
+                      load(q);
+                    }}
                   >
                     {account ? adapt(q).name : q.name}
+                    {playground && (
+                      <span className="text-muted-foreground block text-xs">{q.note}</span>
+                    )}
                     <span className="text-muted-foreground ml-1 text-xs">
                       {sourceOf(q) === "store" ? "store" : sourceOf(q) === "subjects" ? "16" : ""}
                     </span>
@@ -364,6 +404,11 @@ export function QueryPage() {
           <ResizablePanelGroup orientation="vertical">
             <ResizablePanel defaultSize="45%" minSize="20%">
               <div className="flex h-full flex-col gap-2 overflow-auto p-4">
+                {playground && (
+                  <PageTitle title="Query">
+                    Write or try a query to find facts about one or more subjects.
+                  </PageTitle>
+                )}
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm">From</span>
                   <Select value={source} onValueChange={(s) => setSource(s as SourceKind)}>
@@ -397,6 +442,7 @@ export function QueryPage() {
                         {connection?.roster.map((r) => (
                           <SelectItem key={r.account} value={r.account}>
                             {r.account}
+                            {playground && ` · ${accountDescription(r)}`}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -491,7 +537,9 @@ export function QueryPage() {
                 ) : running ? (
                   <div className="space-y-2">
                     <div className="text-muted-foreground text-xs tabular-nums">
-                      Running {(run1.elapsed / 1000).toFixed(1)} s
+                      {playground
+                        ? "Running query…"
+                        : `Running ${(run1.elapsed / 1000).toFixed(1)} s`}
                     </div>
                     <Slow show={slow}>
                       {source === "store"
@@ -517,6 +565,7 @@ export function QueryPage() {
                   <>
                     <AnswerLine
                       answer={answer}
+                      hideTiming={Boolean(playground)}
                       recorded={recordedWords(basis)}
                       valid={validWords(basis)}
                       extra={
@@ -536,19 +585,39 @@ export function QueryPage() {
                         </Button>
                       }
                     />
-                    <p className="text-sm">
-                      {answer.summary ??
-                        answer.answeredBy ??
-                        (answer.pulled?.facts !== undefined
-                          ? `${plural(answer.pulled.facts, "fact")} in ${plural(answer.pulled.entities ?? 0, "entity", "entities")} pulled at position ${n(answer.position)}, then evaluated in the console.`
-                          : "Answered by the store.")}{" "}
-                      {answer.total !== undefined && answer.total > rows.length
-                        ? `${n(rows.length)} of ${plural(answer.total, "binding")}.`
-                        : `${plural(rows.length, "binding")}.`}
-                    </p>
-                    {answer.note && <p className="text-muted-foreground text-xs">{answer.note}</p>}
-                    {answer.route && (
-                      <p className="text-muted-foreground text-xs">Route: {answer.route}</p>
+                    {playground ? (
+                      <>
+                        <p className="text-sm" data-testid="query-row-count">
+                          {rows.length
+                            ? `${plural(rows.length, "row")} returned.`
+                            : "No rows match this query for the selected records and dates."}
+                        </p>
+                        <Details label="How this was answered">
+                          <Timing answer={answer} />
+                          {answer.summary ?? answer.answeredBy}
+                          {answer.note}
+                          {answer.route && <span>Route {answer.route}</span>}
+                        </Details>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm">
+                          {answer.summary ??
+                            answer.answeredBy ??
+                            (answer.pulled?.facts !== undefined
+                              ? `${plural(answer.pulled.facts, "fact")} in ${plural(answer.pulled.entities ?? 0, "entity", "entities")} pulled at position ${n(answer.position)}, then evaluated in the console.`
+                              : "Answered by the store.")}{" "}
+                          {answer.total !== undefined && answer.total > rows.length
+                            ? `${n(rows.length)} of ${plural(answer.total, "binding")}.`
+                            : `${plural(rows.length, "binding")}.`}
+                        </p>
+                        {answer.note && (
+                          <p className="text-muted-foreground text-xs">{answer.note}</p>
+                        )}
+                        {answer.route && (
+                          <p className="text-muted-foreground text-xs">Route: {answer.route}</p>
+                        )}
+                      </>
                     )}
                     <Tabs value={tab} onValueChange={setTab}>
                       <TabsList>

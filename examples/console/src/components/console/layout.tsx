@@ -1,3 +1,4 @@
+import { useConnection } from "@/lib/catalogue";
 // [DX-CON1] The shell: sidebar, header (breadcrumb, basis control, search) and the screen.
 import { useState, type ReactNode } from "react";
 import { Link, Outlet, useLocation, useParams } from "react-router";
@@ -26,6 +27,7 @@ import { SheetsProvider } from "./sheets-context";
 type Crumb = { label: string; to?: string };
 
 function useCrumbs(): Crumb[] {
+  const playground = useConnection().data?.playground;
   const { pathname } = useLocation();
   const p = useParams();
   if (pathname === "/") return [{ label: "Home" }];
@@ -52,10 +54,10 @@ function useCrumbs(): Crumb[] {
     ];
   const screens: Record<string, string> = {
     "/query": "Query",
-    "/questions": "Ask across subjects",
-    "/journal": "Journal",
-    "/configuration": "Configuration",
-    "/assistant": "Ask your assistant",
+    "/questions": playground ? "Questions across subjects" : "Ask across subjects",
+    "/journal": playground ? "Change feed" : "Journal",
+    "/configuration": playground ? "Versions and policies" : "Configuration",
+    "/assistant": playground ? "Use it from an agent" : "Ask your assistant",
     "/about": "About this database",
   };
   return [{ label: screens[pathname] ?? "Not found" }];

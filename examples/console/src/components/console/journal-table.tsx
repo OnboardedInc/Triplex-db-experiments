@@ -4,6 +4,8 @@ import { Link } from "react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/badge";
 import { changesWords } from "@/pages/home";
+import { useConnection } from "@/lib/catalogue";
+import { Term } from "./term";
 import { day, n, shortId, time, timeMs } from "@/lib/format";
 import type { Transaction } from "@/lib/types";
 import { DataTable, Mono } from "./data-table";
@@ -24,15 +26,18 @@ export function JournalTable({
   empty?: string;
   labels?: Map<string, string>;
 }) {
+  const playground = useConnection().data?.playground;
   const columns: ColumnDef<Transaction, unknown>[] = [
     {
       accessorKey: "position",
-      header: "Position",
+      enableSorting: !playground,
+      header: playground ? () => <Term term="position">Position</Term> : "Position",
       cell: (c) => <span className="tabular-nums">{n(c.row.original.position)}</span>,
     },
     {
       accessorKey: "recordedAt",
-      header: "Record time",
+      enableSorting: !playground,
+      header: playground ? () => <Term term="record time">Record time</Term> : "Record time",
       cell: (c) => (
         <span className="tabular-nums whitespace-nowrap">{timeMs(c.row.original.recordedAt)}</span>
       ),
@@ -41,7 +46,11 @@ export function JournalTable({
       accessorKey: "actor",
       header: "Actor",
       cell: (c) =>
-        c.row.original.actor ?? <span className="text-muted-foreground">bulk import</span>,
+        c.row.original.actor ?? (
+          <span className="text-muted-foreground">
+            {playground ? "playground-seed" : "bulk import"}
+          </span>
+        ),
     },
     {
       accessorKey: "commandId",
@@ -50,7 +59,7 @@ export function JournalTable({
     },
     {
       id: "release",
-      header: "Configuration version",
+      header: playground ? () => <Term term="version">Version</Term> : "Configuration version",
       cell: (c) => {
         const r = releaseOf(c.row.original, labels);
         if (!("configSnapshot" in c.row.original) && !("release" in c.row.original)) return null;

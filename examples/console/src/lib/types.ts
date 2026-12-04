@@ -116,6 +116,7 @@ export type HistoryRow = {
   id: string;
 };
 export type FieldHistory = {
+  comparison?: { attribute: string; validAt: number; position: number };
   entity: string;
   attribute: string;
   totalRows: number;
@@ -180,6 +181,7 @@ export type ListTypes = {
   configurationReads?: number;
 };
 export type DescribeType = {
+  loaded?: boolean;
   ref?: string;
   note?: string;
   uniqueness?: string;
@@ -203,6 +205,15 @@ export type Release = {
   position?: number;
 };
 export type ListReleases = {
+  loaded?: ReleaseRef;
+  policyRun?: {
+    label: string;
+    account: string;
+    position: number;
+    written: number;
+    total: number;
+    state: string;
+  };
   refs: { test: ReleaseRef | null; live: ReleaseRef | null };
   releases: Release[];
   total?: number;

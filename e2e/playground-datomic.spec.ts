@@ -44,6 +44,155 @@ test.describe("Console playground", () => {
   const consoleUrl = process.env["PLAYGROUND_CONSOLE_TEST_URL"];
   test.skip(!consoleUrl, "Run the pool-admitted playground Console gate");
 
+  test("playground defaults, account descriptions and loaded configuration", async ({
+    page,
+  }, info) => {
+    const shot = (name: string) => page.screenshot({ path: info.outputPath(name + ".png") });
+    await page.goto(consoleUrl!);
+    await expect(page.getByText(/192 subjects across 5 accounts/)).toBeVisible();
+    await expect(page.getByRole("link", { name: /deep-1/ }).first()).toHaveAttribute(
+      "title",
+      /16 subjects, about \d+ records each/,
+    );
+    await expect(page.getByRole("link", { name: /wide-2/ }).first()).toHaveAttribute(
+      "title",
+      /160 subjects, one record each/,
+    );
+    const help = page.locator('[data-help-term="latest position"]').first();
+    await expect(help).toHaveAttribute("href", /pinned-reads$/);
+    await help.focus();
+    await expect(page.getByRole("tooltip")).toContainText("most recent save");
+    await page.keyboard.press("Escape");
+    await shot("home");
+
+    await page.goto(consoleUrl + "/accounts/deep-1");
+    await expect(page.getByRole("columnheader", { name: "Subject ID" })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Placements" })).toHaveCount(0);
+    await shot("account");
+
+    await page.goto(consoleUrl + "/accounts/deep-1/subjects/2");
+    await expect(page.getByText("No entity type is recorded on these facts.")).toBeVisible();
+    await expect(page.getByText(":subject/name", { exact: true })).toBeVisible();
+    await shot("subject-facts");
+    await page.getByRole("tab", { name: "History", exact: true }).click();
+    const field = page.getByTestId("history-attribute");
+    await expect(field).not.toHaveText(":subject/account");
+    await expect(page.getByText(/from [2-9] saves/)).toBeVisible();
+    await expect(page.locator(".recharts-xAxis").first()).toBeVisible();
+    await expect(page.locator(".recharts-xAxis").first()).not.toContainText("2026");
+    const attribute = await field.innerText();
+    await shot("subject-history");
+    await page.getByRole("tab", { name: "Then and now" }).click();
+    await expect(page.getByTestId("time-attribute")).toHaveText(attribute);
+    await expect(page.getByTestId("time-summary")).toHaveText(/^[1-9]\d* of \d+ fields? differ/);
+    await expect(page.getByTestId("time-date")).toHaveValue(/^2020-0[12]-/);
+    await shot("subject-then-and-now");
+
+    await page.goto(consoleUrl + "/configuration");
+    await expect(page.getByText("Loaded version Circuit 2")).toBeVisible();
+    await expect(page.getByTestId("seeded-policy-run")).toContainText("16 of 16 answers stored");
+    await expect(page.getByRole("row").filter({ hasText: "Circuit 2" })).toContainText("Subject");
+    await shot("configuration");
+  });
+
+  test("each displayed playground preset answers for its selected data", async ({ page }, info) => {
+    test.setTimeout(90_000);
+    await page.goto(consoleUrl + "/query");
+    await expect(page.getByTestId("query-preset").first()).toBeVisible();
+    const presets = page.getByTestId("query-preset");
+    const count = await presets.count();
+    expect(count).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i < count; i++) {
+      await presets.nth(i).click();
+      const real = page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/api/tools/query") && r.request().postDataJSON()?.pageSize === 1000,
+      );
+      await page.getByTestId("run-query").click();
+      const response = await real;
+      expect(response.ok(), await response.text()).toBeTruthy();
+      expect((await response.json()).bindings.length).toBeGreaterThan(0);
+      await expect(page.getByTestId("query-row-count")).toHaveText(/^[1-9][\d,]* rows? returned/);
+    }
+    await expect(page.getByTestId("answer-details")).not.toHaveAttribute("open");
+    await page.screenshot({ path: info.outputPath("query.png") });
+
+    await page.goto(consoleUrl + "/questions");
+    const examples = page.getByTestId("examples").getByRole("button");
+    for (const account of ["deep-1", "wide-2", "small-3", "small-4", "small-5"]) {
+      await page.getByTestId("account-picker").click();
+      await page.getByRole("option", { name: new RegExp(account) }).click();
+      await expect(examples.first()).toBeEnabled();
+      expect(await examples.count()).toBeGreaterThanOrEqual(3);
+      for (const id of await examples.evaluateAll((buttons) =>
+        buttons.map((b) => b.getAttribute("data-testid")!),
+      )) {
+        const real = page.waitForResponse(
+          (r) =>
+            r.url().endsWith("/api/tools/ask_across_subjects") &&
+            r.request().postDataJSON()?.mode === "page",
+        );
+        await page.getByTestId(id).click();
+        const response = await real;
+        expect(response.ok(), await response.text()).toBeTruthy();
+        const answer = await response.json();
+        expect(answer.rows?.length || answer.count || answer.groups?.length || 0).toBeGreaterThan(
+          0,
+        );
+        await expect(page.getByTestId("question-status")).not.toHaveAttribute(
+          "data-state",
+          "running",
+        );
+      }
+      if (account === "deep-1") await page.screenshot({ path: info.outputPath("questions.png") });
+    }
+  });
+
+  test("all playground assistant read examples run as advertised", async ({
+    page,
+    request,
+  }, info) => {
+    const catalogue = await request.get(consoleUrl + "/api/catalogue");
+    expect(catalogue.ok()).toBeTruthy();
+    const connection = await (await request.get(consoleUrl + "/api/connection")).json();
+    const { tools } = await catalogue.json();
+    expect(tools).toHaveLength(27);
+    const results = [];
+    for (const tool of tools) {
+      expect(tool.exampleInput).toBeDefined();
+      expect(tool.sentences[0]).not.toMatch(/account-003|50000|sealed head|working copy/);
+      if (tool.changes) continue;
+      const response = await request.post(consoleUrl + "/api/tools/" + tool.name, {
+        data: tool.exampleInput,
+      });
+      const answer = await response.json();
+      expect(response.ok(), tool.name + ": " + JSON.stringify(answer.error)).toBeTruthy();
+      expect(answer.database.id).toBe(connection.database);
+      expect(answer.position).toBeGreaterThan(0);
+      expect(answer.available).not.toBe(false);
+      results.push({
+        name: tool.name,
+        status: response.status(),
+        input: tool.exampleInput,
+        answer,
+      });
+    }
+    expect(results).toHaveLength(20);
+    await info.attach("assistant-read-examples", {
+      body: JSON.stringify(results),
+      contentType: "application/json",
+    });
+    await page.goto(consoleUrl + "/assistant");
+    await expect(page.getByRole("heading", { name: "Use it from an agent" })).toBeVisible();
+    await expect(
+      page.getByText(
+        tools.find((tool: { name: string }) => tool.name === "read_subject").sentences[0],
+        { exact: false },
+      ),
+    ).toBeVisible();
+    await page.screenshot({ path: info.outputPath("assistant.png"), fullPage: true });
+  });
+
   test("numbered subjects use the connected account's root and preserve tool link bases", async ({
     page,
     request,
@@ -361,7 +510,11 @@ test.describe("Console playground", () => {
     await page.getByRole("option", { name: "deep-1" }).click();
     await expect(page.getByTestId("kind-picker")).toContainText("Subjects");
     await page.getByRole("radio", { name: "A count", exact: true }).click({ timeout: 10_000 });
-    const first = page.waitForResponse((r) => r.url().endsWith("/api/tools/ask_across_subjects"));
+    const first = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/tools/ask_across_subjects") &&
+        r.request().postDataJSON()?.mode === "page",
+    );
     await page.getByTestId("ask").click();
     const firstResponse = await first;
     expect(firstResponse.status()).toBe(200);
@@ -410,9 +563,7 @@ test.describe("Console playground", () => {
     await create("BrowserDraft", "Browser Draft", false);
     await create("BrowserCurrent", "Browser Current", true);
     await page.goto(consoleUrl + "/configuration");
-    await expect(
-      page.getByText(/at the policy activation position, including answers stored later/),
-    ).toBeVisible();
+    await expect(page.getByTestId("seeded-policy-run")).toBeVisible();
     const row = (label: string) =>
       page.getByRole("row").filter({ has: page.getByText(label, { exact: true }) });
     const again = "Publish this version again";

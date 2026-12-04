@@ -1,3 +1,4 @@
+import { Term } from "@/components/console/term";
 // [DX-CON1] Journal (DESIGN.md 8.10): the ordered change feed, Live, "After position N", and "Changed since" (which
 // subjects to look at again). The journal always reads current.
 import { useEffect, useState } from "react";
@@ -37,7 +38,7 @@ import {
 import { useTool } from "@/hooks/use-tool";
 import { useReleaseLabels } from "@/lib/config";
 import { callTool, type Answer } from "@/lib/api";
-import { useConnection, useTools } from "@/lib/catalogue";
+import { accountDescription, useConnection, useTools } from "@/lib/catalogue";
 import { n, parseLoaderId, plural } from "@/lib/format";
 import type { Feed, FeedSummary } from "@/lib/types";
 
@@ -231,14 +232,15 @@ export function JournalPage() {
     });
   const labels = useReleaseLabels();
   const all = q.data?.transactions ?? [];
-  const actors = [...new Set(all.map((t) => t.actor ?? "bulk import"))].sort();
-  const txs = all.filter((t) => actor === ALL || (t.actor ?? "bulk import") === actor);
+  const unlabelled = connection?.playground ? "playground-seed" : "bulk import";
+  const actors = [...new Set(all.map((t) => t.actor ?? unlabelled))].sort();
+  const txs = all.filter((t) => actor === ALL || (t.actor ?? unlabelled) === actor);
   const shown = after === undefined ? [...txs].sort((a, b) => b.position - a.position) : txs;
   const sinceDefault = after ?? connection?.sealed?.head ?? 0;
   return (
     <div className="mx-auto max-w-7xl space-y-4">
       <PageTitle
-        title="Journal"
+        title={connection?.playground ? "Change feed" : "Journal"}
         actions={
           <>
             <div className="flex items-center gap-2">
@@ -278,10 +280,18 @@ export function JournalPage() {
           </>
         }
       >
-        The ordered, resumable change feed of the whole database.
+        {connection?.playground ? (
+          <>
+            Follow saves in order in the <Term term="change feed" />.
+          </>
+        ) : (
+          "The ordered, resumable change feed of the whole database."
+        )}
       </PageTitle>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm">Account</span>
+        <span className="text-sm">
+          {connection?.playground ? <Term term="account">Account</Term> : "Account"}
+        </span>
         <Select value={account} onValueChange={(v) => set({ account: v })}>
           <SelectTrigger className="h-8 w-40">
             <SelectValue />
@@ -291,6 +301,7 @@ export function JournalPage() {
             {connection?.roster.map((r) => (
               <SelectItem key={r.account} value={r.account}>
                 {r.account}
+                {connection?.playground && ` · ${accountDescription(r)}`}
               </SelectItem>
             ))}
           </SelectContent>
@@ -318,7 +329,7 @@ export function JournalPage() {
             Back to the newest
           </Button>
         )}
-        {isLive && (
+        {isLive && !connection?.playground && (
           <Badge variant="outline" className="font-normal">
             {longPoll
               ? "waits for the next transaction (long poll, 25 s at a time)"
