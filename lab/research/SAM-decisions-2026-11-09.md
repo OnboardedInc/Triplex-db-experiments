@@ -1458,3 +1458,9 @@ Orchestrator's reading: no fixed starter type; every entity type in the playgrou
 ## 2026-12-04 16:54 EST: what the basic playground should show (verbatim)
 
 > I want the basic playground to show how you can recreate the core primitives of Onboarded but inside of this playground and then have policy changes drive real actions and be able to evaluate those policies, etc.
+
+## 2026-12-04 17:13 EST: policies produce answers automatically; tasks are not built in; policies can reject a save (verbatim)
+
+> How does it work if I create, let's say, a policy or a new subject that has attributes that apply to a policy? When that gets created does the policy automatically make tasks? Does it automatically evaluate or no? Just curious how it would work.
+
+> It isn't about creating so it isn't about tasks. We don't need to build tasks into the system. It's more that policies automatically create an answer, right? The policies are reevaluated automatically, which creates an answer and then based on that answer being created, there could be a policy that then creates a task. Does that make sense? And then we should also have a feature that, when I go to make a change to the database, we can have policies that can have a way to reject submissions. You can reject it at the edge so it doesn't get saved or you can allow it in and then the policies get applied automatically. Can you play this back to me a little bit more? I think we're getting close to the same page.
