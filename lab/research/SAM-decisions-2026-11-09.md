@@ -1434,3 +1434,11 @@ Orchestrator's reading (mine, to be confirmed by him): phases 1 (make today's pl
 > Yeah there we go. That's a lot closer. Can you do more mockups of the rest of the screen so I can see them?
 
 Orchestrator's reading: keep the current Console's visual components and layout (shadcn) exactly; change behaviour only. A click on a subject row opens a slide-over from the right, about 80% of the width, with tabs at the top, instead of a separate subject page. Mock up the remaining screens.
+
+## 2026-12-04 15:13 EST: Console mock-up round 4, feedback (verbatim, with three screenshots: the entity type list, the slide-over's Facts tab, the Both time axes tab)
+
+> This mockup's a lot better, but can we look up things like both time axes? That's not something that you would write. What's "answers"? That doesn't really make any sense. What's a journal? I guess the journal's more clear but the answers don't make any sense. You have to explain that better and both time axes is just very confusing.
+>
+> I think we need to think a lot about how the records don't say what kind of record it is. There's a record for Alder Ren and what does that mean? Shouldn't it say what type of record, like that's the employee record, right? I'm confused: what's Alder Ren? Why isn't that entity type? Why is it called subject? It doesn't make any sense. Shouldn't they be called employee or something? Does that make sense? But this round's a lot closer in the mockup.
+
+Orchestrator's reading: (1) the tab names "Both time axes" and "Answers" are rejected; plain names with a short explanation are needed; "Journal" is acceptable but needs explaining. This overrides the orchestrator's earlier recommendation to keep the docs' words as Console labels for those two. (2) Every record must show what type of record it is. (3) In the playground's data the main entity type should be a real-world type such as Employee, not "Subject". The earlier rule (2026-11-23) to write "subject" and not "person" for the unit the store holds facts about is read as still holding for the store's generic concept in docs; the question of the Console's wording is put back to Sam.
