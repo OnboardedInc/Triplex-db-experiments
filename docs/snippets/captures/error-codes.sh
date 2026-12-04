@@ -109,9 +109,7 @@ ask '"where":[{"attribute":":subject/role","op":"prefix","value":"Crew"}],"resul
 
 # Saves through the Console tools: which write tools take a command ID
 curl --silent http://127.0.0.1:4187/api/catalogue \
-  | jq -c '.tools[] | select(.changes) | {name, commandId: (.inputSchema.properties | has("commandId"))}'
-curl --silent http://127.0.0.1:4187/api/catalogue \
-  | jq -r '.tools[] | select(.name == "create_entity") | .inputSchema.properties.commandId.description'
+  | jq -c '.tools[] | select(.changes) | {name, expectedPosition: (.inputSchema.properties | has("expectedPosition")), commandId: (.inputSchema.properties | has("commandId"))}'
 
 # Errors from the SDK (in-memory store, no playground)
 pnpm -s exec tsx --tsconfig docs/snippets/tsconfig.json docs/snippets/guide/errors.ts

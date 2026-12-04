@@ -599,7 +599,7 @@ To check a fix, repeat the request on the printed address: for the API, `/health
 
 ### Changing Console tools from curl
 
-Seven of the Console's 27 tools change data, and over HTTP its server runs them only for a request whose `Origin` header names a loopback address on the Console's own port, such as `http://127.0.0.1:4187` (from `examples/demo-mcp/src/page.ts`, line 185). The Console's page in your browser sends that header with its requests and curl sends none, so the `tool` function gets a refusal before the tool reads its input:
+Nine of the Console's 29 tools change data, and over HTTP its server runs them only for a request whose `Origin` header names a loopback address on the Console's own port, such as `http://127.0.0.1:4187` (from `examples/demo-mcp/src/page.ts`, line 185). The Console's page in your browser sends that header with its requests and curl sends none, so the `tool` function gets a refusal before the tool reads its input:
 
 ```console
 $ tool save_facts '{}' | jq -c '.error'
@@ -620,7 +620,7 @@ $ curl --silent -H 'Origin: http://example.com' http://127.0.0.1:4187/api/catalo
 }
 ```
 
-Nothing was written in either case. To run a changing tool, use the Console page in your browser at the `Triplex Console:` address, or connect an MCP client to the Console's MCP server, which runs over stdio, does not go through this check, and offers all 27 tools as described in [The Console's MCP server](/console#the-console-s-mcp-server). The 20 tools that only read work from `tool` as they are; [Error codes](/error-codes#refusals-from-the-console-tools) lists the Console's other refusals.
+Nothing was written in either case. To run a changing tool, use the Console page in your browser at the `Triplex Console:` address, or connect an MCP client to the Console's MCP server, which runs over stdio, does not go through this check, and offers all 29 tools as described in [The Console's MCP server](/console#the-console-s-mcp-server). The 20 tools that only read work from `tool` as they are; [Error codes](/error-codes#refusals-from-the-console-tools) lists the Console's other refusals.
 
 ### A read past the latest position
 

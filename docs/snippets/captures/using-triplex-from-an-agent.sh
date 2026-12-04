@@ -28,9 +28,9 @@ tool change_feed '{"actor":"assistant","after":0,"limit":200}' | jq -c '{actor, 
 # The write warning in each description: the end of save_facts's description
 curl --silent http://127.0.0.1:4187/api/catalogue \
     | jq -r '.tools[] | select(.name == "save_facts") | .description | .[index("CHANGES"):]'
-# The write warning in each description: which of the seven changing tools carry it
+# The write warning in each description: which tools carry it and how each writer is annotated
 curl --silent http://127.0.0.1:4187/api/catalogue \
-    | jq -c '[.tools[] | select(.changes) | {name, warns: (.description | contains("CHANGES THE DATABASE"))}]'
+    | jq -c '[.tools[] | select(.changes) | {name, warns: (.description | contains("CHANGES THE DATABASE")), readOnlyHint: .annotations.readOnlyHint, destructiveHint: .annotations.destructiveHint}]'
 # Permission rules for the twenty read tools
 curl --silent http://127.0.0.1:4187/api/catalogue \
     | jq -c '[.tools[] | select(.changes | not) | "mcp__triplex-playground-console__\(.name)"]'

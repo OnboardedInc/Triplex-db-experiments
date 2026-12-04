@@ -135,9 +135,11 @@ export function playgroundToolExamples(connection: Connection): Record<string, E
       { entity, attribute: note },
     ),
     change_feed: example(
-      `Show the latest saves for ${account}.`,
+      `Show the first saves for ${account}.`,
       "Lists saves in position order, including what changed and who saved it. To recover a receipt, give its command ID and optionally its account.",
-      { account, limit: 5 },
+      // [DX-CON5] Why: start at the seeded saves so newer writes in other accounts cannot empty this page.
+      // Rejected: letting the sample start at the tail of the unfiltered database journal.
+      { account, after: 0, limit: 5 },
     ),
     evaluate_derivation: example(
       `Find the note for ${who} and show which fact it came from.`,
