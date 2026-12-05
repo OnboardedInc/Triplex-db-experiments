@@ -8882,3 +8882,9 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Running: DX-POL-S1 (stage 1 experiment: can one guarded expansion commit the record, its answers and a recoverable remainder exactly) and DX-GATE1 (development-loop gates runnable from the release tree). Both in worktrees of a clone of the private repository under the private project folder.
 - The experiments repository is to be deleted by Sam; a full mirror (364 refs) is in the private project folder's archive. This log and the decisions log move there before deletion.
 - Standing goal (Sam, 19:00): run the experiment, then write the development-loop plan, then iterate until built without hurting the ranked priorities too much.
+
+## 2026-12-05 08:58 EST: step 1 review follow-up 3 is FIT WITH CHANGES; quiet full check running
+
+- Step 1 (`exp/policy-s2-step1` `a402eb7`): reviewer DX-POL-S2R follow-up 3, read-only, says FIT WITH CHANGES. All 46 table rows checked against saved output; none writes to a policy-mode database from a 0.1.0 gateway. Two items before merge: (medium) a readiness refusal does not go through the ordered no-write refusal path, so a caller using caller-assigned record time can have its next ordered send queue behind a turn the gateway never took (source trace, no live occurrence); (low) the function digest cache marker omits the function ident.
+- Builder DX-POL-S2D resumed (resume 3, phase A) for edits only: sealed expectation, fix, unit tests, runner written but not run. No stacks or builds until the quiet run ends.
+- Quiet-machine full check of `main` against itself at tooling head `21d28a1` started 08:52 (DX-GATE1 resume 6). Step 2's rebase-and-fix round is held behind it and behind the final step 1 head.
