@@ -8915,3 +8915,10 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Step 1 reviewer DX-POL-S2R follow-up 7: FIT at `9ce42bb`. No option-off code or documentation blockers. Carried to step 2: named-claim receipt binding, recovery when a lost reply gives no policy signal, validator-level coverage. The read deadline test that failed once for the builder is unchanged from the merge base.
 - Tooling reviewer DX-GATE1R follow-up 3: FIT WITH CHANGES at `24674c3` (keep full suite names in test identity; tighten the rename rule; README limit). DX-GATE1 resume 13 fixes those, then runs the full check: base `b5896c4`, candidate `9ce42bb`, option off. This run decides the step 1 merge.
 - DX-POL-S2J launched (fresh id) in the step 2 worktree, edits only during the run: rebase onto `9ce42bb` on a new branch `exp/policy-s2-step2-r1`, sealed expectations, then fixes for the step 2 review's four remaining findings.
+
+## 2026-12-05 16:03 EST: tooling and step 1 merged to main of triplex-db
+
+- Tooling merged to `main` at `2e9436a` (reviewer FIT at `9dd4cf9`, follow-up 4; CI success 14:37).
+- Full check PASS, exit 0, 1 h 29 min 54 s: base `b5896c4`, candidate step 1 `9ce42bb` option off, tooling `9dd4cf9`. Workspace PASS (all base cases kept, 17 new tests, 46 skips each side); live PASS 57/57 per encoding; off-parity PASS zero differences; latency PASS nine gating metrics, zero of three advisory outside bars; 1,079 recorder samples, none malformed; 38 stacks cleaned.
+- Step 1 (stage 2, writer and version compatibility) merged to `main` at `5b76c29`, option off. CI running. First 0.1.1 policy code on `main`.
+- Step 2: DX-POL-S2J phase A done at `8f6652d` on `exp/policy-s2-step2-r1` (rebased onto `9ce42bb`; seals first; nothing run). Phase B started: runs, recovery budget fix, restart and successor cases. Open as stated by the builder: recovery budget, production worker restart, named-claim receipt binding.
