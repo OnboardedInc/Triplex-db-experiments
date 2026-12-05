@@ -8922,3 +8922,11 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Full check PASS, exit 0, 1 h 29 min 54 s: base `b5896c4`, candidate step 1 `9ce42bb` option off, tooling `9dd4cf9`. Workspace PASS (all base cases kept, 17 new tests, 46 skips each side); live PASS 57/57 per encoding; off-parity PASS zero differences; latency PASS nine gating metrics, zero of three advisory outside bars; 1,079 recorder samples, none malformed; 38 stacks cleaned.
 - Step 1 (stage 2, writer and version compatibility) merged to `main` at `5b76c29`, option off. CI running. First 0.1.1 policy code on `main`.
 - Step 2: DX-POL-S2J phase A done at `8f6652d` on `exp/policy-s2-step2-r1` (rebased onto `9ce42bb`; seals first; nothing run). Phase B started: runs, recovery budget fix, restart and successor cases. Open as stated by the builder: recovery budget, production worker restart, named-claim receipt binding.
+
+## 2026-12-05 18:05 EST: step 2 at 098998a in its full check; step 3 builder launched; server plan written
+
+- Step 1 merge CI success 16:08 (`5b76c29`).
+- Step 2 (DX-POL-S2J, `exp/policy-s2-step2-r1`): phase B `576f9db`: four sealed cases and negatives pass, 22 databases per encoding, recovery 2,613 bytes against 2,000 fixed to 848 inline plus four deferred units, restart and separately published successor pass. Reviewer DX-POL-S2F follow-up 2: FIT WITH CHANGES, product confirmed on original captures; group A in checkers only (native identity alterations accepted; missing peer accepted). Builder fixed at `098998a`: 30 altered comparisons refused, no product file changed.
+- Running: DX-GATE1 resume 14 full check (base `5b76c29`, candidate `098998a`, option off); DX-POL-S2F follow-up 3 read-only; DX-POL-S3A (step 3, the release subject route) phase A edits only on `exp/policy-s2-step3` from `098998a`.
+- DX-POL-SRV1 (design): `design/policies-0.1.1/SERVER-MEASUREMENT.md` at `e8ddb20`: one rental at end of stage 2, 14 to 20 billed hours, $15.26 to $24.80, hard cap $25, predictions fixed. Nothing rented. Needs Sam's approval when stage 2 is nearly done. First launch under id DX-SRV6 failed (id used 2026-12-01); corrected to Sam.
+- Six step 3 carried items recorded on the step 2 branch.
