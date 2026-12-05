@@ -1577,3 +1577,7 @@ Orchestrator's reading: automatic policy evaluation (answers produced when facts
 > Okay yeah, this makes sense to me. Sure, that all looks good to me.
 
 Approved by this message (the orchestrator's proposal of 18:43): two time types for values a policy reads (the existing instant; a new zoned date-time of wall-clock time plus an IANA zone name, RFC 9557 text form); no bare calendar dates; record time and valid time stay instants; calendar steps in a rule happen in a named zone (the policy's, a reachable record's, or the value's own), with the account's zone as the default; a zoned value without a zone is refused; "30 days" means calendar days in the zone; no business days or holidays in 0.1.1; no enforced limit on references, default 5, overridable, with path length and estimated reach reported at publish.
+
+## 2026-12-04 19:00 EST: standing goal for the policy work (verbatim, set with /goal)
+
+> Yeah when the design is ready to go, go and run your experiments and then iterate, iterate, iterate as best we can to build it. Don't stop trying to build this and iterating, kind of like how you're building the other thing. Once the experiment finishes create a plan for what the dev loop should be to hill climb towards this and then keep iterating until you build the things I need and it doesn't affect our key priorities too much.
