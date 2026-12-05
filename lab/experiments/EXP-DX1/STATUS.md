@@ -8909,3 +8909,9 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Tooling reviewer DX-GATE1R follow-up 2: FIT at `96519c4`. Recorder gaps closed; advisory save p90 ruling sound for the laptop; at +25 ms the tripwire fires in the two smaller bands but not in 26 to 50; save-tail regressions can pass and need the server.
 - Step 1 reviewer follow-up 6: FIT WITH CHANGES. Before merge: account-named command-only save can commit while its claim is reported taken; selection can admit a gateway with permission to turn on account IDs; coverage claim to be narrowed; retry guide; SDK helper private. Carried to step 2: broader receipt binding, live duplicate-delivery qualification, validator-level enumeration.
 - Started: DX-POL-S2D resume 7 (the first group); DX-GATE1 resume 12 (inventory rule: added passing tests are a listed note, removals and skip changes fail). From now the full run starts only after the step 1 reviewer says FIT, because a full run blocks the builder for 87 minutes.
+
+## 2026-12-05 14:27 EST: step 1 review FIT at 9ce42bb; deciding full check started; step 2 builder launched
+
+- Step 1 reviewer DX-POL-S2R follow-up 7: FIT at `9ce42bb`. No option-off code or documentation blockers. Carried to step 2: named-claim receipt binding, recovery when a lost reply gives no policy signal, validator-level coverage. The read deadline test that failed once for the builder is unchanged from the merge base.
+- Tooling reviewer DX-GATE1R follow-up 3: FIT WITH CHANGES at `24674c3` (keep full suite names in test identity; tighten the rename rule; README limit). DX-GATE1 resume 13 fixes those, then runs the full check: base `b5896c4`, candidate `9ce42bb`, option off. This run decides the step 1 merge.
+- DX-POL-S2J launched (fresh id) in the step 2 worktree, edits only during the run: rebase onto `9ce42bb` on a new branch `exp/policy-s2-step2-r1`, sealed expectations, then fixes for the step 2 review's four remaining findings.
