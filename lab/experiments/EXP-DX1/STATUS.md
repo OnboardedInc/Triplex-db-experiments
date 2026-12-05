@@ -8874,3 +8874,11 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Found on the way: Query's Pin on a past read did not keep the exact moment read in v0.1.0; fixed on this line.
 - Exported full check failed once on a 5-second timeout in `rowText.test.ts` while a builder was running on the Mac; passed on an unchanged retry; packages identical to the release.
 - DX-CON5 (create tools) NOT FIT with seven findings; fix round running. DX-CON6 mock-ups round 4 delivered (80 screens, subject slide-over).
+
+## 2026-12-04 19:12 EST: version 0.1.1 (policies evaluated by the database) begins; work moves to the triplex-db repository
+
+- Sam's decisions for 0.1.1 are in the decisions log (17:13 to 19:00 entries). Design: branch `design/policies-0.1.1` in the private repository, reviewed twice (FIT WITH CHANGES; all findings applied), head `a68016f6b`, with `STAGE-1.md`.
+- Create tools (DX-CON5) reviewed FIT at the fourth recheck and merged; private `main` at `b5896c4`, CI green.
+- Running: DX-POL-S1 (stage 1 experiment: can one guarded expansion commit the record, its answers and a recoverable remainder exactly) and DX-GATE1 (development-loop gates runnable from the release tree). Both in worktrees of a clone of the private repository under the private project folder.
+- The experiments repository is to be deleted by Sam; a full mirror (364 refs) is in the private project folder's archive. This log and the decisions log move there before deletion.
+- Standing goal (Sam, 19:00): run the experiment, then write the development-loop plan, then iterate until built without hurting the ranked priorities too much.
