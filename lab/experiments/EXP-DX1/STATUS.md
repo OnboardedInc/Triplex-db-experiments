@@ -8889,10 +8889,10 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Builder DX-POL-S2D resumed (resume 3, phase A) for edits only: sealed expectation, fix, unit tests, runner written but not run. No stacks or builds until the quiet run ends.
 - Quiet-machine full check of `main` against itself at tooling head `21d28a1` started 08:52 (DX-GATE1 resume 6). Step 2's rebase-and-fix round is held behind it and behind the final step 1 head.
 
-## 2026-12-05 10:57 EST: quiet full check result; latency at nine blocks; step 1 at f29561b; first candidate run started
+## 2026-12-05 10:55 EST: quiet full check result; latency at nine blocks; step 1 at f29561b; first candidate run started
 
 - Full check `main` against itself (tooling `21d28a1`, 70 min 28 s): workspace PASS, live PASS 57/57 per encoding, off-parity PASS zero differences, latency INCONCLUSIVE at three blocks (save p90, 26 to 50 facts, control noise 20.146 ms against 20 ms), overall DISTURBED from one malformed Docker sample (tooling fault).
 - Tooling `a9e17bb`: recorder re-samples once after a malformed sample; latency default nine blocks, bars unchanged. Nine-block main/main: PASS 12 of 12, 23 min 53 s, save p90 noise 11.796 ms. Replay: +10 ms fails save p50 and both pinned-read percentiles; +5 ms fails pinned-read p50; save p90 not detected at either offset on this machine.
 - Tooling reviewer DX-GATE1R: FIT WITH CHANGES. Two recorder gaps (a clean re-sample can hide a CPU-limit breach; can absorb a completed build into the baseline). No further main/main run required; a fresh four-phase PASS with a real candidate is required before a merge.
 - Step 1: follow-up 4 FIT WITH CHANGES (duplicate delivery could get a definitive 409 while the first commits). Builder fixed at `f29561b`: conflicting duplicate gets 503 OutcomeUnknown; ordering suite 10 tests 148 assertions; selector 17 tests 107 assertions; sealed live case matches in both encodings.
-- Started 10:56: DX-GATE1 resume 9 (fix the two recorder gaps, then full check base `b5896c4`, candidate `f29561b`, option off); DX-POL-S2R follow-up 5, read-only. Orchestrator's choice to run the candidate before the review returns: saves a round if the review is clean; rerun if it is not.
+- Started 10:55: DX-GATE1 resume 9 (fix the two recorder gaps, then full check base `b5896c4`, candidate `f29561b`, option off); DX-POL-S2R follow-up 5, read-only. Orchestrator's choice to run the candidate before the review returns: saves a round if the review is clean; rerun if it is not.
