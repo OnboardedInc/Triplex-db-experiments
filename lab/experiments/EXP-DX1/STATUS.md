@@ -8955,3 +8955,11 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - DX-POL-S3R recheck ended after four minutes with Codex's content filter (seventh run ended this way in the policy work). No verdict. Relaunched as a fresh reviewer DX-POL-S3S with a self-contained, plainly worded brief, at `35a0919`.
 - DX-POL-S3A resume 4 started: batch the provenance lookup at the pinned cut, seals first, counts per invocation; run the compatibility runner.
 - Step 4 (DX-POL-S4A, `dce7c78`) still held.
+
+## 2026-12-06 05:21 EST: step 3 at 144ab6c; recheck and full check running
+
+- Second reviewer DX-POL-S3S at `35a0919`: NOT FIT. (1) lookups grow with rows (fixed meanwhile at `d22ef99`: one provenance index access per invocation, zero with the option off); (2) the shared kernel accepted six kinds of wrong content under a fresh seal (extra native operation, submitted clock, receipt counts, ordered-ID markers, counters); (3, source) a selected reference save can wait in the ordered queue after its last readiness verification.
+- Builder `9e8e8b4`: all 19 shapes refused under the original and a fresh seal except two documented accepted shapes; turn-time re-verification with a native ordered fixture.
+- Step 1's ordering suite then failed (241 failures, 23 errors). Orchestrator's rulings: fixture-only repair of the placeholder connection (`2ed1324`, 62 of 66 rows pass); three expectations asserting a native write after readiness or writer format changed before the turn superseded by a dated supplement beside the byte-identical seal; one row a fixture fault, passes unmodified after a fixture-only fix; one product fault found by the old suite (a writer-format refusal at the turn left the lane behind and the successor got CommitOrderGap), fixed by class.
+- Builder final `144ab6c`: ordering suite 12 tests, 1,266 assertions, zero failures; 42 step 3 cases; kernel tests; `pnpm check`; option off 57/57 per encoding; off-parity zero differences against `01d93f8`.
+- Running: DX-POL-S3S follow-up 1 (read-only, judges the rulings); DX-GATE1 resume 15 full check base `01d93f8`, candidate `144ab6c`, option off. Started before the review verdict because the builder is idle and the machine is free; rerun if the review requires product changes.
