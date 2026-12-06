@@ -8930,3 +8930,11 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Running: DX-GATE1 resume 14 full check (base `5b76c29`, candidate `098998a`, option off); DX-POL-S2F follow-up 3 read-only; DX-POL-S3A (step 3, the release subject route) phase A edits only on `exp/policy-s2-step3` from `098998a`.
 - DX-POL-SRV1 (design): `design/policies-0.1.1/SERVER-MEASUREMENT.md` at `e8ddb20`: one rental at end of stage 2, 14 to 20 billed hours, $15.26 to $24.80, hard cap $25, predictions fixed. Nothing rented. Needs Sam's approval when stage 2 is nearly done. First launch under id DX-SRV6 failed (id used 2026-12-01); corrected to Sam.
 - Six step 3 carried items recorded on the step 2 branch.
+
+## 2026-12-05 19:51 EST: step 2 merged to main of triplex-db (option off)
+
+- Full check PASS, exit 0, 1 h 30 min 21 s: base `5b76c29`, candidate step 2 `098998a` option off. Workspace 1,213 each side; live 57/57 per encoding; off-parity zero differences; latency nine gating metrics pass; 1,084 recorder samples, one malformed and recovered on retry.
+- Checker rounds after `098998a` (experiments only): reviewer follow-up 3 accepted three of seven new alterations; builder added cut chaining, per-page native position, fixture-derived row sets, and a single-alteration sweep (4,750 refused, 16 allowlisted reorderings accepted, zero off the allowlist; the first sweep found one accepted writer PID change, fixed). Head `18eac6f`.
+- Reviewer DX-POL-S2F follow-up 4: FIT. Agrees to carry the four-phase receipt for `098998a` to `18eac6f` (differs only under `experiments/`; `pnpm check` passed), with final-head CI as a condition. Group B for step 3: a consistently changed run label and operation bypasses the archived witness (pin the run for archive replay; independent run receipt for fresh evidence); the sweep omits some fields the checker reads.
+- Merged to `main` at `01d93f8`. CI running.
+- Step 3 (DX-POL-S3A): phase A at `b06ecf7`; phase B (runs) started 19:38.
