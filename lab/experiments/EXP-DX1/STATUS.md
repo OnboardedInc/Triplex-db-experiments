@@ -8947,3 +8947,11 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Orchestrator's decision: third step whose checker accepted altered evidence. One shared verification kernel for stage 2 (`experiments/policy-verify/`): run binding by an independent sealed witness, native datoms over projections, route proof bound to the installed function and actual arguments, both peers independently, field-list-generated alteration sweep. Step 3 moves onto it; later steps use it. DX-POL-S3A resumed (resume 2) with this and items 3 to 5.
 - Step 4 builder DX-POL-S4A phase A at `dce7c78` (edits only, nothing run). Held: its phase B waits for step 3's final head and the kernel.
 - Item 3 is a fault in option-on behaviour already on `main` (off by default; policy mode is not selectable in production). Recorded; fixed in step 3.
+
+## 2026-12-06 00:49 EST: step 3 at 35a0919; first reviewer's recheck ended by Codex's filter; second reviewer launched
+
+- DX-POL-S3A resume 2 (`8a9f97b`): shared verification kernel `experiments/policy-verify/`; 34 live cases match; all 40 reviewer alterations refused; scope-wide Datalog uses the business predicate, both held save orders match; readiness refresh on the reference route: zero appends after a checkpoint change, one when it held; option off 57/57 per encoding, zero parity differences against `01d93f8`.
+- DX-POL-S3A resume 3 (`35a0919`): 21 sealed cases match in both encodings including four route boundaries and the natural text-map fallback; detached receipts for older captures; no production change. Open: a selected scope-wide read makes four provenance lookups for two returned rows against zero on the release; one compatibility runner syntax-checked only.
+- DX-POL-S3R recheck ended after four minutes with Codex's content filter (seventh run ended this way in the policy work). No verdict. Relaunched as a fresh reviewer DX-POL-S3S with a self-contained, plainly worded brief, at `35a0919`.
+- DX-POL-S3A resume 4 started: batch the provenance lookup at the pinned cut, seals first, counts per invocation; run the compatibility runner.
+- Step 4 (DX-POL-S4A, `dce7c78`) still held.
