@@ -9002,3 +9002,10 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Merged to `main` at `dc03816`. CI running.
 - Follow-up branch `exp/policy-s2-step3b` (`3799bcc`, phase A edits): checker relations, three caller outcomes, sync out of the lane monitor, test files out of the deployment fingerprint. Phase B (runs) started.
 - Step 4: `exp/policy-s2-step4-r1` at `a648edc` (addendum plan, seals, edits; nothing run); split into 4a (ownership records, heads, business witnesses) and 4b (scoped serial guards, interval history, projections) accepted. Waits for the stack.
+
+## 2026-12-07 17:08 EST: step 3 merge CI green; follow-up branch review NOT FIT; step 4a running
+
+- Step 3 merge `dc03816`: CI success 15:10.
+- Follow-up branch `exp/policy-s2-step3b-r1` at `539f2bd` (builder: all cases and option-off checks pass). Codex reviewer DX-POL-S3BR completed in 10 minutes: NOT FIT. Reproduced with focused tests: (A1) a buffered successor is told to resend from a sequence a stalled owner still holds; (A2) a duplicate of an in-flight operation gets a definite "not submitted" reply; (A3) a committed save with no command claim leaves an ambiguous lane suspended (indexed by the first claim only); (A4) the HTTP layer drops the submission boundary on a peer open failure and in the removal route's SQLException catch. (A5) the fault verifier takes expectations from its own control: 14 of 28 fresh-sealed modified records accepted. (A6) test files still ship in the image; a third test fixture is still hashed; `TX2_COMMIT_ORDER_GAP_MS` not in the deployment settings.
+- Orchestrator's instruction: a state table for the ordered lane and caller outcomes (states by events, with reply, next sequence, native submissions, successor result per cell and five invariants), committed before product edits, with tests generated per cell. DX-POL-S3A resume 14, edits and focused suites only (step 4a holds the stack).
+- Step 4a (DX-POL-S4A phase B) running on the stack: ownership records, one current answer per key, the business-only guard; cost seals growing unrelated data at 0, 64, 10,000.
