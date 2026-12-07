@@ -1581,3 +1581,9 @@ Approved by this message (the orchestrator's proposal of 18:43): two time types 
 ## 2026-12-04 19:00 EST: standing goal for the policy work (verbatim, set with /goal)
 
 > Yeah when the design is ready to go, go and run your experiments and then iterate, iterate, iterate as best we can to build it. Don't stop trying to build this and iterating, kind of like how you're building the other thing. Once the experiment finishes create a plan for what the dev loop should be to hill climb towards this and then keep iterating until you build the things I need and it doesn't affect our key priorities too much.
+
+## 2026-12-07 09:30 EST: resume after a sign-in lapse (verbatim)
+
+> continue
+
+Context: the session had been stopped since 2026-12-06 08:17 EST (the sign-in lapsed; Sam signed in again). No agent ran in between. Not an answer to any open question (Opus fallback, the laptop latency ruling, the limited first profile, the server rental).
