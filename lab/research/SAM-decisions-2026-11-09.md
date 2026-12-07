@@ -1587,3 +1587,9 @@ Approved by this message (the orchestrator's proposal of 18:43): two time types 
 > continue
 
 Context: the session had been stopped since 2026-12-06 08:17 EST (the sign-in lapsed; Sam signed in again). No agent ran in between. Not an answer to any open question (Opus fallback, the laptop latency ruling, the limited first profile, the server rental).
+
+## 2026-12-07 09:31 EST: Opus allowed as a fallback reviewer (verbatim)
+
+> Yes you can use Opus as a fallback reviewer after the other one fails. Use Opus on extra high to do it.
+
+Answers the question first asked 2026-12-05 08:10 EST. Reading (orchestrator's): Codex stays the first choice for every role; when a Codex reviewer's run fails (for example ended by its content filter), an Opus reviewer at extra high effort may take that review. Reviewers only; builders stay Codex.
