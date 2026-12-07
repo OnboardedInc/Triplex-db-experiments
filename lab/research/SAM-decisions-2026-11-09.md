@@ -1593,3 +1593,16 @@ Context: the session had been stopped since 2026-12-06 08:17 EST (the sign-in la
 > Yes you can use Opus as a fallback reviewer after the other one fails. Use Opus on extra high to do it.
 
 Answers the question first asked 2026-12-05 08:10 EST. Reading (orchestrator's): Codex stays the first choice for every role; when a Codex reviewer's run fails (for example ended by its content filter), an Opus reviewer at extra high effort may take that review. Reviewers only; builders stay Codex.
+
+## 2026-12-07 12:26 EST: ordinary reads hide policy answers; one current answer per key (verbatim)
+
+Sam pasted back the orchestrator's message of 10:03 EST (the table "Should ordinary reads show policy answers?", the cost of deciding the other way, and "The main design decision: one current answer per key" with its limit) and wrote:
+
+> I agree with all this, lets go do this as part of this work
+
+Decided by this message:
+1. Every ordinary read (read, history, queries, reach, find, batch reads) returns business facts only. A policy change never adds a result, changes a count, uses a page slot or invalidates a business read.
+2. Explicit answer reads are "stored" (the default) and "evaluated".
+3. Replica pages and the change feed carry business rows plus stored answers, so an offline copy can rebuild the stored answers.
+4. One current answer per key: each answer is keyed by account, policy and record; the key holds exactly one pointer to the current answer, replaced in the same commit; past answers are history under the key, away from the record's own rows; no future dated periods. Limit: a current read of a record and the save's safety check read zero superseded answer rows, whether the record has had 0, 64 or 10,000 answer changes.
+5. This is done as part of the 0.1.1 policy work now (design addendum `STAGE-2-ADDENDUM-1.md` at `4508275`, step 4).
