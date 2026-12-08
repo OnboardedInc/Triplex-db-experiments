@@ -1606,3 +1606,9 @@ Decided by this message:
 3. Replica pages and the change feed carry business rows plus stored answers, so an offline copy can rebuild the stored answers.
 4. One current answer per key: each answer is keyed by account, policy and record; the key holds exactly one pointer to the current answer, replaced in the same commit; past answers are history under the key, away from the record's own rows; no future dated periods. Limit: a current read of a record and the save's safety check read zero superseded answer rows, whether the record has had 0, 64 or 10,000 answer changes.
 5. This is done as part of the 0.1.1 policy work now (design addendum `STAGE-2-ADDENDUM-1.md` at `4508275`, step 4).
+
+## 2026-12-07 19:44 EST: asks what is waiting on him (verbatim)
+
+> Explain more clearly what you're waiting on me for. with examples
+
+No decision in this message. The orchestrator answered with the four open items and an example for each.
