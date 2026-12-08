@@ -1612,3 +1612,9 @@ Decided by this message:
 > Explain more clearly what you're waiting on me for. with examples
 
 No decision in this message. The orchestrator answered with the four open items and an example for each.
+
+## 2026-12-07 19:45 EST: question about created, record and valid time in other databases (verbatim)
+
+> Do some databases then keep a created time, a recorded time or a record time, and a valid time? Do they usually do all three?
+
+No decision in this message. Answered from general knowledge, marked as not looked up.
