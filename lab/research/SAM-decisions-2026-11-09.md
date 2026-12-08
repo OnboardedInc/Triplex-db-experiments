@@ -1646,3 +1646,9 @@ Decided by this message:
 > Yes keep all the answers and everyone. Keep everything.
 
 Decided: in 0.1.1 the database keeps every past answer; no expiry or trimming of answer history. ("and everyone" read as dictation for "every one".) With the messages of 2026-12-07 and 2026-12-08 this closes addendum 2's three owner questions: no migration path for 0.1.0 databases; caller-set time imports only before a database opens; full answer history kept.
+
+## 2026-12-08 14:43 EST: asks for a full readout (verbatim)
+
+> How are things going? How close are we to 0.1.1? Give me a full readout.
+
+No decision in this message. Answered with what is merged, what is in progress, what has not started, and the measured pace; no completion date given.
