@@ -1618,3 +1618,16 @@ No decision in this message. The orchestrator answered with the four open items 
 > Do some databases then keep a created time, a recorded time or a record time, and a valid time? Do they usually do all three?
 
 No decision in this message. Answered from general knowledge, marked as not looked up.
+
+## 2026-12-07 19:49 EST: policies always on; caller-set record time only for imports; latency ruling agreed; server run later (verbatim)
+
+> - For question 2 yeah, I agree with what you ruled. I think all databases should have policies on at all times. I don't get why you would maybe not have policies on. The whole point is that we have policies. If we didn't have policies I wouldn't even build this thing, really, so just pauses are always on. I guess I'm confused when they would be off for number 3.
+> - 4: yeah let's wait on what we want to test until later. Let's keep going without it. Okay well, let's let the caller set the time but only for imports. Yeah we should follow what Atomic does for now. Maybe we put this as future work to maybe switch to the 3 times in the future.
+> - Also have we been working on making fewer things have to be stored per answer and stuff? How's that going?
+
+Decided by this message (orchestrator's reading; "pauses" read as "policies", "Atomic" read as "Datomic", both dictation):
+1. Question 2 (laptop latency): agreed. Save p90 is shown but does not decide a merge on the Mac.
+2. **Every database has policies on at all times.** There is no product mode without policies. (The build's off-by-default option is a development safety device only; what it becomes at release, and what happens to in-place switch-over of a 0.1.0 database, is to be proposed back to Sam.)
+3. Question 4 (server rental): not now; keep going without it; decide what to test later.
+4. Question 1 (record time): ordinary saves get record time from the server. A caller may set record time only for imports, following Datomic's rule for imports for now. Future work, not now: consider moving to three times.
+5. Open question from Sam: is work under way to store fewer things per answer, and how is it going. Answered honestly: reads no longer pay for old answers (step 4a, unreviewed); the number of rows stored per answer change has not been reduced yet; a design task is started.
