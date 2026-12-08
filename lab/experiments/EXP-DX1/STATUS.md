@@ -9104,3 +9104,12 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Orchestrator's ruling: correct the ceiling by dated supplement only if the four are attributed as point lookups required by the reviewed held-read and handle rule; otherwise a finding.
 - DX-POL-S4B resume 11 at `4f7602e` (production diff from `cf0f2fa` empty): four fixed lookups attributed; the sixth retirement-marker visit comes from the held assertion-ID lookup, the exact-membership guard visits zero; corrected gate passes all 24 cells; the legacy held fixture and the three outstanding step 2 runs pass in both encodings (64 case captures verified); definition pins bound by supplement; formatter passes.
 - DX-GATE1 resume 18: full check base `b703c15`, candidate `4f7602e`, option off.
+
+## 2026-12-08 15:55 EST: step 4a latency could not run in the daytime; outcomes builder resumed
+
+- **Step 4a full check (DX-GATE1 resume 18), `4f7602e` against `b703c15`, option off:** workspace PASS, live PASS, off-parity PASS, latency INCONCLUSIVE, overall DISTURBED. Sam's playground containers reached 135.82% Docker CPU during the latency blocks.
+- **Latency-only rerun (resume 19):** BUSY, exit 3, on the first preflight and three rechecks. Playground idle (0.59 to 4.32%). Host CPU 87.50 to 93.62%, limit 85%. No latency block started.
+- **Cause read from `ps` at 15:54:** the lab VM holds about 664% of 1,200% (8 cores under `nohlt`, by design), this session about 104%, then WindowServer, Granola and Chrome at 12 to 41% each. Daytime desktop use puts the host over the limit. Nothing of Sam's was closed.
+- **Decision:** latency reruns after 19:00 in the nightly window. Step 4a merges on a PASS.
+- **Meanwhile:** DX-POL-S3D resumed on `exp/policy-s2-step3c-r1` (`dba2e68`) for the remaining live cases (prompt `CODEX-POL-S3D-resume-live2.md`), with the step 2 definition-pin ruling (dated supplement, deliberate changes only) and a required pause from 19:00 (files `PAUSED` / `RESUME` in its evidence folder).
+- **Moved:** the SDK restart on `SnapshotExpired` goes to step 4b, because the handle rule it answers is on the step 4a branch.
