@@ -9071,3 +9071,9 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Orchestrator formatted that one file (`dc903f1`; the only change since the reviewed `8d8a274` is that notes file) and merged to `main` at `b703c15`, on the precedent of step 2 (a later commit differing only outside product code, with CI as the final gate). CI running.
 - DX-POL-S4R follow-up 1 at `5c70023`: NOT FIT. A1 (replicas) and A2 (ownership, cross-account links) resolved. Remaining: a held stored-answer read not invalidated by an answer-only append (high); a one-row history page visiting 1 then 15 datoms (high); two new read endpoints returning 409 instead of the release 404 with the option off (medium, the first option-off difference found on any branch); the detached whole-append comparison accepting inconsistent cut, head and native clock records (high). Carried by agreement: staged Datalog, find growth coverage, independent SQL cost measurement.
 - DX-POL-S4B phase A at `c1760a8`: all four fixed in focused tests (656 assertions; 15 Node tests). Phase B started: rebase onto `b703c15` as `exp/policy-s2-step4a-r1`, live receipts, cost arms, off-mode additions to the parity tape, full gates.
+
+## 2026-12-08 08:35 EST: Sam closes addendum 2's three questions
+
+- No migration path for 0.1.0 databases (moved by hand when needed; nothing prescribed). Caller-set record time for imports only, before a database opens for ordinary saves. Keep every past answer in 0.1.1.
+- Consequences: step 7 is creation of a policy-enabled database (no in-place switch, no write pause, no export tool); step 1's writer fence from first open stays; the import route is a step 5 deliverable; no answer-history expiry.
+- Step 3 follow-up merge `b703c15`: CI success 07:04. Step 4a phase B (DX-POL-S4B) running on the stack.

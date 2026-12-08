@@ -1640,3 +1640,9 @@ Decided by this message:
 1. A 0.1.0 database needs no migration path to 0.1.1. No prescribed upgrade or export-and-reload procedure has to exist; old test and playground data is moved by hand when needed. (So stage 2's step 7 is not an in-place switch and not a supported reload tool: a 0.1.1 database is created with policies.)
 2. Caller-set record time is allowed for imports only, and only before a database opens for ordinary saves (the orchestrator's recommendation, accepted).
 3. He asks what the third question was. It is: keep every past answer in 0.1.1, or trim old answer history after a period. Recommendation: keep everything in 0.1.1. Not yet answered.
+
+## 2026-12-08 08:35 EST: keep every past answer (verbatim)
+
+> Yes keep all the answers and everyone. Keep everything.
+
+Decided: in 0.1.1 the database keeps every past answer; no expiry or trimming of answer history. ("and everyone" read as dictation for "every one".) With the messages of 2026-12-07 and 2026-12-08 this closes addendum 2's three owner questions: no migration path for 0.1.0 databases; caller-set time imports only before a database opens; full answer history kept.
