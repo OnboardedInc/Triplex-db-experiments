@@ -1631,3 +1631,12 @@ Decided by this message (orchestrator's reading; "pauses" read as "policies", "A
 3. Question 4 (server rental): not now; keep going without it; decide what to test later.
 4. Question 1 (record time): ordinary saves get record time from the server. A caller may set record time only for imports, following Datomic's rule for imports for now. Future work, not now: consider moving to three times.
 5. Open question from Sam: is work under way to store fewer things per answer, and how is it going. Answered honestly: reads no longer pay for old answers (step 4a, unreviewed); the number of rows stored per answer change has not been reduced yet; a design task is started.
+
+## 2026-12-08 08:33 EST: no migration path for 0.1.0 databases; imports with caller-set time only before a database opens (verbatim)
+
+> 0.1.0 databases need no migration path for 0.1.0, just do it manually as you need, no prescribed way needs to exist. caller-set time imports only before a database opens I'll take yor rec whatever it is, and then waht is the third qusetion?
+
+Decided by this message:
+1. A 0.1.0 database needs no migration path to 0.1.1. No prescribed upgrade or export-and-reload procedure has to exist; old test and playground data is moved by hand when needed. (So stage 2's step 7 is not an in-place switch and not a supported reload tool: a 0.1.1 database is created with policies.)
+2. Caller-set record time is allowed for imports only, and only before a database opens for ordinary saves (the orchestrator's recommendation, accepted).
+3. He asks what the third question was. It is: keep every past answer in 0.1.1, or trim old answer history after a period. Recommendation: keep everything in 0.1.1. Not yet answered.
