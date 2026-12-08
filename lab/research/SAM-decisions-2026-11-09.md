@@ -1652,3 +1652,32 @@ Decided: in 0.1.1 the database keeps every past answer; no expiry or trimming of
 > How are things going? How close are we to 0.1.1? Give me a full readout.
 
 No decision in this message. Answered with what is merged, what is in progress, what has not started, and the measured pace; no completion date given.
+
+## 2026-12-08 about 16:25 EST: build in parallel, spike ahead, faster check, Opus builders, end to end first (verbatim)
+
+> Why are we building them serially? Can we build in more parallel to tackle 5, 6, and 7 faster or something? Or can we run spikes on them so that we know how to do it later even if we don't commit them immediately?  Can we just do some spikes and figure out what to do and then commit them to a private scratch repository so that they don't just sit on my computer? Then we can reread them later. A private scratch repository for working on Triplex DB that's still in the Onboarded org though.  A full check takes 90 minutes. Can we do more work before writing the full check or can we split up the full check into smaller pieces or something? Why don't we stop using Codex to do building for now? Let's switch to use
+>
+> (pasted) Claude, using Opus for now. That would probably be better so we don't get cut off by the Codex-like filter and then just use Codex to do the reviewing instead. Explain to me how you're going to do that. That'd be good.
+>
+> We should make the 90 minutes go faster for the full check or create a subset of that check to make sure that we can move quicker because an hour and a half is way too slow for testing. We need to figure that out.
+>
+> I'd rather get the whole thing working end to end and then go back and optimize what needs to be done, rather than build each piece, optimize it, build the piece, optimize. I'd rather just get the whole stages 1 to 6 done and working end to end, or 1 to 5 working end to end, and then start to optimize, optimize, optimize, and fix things up.
+>
+> Getting the code down is the most important thing. Latitude is down by the way so we can't run things on top of Latitude SH right now, I don't think.
+>
+> Yeah you can keep doing design reviews and spikes in the background over and over again even if we still have to run and build things in serial onto the main thing. Actually let's make a plan for the dev loop: how you're going to implement a development loop to get 0.1.1 done by building in parallel, designing and spiking ahead of what you need to do, etc., and making tests go faster, etc.
+>
+> Let's make the plan for implementing the development loop for getting the six stages of 0.1.1 done as fast as possible. Once that plan is done we will implement the plan, which will then build and run the development loop. We can do some brainstorming as part of you building the plan first to make sure that you have all your questions answered so that they can go into the dev loop itself (like the plan for the dev loop itself).
+
+Answers Sam chose in the planning questions that followed (his selections, option labels verbatim):
+
+- Merge check: "Fast check, full nightly (Recommended)".
+- Policies-off switch: "Drop it, build policies-on (Recommended)".
+- What stops blocking a merge until the optimise pass: "Latency limits" only (cost-growth tests, storage per answer limits and review before merge were offered and not selected, so they still block).
+- Finish line for "working end to end": "Authored rules in the playground (Recommended)".
+- Scratch location for spikes: "A scratch branch area in triplex-db" (branches `spike/...` in private OnboardedInc/triplex-db; no new repository).
+- Roles that move to Opus besides builders: "Spikes, Second reviewer when Codex is cut off, Check runner" (designers were offered and not selected, so designers stay Codex).
+- Agents at once: "Ten in total".
+- In-flight Codex builder and designer: "Let both finish (Recommended)".
+
+Sam then approved the plan "the development loop that gets Triplex 0.1.1 (policies) working end to end as fast as possible" (copy in the private archive as DEV-LOOP-PLAN-2026-12-08.md).

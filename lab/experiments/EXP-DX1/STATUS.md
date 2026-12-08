@@ -9113,3 +9113,9 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Decision:** latency reruns after 19:00 in the nightly window. Step 4a merges on a PASS.
 - **Meanwhile:** DX-POL-S3D resumed on `exp/policy-s2-step3c-r1` (`dba2e68`) for the remaining live cases (prompt `CODEX-POL-S3D-resume-live2.md`), with the step 2 definition-pin ruling (dated supplement, deliberate changes only) and a required pause from 19:00 (files `PAUSED` / `RESUME` in its evidence folder).
 - **Moved:** the SDK restart on `SnapshotExpired` goes to step 4b, because the handle rule it answers is on the step 4a branch.
+
+## 2026-12-08 17:11 EST: new development loop approved by Sam
+
+- **Decisions:** fast check per merge, full check nightly; policies-off comparison dropped, 0.1.1 built with policies on; latency does not block until the optimise pass; builders, spikes and the check runner move to Claude Opus, Codex reviews and designs; ten agents at once; spikes on `spike/...` branches in triplex-db; finish line is authored rules in the Onboarded playground.
+- **Rule language design:** first draft `d6637e2` reviewed NOT FIT (28 findings, nine serious); designer's revision finished during planning and awaits recheck.
+- **Consequences applied now:** the 19:04 latency run and the outcomes builder's pause are cancelled; step 4a merges on its existing evidence (review fit, workspace pass, live 57 of 57).
