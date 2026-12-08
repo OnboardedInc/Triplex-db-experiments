@@ -9119,3 +9119,11 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Decisions:** fast check per merge, full check nightly; policies-off comparison dropped, 0.1.1 built with policies on; latency does not block until the optimise pass; builders, spikes and the check runner move to Claude Opus, Codex reviews and designs; ten agents at once; spikes on `spike/...` branches in triplex-db; finish line is authored rules in the Onboarded playground.
 - **Rule language design:** first draft `d6637e2` reviewed NOT FIT (28 findings, nine serious); designer's revision finished during planning and awaits recheck.
 - **Consequences applied now:** the 19:04 latency run and the outcomes builder's pause are cancelled; step 4a merges on its existing evidence (review fit, workspace pass, live 57 of 57).
+
+## 2026-12-08 17:45 EST: first evening of the new loop
+
+- **Merged:** step 4a on `main` (`ad7a349`), CI green 17:17.
+- **Rule language design:** FIT TO BUILD FROM at `1c9bf38` after three revisions and three rechecks by DX-POL-D6R (28 + 10 + 6 findings; open: J1 and J2 before slice 7, J3 before slice 11). Four owner questions pending.
+- **Dev loop document** on the design branch corrected after review: one mode for 0.1.1, certified set by test identity, latency never pauses merges.
+- **Spikes back:** step 6 removal (`spike/step6-removal-compact`: removal cannot run with policies on today, three refusals; nothing derived needs erasing under release rules; owner question on withdrawing answers) and step 5 remainder (`spike/step5-apply-remainder`: cause record 5 datoms, coverage rule is necessary, page re-read not bounded yet).
+- **Running:** Opus check runner, builders 4b, zoned date-time, playground; spikes rule evaluator, clock, answer reads; Codex outcomes builder.
