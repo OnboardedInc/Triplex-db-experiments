@@ -9077,3 +9077,8 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - No migration path for 0.1.0 databases (moved by hand when needed; nothing prescribed). Caller-set record time for imports only, before a database opens for ordinary saves. Keep every past answer in 0.1.1.
 - Consequences: step 7 is creation of a policy-enabled database (no in-place switch, no write pause, no export tool); step 1's writer fence from first open stays; the import route is a step 5 deliverable; no answer-history expiry.
 - Step 3 follow-up merge `b703c15`: CI success 07:04. Step 4a phase B (DX-POL-S4B) running on the stack.
+
+## 2026-12-08 10:08 EST: step 4a one item left; outcomes builder cut off by the filter and replaced
+
+- DX-POL-S4B `exp/policy-s2-step4a-r1` `bd0ea55` (rebased on `b703c15`): recheck fixes pass live; six outdated assertions superseded by dated supplement (ruling: owner's decision of 2026-12-07 and review item A1). DX-POL-S4R follow-up 2: NOT FIT for one item: a save commits using a held exact replay read after the business assertion it read appeared or was retired (the guard for that dependency checks only compact policy rows). All else closed. DX-POL-S4B resume 7: a table of every held-read route, each row kind it can return, its witness and the guard's recheck; tests generated from the table; edits and in-process tests.
+- DX-POL-S3A: rebased the outcomes branch to `exp/policy-s2-step3c-r1` `14d57a7`; stopped once on a misread container rule (clarified: own containers on the lab socket are authorised by rule 4); then its session was ended by Codex's filter at 10:07 (tenth such end), leaving four containers, which the orchestrator removed. Fresh builder DX-POL-S3D launched with a self-contained brief for the live phase.
