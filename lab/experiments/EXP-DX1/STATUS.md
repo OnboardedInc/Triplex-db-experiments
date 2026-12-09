@@ -9144,3 +9144,8 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Check tooling final confirmation at `54d78e5`: NOT FIT, two blockers left (a timing repeat can hide a correctness failure in the same test case; the certification importer accepts reused work as a timing repeat). Sent back to the tooling builder. Clean-base rule, base scoreboard floor, step checks, 4a cost check and 119 units confirmed.
 - Compound saves design revision 3 at `954a488`; reviewer recheck 3 started.
 - Step 4b builder waiting on its randomised tape reruns. Disk 23 GiB free.
+
+## 2026-12-08 22:04 EST
+
+- Compound saves design: reviewer recheck 3 FIT TO BUILD FROM at `954a488`; its one C finding (rule language wording about two spellings) fixed at `7b7d005`. One owner question left: refuse a row stamped outside its save span (tests 25 to 29).
+- Step 4b at `9f03ff4`: A1, A2, B1 fixed; A3 fixed by storing the full live-ID list per version, which makes save bytes grow with live rows (503 / 2,359 / 29,503). Orchestrator ruling: not accepted, build a chunked list (chunks of at most 64 IDs plus a directory); also fix the ownership cost check failure and pin a cleaned guard form.
