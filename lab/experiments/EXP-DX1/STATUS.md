@@ -9127,3 +9127,14 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Dev loop document** on the design branch corrected after review: one mode for 0.1.1, certified set by test identity, latency never pauses merges.
 - **Spikes back:** step 6 removal (`spike/step6-removal-compact`: removal cannot run with policies on today, three refusals; nothing derived needs erasing under release rules; owner question on withdrawing answers) and step 5 remainder (`spike/step5-apply-remainder`: cause record 5 datoms, coverage rule is necessary, page re-read not bounded yet).
 - **Running:** Opus check runner, builders 4b, zoned date-time, playground; spikes rule evaluator, clock, answer reads; Codex outcomes builder.
+
+## 2026-12-08 21:08 EST: three merges under the new loop; state of each line
+
+- **Merged to `main`:** step 4a (`ad7a349`), the Onboarded playground (`b74abd3`, CI green 20:23), the rule evaluator slices 1 to 3 (`e46b214`, CI running).
+- **Rule language design:** FIT TO BUILD FROM at `b68d99e`; twelve byte-level decisions and the stored-read rule added at `265f6f0`.
+- **Step 4b** (`exp/policy-s2-step4b-r2`, head `8a11ba7`): cost fix stages A to C done (save flat at 84 datoms); refusal equivalence confirmed on 900 saves; three A findings open (pinned owner-rows read grows 18 / 246 / 3,046; stale proof via untyped link; compact suite), builder fixing.
+- **Step 7a** (`exp/policy-s2-step7a-birth`, `756ff79`): creation policy-on, format generation, default account (Sam, 2026-12-08), SDK option; live tests with policies on 21 of 57 per encoding (was 12); 31 of 36 failures are saves with several parts. Codex review running.
+- **Zoned date-time** (`exp/zoned-date-time`): request-level format mechanism removed by ruling; two query-guard findings open, builder fixing; to merge with or after step 7a.
+- **Fast check tooling** (`loop/check-runner`, `e1a52b6`): 958 s on main, INCONCLUSIVE until a policy-on certified set exists; second review round open, fresh agent DX-CHK2 on it (gate definitions read from the base, never the candidate).
+- **Spikes pushed:** steps 5, 6, 7, clock, answer reads, rule evaluator.
+- **Disk:** compressed old evidence logs in place twice (48 files, verified); 29 GiB free at 21:06.
