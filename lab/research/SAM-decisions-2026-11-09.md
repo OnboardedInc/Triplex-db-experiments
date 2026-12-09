@@ -1681,3 +1681,9 @@ Answers Sam chose in the planning questions that followed (his selections, optio
 - In-flight Codex builder and designer: "Let both finish (Recommended)".
 
 Sam then approved the plan "the development loop that gets Triplex 0.1.1 (policies) working end to end as fast as possible" (copy in the private archive as DEV-LOOP-PLAN-2026-12-08.md).
+
+## 2026-12-08 19:20 EST: records without an account (verbatim)
+
+Asked: with policies on, 13 existing live tests per encoding fail because their record IDs carry no account. Option A (recommended): a database may name a default account at creation; an ID with no account belongs to it; if the database named none, such an ID is refused. Option B: every record ID must carry its account.
+
+> Yeah a database may name a default account at creation. Yeah that's fine.
