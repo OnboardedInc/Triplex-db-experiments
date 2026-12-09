@@ -9149,3 +9149,11 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 
 - Compound saves design: reviewer recheck 3 FIT TO BUILD FROM at `954a488`; its one C finding (rule language wording about two spellings) fixed at `7b7d005`. One owner question left: refuse a row stamped outside its save span (tests 25 to 29).
 - Step 4b at `9f03ff4`: A1, A2, B1 fixed; A3 fixed by storing the full live-ID list per version, which makes save bytes grow with live rows (503 / 2,359 / 29,503). Orchestrator ruling: not accepted, build a chunked list (chunks of at most 64 IDs plus a directory); also fix the ownership cost check failure and pin a cleaned guard form.
+
+## 2026-12-09 00:25 EST
+
+- MERGED step 4b to triplex-db main at `d4cf6fb` (reviewed FIT at `21a6464`; full live 57 of 57 per encoding with the policy writer off at `08f8199`; CI running). Merged on review + full live + suites, because the check tooling is still not merged (two blockers; its builder silent for over two hours, nudged).
+- Step 7a second recheck (Opus; Codex cut off): one A (a later business record can take a caller journal ID, cross-account read), three B; builder fixing.
+- Compound saves slices 1 and 2 at `3ed22df`: live 31 of 57 per encoding with server-set record time enforced; Codex review NOT FIT, eight A findings; builder fixing.
+- Zoned date-time reviewed FIT at `dadf180`, now `943e643`; queued behind step 7a. Query spike DX-QX1 running on two exact-answer findings on main.
+- Save outcomes builder DX-S3E launched on main + 4b. Rules file gained rules 26 to 29.
