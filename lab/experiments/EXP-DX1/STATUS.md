@@ -9157,3 +9157,11 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - Compound saves slices 1 and 2 at `3ed22df`: live 31 of 57 per encoding with server-set record time enforced; Codex review NOT FIT, eight A findings; builder fixing.
 - Zoned date-time reviewed FIT at `dadf180`, now `943e643`; queued behind step 7a. Query spike DX-QX1 running on two exact-answer findings on main.
 - Save outcomes builder DX-S3E launched on main + 4b. Rules file gained rules 26 to 29.
+
+## 2026-12-09 03:07 EST
+
+- MERGED step 7a to triplex-db main at `f69a477` (final recheck FIT at `ed38279`; live 57 of 57 per encoding writer off, 21 of 57 policies on). Policy databases are development fixtures until the ID spaces step; release-boundary tests enforce it.
+- Known on main: `direct-owner-plan` reads every live row of an existing record (20,036 index entries, 4.49 MB decoded at 10,000 live fields). Builder DX-WID started on `exp/owner-plan-width`.
+- ID design note `ID-SPACES.md` at `5aca272` after three review rounds; builder DX-IDS started on `exp/id-spaces` (encoder, digest reservation, one negotiation); A14 and A15 carried into the build.
+- Query fix `exp/query-exactness` at `d4545a5` built; Codex review cut off, Opus reviewer running. New finding: Datomic retains about 2.6 KB per not-join call (624 MB after 250,000 calls).
+- Liveness check 03:02: check tooling builder stalled 5 h (stopped, replaced by DX-CHK3); save outcomes builder silent since 00:39 (nudged). Compound saves review NOT FIT with eight A findings; builder fixing; live 31 of 57.
