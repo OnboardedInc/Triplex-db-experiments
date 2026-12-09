@@ -9138,3 +9138,9 @@ Sources: the merge agent's interim report; the removal builder, by reading; the 
 - **Fast check tooling** (`loop/check-runner`, `e1a52b6`): 958 s on main, INCONCLUSIVE until a policy-on certified set exists; second review round open, fresh agent DX-CHK2 on it (gate definitions read from the base, never the candidate).
 - **Spikes pushed:** steps 5, 6, 7, clock, answer reads, rule evaluator.
 - **Disk:** compressed old evidence logs in place twice (48 files, verified); 29 GiB free at 21:06.
+
+## 2026-12-08 22:01 EST
+
+- Check tooling final confirmation at `54d78e5`: NOT FIT, two blockers left (a timing repeat can hide a correctness failure in the same test case; the certification importer accepts reused work as a timing repeat). Sent back to the tooling builder. Clean-base rule, base scoreboard floor, step checks, 4a cost check and 119 units confirmed.
+- Compound saves design revision 3 at `954a488`; reviewer recheck 3 started.
+- Step 4b builder waiting on its randomised tape reruns. Disk 23 GiB free.
